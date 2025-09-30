@@ -49,15 +49,15 @@
         <div class="pt-2 space-y-3">
           <button
             :disabled="loading"
-            class="w-full py-3 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 shadow-lg shadow-cyan-500/20 disabled:opacity-60 disabled:cursor-not-allowed font-medium"
+            class="w-full py-3 rounded-xl bg-gradient-to-r from-yellow-500 to-yellow-600 shadow-lg shadow-orange-500/30 text-black disabled:opacity-60 disabled:cursor-not-allowed font-medium"
           >
             <span v-if="!loading">Sign in</span>
             <span v-else>Signing in…</span>
           </button>
-          <p v-if="error" class="text-red-300 text-sm text-center">{{ error }}</p>
+          <p v-if="error" class="text-red-400 text-sm text-center">{{ error }}</p>
           <p class="text-xs text-white/60 text-center">
             Don't have an account?
-            <router-link to="/register" class="text-cyan-300 hover:text-cyan-200">Create account</router-link>
+            <router-link to="/register" class="text-yellow-500 hover:text-yellow-300">Create account</router-link>
           </p>
         </div>
       </form>

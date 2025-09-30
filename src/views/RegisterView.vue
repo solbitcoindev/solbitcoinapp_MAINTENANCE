@@ -11,7 +11,7 @@
             <h1 class="text-2xl font-semibold tracking-tight">{{ isLogin ? 'Sign in' : 'Create account' }}</h1>
             <p class="text-sm text-white/60">{{ isLogin ? 'Continue your progress' : 'Start your journey' }}</p>
           </div>
-          <button type="button" class="text-xs text-cyan-300 hover:text-cyan-200" @click="isLogin = !isLogin">
+          <button type="button" class="text-xs text-yellow-500 hover:text-yellow-300" @click="isLogin = !isLogin">
             {{ isLogin ? 'Need an account?' : 'I already have an account' }}
           </button>
         </div>
@@ -39,7 +39,7 @@
               <button type="button" @click="showPassword2 = !showPassword2" class="absolute inset-y-0 right-2 my-auto h-9 px-2 rounded-md text-white/70 hover:text-white hover:bg-white/10" :aria-label="showPassword2 ? 'Hide password' : 'Show password'">{{ showPassword2 ? 'Hide' : 'Show' }}</button>
             </div>
           </div>
-          <button :disabled="loading" class="w-full py-3 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 shadow-lg shadow-cyan-500/20 disabled:opacity-60 disabled:cursor-not-allowed font-medium">Create account</button>
+          <button :disabled="loading" class="w-full py-3 rounded-xl bg-gradient-to-r from-yellow-500 to-yellow-600 shadow-lg shadow-orange-500/30 text-black disabled:opacity-60 disabled:cursor-not-allowed font-medium">Create account</button>
         </template>
 
         <template v-else>
@@ -54,11 +54,11 @@
               <button type="button" @click="showPassword = !showPassword" class="absolute inset-y-0 right-2 my-auto h-9 px-2 rounded-md text-white/70 hover:text-white hover:bg-white/10" :aria-label="showPassword ? 'Hide password' : 'Show password'">{{ showPassword ? 'Hide' : 'Show' }}</button>
             </div>
           </div>
-          <button :disabled="loading" class="w-full py-3 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 shadow-lg shadow-cyan-500/20 disabled:opacity-60 disabled:cursor-not-allowed font-medium">Sign in</button>
+          <button :disabled="loading" class="w-full py-3 rounded-xl bg-gradient-to-r from-yellow-500 to-yellow-600 shadow-lg shadow-orange-500/30 text-black disabled:opacity-60 disabled:cursor-not-allowed font-medium">Sign in</button>
         </template>
 
         <LoginModal v-if="showLoginModal" @close="showLoginModal=false" />
-        <div v-if="errors.length" class="text-red-300 text-sm space-y-1">
+        <div v-if="errors.length" class="text-red-400 text-sm space-y-1">
           <div v-for="(e, i) in errors" :key="i">{{ e }}</div>
         </div>
       </form>
