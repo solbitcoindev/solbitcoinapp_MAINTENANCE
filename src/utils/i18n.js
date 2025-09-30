@@ -1,7 +1,7 @@
 import { createI18n } from 'vue-i18n'
-import en from '../locales/en'
-import uk from '../locales/uk'
-import ru from '../locales/ru'
+import en from '../locales/en.json'
+import uk from '../locales/uk.json'
+import ru from '../locales/ru.json'
 
 // List of CIS language codes that should use 'ru'
 const cisLanguages = ['ru', 'uk', 'be', 'kk', 'uz', 'tg', 'ky', 'az', 'hy', 'tk']

@@ -12,14 +12,14 @@
         </div>
 
         <div class="space-y-2">
-          <label class="block text-xs text-white/70">Email or username</label>
+          <label class="block text-xs text-white/70">Email</label>
           <div class="relative">
             <input
               v-model="identifier"
               required
               autocomplete="username"
               class="w-full rounded-xl bg-white/10 outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400/60 transition px-4 py-3 placeholder:text-white/40"
-              placeholder="you@example.com or username"
+              placeholder="you@example.com"
             />
           </div>
         </div>

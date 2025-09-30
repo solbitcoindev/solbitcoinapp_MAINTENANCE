@@ -55,4 +55,15 @@ const router = createRouter({
   ],
 })
 
+// Показываем прелоадер перед первым входом на главную
+router.beforeEach((to, from, next) => {
+  const passedPreload = (() => {
+    try { return localStorage.getItem('passedPreload') === 'true' } catch (_) { return false }
+  })()
+  if (!passedPreload && to.path === '/') {
+    return next({ path: '/preload' })
+  }
+  return next()
+})
+
 export default router

@@ -3,14 +3,13 @@ import InfoIcon from '@/assets/info_icon.svg'
 import { useAppStore } from '@/stores/app'
 import { useTabsStore } from '@/stores/tabs'
 import { getAsicData } from '@/utils/asics'
-import { useTonAddress } from '@townsquarelabs/ui-vue'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import RentListModal from '../RentListModal.vue'
 import RentAvaliableModal from '../RentAvaliableModal.vue'
 import RentModal from '../RentModal.vue'
 import RentBanModal from '../RentBanModal.vue'
-import { host, tonapi } from '../../../axios.config'
+import { host } from '../../../axios.config'
 import _ from 'lodash'
 import VueSlider from 'vue-3-slider-component'
 import asicsSheet from '@/services/data'
@@ -22,8 +21,9 @@ const app = useAppStore()
 const emit = defineEmits(['back'])
 const { t } = useI18n()
 const all_asics = computed(() => app.getAsicsFromStorage())
-const connectedAddressString = useTonAddress(false)
-const ton_address = useTonAddress()
+// TON Connect отключён — адреса не используются
+const connectedAddressString = ref(null)
+const ton_address = ref(null)
 const openRentListModal = ref(false)
 const openRentAvaliableModal = ref(false)
 
@@ -255,90 +255,8 @@ watch(
 let timeoutId = null
 async function updateRent() {
   try {
-    if (!app.getAsicsFromStorage().length) {
-      const collection1Addr = '0:c9511472ee373f1aeb5d2dd12fc5f5cbf43d30cc1c9f0e23ad2f00346ea9e205'
-      const collection2Addr = '0:3126dc7f3db3b6901eb79de8d54a308d7ded51396d04d7ebcb218c48b536b25b'
-
-      try {
-        const [col1Info, col2Info] = await Promise.all([
-          tonapi.get(`nfts/collections/${collection1Addr}`),
-          tonapi.get(`nfts/collections/${collection2Addr}`),
-        ])
-
-        const nfts1_pages = Math.ceil(col1Info.data?.next_item_index / 1000)
-        const nfts2_pages = Math.ceil(col2Info.data?.next_item_index / 1000)
-
-        const allPagesPromises = []
-        for (let i = 0; i < nfts1_pages; i++) {
-          allPagesPromises.push(
-            tonapi.get(`nfts/collections/${collection1Addr}/items?offset=${i * 1000}`),
-          )
-        }
-        for (let i = 0; i < nfts2_pages; i++) {
-          allPagesPromises.push(
-            tonapi.get(`nfts/collections/${collection2Addr}/items?offset=${i * 1000}`),
-          )
-        }
-
-        const allPagesResults = await Promise.allSettled(allPagesPromises)
-        const allNfts = allPagesResults?.filter((res) => res.status === 'fulfilled' && res.value.status === 200)?.flatMap((res) => res.value.data?.nft_items)
-
-        // Зберігаємо тільки необхідні дані для зменшення розміру
-        const optimizedAsics = allNfts?.map(nft => ({
-          a: nft.address,
-          n: nft.metadata?.name,
-          at: nft.metadata?.attributes
-        })) || []
-        try {
-          // Очищаємо localStorage перед збереженням
-          localStorage.removeItem('all_asics')
-          localStorage.setItem('all_asics', JSON.stringify(optimizedAsics))
-        } catch (error) {
-          console.error('Помилка збереження ASIC\'ів в localStorage:', error)
-        }
-      } catch (error) {
-        console.error('Помилка завантаження ASIC\'ів:', error)
-      }
-    }
-    if (connectedAddressString.value) {
-      let nfts1 = [],
-        nfts2 = []
-      controller = new AbortController()
-      await tonapi
-        .get(
-          `accounts/${connectedAddressString.value}/nfts?collection=0:c9511472ee373f1aeb5d2dd12fc5f5cbf43d30cc1c9f0e23ad2f00346ea9e205`, { signal: controller.signal }
-        )
-        .then((res) => {
-          if (res.status == 200) {
-            nfts1 = res.data?.nft_items
-            app.setNfts(nfts1)
-          }
-        })
-        .catch((err) => {
-          console.log(err)
-          nfts1 = []
-        }).finally(() => {
-          controller = null
-        })
-      controller = new AbortController()
-      await tonapi
-        .get(
-          `accounts/${connectedAddressString.value}/nfts?collection=0:3126dc7f3db3b6901eb79de8d54a308d7ded51396d04d7ebcb218c48b536b25b`, { signal: controller.signal }
-        )
-        .then((res) => {
-          if (res.status == 200) {
-            nfts2 = res.data?.nft_items
-            app.setNfts(_.concat(nfts1, nfts2))
-          }
-        })
-        .catch((err) => {
-          console.log(err)
-          nfts2 = []
-        }).finally(() => {
-          controller = null
-        })
-      app.setNfts(_.concat(nfts1, nfts2))
-    }
+    // Убрана интеграция с Tonapi: пропускаем загрузку коллекций
+    // Убрана интеграция с Tonapi: не грузим NFT кошелька
     if (!Object.keys(app?.availableNftRentals).length) {
       controller = new AbortController()
       await host.get("available-nft-rentals/").then((res) => {
@@ -450,7 +368,7 @@ onUnmounted(() => {
     </label>
     <label class="rent-radio">
       <!-- v-model="currRentToggle" -->
-      <input type="radio" :class="{ checked: currRentToggle == 'miner' }" value="miner" @click="openInfoModal = true" /> 
+      <input type="radio" :class="{ checked: currRentToggle == 'miner' }" value="miner" @click="openInfoModal = true" />
       <span class="name" :style="{ borderRadius: '0.5rem 0 0 0.5rem' }">{{ t('investor.miner_tab') }}</span>
     </label>
   </div>

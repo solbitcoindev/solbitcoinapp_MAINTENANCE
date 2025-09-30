@@ -192,7 +192,7 @@ onUnmounted(() => {
   <main v-if="isAuthRoute || isPreloadRoute" class="game">
     <div class="relative w-screen h-screen overflow-hidden">
       <div :class="['absolute inset-0 transition-all', isAuthRoute ? 'blurred' : '']">
-        <PreLoader />
+        <PreLoader :asBackdrop="isAuthRoute" />
       </div>
       <div v-if="isAuthRoute" class="absolute inset-0 z-10 flex items-center justify-center p-6">
         <div class="auth-overlay">

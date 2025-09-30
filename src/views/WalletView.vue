@@ -2,7 +2,7 @@
 import { useAppStore } from '@/stores/app'
 // TON SDK удалён
 import { onMounted, onUnmounted, ref, watch, nextTick } from 'vue'
-import { host, tonapi } from '../../axios.config'
+import { host } from '../../axios.config'
 // import { Address, beginCell, toNano } from '@ton/core'
 // Telegram and TON SDK removed
 import ModalNew from '@/components/ModalNew.vue'

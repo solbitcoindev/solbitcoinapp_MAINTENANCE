@@ -37,7 +37,7 @@ const host = axios.create({
 function getAuthToken() {
   try {
     return localStorage.getItem('auth_token') || null
-  } catch (_) {
+  } catch {
     return null
   }
 }
@@ -45,7 +45,7 @@ function getAuthToken() {
 function getAuthScheme() {
   try {
     return localStorage.getItem('auth_scheme') || 'Bearer'
-  } catch (_) {
+  } catch {
     return 'Bearer'
   }
 }
@@ -102,4 +102,10 @@ hostPublic.interceptors.request.use((config) => {
   return config
 })
 
-export { host, hostPublic }
+// Minimal TON API client (used in legacy code paths). Safe to keep even if unused.
+const tonapi = axios.create({
+  baseURL: 'https://tonapi.io/v2/',
+  timeout: 15000,
+})
+
+export { host, hostPublic, tonapi }

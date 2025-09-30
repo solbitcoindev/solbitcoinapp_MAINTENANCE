@@ -1,4 +1,5 @@
 <script setup>
+import { defineProps } from 'vue'
 import { computed, onMounted, ref, defineAsyncComponent, nextTick, watch } from 'vue'
 import { useAppStore } from '@/stores/app'
 import bg1 from '@/assets/loading_1.webp'
@@ -13,6 +14,9 @@ const IconWait = defineAsyncComponent(() => import('@/assets/wait.svg'))
 const IconComming = defineAsyncComponent(() => import('@/assets/comming.svg'))
 const Logo = defineAsyncComponent(() => import('@/assets/fBTC.svg'))
 
+const props = defineProps({
+  asBackdrop: { type: Boolean, default: false },
+})
 const app = useAppStore()
 const router = useRouter()
 const tg = null
@@ -93,6 +97,7 @@ const endLoader = () => {
   ended.value = true
   // Переход на главный экран после нажатия Старт
   router.push('/')
+  try { localStorage.setItem('passedPreload', 'true') } catch (_) {}
   emit('progress-complete')
 }
 
@@ -133,7 +138,7 @@ watch(() => app.loadingProgress, () => {})
 </script>
 
 <template>
-  <div class="loader" :class="{ blocked: app?.blocked, maintenance: TECH_MAINTENANCE }">
+  <div class="loader" :class="{ blocked: app?.blocked, maintenance: TECH_MAINTENANCE, backdrop: props.asBackdrop }">
     <header :style="app?.blocked || TECH_MAINTENANCE ? 'z-index: -1;' : ''">
       <Logo width="90px" />
       <h1>TonBitcoin Mine</h1>
@@ -249,6 +254,10 @@ watch(() => app.loadingProgress, () => {})
     background-position: center;
     background-size: contain;
   }
+}
+
+.loader.backdrop {
+  z-index: 0 !important;
 }
 
 .shell {

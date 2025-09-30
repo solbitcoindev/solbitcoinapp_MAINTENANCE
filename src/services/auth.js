@@ -23,11 +23,14 @@ export async function loginWithIdentifierPassword(identifier, password) {
 }
 
 export async function logout() {
-  await host.post('auth/logout/')
+  try {
+    await host.post('auth/logout/')
+  } catch {}
   try {
     localStorage.removeItem('auth_token')
     localStorage.removeItem('auth_scheme')
-  } catch (_) {}
+  } catch {}
+  return true
 }
 
 export async function register({ username, email, password, password2 }) {

@@ -9,7 +9,7 @@ const Cart = defineAsyncComponent(() => import('@/assets/cart.svg'))
 import { useTabsStore } from '@/stores/tabs'
 import { useAppStore } from '@/stores/app'
 // Telegram and TonConnect removed
-import { host, tonapi } from '../../axios.config'
+import { host } from '../../axios.config'
 import { beginCell, toNano } from '@ton/core'
 import { RouterLink } from 'vue-router'
 import ModalNew from '@/components/ModalNew.vue'
@@ -609,59 +609,8 @@ async function startInfoUpdate() {
   }
   try {
     await app.initUser()
-    if (connectedAddressString) {
-      let nfts1 = [],
-        nfts2 = []
-      controller = new AbortController()
-      await tonapi
-        .get(
-          `accounts/${connectedAddressString.value}/nfts?collection=0:c9511472ee373f1aeb5d2dd12fc5f5cbf43d30cc1c9f0e23ad2f00346ea9e205`, { signal: controller.signal }
-        )
-        .then((res) => {
-          if (res.status == 200) {
-            nfts1 = res.data?.nft_items
-          }
-        })
-        .catch((err) => {
-          console.log(err)
-          nfts1 = []
-        })
-        .finally(() => {
-          controller = null
-        })
-      controller = new AbortController()
-      await tonapi
-        .get(
-          `accounts/${connectedAddressString.value}/nfts?collection=0:3126dc7f3db3b6901eb79de8d54a308d7ded51396d04d7ebcb218c48b536b25b`, { signal: controller.signal }
-        )
-        .then((res) => {
-          if (res.status == 200) {
-            nfts2 = res.data?.nft_items
-          }
-        })
-        .catch((err) => {
-          console.log(err)
-          nfts2 = []
-        })
-        .finally(() => {
-          controller = null
-        })
-      app.setNfts(nfts1.concat(nfts2))
-      controller = new AbortController()
-      await tonapi.get(`accounts/${connectedAddressString.value}`, { signal: controller.signal }).then((res) => {
-        if (res.status == 200) {
-          app.setTonBalance(res?.data?.balance)
-        }
-      }).finally(() => { controller = null })
-      controller = new AbortController()
-      await tonapi.get(`accounts/${connectedAddressString.value}/jettons`, { signal: controller.signal }).then((res) => {
-        if (res.status == 200) {
-          app.setJettons(res?.data?.balances)
-        }
-      }).finally(() => { controller = null })
-    } else {
-      app.setNfts([])
-    }
+    // Убрана интеграция с Tonapi
+    app.setNfts([])
     if (!Object.keys(app?.availableNftRentals).length) {
       controller = new AbortController()
       await host.get("available-nft-rentals/", { signal: controller.signal }).then((res) => {
