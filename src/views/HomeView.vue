@@ -246,7 +246,7 @@ onUnmounted(() => {
         <div class="questions" @click="showTutorial = true">?</div>
         <!-- <LanguageSwitch /> -->
         <button class="user-btn" @click="(async () => { try { await logout(); router.push('/login') } catch (_) {} })()">
-          <img src="@/assets/single_user.svg" alt="user" width="20" height="20" />
+          <img src="@/assets/maintenance.png" alt="user" width="20" height="20" />
         </button>
       </div>
       <div class="second-row-panel">
