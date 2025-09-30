@@ -21,6 +21,7 @@ import { usePeriodicCheck } from './composables/usePeriodicCheck'
 import { useGeneratePayload } from './composables/useGeneratePayload'
 import { useI18n } from 'vue-i18n'
 import InfoModal from './components/InfoModal.vue'
+import PreLoader from './views/PreLoader.vue'
 
 // Убрана зависимость от типа устройства (ПК/мобильный)
 const isUpdateModalOpen = ref(false)
@@ -91,6 +92,9 @@ async function loadInitialData() {
     const promises = []
     const promiseTypes = []
     // --- Запити, які не залежать від гаманця ---
+    // Roadmap для прелоадера
+    promises.push(host.get('roadmap-items/', { signal }));
+    promiseTypes.push('roadmap')
     promises.push(host.get('dashboard-info/', { signal }));
     promiseTypes.push('dashboard_info')
     promises.push(host.get(`all-charts-dashboard/?filter_type=all_time`, { signal }));
@@ -107,6 +111,9 @@ async function loadInitialData() {
       const type = promiseTypes[index]
       if (result.status === 'fulfilled' && result.value.status === 200) {
         switch (type) {
+          case 'roadmap':
+            app.roadmap = result.value.data
+            break
           case 'dashboard_info':
             app.setDashboardInfo(result.value.data)
             break
@@ -183,8 +190,15 @@ onUnmounted(() => {
     </template>
   </InfoModal>
   <main v-if="isAuthRoute || isPreloadRoute" class="game">
-    <div class="auth-page">
-      <RouterView />
+    <div class="relative w-screen h-screen overflow-hidden">
+      <div :class="['absolute inset-0 transition-all', isAuthRoute ? 'blurred' : '']">
+        <PreLoader />
+      </div>
+      <div v-if="isAuthRoute" class="absolute inset-0 z-10 flex items-center justify-center p-6">
+        <div class="auth-overlay">
+          <RouterView />
+        </div>
+      </div>
     </div>
   </main>
   <main v-else class="game">
@@ -199,6 +213,19 @@ onUnmounted(() => {
 </template>
 
 <style lang="scss" scoped>
+.blurred {
+  filter: blur(8px) saturate(90%);
+  pointer-events: none;
+}
+
+.auth-overlay {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
 .error-notice {
   position: relative;
   height: 100vh;

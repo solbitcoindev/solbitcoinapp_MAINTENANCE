@@ -9,7 +9,7 @@ const Cart = defineAsyncComponent(() => import('@/assets/cart.svg'))
 import { useTabsStore } from '@/stores/tabs'
 import { useAppStore } from '@/stores/app'
 // Telegram and TonConnect removed
-import { host } from '../../axios.config'
+import { host, tonapi } from '../../axios.config'
 import { beginCell, toNano } from '@ton/core'
 import { RouterLink } from 'vue-router'
 import ModalNew from '@/components/ModalNew.vue'
@@ -32,8 +32,8 @@ const tabs = useTabsStore()
 const { width } = useScreen()
 const tg = null
 const { t, locale } = useI18n()
-const ton_address = null
-const connectedAddressString = null
+const ton_address = ref(null)
+const connectedAddressString = ref(null)
 const asicsIsOpen = useTabsStore()
 const premiumActive = computed(() => new Date(app.user?.premium_sub_expires) >= new Date())
 
@@ -45,7 +45,8 @@ const miningInterval = ref(null)
 
 const isProcessing = ref(false)
 
-const { tonConnectUI } = useTonConnectUI()
+// TON Connect UI is disabled in this build; provide a safe stub
+const tonConnectUI = { sendTransaction: async () => Promise.resolve() }
 
 const openModal = ref(false)
 const modalStatus = ref('')

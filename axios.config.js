@@ -34,11 +34,32 @@ const host = axios.create({
   },
 })
 
+function getAuthToken() {
+  try {
+    return localStorage.getItem('auth_token') || null
+  } catch (_) {
+    return null
+  }
+}
+
+function getAuthScheme() {
+  try {
+    return localStorage.getItem('auth_scheme') || 'Bearer'
+  } catch (_) {
+    return 'Bearer'
+  }
+}
+
 // Refresh CSRF token dynamically per request (after login it may change)
 host.interceptors.request.use((config) => {
   const csrf = getCookie('csrftoken')
   if (csrf) {
     config.headers['X-CSRFToken'] = csrf
+  }
+  const token = getAuthToken()
+  if (token) {
+    const scheme = getAuthScheme()
+    config.headers['Authorization'] = `${scheme} ${token}`
   }
   return config
 })
@@ -63,6 +84,22 @@ host.interceptors.response.use(
 const hostPublic = axios.create({
   baseURL: resolvedBaseURL,
   withCredentials: true,
+  xsrfCookieName: 'csrftoken',
+  xsrfHeaderName: 'X-CSRFToken',
+})
+
+// Также пробрасываем CSRF для публичных (auth) запросов, если кука уже есть
+hostPublic.interceptors.request.use((config) => {
+  const csrf = getCookie('csrftoken')
+  if (csrf) {
+    config.headers['X-CSRFToken'] = csrf
+  }
+  const token = getAuthToken()
+  if (token) {
+    const scheme = getAuthScheme()
+    config.headers['Authorization'] = `${scheme} ${token}`
+  }
+  return config
 })
 
 export { host, hostPublic }

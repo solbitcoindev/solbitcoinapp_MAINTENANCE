@@ -54,7 +54,7 @@
             <span v-if="!loading">Sign in</span>
             <span v-else>Signing in…</span>
           </button>
-          <p v-if="error" class="text-red-300 text-sm">{{ error }}</p>
+          <p v-if="error" class="text-red-300 text-sm text-center">{{ error }}</p>
           <p class="text-xs text-white/60 text-center">
             Don't have an account?
             <router-link to="/register" class="text-cyan-300 hover:text-cyan-200">Create account</router-link>

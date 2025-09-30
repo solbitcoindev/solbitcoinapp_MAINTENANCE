@@ -2,8 +2,8 @@
 import { computed, defineAsyncComponent, onMounted, onUnmounted, ref } from 'vue'
 import { useTabsStore } from '@/stores/tabs'
 import { useAppStore } from '@/stores/app'
-const Investor = defineAsyncComponent(() => import('./InvestorView.vue'))
-const Miner = defineAsyncComponent(() => import('./MinerView.vue'))
+import Investor from './InvestorView.vue'
+import Miner from './MinerView.vue'
 const Boost = defineAsyncComponent(() => import('@/components/Boost.vue'))
 const Rocket = defineAsyncComponent(() => import('@/assets/rocket_launch.svg'))
 import Energizer from './EnergizerView.vue'
@@ -13,13 +13,16 @@ import TutorialCarousel from '@/components/TutorialCarousel.vue'
 import Dashboard from '@/components/Dashboard.vue'
 import { getInvestorNav } from '@/utils/asics'
 import asicsSheet from '@/services/data'
-import LanguageSwitch from '@/components/LanguageSwitch.vue'
+// import LanguageSwitch from '@/components/LanguageSwitch.vue'
 import { useI18n } from 'vue-i18n'
+import { logout } from '@/services/auth'
+import { useRouter } from 'vue-router'
 import { useTimeRemaining } from '@/composables/useTimeRemaining'
 import SpeedUpModal from '@/components/SpeedUpModal.vue'
 
-const tg = { setHeaderColor: () => {} }
-const { t } = useI18n()
+// const tg = { setHeaderColor: () => {} }
+const { t, locale } = useI18n()
+const router = useRouter()
 
 const tabs = useTabsStore()
 const app = useAppStore()
@@ -189,6 +192,8 @@ onMounted(() => {
   if (app) {
     showTutorial.value = app.showTutorial
   }
+  // Зафиксировать язык на английском
+  locale.value = 'en'
 })
 
 onUnmounted(() => {
@@ -239,7 +244,10 @@ onUnmounted(() => {
 
         <!-- <div class="questions" @click="tg?.openTelegramLink('https://t.me/tBTCapp_bot')">?</div> -->
         <div class="questions" @click="showTutorial = true">?</div>
-        <LanguageSwitch />
+        <!-- <LanguageSwitch /> -->
+        <button class="user-btn" @click="(async () => { try { await logout(); router.push('/login') } catch (_) {} })()">
+          <img src="@/assets/user.png" alt="user" width="20" height="20" />
+        </button>
       </div>
       <div class="second-row-panel">
         <div class="energizer" :class="{ active: tabs.category === 'energizer' }" @click="showSection('energizer')">
