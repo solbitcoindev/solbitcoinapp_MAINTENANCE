@@ -1,18 +1,21 @@
 <script setup>
-import { computed, onMounted, ref, defineAsyncComponent, nextTick } from 'vue'
+import { computed, onMounted, ref, defineAsyncComponent, nextTick, watch } from 'vue'
 import { useAppStore } from '@/stores/app'
 import bg1 from '@/assets/loading_1.webp'
 import bg2 from '@/assets/loading_2.webp'
 import bg3 from '@/assets/loading_3.webp'
-import { useTelegram } from '@/services/telegram'
+// Telegram удалён
 import { useI18n } from 'vue-i18n'
+import { register } from '@/services/auth'
+import { useRouter } from 'vue-router'
 const IconDone = defineAsyncComponent(() => import('@/assets/done.svg'))
 const IconWait = defineAsyncComponent(() => import('@/assets/wait.svg'))
 const IconComming = defineAsyncComponent(() => import('@/assets/comming.svg'))
 const Logo = defineAsyncComponent(() => import('@/assets/fBTC.svg'))
 
 const app = useAppStore()
-const { tg } = useTelegram()
+const router = useRouter()
+const tg = null
 const { t, locale } = useI18n()
 
 const TECH_MAINTENANCE = false;
@@ -81,16 +84,15 @@ const changeImage = () => {
 const emit = defineEmits(['progress-complete'])
 
 const openMaintenance = () => {
-  tg.openTelegramLink('https://t.me/ton4btc/720')
+  window.open('https://t.me/ton4btc/720', '_blank', 'noopener')
 }
 
+const ended = ref(false)
 const endLoader = () => {
-  if (tg.platform === 'android') {
-   tg?.HapticFeedback.notificationOccurred('success');
-  } else {
-   tg?.HapticFeedback.impactOccurred('medium');
-  }
-  tg?.setHeaderColor('#141e36')
+  if (ended.value) return
+  ended.value = true
+  // Переход на главный экран после нажатия Старт
+  router.push('/')
   emit('progress-complete')
 }
 
@@ -125,6 +127,9 @@ onMounted(async () => {
   }, 150)
   setInterval(changeImage, 10000) // Change image every 10 seconds
 })
+
+// Автопереход на регистрацию, когда загрузка достигла 100%
+watch(() => app.loadingProgress, () => {})
 </script>
 
 <template>

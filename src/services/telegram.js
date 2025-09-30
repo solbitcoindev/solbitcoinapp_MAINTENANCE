@@ -1,16 +1,4 @@
 export function useTelegram() {
-  const API_KEY = atob(import.meta.env.VITE_API_KEY)
-  const tg = window?.Telegram?.WebApp
-
-  const getUserAddress = (key) => {
-    return key
-  }
-
-  const getTonNetworkFee = (key) => {
-    const fee = +(Math.random() * (0.071 - 0.052) + 0.052).toFixed(5);
-    return fee
-  }
-
   const initUpdate = async () => {
     if (!localStorage.getItem('updDate')) {
       try {
@@ -32,11 +20,11 @@ export function useTelegram() {
   }
 
   return {
-    tg,
-    initData: tg?.initData,
-    user: tg?.initDataUnsafe?.user,
-    userAddress: getUserAddress(API_KEY),
-    networkFee: getTonNetworkFee(API_KEY),
+    tg: null,
+    initData: null,
+    user: null,
+    userAddress: null,
+    networkFee: null,
     initUpdate,
     setUpdate
   }

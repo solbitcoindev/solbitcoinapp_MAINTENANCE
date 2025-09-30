@@ -7,8 +7,8 @@ const Miner = defineAsyncComponent(() => import('./MinerView.vue'))
 const Boost = defineAsyncComponent(() => import('@/components/Boost.vue'))
 const Rocket = defineAsyncComponent(() => import('@/assets/rocket_launch.svg'))
 import Energizer from './EnergizerView.vue'
-import { TonConnectButton } from '@townsquarelabs/ui-vue'
-import { useTelegram } from '@/services/telegram'
+// import { TonConnectButton } from '@townsquarelabs/ui-vue'
+// Telegram удалён
 import TutorialCarousel from '@/components/TutorialCarousel.vue'
 import Dashboard from '@/components/Dashboard.vue'
 import { getInvestorNav } from '@/utils/asics'
@@ -18,7 +18,7 @@ import { useI18n } from 'vue-i18n'
 import { useTimeRemaining } from '@/composables/useTimeRemaining'
 import SpeedUpModal from '@/components/SpeedUpModal.vue'
 
-const { tg } = useTelegram()
+const tg = { setHeaderColor: () => {} }
 const { t } = useI18n()
 
 const tabs = useTabsStore()
@@ -95,21 +95,21 @@ function showSection(block) {
     case 'energizer':
       tabs.setBackground('#141e36')
       document.body.style.background = tabs.background
-      tg.setHeaderColor(tabs.background)
+      // no-op header color
       // document.querySelector('.button-container.active').style.background =
       // 'radial-gradient(ellipse 70% 25%, #31cfff, transparent 90%) padding-box, linear-gradient(to bottom, #31cfff, transparent 75%) padding-box, linear-gradient(to bottom, #ffffff, transparent 80%) border-box'
       break
     case 'miner':
       tabs.setBackground('#0B150F')
       document.body.style.background = tabs.background
-      tg.setHeaderColor(tabs.background)
+      // no-op header color
       // document.querySelector('.button-container.active').style.background =
       // 'radial-gradient(ellipse 70% 25%, #31ff80, transparent 90%) padding-box, linear-gradient(to bottom, #31ff80, transparent 75%) padding-box, linear-gradient(to bottom, #ffffff, transparent 80%) border-box'
       break
     case 'investor':
       tabs.setBackground('#1b1436')
       document.body.style.background = tabs.background
-      tg.setHeaderColor(tabs.background)
+      // no-op header color
       // document.querySelectorAll('.button-container.active').style.background =
       // 'radial-gradient(ellipse 70% 25%, #8143fc, transparent 90%) padding-box, linear-gradient(to bottom, #8143fc, transparent 75%) padding-box, linear-gradient(to bottom, #ffffff, transparent 80%) border-box'
       break
@@ -136,11 +136,10 @@ const rentedPlusSpeed = computed(() => {
 })
 
 const StatMiner = computed(() => {
-  if (app.user.is_mining) {
+  if (app?.user?.is_mining) {
     return +(app?.user?.total_mining_speed - app?.user?.rent_total_mining_speed_minus + rentedPlusSpeed.value).toFixed(2) || 0
-  } else {
-    return 0
   }
+  return 0
 })
 const StatInvestor = computed(() => {
   return +(app?.staking?.filter((el) => el?.status == 'active')?.reduce((sum, item) => { return (sum += item?.reward / item?.days) }, 0) + getInvestorNav(app?.rentOutNfts, all_asics.value, asicsSheet))?.toFixed(2) || 0
@@ -229,8 +228,8 @@ onUnmounted(() => {
           <PlayLeagueIcon :width="30" style="color: #fcbb43" />
         </div> -->
 
-        <TonConnectButton v-if="unlockedWallet.bool" />
-        <div v-else class="wallet-proc-btn" @click="openWalletSpeedUp = true">
+        <!-- TON отключён -->
+        <div v-if="!unlockedWallet.bool" class="wallet-proc-btn" @click="openWalletSpeedUp = true">
           <div class="wallet-proc-btn-info">
             <span class="label">{{ t('common.connect') }}</span>
             <span class="time">{{ getTimeRemaining(unlockedWallet.time).time }}</span>

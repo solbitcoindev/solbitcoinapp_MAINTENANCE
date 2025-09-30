@@ -1,9 +1,6 @@
 <script setup>
 import { useTelegram } from '@/services/telegram';
 import { useAppStore } from '@/stores/app';
-import { useTonAddress, useTonConnectUI } from '@townsquarelabs/ui-vue';
-import { Address, beginCell, toNano } from '@ton/core'
-import { JettonMaster, TonClient } from '@ton/ton'
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import ModalNew from '../ModalNew.vue';
@@ -17,10 +14,9 @@ let controller = null
 const app = useAppStore()
 const emit = defineEmits(['back'])
 const { t } = useI18n()
-const { tonConnectUI, setOptions } = useTonConnectUI()
 const { networkFee, userAddress } = useTelegram()
-const connectedAddressString = useTonAddress(false)
-const ton_address = useTonAddress()
+const connectedAddressString = ref(null)
+const ton_address = ref(null)
 
 const premiumActive = computed(() => new Date(app.user?.premium_sub_expires) >= new Date())
 const stakingDays = ref(app?.staking_config?.[0]?.days || 30)
@@ -71,27 +67,15 @@ const getFutureDate = (days) => {
   return `${day}.${month}.${year} ${hours}:${minutes}:${seconds}`
 }
 
-async function getJettonWalletAddress(contract) {
-  const client = new TonClient({
-    apiKey: '90ff1e63f54f82220c606905fd294f2c0253abf4a16d7bfa159c1c0c48252167',
-    endpoint: 'https://toncenter.com/api/v2/jsonRPC',
-  })
-  const jettonMaster = client.open(JettonMaster.create(Address.parse(contract)))
-  const userJettonWalletAddress = await jettonMaster.getWalletAddress(
-    Address.parse(ton_address.value),
-  )
-  return userJettonWalletAddress
-}
+async function getJettonWalletAddress(contract) { return null }
 
 const isProcessing = ref(false)
 
 const createStaking = async () => {
   if (!stakingDays.value || !stakingTBTC.value) return
 
-  if (!ton_address.value) {
-    showModal('warning', t('notification.st_attention'), t('notification.unconnected'))
-    return
-  }
+  showModal('warning', t('notification.st_attention'), 'Функционал TON отключен')
+  return
 
   if (stakingTBTC.value < app?.withdraw_config?.min_staking) {
     stakingTBTC.value = app?.withdraw_config?.min_staking
@@ -145,12 +129,7 @@ const createStaking = async () => {
       ],
     }
 
-    try {
-      await tonConnectUI.sendTransaction(transData)
-    } catch (err) {
-      console.log(err)
-      showModal('error', t('notification.st_error'), t('notification.failed_transaction'))
-    }
+    // TON disabled
 
     const staking_data = {
       token_amount: stakingTBTC.value,
@@ -182,13 +161,7 @@ async function updateStaking() {
   try {
     await app.initStaking()
     controller = new AbortController()
-    await tonapi.get(`accounts/${connectedAddressString.value}/jettons`, { signal: controller.signal }).then((res) => {
-      if (res.status == 200) {
-        app.setJettons(res?.data?.balances)
-      }
-    }).finally(() => {
-      controller = null
-    })
+    // TON disabled
   } catch (err) {
     console.log(err)
   } finally {

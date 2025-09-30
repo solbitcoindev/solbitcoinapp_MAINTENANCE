@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { host, tonapi } from '../../axios.config'
+import { host } from '../../axios.config'
 import { useTabsStore } from './tabs'
 import { getUserProfile, getWallet, getUserTimedNfts } from '@/services/user'
 import router from '@/router'
@@ -79,7 +79,22 @@ export const useAppStore = defineStore('app', {
         console.error(e)
       }
       try {
-        this.user = await getUserProfile()
+        const fetched = await getUserProfile()
+        const defaultUser = {
+          has_orbital_station: false,
+          has_hydro_station: false,
+          orbital_first_owner: false,
+          station_type: null,
+          storage_level: 0,
+          storage_limit: 0,
+          engineer_level: 0,
+          is_mining: false,
+          energy: 0,
+          power: 0,
+          overheated_until: null,
+          last_withdrawal_date: null,
+        }
+        this.user = { ...defaultUser, ...(fetched || {}) }
       } catch (e) {
         console.error(e)
       }
@@ -156,14 +171,7 @@ export const useAppStore = defineStore('app', {
       } catch (e) {
         console.error(e)
       }
-      const getPrice = await tonapi.get('rates?tokens=fBTC,kW,TON&currencies=usd')
-      if (getPrice.status == 200) {
-        this.prices = {
-          kW: getPrice.data?.rates['KW']?.prices['USD'],
-          fBTC: getPrice.data?.rates['FBTC']?.prices['USD'],
-          TON: getPrice.data?.rates['TON']?.prices['USD'],
-        }
-      }
+      // TON price fetching removed
     },
     async initUser() {
       try {
@@ -177,7 +185,22 @@ export const useAppStore = defineStore('app', {
         console.error(e)
       }
       try {
-        this.user = await getUserProfile()
+        const fetched = await getUserProfile()
+        const defaultUser = {
+          has_orbital_station: false,
+          has_hydro_station: false,
+          orbital_first_owner: false,
+          station_type: null,
+          storage_level: 0,
+          storage_limit: 0,
+          engineer_level: 0,
+          is_mining: false,
+          energy: 0,
+          power: 0,
+          overheated_until: null,
+          last_withdrawal_date: null,
+        }
+        this.user = { ...defaultUser, ...(fetched || {}) }
       } catch (e) {
         console.error(e)
       }
@@ -188,9 +211,9 @@ export const useAppStore = defineStore('app', {
       this.stations = !this.stations
         ? (await host.get('power-station-configs/'))?.data
         : this.stations
-      this.withdraw_config = this.stations?.withdraw_config
-      this.gen_config = this.stations?.gen_configs
-      this.rental_config = this.stations?.rental_config
+      this.withdraw_config = this.stations?.withdraw_config || {}
+      this.gen_config = this.stations?.gen_configs || []
+      this.rental_config = this.stations?.rental_config || {}
     },
     initScreen() {
       router.push('/')

@@ -1,5 +1,4 @@
 <script setup>
-import { useTonConnectUI } from '@townsquarelabs/ui-vue'
 import { computed, defineAsyncComponent, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { host } from '../../axios.config'
@@ -10,7 +9,7 @@ const Exit = defineAsyncComponent(() => import('@/assets/upg-modal-close.svg'))
 const { t } = useI18n()
 const app = useAppStore()
 const { tg } = useTelegram()
-const { tonConnectUI, setOptions } = useTonConnectUI()
+// TON disabled
 const emit = defineEmits(['close'])
 
 const props = defineProps({
@@ -66,12 +65,7 @@ const getTimeRemaining = (futureISO) => {
 
 
 const btnAction = () => {
-  if (props.wallet) {
-    tonConnectUI.disconnect()
-    emitClose()
-  } else {
-    emitClose()
-  }
+  emitClose()
 }
 
 const speedUp = async () => {
@@ -80,12 +74,9 @@ const speedUp = async () => {
       const res = await host.post('user-wallet-info-stars/')
       if (res.status == 200) {
         const invoiceLink = res.data?.link
-        tg.openInvoice(invoiceLink, async (status) => {
-          if (status == 'paid') {
-            app.initUser()
-            emitClose()
-          }
-        })
+        if (invoiceLink) window.open(invoiceLink, '_blank', 'noopener')
+        app.initUser()
+        emitClose()
       }
     } catch (error) {
       console.log(error)
@@ -96,12 +87,9 @@ const speedUp = async () => {
         const res = await host.post('timed-nft-stars/', { timed_nft_id: selectedNft.value?.id})
         if (res.status == 200) {
           const invoiceLink = res.data?.link
-          tg.openInvoice(invoiceLink, async (status) => {
-            if (status == 'paid') {
-              app.initUser()
-              emitClose()
-            }
-          })
+          if (invoiceLink) window.open(invoiceLink, '_blank', 'noopener')
+          app.initUser()
+          emitClose()
         }
       } catch (error) {
         console.log(error)

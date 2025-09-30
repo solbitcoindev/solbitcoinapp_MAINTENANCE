@@ -9,7 +9,7 @@ export async function getUserProfile() {
     if (e?.response?.data?.error == 'User is blocked') {
       useAppStore().setBlocked(true)
     }
-    return null
+    return {}
   }
 }
 

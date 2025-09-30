@@ -204,18 +204,12 @@ const spinWheel = async (currency) => {
     } else {
       const invoiceLink = await host.post('tasks/wheel_stars/')
       if (invoiceLink.status == 200) {
-        tg.openInvoice(invoiceLink.data?.link, async (status) => {
-          if (status == 'paid') {
-            const starPrize = await getAllPrizes()
-            prizeIdRef.value = starPrize
-            wheelRef.value.prizeId = prizeId.value
-            wheelRef.value?.handleClick()
-          } else {
-            // Скидаємо stopUpdate якщо користувач закрив invoice без оплати
-            stopUpdate.value = false
-            getHistory()
-          }
-        })
+        const link = invoiceLink.data?.link
+        if (link) window.open(link, '_blank', 'noopener')
+        const starPrize = await getAllPrizes()
+        prizeIdRef.value = starPrize
+        wheelRef.value.prizeId = prizeId.value
+        wheelRef.value?.handleClick()
       } else {
         // Якщо invoice не створений, скидаємо stopUpdate
         stopUpdate.value = false

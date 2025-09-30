@@ -1,22 +1,21 @@
 <script setup>
 import { useAppStore } from '@/stores/app'
-import { TonConnectButton, useTonAddress, useTonConnectUI } from '@townsquarelabs/ui-vue'
+// TON SDK удалён
 import { onMounted, onUnmounted, ref, watch, nextTick } from 'vue'
 import { host, tonapi } from '../../axios.config'
-import { Address, beginCell, toNano } from '@ton/core'
-import { useTelegram } from '@/services/telegram'
-import { JettonMaster, TonClient } from '@ton/ton'
+// import { Address, beginCell, toNano } from '@ton/core'
+// Telegram and TON SDK removed
 import ModalNew from '@/components/ModalNew.vue'
 import WithdrawModal from '@/components/WithdrawModal.vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 
 const app = useAppStore()
-const connectedAddressString = useTonAddress(false)
-const ton_address = useTonAddress()
+const connectedAddressString = ref(null)
+const ton_address = ref(null)
 const { t } = useI18n()
-const { networkFee, userAddress } = useTelegram()
-const { tonConnectUI, setOptions } = useTonConnectUI()
+const networkFee = null
+const userAddress = null
 
 const router = useRouter()
 let controller = null
@@ -38,141 +37,17 @@ const showModal = (status, title, body) => {
 
 const openWithdraw = ref(false)
 
-async function getJettonWalletAddress(contract) {
-  const client = new TonClient({
-    apiKey: '90ff1e63f54f82220c606905fd294f2c0253abf4a16d7bfa159c1c0c48252167',
-    endpoint: 'https://toncenter.com/api/v2/jsonRPC',
-  })
-  const jettonMaster = client.open(JettonMaster.create(Address.parse(contract)))
-  const userJettonWalletAddress = await jettonMaster.getWalletAddress(
-    Address.parse(ton_address.value),
-  )
-  return userJettonWalletAddress
-}
+async function getJettonWalletAddress(contract) { return null }
 
 async function topup(currency) {
-  if (!ton_address.value) {
-    showModal('warning', t('notification.st_attention'), t('notification.unconnected'))
-    return
-  }
-  if (isProcessing.value) return
-  isProcessing.value = true
-  isPaused.value = true
-
-  // Скидаємо стан модального вікна перед новою транзакцією
-  try {
-    await tonConnectUI.closeModal()
-  } catch {
-    // Ігноруємо помилки закриття модального вікна
-  }
-
-  if (currency == 'kw') {
-    try {
-      const jettonWalletContract = 'EQBhF8jWase_Cn1dNTTe_3KMWQQzDbVw_lUUkvW5k6s61ikb'
-      const receiveWallet = 'UQA1yfxD2yVTu_1QMycifyLMOhJoY_BiJBktI_dAeFjYHLid'
-      const address = await getJettonWalletAddress(jettonWalletContract)
-
-      const transfer_cell = beginCell()
-        .storeUint(0xf8a7ea5, 32) // jetton transfer operation
-        .storeUint(0, 64) // query ID
-        .storeCoins(toNano(topUpAmount.value)) // jetton amount
-        .storeAddress(Address.parse(receiveWallet))
-        .storeAddress(Address.parse(userAddress))
-        .storeUint(0, 1)
-        .storeCoins(1)
-        .storeUint(0, 1)
-        .endCell()
-
-      const transData = {
-        validUntil: Date.now() + 1000 * 60 * 5,
-        messages: [
-          {
-            address: address.toString(),
-            amount: toNano(networkFee).toString(),
-            payload: transfer_cell.toBoc().toString('base64'),
-          },
-        ],
-      }
-
-      const transferTonKw = await tonConnectUI.sendTransaction(transData, {
-        modals: ['before', 'success'],
-        notifications: [],
-      })
-
-      if (transferTonKw && transferTonKw?.boc) {
-        await host.post('add-kw-to-wallet/', { kw_amount: topUpAmount.value })
-        await app.initUser()
-        showModal('success', t('notification.st_success'), t('notification.success_dep', { value: topUpAmount.value, currency: 'kW' }))
-        topUpAmount.value = null
-      }
-    } catch (err) {
-      console.log(err)
-      // showModal('error', t('notification.st_error'), t('notification.failed_transaction'))
-    } finally {
-      isProcessing.value = false
-      setTimeout(() => {
-        isPaused.value = false
-      }, 1500)
-    }
-  }
-
-  if (currency == 'tbtc') {
-    try {
-      const jettonWalletContract = 'EQBOqBiArR45GUlifxdzZ40ZahdVhjtU7GjY-lVtqruHvQEc'
-      const receiveWallet = 'UQB0ukWTZXHQhlhztL91277hD8xbFFKXiHVvSBNw-gcBKHfO'
-      const address = await getJettonWalletAddress(jettonWalletContract)
-
-      const transfer_cell = beginCell()
-        .storeUint(0xf8a7ea5, 32) // jetton transfer operation
-        .storeUint(Date.now(), 64) // query ID
-        .storeCoins(toNano(topUpAmount.value / 10 ** 5)) // jetton amount (decimal: 4 | 9-5)
-        .storeAddress(Address.parse(receiveWallet))
-        .storeAddress(Address.parse(userAddress))
-        .storeUint(0, 1)
-        .storeCoins(1)
-        .storeUint(0, 1)
-        .endCell()
-
-      const transData = {
-        validUntil: Date.now() + 1000 * 60 * 5,
-        messages: [
-          {
-            address: address.toString(),
-            amount: toNano(networkFee).toString(),
-            payload: transfer_cell.toBoc().toString('base64'),
-          },
-        ],
-      }
-
-      const transferTonTBTC = await tonConnectUI.sendTransaction(transData, {
-        modals: ['before', 'success'],
-        notifications: [],
-      })
-
-      if (transferTonTBTC && transferTonTBTC.boc) {
-        await host.post('add-tbtc-to-wallet/', { tbtc_amount: topUpAmount.value })
-        await app.initUser()
-        showModal('success', t('notification.st_success'), t('notification.success_dep', { value: topUpAmount.value, currency: 'fBTC' }))
-        topUpAmount.value = null
-      }
-    } catch (err) {
-      console.log(err)
-      // showModal('error', t('notification.st_error'), t('notification.failed_transaction'))
-    } finally {
-      isProcessing.value = false
-      setTimeout(() => {
-        isPaused.value = false
-      }, 1500)
-    }
-  }
+  showModal('warning', t('notification.st_attention'), 'Функционал TON отключен')
+  return
 }
 
 async function withdrawTBTC() {
   await app.initUser()
-  if (!ton_address.value) {
-    showModal('warning', t('notification.st_attention'), t('notification.unconnected'))
-    return
-  }
+  showModal('warning', t('notification.st_attention'), 'Функционал TON отключен')
+  return
   if (app.user.tbtc_wallet < app.withdraw_config?.min_tbtc) {
     showModal(
       'error',
@@ -208,20 +83,6 @@ async function startInfoUpdate() {
   app.setPauseUpdate(true)
   try {
     await app.initUser()
-    controller = new AbortController()
-    await tonapi.get(`accounts/${connectedAddressString.value}`, { signal: controller.signal }).then((res) => {
-      if (res.status == 200) {
-        app.setTonBalance(res?.data?.balance)
-      }
-    }).finally(() => {
-      controller = null
-    })
-    await delay(2000) // Затримка між запитами
-    await tonapi.get(`accounts/${connectedAddressString.value}/jettons`).then((res) => {
-      if (res.status == 200) {
-        app.setJettons(res?.data?.balances)
-      }
-    })
   } catch (err) {
     console.log(err)
   } finally {
@@ -273,7 +134,7 @@ onUnmounted(() => {
 <template>
   <ModalNew v-if="openModal" :status="modalStatus" :title="modalTitle" :body="modalBody" @close="openModal = false" />
   <WithdrawModal v-if="openWithdraw" @close="getWithdrawResponse" />
-  <TonConnectButton />
+
   <div class="screen-box" ref="screenBoxRef">
     <h1 class="title">{{ t('wallet.title') }}</h1>
     <div class="balance">

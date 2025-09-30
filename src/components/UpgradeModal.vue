@@ -96,18 +96,13 @@ async function upgrade(params, eng_side) {
     } else {
       const invoiceLink = await host.post(`stars-engineer/`)
       if (invoiceLink.status == 200) {
-        tg.openInvoice(invoiceLink.data?.link, (status) => {
-          if (status == 'cancelled' || status == 'failed') {
-            emit('close')
-          }
-          if (status == 'paid') {
-            app.initUser()
-            emit('close', {
-              status: 'success',
-              title: t('notification.st_success'),
-              body: t('modals.upgrade_modal.engineer_hired'),
-            })
-          }
+        const link = invoiceLink.data?.link
+        if (link) window.open(link, '_blank', 'noopener')
+        await app.initUser()
+        emit('close', {
+          status: 'success',
+          title: t('notification.st_success'),
+          body: t('modals.upgrade_modal.engineer_hired'),
         })
       }
     }

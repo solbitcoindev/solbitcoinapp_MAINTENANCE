@@ -10,10 +10,10 @@ const Info = defineAsyncComponent(() => import('@/assets/white-info.svg'))
 const ArrowRight = defineAsyncComponent(() => import('@/assets/arrow-right.svg'))
 import('vue3-carousel/carousel.css')
 import { useTabsStore } from '@/stores/tabs'
-import { host, tonapi } from '@/../axios.config'
+import { host } from '@/../axios.config'
 import { useAppStore } from '@/stores/app'
 import StationSlider from '@/components/StationSlider.vue'
-import { useTonAddress } from '@townsquarelabs/ui-vue'
+// TON disabled
 import { useTelegram } from '@/services/telegram'
 import ModalNew from '@/components/ModalNew.vue'
 import MintModal from '@/components/MintModal.vue'
@@ -28,8 +28,8 @@ import { useRouter } from 'vue-router'
 const { tg, user } = useTelegram()
 const ORBITAL_STATION = 'Orbital Power Station'
 const HYDRO_STATION = 'Hydroelectric Power Station'
-const ton_address = useTonAddress()
-const connectedAddressString = useTonAddress(false)
+const ton_address = ref(null)
+const connectedAddressString = ref(null)
 
 const { t } = useI18n()
 const router = useRouter()
@@ -306,18 +306,18 @@ const getTimeRemaining = (futureISO) => {
 async function speedUpBuilding() {
   controller = new AbortController()
   const invoiceLink = orbitalStation.value.lock ?
-    await host.post(`timed-nft-stars/`, { timed_nft_id: orbitalStation.value?.data?.id }) :
+    await host.post(`timed-nft-stars/`, { timed_nft_id: orbitalStation.value?.data?.id }, { signal: controller.signal }) :
     hydroStation.value.lock ?
-      await host.post(`timed-nft-stars/`, { timed_nft_id: hydroStation.value?.data?.id }) :
-      await host.post(`speed-build-stars/`, { signal: controller.signal })
+      await host.post(`timed-nft-stars/`, { timed_nft_id: hydroStation.value?.data?.id }, { signal: controller.signal }) :
+      await host.post(`speed-build-stars/`, null, { signal: controller.signal })
   if (invoiceLink.status == 200) {
     controller = null
-    tg.openInvoice(invoiceLink.data?.link, (status) => {
-      if (status == 'paid') {
-        app.initUser()
-        showMeModal('success', t('notification.st_success'), t('notification.building_speedup'))
-      }
-    })
+    // Telegram removed: open link in new tab if present
+    const link = invoiceLink.data?.link
+    if (link) {
+      window.open(link, '_blank', 'noopener')
+    }
+    showMeModal('success', t('notification.st_success'), t('notification.building_speedup'))
   }
 }
 
@@ -361,7 +361,7 @@ const responseAfterHeat = (res) => {
 const responseHeatSwitch = async () => {
   openHeatSwitch.value = false
   controller = new AbortController()
-  await host.post('enable-station/', { signal: controller.signal }).finally(() => { controller = null })
+  await host.post('enable-station/', null, { signal: controller.signal }).finally(() => { controller = null })
   await app.init()
   openHeatCheck.value = false
 }
@@ -454,7 +454,7 @@ async function upgrade(params) {
     const tmp_storage_lvl = app.user.storage_level
     const tmp_gen_lvl = app.user.generation_level
     controller = new AbortController()
-    const res = await host.post(`upgrade-${params}/`, { signal: controller.signal })
+    const res = await host.post(`upgrade-${params}/`, null, { signal: controller.signal })
     if (res.status == 200) {
       modalStatus.value = 'success'
       modalTitle.value = t('notification.st_success')
@@ -751,9 +751,6 @@ async function startInfoUpdate() {
     app.initUser()
     // Додаємо запити до масиву, якщо умови виконуються
     if (connectedAddressString.value) {
-      promises.push(
-        tonapi.get(`accounts/${connectedAddressString.value}/nfts?collection=0:7ea4186758460f6c8bb6e6e335629e4ca8616343ef097ace424f60ebf8e55def`)
-      );
       promises.push(host.get("notifications/"));
     }
     if (!Object.keys(app?.availableNftRentals).length) {
@@ -774,11 +771,6 @@ async function startInfoUpdate() {
     // Обробляємо результати
     let resultIndex = 0;
     if (connectedAddressString.value) {
-      const nftResult = results[resultIndex++];
-      if (nftResult.status === 'fulfilled' && nftResult.value.status === 200) {
-        app.setStationsNft(nftResult.value.data?.nft_items);
-      }
-
       const notificationsResult = results[resultIndex++];
       if (notificationsResult.status === 'fulfilled' && notificationsResult.value.status === 200) {
         const isNotFound = notificationsResult.value.data?.find(el => el.notif_type == 'nft_not_found' && !el.is_read);
@@ -1960,8 +1952,9 @@ onUnmounted(() => {
         <div class="station-label-group">
           <span class="station-label">{{ app?.user?.has_orbital_station ? t(`stations.${'Orbital power plant'}`) :
             app?.user?.has_hydro_station ? t(`stations.${'Hydroelectric power plant'}`) :
-              t(`stations.${app.user?.station_type}`) }} {{ allStations.indexOf(app.user?.station_type)
-              > 3 ? "NFT" : '' }}</span>
+              (app.user?.station_type ? t(`stations.${app.user?.station_type}`) : '') }} {{ allStations.indexOf(app.user?.station_type)
+              != -1 ?
+                `/ ${allStations.indexOf(app.user?.station_type) + 1}/${allStations.length}` : '' }}</span>
           <button class="station-label-btn" v-if="
             !app.user.has_orbital_station &&
             !app.user.has_hydro_station &&

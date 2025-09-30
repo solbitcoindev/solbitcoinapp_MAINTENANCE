@@ -1,11 +1,7 @@
-import { useTelegram } from '@/services/telegram'
 import router from '@/router'
 import axios from 'axios'
 
-const { initData } = useTelegram()
 const isDev = import.meta.env.DEV
-const devToken = atob(import.meta.env.VITE_API_KEY || '') || 'test'
-const authToken = (typeof initData === 'string' && initData.length > 0) ? initData : (isDev ? devToken : '')
 
 function getCookie(name) {
 var cookieValue = null;
@@ -22,37 +18,51 @@ if (document.cookie && document.cookie != '') {
 return cookieValue;
 }
 
+const resolvedBaseURL = isDev
+  ? '/api/' // use Vite proxy in dev to keep cookies same-site
+  : ((import.meta?.env?.VITE_APP_API && import.meta.env.VITE_APP_API.trim().length > 0)
+    ? import.meta.env.VITE_APP_API
+    : 'http://100.80.213.34:8000/api/');
+
 const host = axios.create({
-  baseURL: import.meta.env.VITE_APP_API,
+  baseURL: resolvedBaseURL,
   withCredentials: true,
+  xsrfCookieName: 'csrftoken',
+  xsrfHeaderName: 'X-CSRFToken',
   headers: {
-    'X-Custom-Token': authToken,
-    'X-CSRFToken': getCookie('csrftoken')
+    'X-Requested-With': 'XMLHttpRequest',
   },
+})
+
+// Refresh CSRF token dynamically per request (after login it may change)
+host.interceptors.request.use((config) => {
+  const csrf = getCookie('csrftoken')
+  if (csrf) {
+    config.headers['X-CSRFToken'] = csrf
+  }
+  return config
 })
 
 host.interceptors.response.use(
   (response) => response,
   (error) => {
     const status = error?.response?.status
-    if (status === 401 && router?.currentRoute?.value?.path !== '/login') {
+    if ((status === 401 || status === 403) && router?.currentRoute?.value?.path !== '/login') {
       router.push('/login')
     }
     return Promise.reject(error)
   }
 )
 
-const tonapi = axios.create({
-  baseURL: "https://tonapi.io/v2/",
-  headers: {
-    'Authorization': 'Bearer AHNKO56KDTDIYGIAAAAKPVWGBLOQ2J4Z6W4ZYIP35GPCI6BSG647XSPXK6YEJHY4MTVHRFA'
-  },
+// Conditionally attach Telegram token only if present and not a dev placeholder
+// No Telegram token usage anymore
+
+// TON and external services removed
+
+// Public host without custom/CSRF headers for auth endpoints
+const hostPublic = axios.create({
+  baseURL: resolvedBaseURL,
+  withCredentials: true,
 })
 
-// AEWHUKRJ7HSUPLYAAAACMXNEUNNESVHFOG34WL5K7V2N26432DQSWNSP3FM2B7G6W4MUHKQ
-
-const toncenter = axios.create({
-  baseURL: "https://toncenter.com/api/v3/",
-})
-
-export { host, tonapi, toncenter}
+export { host, hostPublic }

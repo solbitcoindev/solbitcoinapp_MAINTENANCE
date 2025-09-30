@@ -4,8 +4,7 @@ import LineChart from './LineChart.vue';
 import InfoIcon from '@/assets/info_icon.svg'
 import asicsSheet from '@/services/data';
 import InfoModal from './InfoModal.vue';
-import { useTonAddress, useTonConnectUI } from '@townsquarelabs/ui-vue'
-import { beginCell, toNano } from '@ton/core'
+// TON disabled
 import SpecialPriceModal from './SpecialPriceModal.vue';
 import RedirectModal from './RedirectModal.vue';
 import { useAppStore } from '@/stores/app';
@@ -19,9 +18,8 @@ const props = defineProps({
 
 let controller;
 const app = useAppStore()
-const ton_address = useTonAddress()
+const ton_address = ref(null)
 const isProcessing = ref(false)
-const { tonConnectUI, setOptions } = useTonConnectUI()
 const openRedirectModal = ref(false)
 const openSpecialModal = ref(false)
 const redirectLink = ref(null)
@@ -176,10 +174,9 @@ const buyAsics = async (item, price, link, sale) => {
   }
   if (isProcessing.value) return
   isProcessing.value = true
-  if (!ton_address.value) {
-    showModal('warning', t('notification.st_attention'), t('notification.unconnected'))
-    return
-  }
+  // TON disabled
+  showModal('warning', t('notification.st_attention'), 'Функционал TON отключен')
+  return
 
   // Скидаємо стан модального вікна перед новою транзакцією
   try {
@@ -190,22 +187,6 @@ const buyAsics = async (item, price, link, sale) => {
 
   const mainCell = beginCell().storeUint(1, 32).storeUint(1, 64).storeUint(+item, 4).endCell()
   try {
-    const transactionData = {
-      validUntil: Math.floor(Date.now() / 1000) + 600,
-      messages: [
-        {
-          address: 'EQAGKlyJq1BJ0h-ACkt9fNH3OYpNZNhcg8GxVvLw6ESy2C2n',
-          amount: toNano(price + 0.1).toString(), // Convert BigInt to string
-          payload: mainCell.toBoc().toString('base64'), // Convert mainCell to base64 string
-        },
-      ],
-    }
-
-    await tonConnectUI.sendTransaction(transactionData, {
-      modals: ['before', 'success'],
-      notifications: [],
-    })
-  } catch (err) {
     console.log(err)
     showModal('error', t('notification.st_error'), t('notification.failed_transaction'))
   } finally {

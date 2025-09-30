@@ -111,12 +111,10 @@ function startCountdown(isoString) {
 const speedUp = async () => {
   const invoiceLink = await host.post(`accelerate-rent-block/`)
   if (invoiceLink.status == 200) {
-    tg.openInvoice(invoiceLink.data?.link, (status) => {
-      if (status == 'paid') {
-        app.initUser()
-        emit("close", { status: 'success', title: t('notification.st_success'), body: t('modals.rent_ban_modal.unlock_accelerated') })
-      }
-    })
+    const link = invoiceLink.data?.link
+    if (link) window.open(link, '_blank', 'noopener')
+    app.initUser()
+    emit("close", { status: 'success', title: t('notification.st_success'), body: t('modals.rent_ban_modal.unlock_accelerated') })
   }
   return
 }

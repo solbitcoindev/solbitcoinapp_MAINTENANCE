@@ -84,8 +84,7 @@ const Exit = defineAsyncComponent(() => import('@/assets/upg-modal-close.svg'))
 import { useAppStore } from '@/stores/app'
 import { defineAsyncComponent } from 'vue'
 import { host } from '../../axios.config'
-import { Address, beginCell, toNano } from '@ton/core'
-import { useTonConnectUI } from '@townsquarelabs/ui-vue'
+// import { Address, beginCell, toNano } from '@ton/core'
 import { useTelegram } from '@/services/telegram'
 import { useI18n } from 'vue-i18n'
 
@@ -93,7 +92,7 @@ const app = useAppStore()
 const { t } = useI18n()
 
 const { networkFee, userAddress } = useTelegram();
-const { tonConnectUI } = useTonConnectUI()
+// TON disabled
 
 const props = defineProps({
   kind: String,
@@ -188,7 +187,7 @@ async function confirm() {
               .storeAddress(receiveWalletAddress) // new_owner_address
               .storeAddress(Address.parse(userAddress)) // response_address
               .storeBit(0)                   // Немає custom_payload
-              .storeCoins(toNano(0.01))      // forward_amount 
+              .storeCoins(toNano(0.01))      // forward_amount
               .storeBit(0)                   // Немає forward_payload
               .endCell()
             return {
@@ -204,10 +203,7 @@ async function confirm() {
             messages: messages, // Масив із двома повідомленнями
           };
           try {
-            await tonConnectUI.sendTransaction(transData, {
-              modals: ['before', 'success'],
-              notifications: [],
-            })
+            // TON disabled
           } catch (err) {
             // Якщо користувач скасував транзакцію, не показуємо помилку
             if (err.message && err.message.includes('User rejected')) {

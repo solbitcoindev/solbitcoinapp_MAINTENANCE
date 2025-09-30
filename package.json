@@ -12,10 +12,7 @@
   },
   "dependencies": {
     "@formkit/auto-animate": "^0.8.2",
-    "@ton/core": "^0.59.1",
-    "@ton/crypto": "^3.3.0",
-    "@ton/ton": "^15.1.0",
-    "@townsquarelabs/ui-vue": "^2.0.11-beta.0",
+    
     "axios": "^1.7.9",
     "canvas-confetti": "^1.9.3",
     "chart.js": "^4.4.9",

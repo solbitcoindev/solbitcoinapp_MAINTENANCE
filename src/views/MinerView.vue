@@ -8,9 +8,8 @@ const InfoIcon = defineAsyncComponent(() => import('@/assets/white-info.svg'))
 const Cart = defineAsyncComponent(() => import('@/assets/cart.svg'))
 import { useTabsStore } from '@/stores/tabs'
 import { useAppStore } from '@/stores/app'
-import { useTelegram } from '@/services/telegram'
-import { host, tonapi } from '../../axios.config'
-import { useTonAddress, useTonConnectUI } from '@townsquarelabs/ui-vue'
+// Telegram and TonConnect removed
+import { host } from '../../axios.config'
 import { beginCell, toNano } from '@ton/core'
 import { RouterLink } from 'vue-router'
 import ModalNew from '@/components/ModalNew.vue'
@@ -31,10 +30,10 @@ const app = useAppStore()
 const all_asics = computed(() => app.getAsicsFromStorage())
 const tabs = useTabsStore()
 const { width } = useScreen()
-const { tg, user } = useTelegram()
+const tg = null
 const { t, locale } = useI18n()
-const ton_address = useTonAddress()
-const connectedAddressString = useTonAddress(false)
+const ton_address = null
+const connectedAddressString = null
 const asicsIsOpen = useTabsStore()
 const premiumActive = computed(() => new Date(app.user?.premium_sub_expires) >= new Date())
 
@@ -444,11 +443,7 @@ const buyAsics = async (item, price, link, sale, shop = true) => {
 function openAsics(side = true) {
   let opt = side == true ? true : false
   asicsIsOpen.setOpenAsicsShop(opt)
-  if (tg.platform === 'android') {
-    tg.HapticFeedback.notificationOccurred('success');
-  } else {
-    tg.HapticFeedback.impactOccurred('medium');
-  }
+  // haptic no-op since Telegram removed
   if (asicsIsOpen.category !== 'miner') {
     asicsIsOpen.setCategory('miner')
   }
@@ -458,11 +453,7 @@ function openEquip(side = true) {
   let opt = side == true ? true : false
   asicsIsOpen.setOpenAsicsShop(false)
   asicsIsOpen.setOpenEquip(opt)
-  if (tg.platform === 'android') {
-    tg.HapticFeedback.notificationOccurred('success');
-  } else {
-    tg.HapticFeedback.impactOccurred('medium');
-  }
+  // haptic no-op since Telegram removed
 }
 
 const cachedAsicNfts = ref(_.concat(app?.nfts?.filter(el => !app?.rentOutNfts?.some(item => item?.nft == el?.address) && (el?.metadata?.name?.toLowerCase()?.includes('asic') || el?.metadata?.name?.toLowerCase()?.includes('sbt'))), app?.rentedNfts))

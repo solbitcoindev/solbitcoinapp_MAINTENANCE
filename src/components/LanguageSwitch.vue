@@ -1,22 +1,16 @@
 <script setup>
 import i18n from '@/utils/i18n';
-import { useTonConnectUI } from '@townsquarelabs/ui-vue';
 import { ref, watch } from 'vue';
-
-const { tonConnectUI, setOptions } = useTonConnectUI()
 
 const curr_locale = ref(localStorage.getItem('locale'))
 
 const changeLang = () => {
   if (curr_locale.value == 'ru') {
     curr_locale.value = 'uk'
-    setOptions({ language: 'en' })
   } else if (curr_locale.value == 'uk') {
     curr_locale.value = 'en'
-    setOptions({ language: 'en' })
   } else {
     curr_locale.value = 'ru'
-    setOptions({ language: 'ru' })
   }
 }
 

@@ -461,18 +461,15 @@ async function activateBooster(booster) {
         openModal.value = true
       } else {
         const invoiceLink = res.data?.link
-        tg.openInvoice(invoiceLink, async (status) => {
-          if (status == 'paid') {
-            await app.initUser()
-            modalStatus.value = 'success'
-            modalTitle.value = t('notification.st_success')
-            modalBody.value = booster?.[`popup${loc_add.value}`].replace(
-              '{N}',
-              t('common.days', { n: +boosters_count.value[booster?.slug] })
-            )
-            openModal.value = true
-          }
-        })
+        if (invoiceLink) window.open(invoiceLink, '_blank', 'noopener')
+        await app.initUser()
+        modalStatus.value = 'success'
+        modalTitle.value = t('notification.st_success')
+        modalBody.value = booster?.[`popup${loc_add.value}`].replace(
+          '{N}',
+          t('common.days', { n: +boosters_count.value[booster?.slug] })
+        )
+        openModal.value = true
       }
     } else {
       console.log(res)
@@ -794,15 +791,13 @@ onUnmounted(() => {
                 })
                 if (res.status == 200) {
                   const invoiceLink = res.data?.link
-                  tg.openInvoice(invoiceLink, async (status) => {
-                    if (status == 'paid') {
-                      await app.initUser()
-                    }
-                  })
+                  if (invoiceLink) window.open(invoiceLink, '_blank', 'noopener')
+                  await app.initUser()
                 }
               }
               else if (paymentRadio == 'ton') {
-                tg.openLink(foreverBoosts?.[item?.slug]?.link)
+                const ln = foreverBoosts?.[item?.slug]?.link
+                if (ln) window.open(ln, '_blank', 'noopener')
                 return;
               } else {
                 activateBooster(item)
