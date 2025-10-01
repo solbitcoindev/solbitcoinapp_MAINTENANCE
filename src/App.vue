@@ -85,7 +85,14 @@ async function loadInitialData() {
   app.setLoadingProgress(0)
 
   try {
-    await app.initUser()
+    // Проверяем наличие токена перед инициализацией пользователя
+    const token = localStorage.getItem('auth_token')
+    if (token) {
+      console.log('🔄 Token found, initializing user...')
+      await app.initUser()
+    } else {
+      console.log('⚠️ No token found, skipping user initialization')
+    }
     app.setLoadingProgress(10)
     app.setLoadingProgress(25)
 

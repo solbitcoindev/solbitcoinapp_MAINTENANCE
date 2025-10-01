@@ -36,16 +36,22 @@ const host = axios.create({
 
 function getAuthToken() {
   try {
-    return localStorage.getItem('auth_token') || null
-  } catch {
+    const token = localStorage.getItem('auth_token')
+    console.log('getAuthToken() - Retrieved token:', token)
+    return token || null
+  } catch (error) {
+    console.error('getAuthToken() - Error:', error)
     return null
   }
 }
 
 function getAuthScheme() {
   try {
-    return localStorage.getItem('auth_scheme') || 'Bearer'
-  } catch {
+    const scheme = localStorage.getItem('auth_scheme') || 'Bearer'
+    console.log('getAuthScheme() - Retrieved scheme:', scheme)
+    return scheme
+  } catch (error) {
+    console.error('getAuthScheme() - Error:', error)
     return 'Bearer'
   }
 }
@@ -57,21 +63,120 @@ host.interceptors.request.use((config) => {
     config.headers['X-CSRFToken'] = csrf
   }
   const token = getAuthToken()
+  const scheme = getAuthScheme()
+  console.log('Request interceptor - Token:', token)
+  console.log('Request interceptor - Scheme:', scheme)
   if (token) {
-    const scheme = getAuthScheme()
-    config.headers['Authorization'] = `${scheme} ${token}`
+    const authHeader = `${scheme} ${token}`
+    config.headers['Authorization'] = authHeader
+    console.log('Request interceptor - Authorization header:', authHeader)
+  } else {
+    console.log('Request interceptor - No token found')
   }
+  console.log('Request interceptor - Full headers:', config.headers)
   return config
 })
 
+// --- Логика автообновления токена ---
+let isRefreshing = false
+let subscribers = []
+
+function onRefreshed(newToken) {
+  subscribers.forEach((cb) => cb(newToken))
+  subscribers = []
+}
+
+function addSubscriber(callback) {
+  subscribers.push(callback)
+}
+
 host.interceptors.response.use(
   (response) => response,
-  (error) => {
+  async (error) => {
+    const originalRequest = error.config
     const status = error?.response?.status
-    if ((status === 401 || status === 403) && router?.currentRoute?.value?.path !== '/login') {
-      router.push('/login')
+
+    // Если это не 401 или уже пробовали рефрешить → выбрасываем
+    if (status !== 401 || originalRequest._retry) {
+      // Проверяем специфические ошибки
+      const isUserNotFound = error?.response?.data?.code === 'user_not_found' ||
+                            error?.response?.data?.detail === 'User not found'
+      const isInvalidToken = error?.response?.data?.code === 'token_not_valid' ||
+                            error?.response?.data?.detail?.includes('token') ||
+                            error?.response?.data?.detail?.includes('authentication')
+
+      // Обрабатываем только критические ошибки аутентификации
+      const isCriticalAuthError = status === 401 || (status === 403 && isInvalidToken)
+
+      if (isUserNotFound) {
+        // user_not_found НЕ является критической ошибкой - не очищаем токены
+        console.log('User not found - this may be a server-side issue, not clearing tokens:', error?.response?.data)
+      } else if (isCriticalAuthError && router?.currentRoute?.value?.path !== '/login') {
+        console.log('Critical auth error, clearing tokens and redirecting to login:', status, error?.response?.data)
+        localStorage.removeItem('auth_token')
+        localStorage.removeItem('refresh_token')
+        localStorage.removeItem('auth_scheme')
+        router.push('/login')
+      } else {
+        // Для остальных ошибок просто логируем
+        console.log('Non-critical error:', status, error?.response?.data)
+      }
+      return Promise.reject(error)
     }
-    return Promise.reject(error)
+
+    originalRequest._retry = true
+
+    if (isRefreshing) {
+      // Ждём пока токен обновится
+      return new Promise((resolve) => {
+        addSubscriber((newToken) => {
+          originalRequest.headers.Authorization = `Bearer ${newToken}`
+          resolve(host(originalRequest))
+        })
+      })
+    }
+
+    isRefreshing = true
+
+    try {
+      const refreshToken = localStorage.getItem('refresh_token')
+      if (!refreshToken) throw new Error('No refresh token')
+
+      const { data } = await hostPublic.post('auth/token/refresh/', {
+        refresh: refreshToken,
+      })
+
+      const newToken = data.access
+      localStorage.setItem('auth_token', newToken)
+      localStorage.setItem('auth_scheme', 'Bearer')
+
+      // Обновляем заголовки глобально
+      host.defaults.headers.common['Authorization'] = `Bearer ${newToken}`
+
+      // Будим всех, кто ждал
+      onRefreshed(newToken)
+
+      // Обновляем заголовок оригинального запроса
+      originalRequest.headers.Authorization = `Bearer ${newToken}`
+
+      // Повторяем оригинальный запрос
+      return host(originalRequest)
+    } catch (err) {
+      // refresh не сработал → чистим
+      console.log('Token refresh failed, clearing tokens:', err)
+      // Очищаем токены при неудачном обновлении
+      localStorage.removeItem('auth_token')
+      localStorage.removeItem('refresh_token')
+      localStorage.removeItem('auth_scheme')
+
+      // Редирект на логин
+      if (router?.currentRoute?.value?.path !== '/login') {
+        router.push('/login')
+      }
+      return Promise.reject(err)
+    } finally {
+      isRefreshing = false
+    }
   }
 )
 
@@ -94,11 +199,8 @@ hostPublic.interceptors.request.use((config) => {
   if (csrf) {
     config.headers['X-CSRFToken'] = csrf
   }
-  const token = getAuthToken()
-  if (token) {
-    const scheme = getAuthScheme()
-    config.headers['Authorization'] = `${scheme} ${token}`
-  }
+  // НЕ добавляем токен авторизации для публичных запросов (login, register)
+  // Это может мешать логину с недействительным токеном
   return config
 })
 

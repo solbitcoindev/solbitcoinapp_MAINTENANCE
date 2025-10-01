@@ -64,9 +64,13 @@ export const useAppStore = defineStore('app', {
     },
     async init() {
       try {
+        console.log('🔄 App store: Getting roadmap items...')
         this.roadmap = (await host.get('roadmap-items/'))?.data
+        console.log('✅ App store: Roadmap items received:', this.roadmap)
       } catch (e) {
-        console.error(e)
+        console.error('❌ App store: Error getting roadmap:', e)
+        console.error('❌ Roadmap response data:', e?.response?.data)
+        console.error('❌ Roadmap response status:', e?.response?.status)
       }
       try {
         this.wallet_info = await getWallet()
@@ -174,10 +178,21 @@ export const useAppStore = defineStore('app', {
       // TON price fetching removed
     },
     async initUser() {
+      console.log('🚀 App store: initUser() started')
+
+      // Проверяем наличие токена перед инициализацией
+      const token = localStorage.getItem('auth_token')
+      if (!token) {
+        console.log('⚠️ No auth token found, skipping user initialization')
+        return
+      }
+
       try {
+        console.log('🔄 App store: Getting wallet info...')
         this.wallet_info = await getWallet()
+        console.log('🔄 App store: Wallet info received:', this.wallet_info)
       } catch (e) {
-        console.error(e)
+        console.error('❌ App store: Error getting wallet:', e)
       }
       try {
         this.timed_nfts = await getUserTimedNfts()
@@ -202,18 +217,38 @@ export const useAppStore = defineStore('app', {
         }
         this.user = { ...defaultUser, ...(fetched || {}) }
       } catch (e) {
-        console.error(e)
+        console.error('❌ App store: Error getting user profile:', e)
+        // Устанавливаем дефолтные значения пользователя при ошибке
+        this.user = {
+          has_orbital_station: false,
+          has_hydro_station: false,
+          orbital_first_owner: false,
+          station_type: null,
+          storage_level: 0,
+          storage_limit: 0,
+          engineer_level: 0,
+          is_mining: false,
+          energy: 0,
+          power: 0,
+          overheated_until: null,
+          last_withdrawal_date: null,
+        }
       }
       this.score = this.user?.energy || 0
       this.power = this.user?.power || 0
       this.storage = this.user?.storage || 0
       this.isMining = !!this.user?.is_mining
-      this.stations = !this.stations
-        ? (await host.get('power-station-configs/'))?.data
-        : this.stations
-      this.withdraw_config = this.stations?.withdraw_config || {}
-      this.gen_config = this.stations?.gen_configs || []
-      this.rental_config = this.stations?.rental_config || {}
+
+      try {
+        this.stations = !this.stations
+          ? (await host.get('power-station-configs/'))?.data
+          : this.stations
+        this.withdraw_config = this.stations?.withdraw_config || {}
+        this.gen_config = this.stations?.gen_configs || []
+        this.rental_config = this.stations?.rental_config || {}
+      } catch (e) {
+        console.error('❌ App store: Error getting station configs:', e)
+      }
     },
     initScreen() {
       router.push('/')
