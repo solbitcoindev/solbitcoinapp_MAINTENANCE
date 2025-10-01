@@ -21,6 +21,9 @@ function customRule(choice, choicesLength) {
   return choicesLength < 4 ? 2 : 3;
 }
 
+// Feature flag: force a fixed locale across the app. Set to null to enable dynamic detection again.
+const FORCE_LOCALE = 'en'
+
 const getLocale = () => {
   // Check localStorage first
   const storedLocale = localStorage.getItem('locale')
@@ -39,9 +42,17 @@ const getLocale = () => {
   return selectedLocale
 }
 
+// If forcing locale, persist it so UI elements reading localStorage stay consistent
+if (FORCE_LOCALE) {
+  localStorage.setItem('locale', FORCE_LOCALE)
+  localStorage.setItem('locale_locked', 'true')
+} else {
+  localStorage.removeItem('locale_locked')
+}
+
 const i18n = createI18n({
   legacy: false,
-  locale: getLocale(),
+  locale: FORCE_LOCALE || getLocale(),
   fallbackLocale: 'en',
   messages: {
     en,

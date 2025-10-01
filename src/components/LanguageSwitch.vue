@@ -3,8 +3,10 @@ import i18n from '@/utils/i18n';
 import { ref, watch } from 'vue';
 
 const curr_locale = ref(localStorage.getItem('locale'))
+const locale_locked = ref(localStorage.getItem('locale_locked') === 'true')
 
 const changeLang = () => {
+  if (locale_locked.value) return
   if (curr_locale.value == 'ru') {
     curr_locale.value = 'uk'
   } else if (curr_locale.value == 'uk') {
@@ -22,7 +24,7 @@ watch(curr_locale, () => {
 </script>
 
 <template>
-  <div class="lang-switch" :class="curr_locale" @click="changeLang">
+  <div class="lang-switch" :class="curr_locale" @click="changeLang" :title="locale_locked ? 'Language locked' : ''">
     {{ curr_locale.toUpperCase() == 'UK' ? 'UA' : curr_locale.toUpperCase() }}
   </div>
 </template>

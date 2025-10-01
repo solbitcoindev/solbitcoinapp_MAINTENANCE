@@ -1,7 +1,7 @@
 import router from '@/router'
 import axios from 'axios'
 
-const isDev = import.meta.env.DEV
+// const isDev = import.meta.env.DEV
 
 function getCookie(name) {
 var cookieValue = null;
@@ -18,11 +18,18 @@ if (document.cookie && document.cookie != '') {
 return cookieValue;
 }
 
-const resolvedBaseURL = isDev
-  ? '/api/' // use Vite proxy in dev to keep cookies same-site
-  : ((import.meta?.env?.VITE_APP_API && import.meta.env.VITE_APP_API.trim().length > 0)
-    ? import.meta.env.VITE_APP_API
-    : 'http://100.80.213.34:8000/api/');
+const resolvedBaseURL = ((import.meta?.env?.VITE_APP_API && import.meta.env.VITE_APP_API.trim().length > 0)
+  ? import.meta.env.VITE_APP_API
+  : '/api/');
+
+try {
+  console.log('API base URL resolved to:', resolvedBaseURL)
+  if (typeof window !== 'undefined') {
+    window.API_BASE = resolvedBaseURL
+  }
+} catch (e) {
+  console.log('Failed to expose API_BASE:', e?.message)
+}
 
 const host = axios.create({
   baseURL: resolvedBaseURL,
@@ -33,6 +40,12 @@ const host = axios.create({
     'X-Requested-With': 'XMLHttpRequest',
   },
 })
+
+try {
+  console.log('Axios host created with baseURL:', host?.defaults?.baseURL)
+} catch (e) {
+  console.log('Failed to log host baseURL:', e?.message)
+}
 
 function getAuthToken() {
   try {
@@ -97,7 +110,14 @@ host.interceptors.response.use(
     const status = error?.response?.status
 
     // Если это не 401 или уже пробовали рефрешить → выбрасываем
-    if (status !== 401 || originalRequest._retry) {
+    // Исключение: 403 с ошибкой невалидного токена тоже считаем критичной и обрабатываем ниже
+    const isInvalid403 = status === 403 && (
+      error?.response?.data?.code === 'token_not_valid' ||
+      error?.response?.data?.detail?.includes('token') ||
+      error?.response?.data?.detail?.includes('authentication')
+    )
+
+    if ((status !== 401 && !isInvalid403) || originalRequest._retry) {
       // Проверяем специфические ошибки
       const isUserNotFound = error?.response?.data?.code === 'user_not_found' ||
                             error?.response?.data?.detail === 'User not found'

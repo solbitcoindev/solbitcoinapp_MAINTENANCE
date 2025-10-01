@@ -46,21 +46,33 @@ export async function loginWithIdentifierPassword(identifier, password) {
 
     console.log('Login response data:', data)
 
-    // Анализируем токен если он есть
+    // Анализируем токен и формируем унифицированный ответ вида:
+    // { refresh: string, access: string, user_id: number }
+    let derivedUserId = null
     if (data?.access) {
       try {
-        const tokenParts = data.access.split('.');
+        const tokenParts = data.access.split('.')
         if (tokenParts.length === 3) {
-          const payload = JSON.parse(atob(tokenParts[1]));
+          const payloadObj = JSON.parse(atob(tokenParts[1]))
+          derivedUserId = payloadObj.user_id || payloadObj.sub || payloadObj.id || null
           console.log('🔍 Анализ полученного токена:')
-          console.log('- User ID в токене:', payload.user_id || payload.sub || payload.id);
-          console.log('- Username в токене:', payload.username);
-          console.log('- Email в токене:', payload.email);
-          console.log('- Токен истекает:', new Date(payload.exp * 1000).toLocaleString());
+          console.log('- User ID в токене:', derivedUserId)
+          console.log('- Username в токене:', payloadObj.username)
+          console.log('- Email в токене:', payloadObj.email)
+          if (payloadObj.exp) {
+            console.log('- Токен истекает:', new Date(payloadObj.exp * 1000).toLocaleString())
+          }
         }
       } catch (error) {
-        console.log('Ошибка при анализе токена:', error);
+        console.log('Ошибка при анализе токена:', error)
       }
+    }
+
+    // Обеспечиваем обязательные поля в возвращаемых данных
+    const normalized = {
+      access: data?.access || data?.token || null,
+      refresh: data?.refresh || null,
+      user_id: data?.user_id ?? derivedUserId ?? null,
     }
 
     // Финальная проверка localStorage
@@ -70,7 +82,7 @@ export async function loginWithIdentifierPassword(identifier, password) {
     console.log('- auth_scheme:', localStorage.getItem('auth_scheme'))
 
     console.log('=== LOGIN END ===')
-    return data
+    return normalized
   } catch (error) {
     console.error('=== LOGIN ERROR ===')
     console.error('Error details:', error)
@@ -110,6 +122,38 @@ export async function refreshToken() {
   }
 
   return data
+}
+
+// --- Периодическое обновление access токена каждые 5 минут ---
+let refreshIntervalId = null
+
+export function startTokenAutoRefresh() {
+  // Уже запущено
+  if (refreshIntervalId) return
+
+  const REFRESH_EVERY_MS = 5 * 60 * 1000 // 5 минут
+
+  const safeRefresh = async () => {
+    try {
+      const hasRefresh = !!localStorage.getItem('refresh_token')
+      if (!hasRefresh) return
+      await refreshToken()
+    } catch (e) {
+      // Если refresh упал, ничего не делаем здесь: перехватчик обработает редирект/очистку
+      console.warn('Periodic refresh failed:', e?.response?.data || e?.message)
+    }
+  }
+
+  // Немедленная попытка после старта приложения, чтобы продлить сессию
+  safeRefresh()
+  refreshIntervalId = setInterval(safeRefresh, REFRESH_EVERY_MS)
+}
+
+export function stopTokenAutoRefresh() {
+  if (refreshIntervalId) {
+    clearInterval(refreshIntervalId)
+    refreshIntervalId = null
+  }
 }
 
 // --- Регистрация ---

@@ -245,9 +245,7 @@ onUnmounted(() => {
         <!-- <div class="questions" @click="tg?.openTelegramLink('https://t.me/tBTCapp_bot')">?</div> -->
         <div class="questions" @click="showTutorial = true">?</div>
         <!-- <LanguageSwitch /> -->
-        <button class="user-btn" @click="(async () => { try { await logout(); router.push('/login') } catch (_) {} })()">
-          <img src="@/assets/maintenance.png" alt="user" width="20" height="20" />
-        </button>
+        <button class="questions logout-btn" @click="(async () => { try { await logout(); router.push('/login') } catch (_) {} })()">Logout</button>
       </div>
       <div class="second-row-panel">
         <div class="energizer" :class="{ active: tabs.category === 'energizer' }" @click="showSection('energizer')">
@@ -468,6 +466,17 @@ onUnmounted(() => {
   width: 40px;
   height: 40px;
   min-width: 40px;
+}
+
+.logout-btn {
+  border-radius: 50px;
+  width: auto;
+  min-width: 40px;
+  height: 40px;
+  padding: 0 12px;
+  line-height: 1;
+  font-size: 14px;
+  font-weight: 700;
 }
 
 .first-row-panel {
