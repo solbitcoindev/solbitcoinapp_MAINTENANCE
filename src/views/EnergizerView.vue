@@ -571,11 +571,25 @@ const conditionsToMint = computed(() => {
 
 const premiumActive = computed(() => new Date(app.user?.premium_sub_expires) >= new Date())
 
+// TEMP FEATURE FLAG: Allow tapping station without connected wallet
+// Set to false to restore original behavior requiring wallet for taps
+const allowTapWithoutWallet = true
+
+// TEMP FEATURE FLAG: Haptics (vibration) on tap
+// Set to true to re-enable haptics in Telegram WebApp environment
+const enableHaptics = false
+
 async function increment(event) {
-  if (!ton_address.value) {
+  // If temporary flag is disabled and wallet is not connected, block tapping (original behavior)
+  if (!allowTapWithoutWallet && !ton_address.value) {
     showMeModal('warning', t('notification.st_attention'), t('notification.unconnected'))
     return
   }
+  // Original wallet check preserved for quick rollback:
+  // if (!ton_address.value) {
+  //   showMeModal('warning', t('notification.st_attention'), t('notification.unconnected'))
+  //   return
+  // }
   if (app.user?.building_until && getTimeRemaining(app.user?.building_until).remain > 0) return
   if (!unlockedWallet.value.bool) return
   if (orbitalStation.value.lock) return
@@ -602,9 +616,20 @@ async function increment(event) {
   // Беремо лише перший дотик
   const touch = event.touches[0]
   const rect = img.value.getBoundingClientRect()
-  const additionalTap = (app.user?.kw_per_tap + app.stations?.eng_configs?.find(el => el?.level == getWorkers.value?.all)?.tap_power - app?.stations?.eng_configs?.find(el => el?.level == getWorkers.value?.simple)?.tap_power)
-  const tapValue = +(additionalTap * ((app?.user?.has_silver_sbt && app?.user?.has_silver_sbt_nft) ? 1.05 : ((app?.user?.has_gold_sbt && app?.user?.has_gold_sbt_nft) || premiumActive.value) ? 1.1 : 1)).toFixed(4) || 0
-  tg.HapticFeedback.impactOccurred('heavy')
+  const baseTap = app.user?.kw_per_tap ?? 0
+  const allWorkersPower = app.stations?.eng_configs?.find(el => el?.level == getWorkers.value?.all)?.tap_power ?? 0
+  const simpleWorkersPower = app?.stations?.eng_configs?.find(el => el?.level == getWorkers.value?.simple)?.tap_power ?? 0
+  const additionalTap = baseTap + allWorkersPower - simpleWorkersPower
+  const multiplier = (app?.user?.has_silver_sbt && app?.user?.has_silver_sbt_nft)
+    ? 1.05
+    : (((app?.user?.has_gold_sbt && app?.user?.has_gold_sbt_nft) || premiumActive.value) ? 1.1 : 1)
+  const tapRaw = additionalTap * multiplier
+  const safeTapRaw = Number.isFinite(tapRaw) ? tapRaw : 0
+  const tapValue = +safeTapRaw.toFixed(4)
+  const tapValueDisplay = safeTapRaw.toFixed(3)
+  if (enableHaptics && tg?.HapticFeedback?.impactOccurred) {
+    tg.HapticFeedback.impactOccurred('heavy')
+  }
 
   // Оптимістичний UI - одразу показуємо зміни
   if (!isOverheated) {
@@ -613,7 +638,7 @@ async function increment(event) {
     const plusOne = document.createElement('div')
     plusOne.classList.add('plus-one')
     plusOne.style.position = 'absolute'
-    plusOne.textContent = `+${tapValue}`
+    plusOne.textContent = `+${tapValueDisplay}`
     plusOne.style.zIndex = 1000
     plusOne.style.left = `${touch.clientX}px`
     plusOne.style.top = `${touch.clientY - rect.top * 1.1}px`

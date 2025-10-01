@@ -162,3 +162,26 @@ export async function register({ username, email, password, password2 }) {
   const { data } = await hostPublic.post('auth/register/', payload)
   return data
 }
+
+// --- Подтверждение email / запрос кода подтверждения ---
+// Если передан только email → сервер отправит код на почту
+// Если передан email и code → сервер подтвердит email
+export async function confirmEmail({ email, code }) {
+  const payload = { email }
+  if (code) payload.code = code
+  const { data } = await hostPublic.post('auth/confirm-email/', payload)
+  return data
+}
+
+// --- Запросить отправку кода на email ---
+// Некоторые бэкенды используют тот же endpoint, но требуют только email.
+// Если сервер вернёт 400 с ошибкой "Code is required", это значит, что отправка писем не настроена.
+export async function requestEmailCode(email) {
+  try {
+    const { data } = await hostPublic.post('auth/confirm-email/', { email })
+    return data
+  } catch (error) {
+    // Пробрасываем как есть для обработки в UI
+    throw error
+  }
+}

@@ -469,7 +469,7 @@
   "preloader": {
     "slider": {
       "energizer": "Energizer: Manage power plants",
-      "miner": "Miner: Mine your Bitcoin on TON - fBTC",
+      "miner": "Miner: Mine your Bitcoin on Solana - sBTC",
       "investor": "Investor: Earn from those who earn"
     },
     "agent": "Security Agent",

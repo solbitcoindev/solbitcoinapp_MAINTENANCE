@@ -141,7 +141,7 @@ watch(() => app.loadingProgress, () => {})
   <div class="loader" :class="{ blocked: app?.blocked, maintenance: TECH_MAINTENANCE, backdrop: props.asBackdrop }">
     <header :style="app?.blocked || TECH_MAINTENANCE ? 'z-index: -1;' : ''">
       <Logo width="90px" />
-      <h1>TonBitcoin Mine</h1>
+      <h1>SolBitcoin Mine</h1>
       <div class="roadmap">
         <ul class="roadmap-container" @scroll="scrollHandler">
           <li class="roadmap-item" v-for="(item, index) in app?.roadmap" :key="index" :style="{

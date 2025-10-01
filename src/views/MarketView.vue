@@ -103,7 +103,7 @@ onUnmounted(() => {
       <div class="item">
         <span class="comm">{{ t('common.comming') }}</span>
         <div class="label-group" style="filter: blur(3px); opacity: 0.5">
-          <span class="label-text">{{ t('market.rate', { pair: "kW/TON" }) }}
+          <span class="label-text">{{ t('market.rate', { pair: "kW/SOL" }) }}
             <DeDust :width="14" /> DeDust
           </span>
         </div>
@@ -121,7 +121,7 @@ onUnmounted(() => {
       </div>
       <div class="item">
         <div class="label-group">
-          <span class="label-text">{{ t('market.rate', { pair: "kW/TON" }) }}
+          <span class="label-text">{{ t('market.rate', { pair: "kW/SOL" }) }}
             <Stonfi :width="14" />Stonfi
           </span>
         </div>
@@ -142,7 +142,7 @@ onUnmounted(() => {
         <div class="label-group">
           <span class="comm">{{ t('common.comming') }}</span>
           <span class="label-text" style="filter: blur(3px); opacity: 0.5">
-            {{ t('market.rate', { pair: "tBTC/TON" }) }}
+            {{ t('market.rate', { pair: "sBTC/SOL" }) }}
             <DeDust :width="14" /> DeDust
           </span>
         </div>
@@ -159,7 +159,7 @@ onUnmounted(() => {
       </div>
       <div class="item">
         <div class="label-group">
-          <span class="label-text">{{ t('market.rate', { pair: "fBTC/TON" }) }}
+          <span class="label-text">{{ t('market.rate', { pair: "sBTC/SOL" }) }}
             <Stonfi :width="14" />Stonfi
           </span>
         </div>
@@ -178,14 +178,14 @@ onUnmounted(() => {
           'https://www.geckoterminal.com/ton/pools/EQDRJ6wZJeaYYcR3FrqaShDgV2SyDtKBwoGI_wChiTrXL9mr',
         )
         ">
-        {{ t('market.look_chart_btn', { pair: "fBTC/TON" }) }}
+        {{ t('market.look_chart_btn', { pair: "sBTC/SOL" }) }}
       </button>
       <button class="view-btn" @click="
         direct(
           'https://www.geckoterminal.com/ton/pools/EQAHxCJBgyH8aXBizy3zLnHfZPYBQ4DAlkVXYZ3yrKNHcrX2',
         )
         ">
-        {{ t('market.look_chart_btn', { pair: "kW/TON" }) }}
+        {{ t('market.look_chart_btn', { pair: "kW/SOL" }) }}
       </button>
       <div class="item comming">
         <span>{{ t('market.more_dex') }}</span>
