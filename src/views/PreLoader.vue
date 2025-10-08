@@ -12,7 +12,7 @@ import { useRouter } from 'vue-router'
 const IconDone = defineAsyncComponent(() => import('@/assets/done.svg'))
 const IconWait = defineAsyncComponent(() => import('@/assets/wait.svg'))
 const IconComming = defineAsyncComponent(() => import('@/assets/comming.svg'))
-const Logo = defineAsyncComponent(() => import('@/assets/fBTC.svg'))
+const Logo = defineAsyncComponent(() => import('@/assets/sBTC.svg'))
 
 const props = defineProps({
   asBackdrop: { type: Boolean, default: false },

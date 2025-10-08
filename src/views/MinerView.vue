@@ -739,7 +739,7 @@ onUnmounted(() => {
                   : asicItem?.hash_rate + ` ${t('common.per_s', { value: 'Mh' })}`
               }}</span>
             <span>{{ width > 345 ? t('asic_shop.mining') : t('asic_shop.mining').slice(0, 1) +
-              t('asic_shop.mining').slice(-2, -1) }} {{ asicItem?.speed }} {{ t('common.per_d', { value: 'fBTC' })
+              t('asic_shop.mining').slice(-2, -1) }} {{ asicItem?.speed }} {{ t('common.per_d', { value: 'sBTC' })
               }}</span>
             <span>{{ width > 345 ? t('asic_shop.consumption') : t('asic_shop.consumption').slice(0, 1) +
               t('asic_shop.consumption').slice(-2, -1) }} {{ asicItem?.consumption }} {{ t('common.per_h', {
@@ -901,13 +901,13 @@ onUnmounted(() => {
     <div class="currencies">
       <div class="ton currency">
         <!-- <Ton :width="22" :height="22" /> -->
-        <img src="@/assets/TON.png" width="22px" height="22px" />
+        <img src="@/assets/SOL.png" width="22px" height="22px" />
         <span>{{ (app?.tonBalance / 10 ** 9).toFixed(3) || 0 }}</span>
       </div>
       <RouterLink to="/wallet" @click="setNav('wallet')">
         <div class="coin currency">
           <!-- <TonBitcoin :width="22" :height="22" /> -->
-          <img src="@/assets/fBTC.webp" width="22px" height="22px" />
+          <img src="@/assets/sBTC.webp" width="22px" height="22px" />
           <span>{{ +app?.user?.tbtc_wallet?.toFixed(2) || 0 }}</span>
         </div>
       </RouterLink>
@@ -979,7 +979,7 @@ onUnmounted(() => {
       <div class="item">
         <div class="item-grouping">
           <div class="grid-item-text">
-            <span class="data"> <img src="@/assets/fBTC.webp" width="10px" height="10px" />{{ minedTokens }}</span>
+            <span class="data"> <img src="@/assets/sBTC.webp" width="10px" height="10px" />{{ minedTokens }}</span>
             <span class="desc">{{ t('miner.mined') }}</span>
           </div>
         </div>
@@ -1030,7 +1030,7 @@ onUnmounted(() => {
           <img src="@/assets/mining_speed_new.webp" style="width: 46px; height: 46px" />
           <div class="grid-item-text">
             <span class="data">{{ +(+app.user?.total_mining_speed - +app.user?.rent_total_mining_speed_minus +
-              rentedPlusSpeed)?.toFixed(2) || 0 }} {{ t('common.per_h', { value: 'fBTC' }) }}</span>
+              rentedPlusSpeed)?.toFixed(2) || 0 }} {{ t('common.per_h', { value: 'sBTC' }) }}</span>
             <span class="desc">{{ t('miner.mining_speed') }}</span>
           </div>
         </div>

@@ -140,10 +140,10 @@ onUnmounted(() => {
     <div class="balance">
       <div class="ton">
         <div class="left-side">
-          <img src="@/assets/TON.png" width="35px" height="35px" />
+          <img src="@/assets/SOL.png" width="35px" height="35px" />
           <div class="grouping">
-            <h2 class="label">Toncoin</h2>
-            <span class="price">{{ app?.tonBalance / 10 ** 9 }} TON</span>
+            <h2 class="label">SOL</h2>
+            <span class="price">{{ app?.tonBalance / 10 ** 9 }} SOL</span>
           </div>
         </div>
         <span class="current-val">{{ +(+(app?.tonBalance / 10 ** 9) * +(app.prices?.['TON'] || 0)).toFixed(2) }}
@@ -151,16 +151,16 @@ onUnmounted(() => {
       </div>
       <div class="tbit">
         <div class="left-side">
-          <img src="@/assets/fBTC.webp" width="35px" height="35px" />
+          <img src="@/assets/sBTC.webp" width="35px" height="35px" />
           <div class="grouping">
-            <h2 class="label">TonBitcoin (Fork)</h2>
+            <h2 class="label">SolBitcoin</h2>
             <span class="price">{{
               app.jettons?.find((el) => el?.jetton?.symbol == 'fBTC')
                 ? app.jettons.find((el) => el.jetton.symbol == 'fBTC')?.balance /
                 10 ** app.jettons.find((el) => el.jetton.symbol == 'fBTC')?.jetton.decimals
                 : '0'
             }}
-              fBTC</span>
+              sBTC</span>
           </div>
         </div>
         <span class="current-val">{{
@@ -204,7 +204,7 @@ onUnmounted(() => {
       <h3>{{ t('wallet.topup_title') }}</h3>
       <div class="switch">
         <input v-model="isChecked" label="kW" type="radio" id="kw" name="currency" value="kw" checked />
-        <input v-model="isChecked" label="fBTC" type="radio" id="tbtc" name="currency" value="tbtc" />
+        <input v-model="isChecked" label="sBTC" type="radio" id="tbtc" name="currency" value="tbtc" />
       </div>
       <div class="topup-form">
         <input v-model="topUpAmount" type="text" inputmode="decimal" :placeholder="t('wallet.topup_placeholder')"
@@ -217,8 +217,8 @@ onUnmounted(() => {
       <div class="grouping">
         <div class="tbit">
           <div class="left-side">
-            <img src="@/assets/fBTC.webp" width="40px" height="40px" />
-            <h2 class="amount">{{ +(+app.user.tbtc_wallet).toFixed(2) || 0 }} fBTC</h2>
+            <img src="@/assets/sBTC.webp" width="40px" height="40px" />
+            <h2 class="amount">{{ +(+app.user.tbtc_wallet).toFixed(2) || 0 }} sBTC</h2>
           </div>
           <button @click="() => {
             // modalStatus = 'warning'

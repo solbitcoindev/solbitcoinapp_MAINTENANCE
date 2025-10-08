@@ -254,11 +254,11 @@ onUnmounted(() => {
         </div>
         <div class="miner" :class="{ active: tabs.category === 'miner' }" @click="showSection('miner')">
           <span class="label">{{ t('general.top_nav.miner') }}</span>
-          <span class="points">+{{ StatMiner }} {{ t('common.per_h', { value: 'fBTC' }) }}</span>
+          <span class="points">+{{ StatMiner }} {{ t('common.per_h', { value: 'sBTC' }) }}</span>
         </div>
         <div class="investor" :class="{ active: tabs.category === 'investor' }" @click="showSection('investor')">
           <span class="label">{{ t('general.top_nav.investor') }}</span>
-          <span class="points">+{{ StatInvestor }} {{ t('common.per_d', { value: 'fBTC' }) }}</span>
+          <span class="points">+{{ StatInvestor }} {{ t('common.per_d', { value: 'sBTC' }) }}</span>
         </div>
       </div>
     </div>
