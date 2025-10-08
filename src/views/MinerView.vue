@@ -706,7 +706,7 @@ onUnmounted(() => {
     <div v-if="asicsIsOpen.openAsicShop" class="asics-shop">
       <div class="top-panel">
         <div class="ton">
-          <img src="@/assets/TON.png" width="22px" height="22px" />
+          <img src="@/assets/SOL.png" width="22px" height="22px" />
           <span class="amount">{{ (app?.tonBalance / 10 ** 9).toFixed(3) || 0 }}</span>
         </div>
         <h1>{{ t('asic_shop.title') }}</h1>
@@ -751,12 +751,12 @@ onUnmounted(() => {
             :disabled="!asicItem?.shop">
             <span>{{ t('asic_shop.buy_asic') }}</span>
             <span class="price" :class="{ saleprice: asicItem?.new_price }">
-              <img src="@/assets/TON.png" width="14px" height="14px" />
+              <img src="@/assets/SOL.png" width="14px" height="14px" />
               {{ asicItem?.price }}
             </span>
             <div v-if="asicItem?.perc" class="sale-perc">-{{ asicItem?.perc }}%</div>
             <div v-if="asicItem?.new_price" class="sale-newprice">
-              <img src="@/assets/TON.png" width="12px" height="12px" />
+              <img src="@/assets/SOL.png" width="12px" height="12px" />
               {{ asicItem?.new_price }}
             </div>
           </button>

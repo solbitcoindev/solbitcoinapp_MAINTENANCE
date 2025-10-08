@@ -956,7 +956,7 @@ onUnmounted(() => {
           </div>
           <div class="coin currency">
             <!-- <TonBitcoin :width="22" :height="22" /> -->
-            <img src="@/assets/fBTC.webp" width="22px" height="22px" />
+            <img src="@/assets/sBTC.webp" width="22px" height="22px" />
             <span>{{ +(+app.user.tbtc_wallet).toFixed(2) || 0 }}</span>
           </div>
           <div class="energy currency">
@@ -1198,7 +1198,7 @@ onUnmounted(() => {
                   }}</span>
                 </div>
                 <div class="flex items-center justify-center gap-1">
-                  <img src="@/assets/fBTC.webp" v-if="
+                  <img src="@/assets/sBTC.webp" v-if="
                     app.stations?.storage_configs?.find(
                       (el) =>
                         el?.station_type == app.user?.station_type &&
@@ -1257,7 +1257,7 @@ onUnmounted(() => {
                   }}</span>
                 </div>
                 <div class="flex items-center justify-center gap-1">
-                  <img src="@/assets/fBTC.webp" v-if="
+                  <img src="@/assets/sBTC.webp" v-if="
                     app.stations?.storage_configs?.find(
                       (el) =>
                         el?.station_type ==
@@ -1435,7 +1435,7 @@ onUnmounted(() => {
                   }}</span>
                 </div>
                 <div class="flex items-center justify-center gap-1">
-                  <img src="@/assets/fBTC.webp" v-if="
+                  <img src="@/assets/sBTC.webp" v-if="
                     app.stations?.gen_configs?.find(
                       (el) =>
                         el?.station_type == app.user?.station_type &&
@@ -1652,7 +1652,7 @@ onUnmounted(() => {
             <span>{{ +(+app?.tonBalance / 10 ** 9).toFixed(2) || 0 }}</span>
           </div>
           <div class="coin currency">
-            <img src="@/assets/fBTC.webp" width="22px" height="22px" />
+            <img src="@/assets/sBTC.webp" width="22px" height="22px" />
             <span>{{ +(+app.user.tbtc_wallet).toFixed(2) || 0 }}</span>
           </div>
           <div class="energy currency">
@@ -1736,7 +1736,7 @@ onUnmounted(() => {
               </div>
             </div>
             <div class="item">
-              <img src="@/assets/fBTC.webp" :width="25" alt="icon" />
+              <img src="@/assets/sBTC.webp" :width="25" alt="icon" />
               <div class="data-field">
                 <label class="tbtc">{{ t('modals.mintable.need', { value: "fBTC" }) }}</label>
                 <span class="tbtc">{{app.stations?.storage_configs?.find((el) => el?.station_type ==

@@ -15,7 +15,7 @@ const { tg } = useTelegram()
 const { t, locale } = useI18n()
 const loc_add = computed(() => locale.value == 'uk' ? '' : locale.value == 'ru' ? '_ru' : '_en')
 const isMiners = ref(false)
-const paymentRadio = ref('ton')
+const paymentRadio = ref('fbtc')
 
 const modalStatus = ref(null)
 const modalTitle = ref(null)
@@ -644,6 +644,7 @@ onUnmounted(() => {
         <span>{{ t('boost.miner') }}</span>
       </label>
     </div>
+    <!--
     <div class="payment-radio-container">
       <div class="radio-payment">
         <input name="radio-group" id="radio2" v-model="paymentRadio" value="ton" class="radio-payment__input"
@@ -673,6 +674,7 @@ onUnmounted(() => {
         </label>
       </div>
     </div>
+    -->
     <div class="boost-list" ref="boostList">
       <div class="boost-list-item" v-for="(item, index) in filteredBoosters" :key="index">
         <div class="boost-list-item-data">
@@ -819,7 +821,7 @@ onUnmounted(() => {
                 <div
                   v-if="boosters_count?.[item?.slug] >= 5 || (((app?.user?.has_silver_sbt && app?.user?.has_silver_sbt_nft) || (app?.user?.has_gold_sbt && app?.user?.has_gold_sbt_nft) || premiumActive) && paymentRadio == 'stars')"
                   class="flex justify-center items-center font-bold gap-1 text-[12px] text-[#FCD909]">
-                  <img v-show="paymentRadio == 'fbtc'" src="@/assets/fBTC.webp" width="15px" alt="Stars" />
+                  <img v-show="paymentRadio == 'fbtc'" src="@/assets/sBTC.webp" width="15px" alt="Stars" />
                   <img v-show="paymentRadio == 'stars'" src="@/assets/stars.png" width="15px" alt="Stars" />
                   {{ getTotalStarsPrice(item) }}
                   <span class="text-[8px] text-white font-bold line-through decoration-red-400 decoration-[2px]">{{
@@ -827,7 +829,7 @@ onUnmounted(() => {
                       boosters_count?.[item?.slug]) }}</span>
                 </div>
                 <div v-else class="flex justify-center items-center gap-1 text-[12px]">
-                  <img v-show="paymentRadio == 'fbtc'" src="@/assets/fBTC.webp" width="15px" alt="Stars" />
+                  <img v-show="paymentRadio == 'fbtc'" src="@/assets/sBTC.webp" width="15px" alt="Stars" />
                   <img v-show="paymentRadio == 'stars'" src="@/assets/stars.png" width="15px" alt="Stars" />
                   {{ getTotalStarsPrice(item) }}
                 </div>
@@ -859,7 +861,7 @@ onUnmounted(() => {
                     item?.slug == 'premium_sub'
                   )
                 " class="flex justify-center items-center font-bold gap-1 text-[12px] text-[#FCD909]">
-                  <img v-show="paymentRadio == 'fbtc'" src="@/assets/fBTC.webp" width="15px" alt="Stars" />
+                  <img v-show="paymentRadio == 'fbtc'" src="@/assets/sBTC.webp" width="15px" alt="Stars" />
                   <img v-show="paymentRadio == 'stars'" src="@/assets/stars.png" width="15px" alt="Stars" />
                   {{ getTotalStarsPrice(item) }}
                   <span v-if="item?.slug == 'jarvis' || item?.slug == 'cryo'"
@@ -942,7 +944,7 @@ onUnmounted(() => {
                   item?.slug == 'autostart' &&
                   ((app?.user?.has_silver_sbt && app?.user?.has_silver_sbt_nft) || (app?.user?.has_gold_sbt && app?.user?.has_gold_sbt_nft) || (premiumActive && item?.slug !== 'premium_sub'))
                 " class="flex justify-center items-center font-bold gap-1 text-[12px] text-[#FCD909]">
-                  <img v-show="paymentRadio == 'fbtc'" src="@/assets/fBTC.webp" width="15px" alt="Stars" />
+                  <img v-show="paymentRadio == 'fbtc'" src="@/assets/sBTC.webp" width="15px" alt="Stars" />
                   <img v-show="paymentRadio == 'stars'" src="@/assets/stars.png" width="15px" alt="Stars" />
                   {{ getTotalStarsPrice(item) }}
                   <span class="text-[8px] text-white font-bold line-through decoration-red-400 decoration-[2px]">
@@ -951,7 +953,7 @@ onUnmounted(() => {
                 </div>
                 <div v-else-if="(paymentRadio == 'stars' || paymentRadio == 'fbtc')"
                   class="flex justify-center items-center font-bold gap-1 text-[12px]">
-                  <img v-show="paymentRadio == 'fbtc'" src="@/assets/fBTC.webp" width="15px" alt="Stars" />
+                  <img v-show="paymentRadio == 'fbtc'" src="@/assets/sBTC.webp" width="15px" alt="Stars" />
                   <img v-show="paymentRadio == 'stars'" src="@/assets/stars.png" width="15px" alt="Stars" />
                   {{ getTotalStarsPrice(item) }}
                 </div>

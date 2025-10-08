@@ -329,7 +329,7 @@ onUnmounted(() => {
           </div>
           <span class="price">
             <img v-if="index == 0" src="@/assets/kW_token.png" width="10px" />
-            <img v-if="index !== 0" src="@/assets/fBTC.webp" width="10px" />
+            <img v-if="index !== 0" src="@/assets/sBTC.webp" width="10px" />
             {{
               index == 0
                 ? +(app?.user?.bonus_kw_level_1 + app?.user?.bonus_kw_level_2)?.toFixed(2)
@@ -379,7 +379,7 @@ onUnmounted(() => {
           <div class="sort-pill" :class="{ selected: currFilter == 'bring_bonus_tbtc_level_1' }"
             @click="setFilter('tbtc')">
             {{ currFilter == 'bring_bonus_tbtc_level_1' && currFilterSide == 'ltb' ? '▲' : '▼' }}
-            fBTC
+            sBTC
           </div>
           <div class="sort-pill" :class="{ selected: currFilter == 'nft_count' }" @click="setFilter('nft')">
             {{ currFilter == 'nft_count' && currFilterSide == 'ltb' ? '▲' : '▼' }} NFT
@@ -406,7 +406,7 @@ onUnmounted(() => {
               </div>
               <div class="grouping">
                 <!-- <TonBitcoin :width="17" :height="17" /> -->
-                <img src="@/assets/fBTC.webp" width="17px" height="17px" />
+                <img src="@/assets/sBTC.webp" width="17px" height="17px" />
                 <span class="tbtc">{{ friend?.bonus_tbtc_level_1 || 0 }}</span>
               </div>
             </div>
@@ -419,7 +419,7 @@ onUnmounted(() => {
               </div>
               <div class="grouping">
                 <!-- <TonBitcoin :width="17" :height="17" /> -->
-                <img src="@/assets/fBTC.webp" width="17px" height="17px" />
+                <img src="@/assets/sBTC.webp" width="17px" height="17px" />
                 <span class="tbtc">{{ friend?.bonus_tbtc_level_2 || 0 }}</span>
               </div>
             </div>
