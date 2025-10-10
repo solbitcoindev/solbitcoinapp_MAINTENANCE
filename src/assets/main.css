@@ -3,6 +3,46 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Force Phantom Connect Button Styles - Maximum Specificity */
+div[data-phantom-connect="true"].phantom-connect-btn {
+  background-color: #0000004D !important;
+  border: solid 1px #8B5CF6 !important;
+  color: #fff !important;
+  border-radius: 50px !important;
+  height: 40px !important;
+  padding: 0 0 0 1rem !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  font-family: 'Inter', sans-serif !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  cursor: pointer !important;
+  transition: all 0.3s ease !important;
+}
+
+div[data-phantom-connect="true"].phantom-connect-btn .phantom-label {
+  color: #fff !important;
+  font-weight: 600 !important;
+}
+
+div[data-phantom-connect="true"].phantom-connect-btn .phantom-status {
+  color: #fff !important;
+  opacity: 0.8 !important;
+  font-size: 10px !important;
+  font-weight: 500 !important;
+}
+
+div[data-phantom-connect="true"].phantom-connect-btn .wallet-icon {
+  color: #8B5CF6 !important;
+}
+
+div[data-phantom-connect="true"].phantom-connect-btn:hover {
+  background-color: #00000080 !important;
+  border-color: #8B5CF6 !important;
+  transform: translateY(-1px) !important;
+}
+
 * {
   margin: 0;
   padding: 0;

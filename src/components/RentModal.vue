@@ -38,7 +38,7 @@
             <div v-if="props.tbtc" class="tbtc-price">
               <span>{{ props.side == 'in' ? t('modals.rent_modal.miner_income') : t('modals.rent_modal.income_period')
               }}</span>
-              <span class="font-semibold flex gap-1">{{ props.tbtc }}<img class="ml-1" src="@/assets/fBTC.webp"
+              <span class="font-semibold flex gap-1">{{ props.tbtc }}<img class="ml-1" src="@/assets/sBTC.webp"
                   width="16px" height="16px" /></span>
             </div>
             <div v-if="props.nft && props.side == 'out'" class="tbtc-price">

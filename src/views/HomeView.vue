@@ -11,6 +11,7 @@ import Energizer from './EnergizerView.vue'
 // Telegram удалён
 import TutorialCarousel from '@/components/TutorialCarousel.vue'
 import Dashboard from '@/components/Dashboard.vue'
+import SolanaWalletButton from '@/components/SolanaWalletButton.vue'
 import { getInvestorNav } from '@/utils/asics'
 import asicsSheet from '@/services/data'
 // import LanguageSwitch from '@/components/LanguageSwitch.vue'
@@ -54,42 +55,29 @@ function formatNumber(value) {
   }
 }
 
-let timeRemainingInterval = null
+
 const getTimeRemaining = (futureISO) => {
   if (!futureISO) {
     return '00:00:00'
   }
 
-  const timeRemaining = ref('00:00:00')
-  const timeRemainingMs = ref(null)
-  const updateTime = () => {
-    const now = new Date()
-    const future = new Date(futureISO)
-    const diffMs = future - now
-    timeRemainingMs.value = diffMs
+  const now = new Date()
+  const future = new Date(futureISO)
+  const diffMs = future - now
 
-    if (diffMs <= 0) {
-      return '00:00:00'
-    }
-
-    const hours = Math.floor(diffMs / (1000 * 60 * 60))
-    const minutes = Math.floor((diffMs % (1000 * 60 * 60)) / (1000 * 60))
-    const seconds = Math.floor((diffMs % (1000 * 60)) / 1000)
-
-    const formattedHours = String(hours).padStart(2, '0')
-    const formattedMinutes = String(minutes).padStart(2, '0')
-    const formattedSeconds = String(seconds).padStart(2, '0')
-
-    timeRemaining.value = `${formattedHours}:${formattedMinutes}:${formattedSeconds}`
+  if (diffMs <= 0) {
+    return '00:00:00'
   }
 
-  // Оновлюємо одразу
-  updateTime()
+  const hours = Math.floor(diffMs / (1000 * 60 * 60))
+  const minutes = Math.floor((diffMs % (1000 * 60 * 60)) / (1000 * 60))
+  const seconds = Math.floor((diffMs % (1000 * 60)) / 1000)
 
-  // Запускаємо таймер для оновлення кожну секунду
-  timeRemainingInterval = setInterval(updateTime, 1000)
+  const formattedHours = String(hours).padStart(2, '0')
+  const formattedMinutes = String(minutes).padStart(2, '0')
+  const formattedSeconds = String(seconds).padStart(2, '0')
 
-  return { time: timeRemaining.value, remain: timeRemainingMs.value }
+  return `${formattedHours}:${formattedMinutes}:${formattedSeconds}`
 }
 
 function showSection(block) {
@@ -197,9 +185,7 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
-  if (timeRemainingInterval) {
-    clearInterval(timeRemainingInterval)
-  }
+  // Cleanup completed
 })
 </script>
 
@@ -237,15 +223,22 @@ onUnmounted(() => {
         <div v-if="!unlockedWallet.bool" class="wallet-proc-btn" @click="openWalletSpeedUp = true">
           <div class="wallet-proc-btn-info">
             <span class="label">{{ t('common.connect') }}</span>
-            <span class="time">{{ getTimeRemaining(unlockedWallet.time).time }}</span>
+            <span class="time">{{ getTimeRemaining(unlockedWallet.time) }}</span>
           </div>
           <Rocket class="proc-icon" />
         </div>
 
+        <!-- Solana Wallet Connect Button -->
+        <SolanaWalletButton />
+
         <!-- <div class="questions" @click="tg?.openTelegramLink('https://t.me/tBTCapp_bot')">?</div> -->
         <div class="questions" @click="showTutorial = true">?</div>
         <!-- <LanguageSwitch /> -->
-        <button class="questions logout-btn" @click="(async () => { try { await logout(); router.push('/login') } catch (_) {} })()">Logout</button>
+        <button class="logout-btn" @click="(async () => { try { await logout(); router.push('/login') } catch (_) {} })()">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M17 7l-1.41 1.41L18.17 11H8v2h10.17l-2.58 2.58L17 17l5-5-5-5zM4 5h8V3H4c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h8v-2H4V5z" fill="currentColor"/>
+          </svg>
+        </button>
       </div>
       <div class="second-row-panel">
         <div class="energizer" :class="{ active: tabs.category === 'energizer' }" @click="showSection('energizer')">
@@ -469,14 +462,42 @@ onUnmounted(() => {
 }
 
 .logout-btn {
-  border-radius: 50px;
-  width: auto;
-  min-width: 40px;
-  height: 40px;
-  padding: 0 12px;
-  line-height: 1;
-  font-size: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: #0000004D;
+  border-radius: 100%;
+  border: solid 1px #ffffff1A;
+  font-family: 'Inter', sans-serif !important;
+  font-size: 19px;
   font-weight: 700;
+  color: #fff;
+  text-align: center;
+  line-height: 0;
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
+  cursor: pointer;
+  transition: all 0.3s ease;
+
+  &:hover {
+    background-color: #00000080;
+    border-color: #ff4444;
+    transform: translateY(-1px);
+  }
+
+  &:active {
+    transform: translateY(0);
+  }
+
+  svg {
+    color: #fff;
+    transition: color 0.3s ease;
+  }
+
+  &:hover svg {
+    color: #ff4444;
+  }
 }
 
 .first-row-panel {

@@ -47,7 +47,7 @@ onMounted(() => {
             height="160px" />
           <img v-else-if="props.prize?.asset_name == 'ASIC'" :src="Asic(props.prize?.n_parameter).value" width="160px"
             height="160px" />
-          <img v-else-if="props.prize?.asset_name == 'tBTC'" src="@/assets/slots/fBTC.webp" width="160px"
+          <img v-else-if="props.prize?.asset_name == 'tBTC'" src="@/assets/slots/sBTC.webp" width="160px"
             height="160px" />
           <img v-else
             :src="imagePath(`${props.prize?.asset_name}${['magnit', 'asic_manager', 'jarvis'].includes(props.prize?.asset_name) ? props.prize?.asset_quantity : ''}`).value"

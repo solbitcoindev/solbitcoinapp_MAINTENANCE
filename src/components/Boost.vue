@@ -659,7 +659,7 @@ onUnmounted(() => {
         <input name="radio-group" id="radio1" v-model="paymentRadio" value="fbtc" class="radio-payment__input"
           type="radio">
         <label for="radio1" class="radio-payment__label temp">
-          <img src="@/assets/fBTC.webp" width="28px" />
+          <img src="@/assets/sBTC.webp" width="28px" />
           <span v-if="paymentRadio == 'fbtc'">{{ t('boost.temporary') }}</span>
           <span class="radio-payment__custom"></span>
         </label>
@@ -906,7 +906,7 @@ onUnmounted(() => {
                     item?.slug == 'premium_sub'
                   )
                 " class="flex justify-center items-center font-bold gap-1 text-[12px] text-[#FCD909]">
-                  <img v-show="paymentRadio == 'fbtc'" src="@/assets/fBTC.webp" width="15px" alt="Stars" />
+                  <img v-show="paymentRadio == 'fbtc'" src="@/assets/sBTC.webp" width="15px" alt="Stars" />
                   <img v-show="paymentRadio == 'stars'" src="@/assets/stars.png" width="15px" alt="Stars" />
                   {{ getTotalStarsPrice(item) }}
                   <span v-if="item?.slug == 'jarvis' || item?.slug == 'cryo'"

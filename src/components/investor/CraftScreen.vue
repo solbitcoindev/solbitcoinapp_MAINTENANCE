@@ -178,7 +178,7 @@ const craftCase = () => {
     <button class="btn" @click="craftCase">
       {{ t('common.craft') }}
       {{ 2500 }}
-      <img src="@/assets/fBTC.webp" :width="18" :height="18" alt="" />
+      <img src="@/assets/sBTC.webp" :width="18" :height="18" alt="" />
     </button>
     <button class="back-btn" @click="emit('back')">
       {{ t('investor.back') }}

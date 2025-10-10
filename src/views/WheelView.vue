@@ -357,7 +357,7 @@ const Asic = (name) => {
             }}
           </div>
           <div class="wheel-statistic-balances-tbtc">
-            <img src="@/assets/fBTC.webp" width="22px" height="22px" />{{
+            <img src="@/assets/sBTC.webp" width="22px" height="22px" />{{
               +(+app.user.tbtc_wallet).toFixed(0) || 0
             }}
           </div>
@@ -373,7 +373,7 @@ const Asic = (name) => {
         </button>
         <button class="btn-spin-tbtc" @click="spinWheel('tBTC')">
           {{ t('wheel.spin_for', { n: app?.withdraw_config?.wheel_tbtc_cost || 0 }) }}
-          <img src="@/assets/fBTC.webp" width="22px" height="22px" />
+          <img src="@/assets/sBTC.webp" width="22px" height="22px" />
         </button>
         <button class="btn-spin-stars col-span-2" @click="spinWheel('Stars')">
           {{ t('wheel.super_for', { n: starCost }) }}
@@ -399,7 +399,7 @@ const Asic = (name) => {
             <div class="wheel-history-list-item-data">
               <div class="reward-data">
                 <img v-if="item?.asset_type == 'kW'" src="@/assets/wheel_kw.png" width="65px" height="65px" />
-                <img v-else-if="item?.asset_type == 'tBTC'" src="@/assets/fBTC.webp" width="65px" height="65px" />
+                <img v-else-if="item?.asset_type == 'tBTC'" src="@/assets/sBTC.webp" width="65px" height="65px" />
                 <img v-else-if="item?.asset_type == 'Stars'" src="@/assets/wheel_stars.png" width="65px"
                   height="65px" />
                 <img v-else-if="item?.asset_type == 'ASIC'" :src="Asic(item?.n_parameter).value" width="65px"

@@ -299,7 +299,7 @@ function drawPrizeText(ctx, angle, arc, item) {
         width: '25%',
         height: '25%',
       }">
-        <img src="@/assets/slots/fBTC.webp" width="70px" height="70px" />
+        <img src="@/assets/slots/sBTC.webp" width="70px" height="70px" />
       </div>
     </div>
   </div>

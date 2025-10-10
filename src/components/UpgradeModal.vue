@@ -155,7 +155,7 @@ const emitClose = () => {
             <div v-if="props.price.tbtc && props.kind !== 'engineer'" class="tbtc-price">
               <span>{{ t('modals.upgrade_modal.cost_in_tbtc') }}</span>
               <span class="font-semibold flex gap-1">{{ +(+props?.price?.tbtc).toFixed(6)
-                }}<img class="ml-1" src="@/assets/fBTC.webp" width="16px" height="16px" /></span>
+                }}<img class="ml-1" src="@/assets/sBTC.webp" width="16px" height="16px" /></span>
             </div>
             <div v-if="props.kind == 'engineer'" class="eng-container">
               <div class="energy-side" :class="{ disabled: !props.price.kw }">

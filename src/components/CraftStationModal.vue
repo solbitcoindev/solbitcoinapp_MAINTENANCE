@@ -43,7 +43,7 @@
                 allStations.indexOf(app.user?.station_type) == 3) ? props.tbtc
                 : +(+app.stations?.storage_configs?.find((el) => el?.station_type ==
                   allStations[allStations.indexOf(app.user?.station_type)] && el?.level == 1)?.price_tbtc / 2).toFixed(2)
-              }}<img class="ml-1" src="@/assets/fBTC.webp" width="16px" height="16px" /></span>
+              }}<img class="ml-1" src="@/assets/sBTC.webp" width="16px" height="16px" /></span>
             </div>
             <div
               v-if="props.nft && props.kind == 'mint' && allStations.indexOf(app.user?.station_type) >= 4 && app.stationsNft.length"

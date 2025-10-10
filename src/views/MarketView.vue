@@ -153,7 +153,7 @@ onUnmounted(() => {
           </div>
           <button class="trade-btn">
             {{ t('market.trade_btn') }}
-            <img src="@/assets/tBTC.png" width="18px" height="18px" />
+            <img src="@/assets/sBTC.png" width="18px" height="18px" />
           </button>
         </div>
       </div>
@@ -170,7 +170,7 @@ onUnmounted(() => {
           </div>
           <button class="trade-btn"
             @click="direct('https://app.ston.fi/swap?chartVisible=true&ft=TON&tt=EQBOqBiArR45GUlifxdzZ40ZahdVhjtU7GjY-lVtqruHvQEc&chartInterval=1w')">{{
-              t('market.trade_btn') }} <img src="@/assets/fBTC.webp" width="18px" height="18px" /></button>
+              t('market.trade_btn') }} <img src="@/assets/sBTC.webp" width="18px" height="18px" /></button>
         </div>
       </div>
       <button class="view-btn" @click="

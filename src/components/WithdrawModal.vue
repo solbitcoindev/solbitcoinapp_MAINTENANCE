@@ -246,7 +246,7 @@ async function withdrawTBTC() {
           <div class="price">
             <div class="tbtc-price">
               <span>{{ t('modals.withdraw_modal.volume') }}</span>
-              <span class="font-semibold flex gap-1">{{ withdraw_amount }}<img class="ml-1" src="@/assets/fBTC.webp"
+              <span class="font-semibold flex gap-1">{{ withdraw_amount }}<img class="ml-1" src="@/assets/sBTC.webp"
                   width="16px" height="16px" /></span>
             </div>
             <div class="tbtc-price">
@@ -255,20 +255,20 @@ async function withdrawTBTC() {
               <span class="font-semibold flex gap-1"
                 :class="{ 'text-[#FCD909]': (app?.user?.has_silver_sbt && app?.user?.has_silver_sbt_nft) || (app?.user?.has_gold_sbt && app?.user?.has_gold_sbt_nft) || premiumActive }">
                 {{ totalCommission }}
-                <img class="ml-1" src="@/assets/fBTC.webp" width="16px" height="16px" /> {{
+                <img class="ml-1" src="@/assets/sBTC.webp" width="16px" height="16px" /> {{
                   ((app?.user?.has_silver_sbt && app?.user?.has_silver_sbt_nft) || (app?.user?.has_gold_sbt &&
                     app?.user?.has_gold_sbt_nft) || premiumActive) ? `(${premiumActive ? t('boost.king') : 'SBT'})` : "" }}
               </span>
             </div>
             <div class="tbtc-price">
               <span>{{ t('modals.withdraw_modal.asics_s1_s19') }}</span>
-              <span class="font-semibold flex gap-1">{{ s1s19Balance }}<img class="ml-1" src="@/assets/fBTC.webp"
+              <span class="font-semibold flex gap-1">{{ s1s19Balance }}<img class="ml-1" src="@/assets/sBTC.webp"
                   width="16px" height="16px" />
               </span>
             </div>
             <div class="tbtc-price">
               <span>{{ t('modals.withdraw_modal.asics_s21_sx') }}</span>
-              <span class="font-semibold flex gap-1">{{ s21sxBalance }}<img class="ml-1" src="@/assets/fBTC.webp"
+              <span class="font-semibold flex gap-1">{{ s21sxBalance }}<img class="ml-1" src="@/assets/sBTC.webp"
                   width="16px" height="16px" />
               </span>
             </div>
@@ -276,12 +276,12 @@ async function withdrawTBTC() {
               <span>{{ t('modals.withdraw_modal.to_wallet_fbtc') }}</span>
               <span class="font-semibold flex gap-1">
                 {{ toWalletAmount }}
-                <img class="ml-1" src="@/assets/fBTC.webp" width="16px" height="16px" />
+                <img class="ml-1" src="@/assets/sBTC.webp" width="16px" height="16px" />
               </span>
             </div>
             <div class="tbtc-price">
               <span>{{ t('modals.withdraw_modal.staking_amount') }}</span>
-              <span class="font-semibold flex gap-1">{{ toStakingAmount }}<img class="ml-1" src="@/assets/fBTC.webp"
+              <span class="font-semibold flex gap-1">{{ toStakingAmount }}<img class="ml-1" src="@/assets/sBTC.webp"
                   width="16px" height="16px" />
               </span>
             </div>
@@ -289,7 +289,7 @@ async function withdrawTBTC() {
               <span>{{ t('modals.withdraw_modal.remaining_balance') }}</span>
               <span class="font-semibold flex gap-1">{{
                 Math.max(0, Math.floor(+(props?.claim ? totalBalance : app?.user?.tbtc_wallet) - withdraw_amount))
-              }}<img class="ml-1" src="@/assets/fBTC.webp" width="16px" height="16px" /></span>
+              }}<img class="ml-1" src="@/assets/sBTC.webp" width="16px" height="16px" /></span>
             </div>
           </div>
           <div class="buttons-group">

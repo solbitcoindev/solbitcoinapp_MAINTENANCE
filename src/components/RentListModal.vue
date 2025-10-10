@@ -177,7 +177,7 @@ const responseCancelRent = (val) => {
                 }}</h1>
               <h2 v-if="item?.end_date && new Date(item?.end_date) > new Date()">{{
                 t('modals.rent_list_modal.accumulated') }}</h2>
-              <p v-if="item?.end_date && new Date(item?.end_date) > new Date()"><img src="@/assets/fBTC.webp"
+              <p v-if="item?.end_date && new Date(item?.end_date) > new Date()"><img src="@/assets/sBTC.webp"
                   width="16px" />{{+(getAsicData(item.nft, all_asics, asicsSheet, 'speed') * (item.rentals_days -
                     getDaysUntilDate(item?.end_date).days) * ((1 - (item?.platform_fee / 100)) * (item?.owner_percentage /
                       100))).toFixed(3) }}</p>

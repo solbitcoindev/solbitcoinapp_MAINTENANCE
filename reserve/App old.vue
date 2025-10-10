@@ -195,7 +195,7 @@ onUnmounted(() => {
     <div class="error-notice">
       <span v-show="!isMobile"
         class="text-white text-[2rem] text-center flex flex-col items-center gap-5 font-bold px-10 z-50">
-        <img src="@/assets/fBTC.png" class="w-[100px]">
+        <img src="@/assets/sBTC.png" class="w-[100px]">
         You must use a mobile device to log in.
       </span>
 

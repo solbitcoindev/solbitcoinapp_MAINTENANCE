@@ -48,6 +48,10 @@ export const useAppStore = defineStore('app', {
     stonfi_fbtc: null,
     all_fbtc_tokens: null,
     burned_tbtc: [],
+    solanaWallet: {
+      publicKey: null,
+      isConnected: false,
+    },
   }),
   actions: {
     setBlocked(bool) {
@@ -391,6 +395,18 @@ export const useAppStore = defineStore('app', {
       this.rentOutNfts = []
       localStorage.removeItem('all_asics')
       localStorage.removeItem('last_jettons_address')
+    },
+    setSolanaWallet(walletInfo) {
+      this.solanaWallet = {
+        publicKey: walletInfo.publicKey,
+        isConnected: walletInfo.isConnected,
+      }
+    },
+    clearSolanaWallet() {
+      this.solanaWallet = {
+        publicKey: null,
+        isConnected: false,
+      }
     },
   },
 })

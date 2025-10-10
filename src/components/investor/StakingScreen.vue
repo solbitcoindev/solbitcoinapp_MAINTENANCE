@@ -204,7 +204,7 @@ onUnmounted(() => {
         <label>{{ t('investor.stake_inp_avlb') }} <span>{{ myTBTC?.toFixed(2) }} fBTC</span></label>
       </div>
       <div class="input-wrapper">
-        <img class="icon" src="@/assets/fBTC.webp" width="24px" />
+        <img class="icon" src="@/assets/sBTC.webp" width="24px" />
         <input type="number" inputmode="numeric" :min="app?.withdraw_config?.min_staking" name="text"
           v-model="stakingTBTC" pattern="/d+" autocomplete="off" aria-controls="none" class="input"
           :placeholder="t('common.min') + ' ' + app?.withdraw_config?.min_staking" />
