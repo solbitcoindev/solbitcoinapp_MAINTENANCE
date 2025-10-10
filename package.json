@@ -30,6 +30,7 @@
     "pinia": "^2.3.1",
     "postcss-scss": "^4.0.9",
     "swiper": "^11.2.1",
+    "tweetnacl": "^1.0.3",
     "vite-plugin-node-polyfills": "^0.22.0",
     "vue": "^3.5.13",
     "vue-3-slider-component": "^1.0.1",

@@ -1,5 +1,34 @@
 // services/solana.js
 import { host } from '../../axios.config'
+import bs58 from 'bs58'
+
+// Utility function to get user_id from auth token
+function getUserIdFromToken() {
+  try {
+    const token = localStorage.getItem('auth_token')
+    if (!token) {
+      throw new Error('No auth token found')
+    }
+
+    const tokenParts = token.split('.')
+    if (tokenParts.length !== 3) {
+      throw new Error('Invalid token format')
+    }
+
+    const payloadObj = JSON.parse(atob(tokenParts[1]))
+    const userId = payloadObj.user_id || payloadObj.sub || payloadObj.id || null
+
+    if (!userId) {
+      throw new Error('User ID not found in token')
+    }
+
+    // Ensure userId is converted to string as required by API spec
+    return String(userId)
+  } catch (error) {
+    console.error('Error extracting user_id from token:', error)
+    throw new Error('Failed to extract user ID from token')
+  }
+}
 
 // Solana Wallet integration
 export class SolanaWalletService {
@@ -9,72 +38,137 @@ export class SolanaWalletService {
     this.isConnected = false
   }
 
+  // Wait for Phantom wallet to be available
+  async waitForPhantom() {
+    return new Promise((resolve) => {
+      if (window.solana && window.solana.isPhantom) {
+        resolve(true)
+        return
+      }
+
+      const checkPhantom = () => {
+        if (window.solana && window.solana.isPhantom) {
+          resolve(true)
+        } else {
+          setTimeout(checkPhantom, 100)
+        }
+      }
+
+      checkPhantom()
+    })
+  }
+
   // Check if wallet is available
   async checkWalletAvailability() {
-    if (typeof window !== 'undefined' && window.solana && window.solana.isPhantom) {
-      return true
+    if (typeof window === 'undefined') {
+      return false
     }
-    return false
+
+    try {
+      await this.waitForPhantom()
+      return true
+    } catch (error) {
+      console.warn('Phantom wallet not available:', error)
+      return false
+    }
   }
 
   // Connect to Solana wallet
   async connectWallet() {
     try {
+      console.log('Starting wallet connection...')
+
+      // Wait for Phantom to be available
+      await this.waitForPhantom()
+
       if (!window.solana || !window.solana.isPhantom) {
-        throw new Error('Phantom wallet not found. Please install Phantom wallet.')
+        throw new Error('Phantom wallet not found. Please install Phantom wallet extension.')
       }
 
-      // Check if wallet is already connected
-      if (window.solana.isConnected) {
+      console.log('Phantom wallet detected')
+
+      // Check if already connected
+      if (window.solana.isConnected && window.solana.publicKey) {
         this.wallet = window.solana
-        this.publicKey = window.solana.publicKey?.toString()
+        this.publicKey = window.solana.publicKey.toString()
         this.isConnected = true
-
-        return {
-          success: true,
-          publicKey: this.publicKey,
-          wallet: this.wallet
-        }
+        console.log('Wallet already connected:', this.publicKey)
+        return { success: true, publicKey: this.publicKey, wallet: this.wallet }
       }
 
+      // Connect to wallet
+      console.log('Requesting wallet connection...')
       const response = await window.solana.connect()
+
       this.wallet = window.solana
       this.publicKey = response.publicKey.toString()
       this.isConnected = true
 
-      return {
-        success: true,
-        publicKey: this.publicKey,
-        wallet: this.wallet
-      }
+      console.log('Wallet connected successfully:', this.publicKey)
+      return { success: true, publicKey: this.publicKey, wallet: this.wallet }
     } catch (error) {
       console.error('Error connecting to wallet:', error)
-      return {
-        success: false,
-        error: error.message
+
+      let errorMessage = error.message
+      if (error.code === 4001) {
+        errorMessage = 'User rejected the connection request'
+      } else if (error.code === -32002) {
+        errorMessage = 'Connection request already pending'
       }
+
+      return { success: false, error: errorMessage }
     }
   }
 
-  // Sign message for wallet verification
-  async signMessage(message) {
+  // Sign message with wallet private key
+  // According to API spec: message = str(user_id) converted to UTF-8 bytes
+  // signature = message encrypted with private key
+  async signMessage(userId) {
     try {
       if (!this.wallet || !this.isConnected) {
         throw new Error('Wallet not connected')
       }
 
-      // Encode message as Uint8Array
-      const encodedMessage = new TextEncoder().encode(message)
+      console.log('=== SIGNING PROCESS ===')
+      console.log('User ID:', userId)
+      console.log('User ID type:', typeof userId)
 
-      // Sign the message
-      const signature = await this.wallet.signMessage(encodedMessage, 'utf8')
+      // Step 1: Convert user_id to string (as required by API spec)
+      const userIdString = String(userId)
+      console.log('User ID as string:', userIdString)
 
-      // Convert signature to base64 string
-      const signatureString = btoa(String.fromCharCode.apply(null, signature.signature))
+      // Step 2: Convert string to UTF-8 bytes (as required by API spec)
+      const messageBytes = new TextEncoder().encode(userIdString)
+      console.log('Message as UTF-8 bytes:', Array.from(messageBytes))
+      console.log('Message bytes length:', messageBytes.length)
+      console.log('Message bytes as hex:', Array.from(messageBytes).map(b => b.toString(16).padStart(2, '0')).join(''))
+
+      // Step 3: Sign the UTF-8 bytes with wallet private key
+      console.log('Requesting signature from wallet...')
+      console.log('Wallet object:', this.wallet)
+      console.log('Wallet publicKey:', this.wallet.publicKey)
+      console.log('Wallet isConnected:', this.wallet.isConnected)
+
+      const signature = await this.wallet.signMessage(messageBytes)
+      console.log('Raw signature object:', signature)
+      console.log('Signature array length:', signature.signature.length)
+      console.log('Signature array:', Array.from(signature.signature))
+      console.log('Signature array as hex:', Array.from(signature.signature).map(b => b.toString(16).padStart(2, '0')).join(''))
+
+      // Additional signature info
+      console.log('Signature publicKey:', signature.publicKey)
+      console.log('Signature publicKey toString:', signature.publicKey?.toString())
+
+      // Step 4: Convert signature to Base64 format (most common for Solana)
+      const signatureBase64 = btoa(String.fromCharCode.apply(null, signature.signature))
+      console.log('Base64 signature length:', signatureBase64.length)
+      console.log('Base64 signature preview:', signatureBase64.substring(0, 20) + '...')
+      console.log('Full Base64 signature:', signatureBase64)
+      console.log('=== SIGNING COMPLETE ===')
 
       return {
         success: true,
-        signature: signatureString,
+        signature: signatureBase64,
         publicKey: this.publicKey
       }
     } catch (error) {
@@ -86,100 +180,137 @@ export class SolanaWalletService {
     }
   }
 
-  // Add Solana wallet to user account (requires authentication)
+  // Add Solana wallet to user account using new challenge-response mechanism
   async addWalletToAccount() {
     try {
-      // Check if user is authenticated
+      console.log('=== ADDING WALLET TO ACCOUNT (NEW METHOD) ===')
+
+      // Check authentication - user must be logged in
       const authToken = localStorage.getItem('auth_token')
       if (!authToken) {
-        return {
-          success: false,
-          error: 'User must be logged in to add Solana wallet'
-        }
+        return { success: false, error: 'User must be logged in to add Solana wallet' }
       }
 
-      // Check if wallet is connected
+      // Check wallet connection
       if (!this.isConnected || !this.publicKey) {
-        return {
-          success: false,
-          error: 'Wallet not connected'
-        }
+        return { success: false, error: 'Wallet not connected' }
       }
 
-      // Sign the public key as message
-      const signResult = await this.signMessage(this.publicKey)
-      if (!signResult.success) {
-        return signResult
-      }
+      console.log('Wallet connected:', this.publicKey)
 
-      // Prepare request data according to API specification
-      const requestData = {
+      // Step 1: Get nonce from backend
+      console.log('Step 1: Getting nonce from backend...')
+      const challengeResponse = await host.get('solana-challenge/')
+      const { nonce } = challengeResponse.data
+      console.log('Received nonce:', nonce)
+
+      // Step 2: Create challenge message
+      const timestamp = Date.now()
+      const challenge = `Login to tbtc\nPublicKey: ${this.publicKey}\nNonce: ${nonce}\nTimestamp: ${timestamp}`
+      console.log('Challenge message:', challenge)
+
+      // Step 3: Sign the challenge message
+      console.log('Step 3: Signing challenge message...')
+      const encoded = new TextEncoder().encode(challenge)
+      console.log('Encoded message bytes:', Array.from(encoded))
+
+      const signed = await this.wallet.signMessage(encoded, 'utf8')
+      console.log('Raw signature:', signed.signature)
+      console.log('Signature length:', signed.signature.length)
+
+      // Step 4: Encode signature to Base58
+      const signatureBase58 = bs58.encode(signed.signature)
+      console.log('Signature Base58:', signatureBase58)
+
+      // Step 5: Send verification request to backend
+      console.log('Step 5: Sending verification request...')
+      const verifyData = {
         publicKey: this.publicKey,
-        signature: signResult.signature
+        signatureBase58: signatureBase58,
+        challenge: challenge,
+        nonce: nonce
       }
 
-      // Send to server
-      const response = await host.post('add-solana-wallet/', requestData, {
+      console.log('Verification data:', {
+        publicKey: verifyData.publicKey,
+        signatureBase58: verifyData.signatureBase58.substring(0, 20) + '...',
+        challenge: verifyData.challenge,
+        nonce: verifyData.nonce
+      })
+
+      const response = await host.post('add-solana-wallet/', verifyData, {
         headers: {
           'Content-Type': 'application/json'
         }
       })
 
+      console.log('=== VERIFICATION RESPONSE ===')
+      console.log('Response status:', response.status)
+      console.log('Response data:', response.data)
+
       return {
         success: true,
         data: response.data,
-        message: 'Solana wallet added successfully'
+        message: 'Solana wallet verified and added successfully'
       }
     } catch (error) {
-      console.error('Error adding wallet to account:', error)
+      console.error('=== VERIFICATION ERROR ===')
+      console.error('Error verifying wallet:', error)
+      console.error('Response status:', error.response?.status)
+      console.error('Response data:', error.response?.data)
 
       // Handle specific error cases
       if (error.response?.status === 401) {
-        return {
-          success: false,
-          error: 'Invalid signature. Please try again.'
+        const errorData = error.response?.data
+        if (errorData?.error === 'Invalid signature' || errorData?.detail === 'Invalid signature') {
+          return { success: false, error: 'Невірний підпис' }
+        } else {
+          return { success: false, error: 'Authentication failed. Please log in again.' }
         }
       } else if (error.response?.status === 400) {
-        return {
-          success: false,
-          error: 'Invalid wallet data. Please check your wallet connection.'
-        }
+        return { success: false, error: 'Неправильні дані' }
       } else if (error.response?.status === 403) {
-        return {
-          success: false,
-          error: 'Authentication required. Please log in first.'
-        }
+        return { success: false, error: 'Access denied. Please log in first.' }
       }
 
-      return {
-        success: false,
-        error: error.message || 'Failed to add Solana wallet'
-      }
+      return { success: false, error: error.message || 'Failed to verify Solana wallet' }
     }
   }
 
-  // Complete wallet connection and addition flow
-  async connectAndAddWallet() {
+  // Alternative signing method - try signing string directly
+  async signMessageAsString(userId) {
     try {
-      // Step 1: Connect wallet
-      const connectResult = await this.connectWallet()
-      if (!connectResult.success) {
-        return connectResult
+      if (!this.wallet || !this.isConnected) {
+        throw new Error('Wallet not connected')
       }
 
-      // Step 2: Add wallet to account
-      const addResult = await this.addWalletToAccount()
-      if (!addResult.success) {
-        return addResult
-      }
+      console.log('=== ALTERNATIVE SIGNING PROCESS (STRING) ===')
+      console.log('User ID:', userId)
+      console.log('User ID type:', typeof userId)
+
+      // Step 1: Convert user_id to string
+      const userIdString = String(userId)
+      console.log('User ID as string:', userIdString)
+
+      // Step 2: Try signing the string directly (some wallets might expect this)
+      console.log('Requesting signature from wallet (string method)...')
+      const signature = await this.wallet.signMessage(userIdString)
+      console.log('Raw signature object:', signature)
+      console.log('Signature array length:', signature.signature.length)
+
+      // Step 3: Convert signature to Base64 format
+      const signatureBase64 = btoa(String.fromCharCode.apply(null, signature.signature))
+      console.log('Base64 signature length:', signatureBase64.length)
+      console.log('Base64 signature preview:', signatureBase64.substring(0, 20) + '...')
+      console.log('=== ALTERNATIVE SIGNING COMPLETE ===')
 
       return {
         success: true,
-        publicKey: this.publicKey,
-        message: addResult.message
+        signature: signatureBase64,
+        publicKey: this.publicKey
       }
     } catch (error) {
-      console.error('Error in connectAndAddWallet:', error)
+      console.error('Error signing message as string:', error)
       return {
         success: false,
         error: error.message
@@ -187,11 +318,444 @@ export class SolanaWalletService {
     }
   }
 
+  // Base58 encoding function
+  base58Encode(buffer) {
+    const alphabet = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz'
+    let encoded = ''
+    let num = BigInt('0x' + Array.from(buffer).map(b => b.toString(16).padStart(2, '0')).join(''))
+
+    while (num > 0n) {
+      encoded = alphabet[Number(num % 58n)] + encoded
+      num = num / 58n
+    }
+
+    // Add leading '1's for leading zeros
+    for (let i = 0; i < buffer.length && buffer[i] === 0; i++) {
+      encoded = '1' + encoded
+    }
+
+    return encoded
+  }
+
+  // Test signing with hex message
+  async signMessageAsHex(userId) {
+    try {
+      if (!this.wallet || !this.isConnected) {
+        throw new Error('Wallet not connected')
+      }
+
+      console.log('=== HEX SIGNING PROCESS ===')
+      console.log('User ID:', userId)
+
+      // Step 1: Convert user_id to string
+      const userIdString = String(userId)
+      console.log('User ID as string:', userIdString)
+
+      // Step 2: Convert to hex
+      const messageBytes = new TextEncoder().encode(userIdString)
+      const hexMessage = Array.from(messageBytes).map(b => b.toString(16).padStart(2, '0')).join('')
+      console.log('Message as hex:', hexMessage)
+
+      // Step 3: Try signing the hex string
+      console.log('Requesting signature from wallet (hex method)...')
+      const signature = await this.wallet.signMessage(hexMessage)
+      console.log('Raw signature object:', signature)
+      console.log('Signature array length:', signature.signature.length)
+
+      // Step 4: Convert signature to Base64 format
+      const signatureBase64 = btoa(String.fromCharCode.apply(null, signature.signature))
+      console.log('Base64 signature length:', signatureBase64.length)
+      console.log('Base64 signature preview:', signatureBase64.substring(0, 20) + '...')
+      console.log('=== HEX SIGNING COMPLETE ===')
+
+      return {
+        success: true,
+        signature: signatureBase64,
+        publicKey: this.publicKey
+      }
+    } catch (error) {
+      console.error('Error signing message as hex:', error)
+      return {
+        success: false,
+        error: error.message
+      }
+    }
+  }
+
+  // Test different signature formats to find the correct one
+  async testSignatureFormats() {
+    try {
+      console.log('=== TESTING DIFFERENT SIGNATURE FORMATS ===')
+
+      // Check authentication
+      const authToken = localStorage.getItem('auth_token')
+      if (!authToken) {
+        return { success: false, error: 'User must be logged in to test signature formats' }
+      }
+
+      // Check wallet connection
+      if (!this.isConnected || !this.publicKey) {
+        return { success: false, error: 'Wallet not connected' }
+      }
+
+      // Get user_id from token
+      let userId
+      try {
+        userId = getUserIdFromToken()
+      console.log('Testing with user_id:', userId)
+      console.log('Auth token present:', !!authToken)
+      console.log('Wallet public key:', this.publicKey)
+      console.log('Wallet public key length:', this.publicKey.length)
+      console.log('Wallet public key type:', typeof this.publicKey)
+      console.log('Wallet connected:', this.isConnected)
+
+      // Check if public key is in expected format
+      console.log('Public key starts with:', this.publicKey.substring(0, 10))
+      console.log('Public key ends with:', this.publicKey.substring(this.publicKey.length - 10))
+      console.log('Public key contains only base58 chars:', /^[1-9A-HJ-NP-Za-km-z]+$/.test(this.publicKey))
+      } catch (error) {
+        return { success: false, error: 'Failed to get user ID from authentication token' }
+      }
+
+        // Test different message formats - focus on most important ones
+        const messageFormats = [
+          authToken,                 // Full JWT token - try this first
+          userId,                    // "46" - simple user_id
+          String(userId),           // "46" as string
+          userId.padStart(8, '0'),  // "00000046"
+          parseInt(userId).toString(16), // "2e" (hex)
+          '0x' + parseInt(userId).toString(16), // "0x2e"
+          JSON.stringify({ user_id: userId }), // '{"user_id":"46"}'
+          `user_id:${userId}`,      // "user_id:46"
+          `solana:${userId}`,       // "solana:46"
+          `wallet:${userId}`,       // "wallet:46"
+          `auth:${userId}`,        // "auth:46"
+          `sign:${userId}`,        // "sign:46"
+        ]
+
+      // Test each message format with both signing methods
+      for (let i = 0; i < messageFormats.length; i++) {
+        const message = messageFormats[i]
+        console.log(`\n--- Testing message format ${i + 1} ---`)
+        if (message === authToken) {
+          console.log('Message: Full JWT token (length:', message.length, ')')
+          console.log('JWT preview:', message.substring(0, 50) + '...')
+        } else {
+          console.log('Message:', `"${message}"`)
+        }
+
+        // Test method 1: Sign as UTF-8 bytes
+        try {
+          console.log(`Testing bytes method for: "${message}"`)
+          const messageBytes = new TextEncoder().encode(message)
+          const signature = await this.wallet.signMessage(messageBytes)
+          const signatureBase64 = btoa(String.fromCharCode.apply(null, signature.signature))
+
+          console.log('Message bytes:', Array.from(messageBytes))
+          console.log('Message hex:', Array.from(messageBytes).map(b => b.toString(16).padStart(2, '0')).join(''))
+          console.log('Bytes signature result:', signature)
+          console.log('Bytes signature type:', typeof signature)
+          console.log('Bytes signature has signature property:', signature.hasOwnProperty('signature'))
+
+          if (!signature || !signature.signature) {
+            console.log('❌ Bytes method failed - no signature returned')
+            throw new Error('No signature returned from wallet')
+          }
+
+          console.log('Signature length:', signatureBase64.length)
+
+          // Use hex format for signature
+          const signatureHex = Array.from(signature.signature).map(b => b.toString(16).padStart(2, '0')).join('')
+
+          console.log('Signature formats:', {
+            base64: signatureBase64.substring(0, 20) + '...',
+            hex: signatureHex.substring(0, 20) + '...',
+            base58: this.base58Encode(signature.signature).substring(0, 20) + '...'
+          })
+          // Test different signature formats - try all formats
+          const signatureFormats = {
+            base64: signatureBase64,
+            hex: signatureHex,
+            base58: this.base58Encode(signature.signature)
+          }
+
+          console.log('Signature formats:', {
+            base64: signatureFormats.base64.substring(0, 20) + '...',
+            hex: signatureFormats.hex.substring(0, 20) + '...',
+            base58: signatureFormats.base58.substring(0, 20) + '...'
+          })
+
+          // Try each signature format
+          for (const [formatName, signatureValue] of Object.entries(signatureFormats)) {
+            // Test different public key formats - try various formats
+            const publicKeyFormats = {
+              original: this.publicKey,
+              lowercase: this.publicKey.toLowerCase(),
+              uppercase: this.publicKey.toUpperCase(),
+              // Try without any prefix
+              noPrefix: this.publicKey.replace(/^[A-Za-z0-9]{4}/, ''),
+              // Try with different prefixes
+              withPrefix: `sol:${this.publicKey}`,
+              withPrefix2: `wallet:${this.publicKey}`
+            }
+
+            for (const [pkFormatName, pkValue] of Object.entries(publicKeyFormats)) {
+              try {
+                console.log(`\n--- Testing ${formatName} signature + ${pkFormatName} public key ---`)
+                const requestData = {
+                  publicKey: pkValue,
+                  signature: signatureValue
+                }
+
+                console.log('Request data:', requestData)
+                console.log(`Sending request with ${formatName} signature + ${pkFormatName} public key...`)
+                const response = await host.post('add-solana-wallet/', requestData, {
+                  headers: { 'Content-Type': 'application/json' }
+                })
+
+                console.log(`✅ SUCCESS with ${formatName} signature + ${pkFormatName} public key!`)
+                console.log('Response:', response.data)
+                return {
+                  success: true,
+                  format: `${formatName} signature + ${pkFormatName} public key`,
+                  data: response.data,
+                  message: `Solana wallet added successfully using ${formatName} signature + ${pkFormatName} public key`
+                }
+              } catch (error) {
+                console.log(`❌ Failed with ${formatName} signature + ${pkFormatName} public key`)
+                console.log('Error:', error.response?.status, error.response?.data)
+              }
+            }
+          }
+
+        } catch (error) {
+          console.log(`❌ Failed with bytes method for: "${message}"`)
+          console.log('Error status:', error.response?.status)
+          console.log('Error data:', error.response?.data)
+          console.log('Error message:', error.message)
+          console.log('Full error:', error)
+        }
+
+        // Skip string method - we know it doesn't work with Phantom
+        // Test method 2: Sign as string
+        // try {
+        //   console.log(`Testing string method for: "${message}"`)
+        //   console.log('Message type:', typeof message)
+        //   console.log('Message length:', message.length)
+        //
+        //   const signature = await this.wallet.signMessage(message)
+        //   console.log('String signature result:', signature)
+        //   console.log('String signature type:', typeof signature)
+        //   console.log('String signature has signature property:', signature.hasOwnProperty('signature'))
+        //
+        //   if (!signature || !signature.signature) {
+        //     console.log('❌ String method failed - no signature returned')
+        //     throw new Error('No signature returned from wallet')
+        //   }
+        //
+        //   const signatureBase64 = btoa(String.fromCharCode.apply(null, signature.signature))
+        //   console.log('Signature length:', signatureBase64.length)
+
+        //   // Try to add wallet with this signature
+        //   const requestData = {
+        //     publicKey: this.publicKey,
+        //     signature: signatureBase64
+        //   }
+        //
+        //   console.log('Request data for string method:', requestData)
+        //   console.log('Sending request with string method...')
+        //   const response = await host.post('add-solana-wallet/', requestData, {
+        //     headers: { 'Content-Type': 'application/json' }
+        //   })
+        //
+        //   console.log(`✅ SUCCESS with string method, message format ${i + 1}: "${message}"`)
+        //   console.log('Response:', response.data)
+        //   return {
+        //     success: true,
+        //     format: `String method, message format ${i + 1}: "${message}"`,
+        //     data: response.data,
+        //     message: `Solana wallet added successfully using string method: "${message}"`
+        //   }
+        // } catch (error) {
+        //   console.log(`❌ Failed with string method for: "${message}"`)
+        //   console.log('Error status:', error.response?.status)
+        //   console.log('Error data:', error.response?.data)
+        //   console.log('Error message:', error.message)
+        //   console.log('Full error:', error)
+        // }
+
+        // Test method 3: Sign as hex (only for simple user_id)
+        if (message === userId || message === String(userId)) {
+          try {
+            console.log(`Testing hex method for: "${message}"`)
+            const messageBytes = new TextEncoder().encode(message)
+            const hexMessage = Array.from(messageBytes).map(b => b.toString(16).padStart(2, '0')).join('')
+            const signature = await this.wallet.signMessage(hexMessage)
+            const signatureBase64 = btoa(String.fromCharCode.apply(null, signature.signature))
+
+            console.log('Hex message:', hexMessage)
+            console.log('Signature length:', signatureBase64.length)
+
+            // Try to add wallet with this signature
+        const requestData = {
+              publicKey: this.publicKey,
+              signature: signatureBase64
+        }
+
+            console.log('Request data for hex method:', requestData)
+            console.log('Sending request with hex method...')
+          const response = await host.post('add-solana-wallet/', requestData, {
+            headers: { 'Content-Type': 'application/json' }
+          })
+
+            console.log(`✅ SUCCESS with hex method, message format ${i + 1}: "${message}"`)
+            console.log('Response:', response.data)
+          return {
+            success: true,
+              format: `Hex method, message format ${i + 1}: "${message}"`,
+            data: response.data,
+              message: `Solana wallet added successfully using hex method: "${message}"`
+            }
+          } catch (error) {
+            console.log(`❌ Failed with hex method for: "${message}"`)
+            console.log('Error status:', error.response?.status)
+            console.log('Error data:', error.response?.data)
+            console.log('Error message:', error.message)
+            console.log('Full error:', error)
+          }
+        }
+      }
+
+      return { success: false, error: 'All signature formats failed' }
+    } catch (error) {
+      console.error('Error testing signature formats:', error)
+      return { success: false, error: error.message }
+    }
+  }
+
+  // Complete wallet connection and addition flow using new challenge-response method
+  async connectAndAddWallet() {
+    try {
+      console.log('=== STARTING COMPLETE WALLET FLOW (NEW METHOD) ===')
+
+      // Step 1: Connect wallet
+      const connectResult = await this.connectWallet()
+      if (!connectResult.success) {
+        console.log('Wallet connection failed:', connectResult.error)
+        return connectResult
+      }
+
+      console.log('Wallet connected successfully, proceeding to verify wallet...')
+
+      // Step 2: Verify wallet using new challenge-response method
+      const verifyResult = await this.addWalletToAccount()
+      if (!verifyResult.success) {
+        console.log('Wallet verification failed:', verifyResult.error)
+        return verifyResult
+      }
+
+      console.log('=== WALLET FLOW COMPLETED SUCCESSFULLY ===')
+      return {
+        success: true,
+        publicKey: this.publicKey,
+        message: verifyResult.message || 'Solana wallet connected and verified successfully!'
+      }
+    } catch (error) {
+      console.error('Error in connectAndAddWallet:', error)
+      return { success: false, error: error.message }
+    }
+  }
+
+  // Disconnect wallet from backend API
+  async disconnectFromBackend() {
+    try {
+      console.log('=== DISCONNECTING WALLET FROM BACKEND ===')
+
+      // Check authentication - user must be logged in
+      const authToken = localStorage.getItem('auth_token')
+      if (!authToken) {
+        return { success: false, error: 'User must be logged in to disconnect wallet' }
+      }
+
+      console.log('Sending disconnect request to /api/delete-ton-wallet/')
+      // Try POST method first (most common for delete operations in REST APIs)
+      let response
+      try {
+        response = await host.post('delete-ton-wallet/')
+      } catch (postError) {
+        // If POST fails, try DELETE method
+        if (postError.response?.status === 405) {
+          console.log('POST method not allowed, trying DELETE...')
+          response = await host.delete('delete-ton-wallet/')
+        } else {
+          throw postError
+        }
+      }
+
+      console.log('✅ Backend disconnect response:', response.data)
+      return { success: true, data: response.data }
+    } catch (error) {
+      console.error('❌ Error disconnecting wallet from backend:', error)
+      console.error('Response status:', error.response?.status)
+      console.error('Response data:', error.response?.data)
+
+      // Handle specific error cases
+      if (error.response?.status === 404) {
+        return { success: false, error: 'Wallet not found on backend' }
+      } else if (error.response?.status === 401) {
+        return { success: false, error: 'Authentication failed. Please log in again.' }
+      } else if (error.response?.status === 403) {
+        return { success: false, error: 'Access denied. Please log in first.' }
+      } else if (error.response?.status === 405) {
+        return { success: false, error: 'Delete method not supported by this endpoint' }
+      }
+
+      return { success: false, error: error.message || 'Failed to disconnect wallet from backend' }
+    }
+  }
+
   // Disconnect wallet
-  disconnect() {
-    this.wallet = null
-    this.publicKey = null
-    this.isConnected = false
+  async disconnect() {
+    try {
+      console.log('=== DISCONNECTING WALLET ===')
+
+      // First, try to disconnect from backend
+      const backendResult = await this.disconnectFromBackend()
+      if (!backendResult.success) {
+        // Check if it's a "wallet not found" error - this is normal if wallet wasn't connected
+        if (backendResult.error === 'Wallet not found on backend') {
+          console.log('ℹ️ Wallet not found on backend - this is normal if wallet wasn\'t connected')
+        } else {
+          console.log('⚠️ Backend disconnect failed:', backendResult.error)
+        }
+        // Continue with local disconnect even if backend fails
+      } else {
+        console.log('✅ Backend disconnect successful')
+      }
+
+      if (this.wallet && this.isConnected) {
+        // Call Phantom's disconnect method
+        await this.wallet.disconnect()
+        console.log('✅ Wallet disconnected from Phantom')
+      }
+
+      // Clear local state
+      this.wallet = null
+      this.publicKey = null
+      this.isConnected = false
+
+      console.log('✅ Wallet state cleared')
+      return { success: true, message: 'Wallet disconnected successfully' }
+    } catch (error) {
+      console.error('❌ Error disconnecting wallet:', error)
+
+      // Even if Phantom disconnect fails, clear local state
+      this.wallet = null
+      this.publicKey = null
+      this.isConnected = false
+
+      return { success: false, error: error.message }
+    }
   }
 }
 
