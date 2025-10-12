@@ -32,7 +32,6 @@ const tabs = useTabsStore()
 const { width } = useScreen()
 const tg = null
 const { t, locale } = useI18n()
-const ton_address = ref(null)
 const connectedAddressString = ref(null)
 const asicsIsOpen = useTabsStore()
 const premiumActive = computed(() => new Date(app.user?.premium_sub_expires) >= new Date())
@@ -290,7 +289,7 @@ onUnmounted(() => {
 
 async function claim() {
   await app?.initUser()
-  if (!ton_address.value) {
+  if (!app.solanaWallet.isConnected) {
     showModal('warning', t('notification.st_attention'), t('notification.unconnected'))
     return
   }
@@ -306,7 +305,7 @@ async function claim() {
     showModal(
       'warning',
       t('notification.st_attention'),
-      t('notification.min_claim_fbtc_wallet', { value: app.withdraw_config?.min_claim || 2, address: ton_address.value?.slice(0, 5) + '...' + ton_address.value?.slice(-5) }),
+      t('notification.min_claim_fbtc_wallet', { value: app.withdraw_config?.min_claim || 2, address: app.solanaWallet.publicKey?.slice(0, 5) + '...' + app.solanaWallet.publicKey?.slice(-5) }),
     )
     return
   }
@@ -408,7 +407,7 @@ const buyAsics = async (item, price, link, sale, shop = true) => {
   }
   if (isProcessing.value) return
   isProcessing.value = true
-  if (!ton_address.value) {
+  if (!app.solanaWallet.isConnected) {
     showModal('warning', t('notification.st_attention'), t('notification.unconnected'))
     return
   }
@@ -479,7 +478,7 @@ const setNav = (nav) => {
 
 const startMine = async () => {
   await app.initUser()
-  if (!ton_address.value) {
+  if (!app.solanaWallet.isConnected) {
     showModal('warning', t('notification.st_attention'), t('notification.connect_for_mine'))
     return
   }

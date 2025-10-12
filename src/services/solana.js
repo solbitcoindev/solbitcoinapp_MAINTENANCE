@@ -100,12 +100,15 @@ export class SolanaWalletService {
       console.log('Requesting wallet connection...')
       const response = await window.solana.connect()
 
-      this.wallet = window.solana
-      this.publicKey = response.publicKey.toString()
-      this.isConnected = true
+      // Don't save state yet - only save after successful verification
+      console.log('Wallet connection response received:', response.publicKey.toString())
+      return {
+        success: true,
+        publicKey: response.publicKey.toString(),
+        wallet: window.solana,
+        response: response
+      }
 
-      console.log('Wallet connected successfully:', this.publicKey)
-      return { success: true, publicKey: this.publicKey, wallet: this.wallet }
     } catch (error) {
       console.error('Error connecting to wallet:', error)
 
@@ -180,21 +183,75 @@ export class SolanaWalletService {
     }
   }
 
-  // Add Solana wallet to user account using new challenge-response mechanism
-  async addWalletToAccount() {
+  // Connect wallet without verification (for switching between wallets)
+  async connectWalletOnly() {
     try {
-      console.log('=== ADDING WALLET TO ACCOUNT (NEW METHOD) ===')
-
-      // Check authentication - user must be logged in
-      const authToken = localStorage.getItem('auth_token')
-      if (!authToken) {
-        return { success: false, error: 'User must be logged in to add Solana wallet' }
-      }
+      console.log('=== CONNECTING WALLET ONLY (NO VERIFICATION) ===')
 
       // Check wallet connection
       if (!this.isConnected || !this.publicKey) {
         return { success: false, error: 'Wallet not connected' }
       }
+
+      console.log('Wallet connected:', this.publicKey)
+
+      // Just save the wallet connection locally, don't verify with backend
+      localStorage.setItem('solana_wallet_connected', 'true')
+      localStorage.setItem('solana_wallet_public_key', this.publicKey)
+
+      return {
+        success: true,
+        data: { publicKey: this.publicKey },
+        message: 'Solana wallet connected successfully'
+      }
+    } catch (error) {
+      console.error('=== CONNECT WALLET ONLY ERROR ===')
+      console.error('Error connecting wallet:', error)
+      return { success: false, error: error.message || 'Failed to connect wallet' }
+    }
+  }
+
+  /**
+   * Check if wallet is already linked to user account
+   * @returns {Promise<Object|null>} Wallet info or null if not linked
+   */
+  async checkExistingWallet() {
+    try {
+      console.log('Checking if wallet is already linked to account...')
+      const response = await host.get('user-wallet-info/')
+      console.log('✅ Existing wallet found:', response.data)
+      return response.data
+    } catch (error) {
+      console.log('❌ No existing wallet found:', error?.response?.status)
+      if (error?.response?.status === 404) {
+        console.log('Wallet not found - user may not have linked wallet yet')
+        return null
+      }
+      throw error
+    }
+  }
+
+  // Add Solana wallet to user account using new challenge-response mechanism
+  async addWalletToAccount() {
+    try {
+      console.log('=== ADDING WALLET TO ACCOUNT (NEW METHOD) ===')
+      console.log('Current wallet public key:', this.publicKey)
+      console.log('Wallet connected:', this.isConnected)
+
+      // Check authentication - user must be logged in
+      const authToken = localStorage.getItem('auth_token')
+      if (!authToken) {
+        console.log('❌ No auth token found')
+        return { success: false, error: 'User must be logged in to add Solana wallet' }
+      }
+      console.log('✅ Auth token found')
+
+      // Check wallet connection
+      if (!this.isConnected || !this.publicKey) {
+        console.log('❌ Wallet not connected')
+        return { success: false, error: 'Wallet not connected' }
+      }
+      console.log('✅ Wallet is connected')
 
       console.log('Wallet connected:', this.publicKey)
 
@@ -214,7 +271,25 @@ export class SolanaWalletService {
       const encoded = new TextEncoder().encode(challenge)
       console.log('Encoded message bytes:', Array.from(encoded))
 
-      const signed = await this.wallet.signMessage(encoded, 'utf8')
+      // Use current wallet for signing (it might have changed during the process)
+      const signingWallet = window.solana
+      if (!signingWallet || !signingWallet.publicKey) {
+        console.log('❌ No wallet available for signing')
+        return { success: false, error: 'No wallet available for signing' }
+      }
+
+      const currentPublicKey = signingWallet.publicKey.toString()
+      console.log('Signing with wallet:', currentPublicKey)
+
+      // Update our internal state to match the current wallet
+      if (currentPublicKey !== this.publicKey) {
+        console.log('🔄 Wallet changed during verification, updating to current wallet')
+        console.log('Previous:', this.publicKey)
+        console.log('Current:', currentPublicKey)
+        this.publicKey = currentPublicKey
+      }
+
+      const signed = await signingWallet.signMessage(encoded, 'utf8')
       console.log('Raw signature:', signed.signature)
       console.log('Signature length:', signed.signature.length)
 
@@ -225,7 +300,7 @@ export class SolanaWalletService {
       // Step 5: Send verification request to backend
       console.log('Step 5: Sending verification request...')
       const verifyData = {
-        publicKey: this.publicKey,
+        publicKey: currentPublicKey, // Use the current wallet's public key
         signatureBase58: signatureBase58,
         challenge: challenge,
         nonce: nonce
@@ -262,18 +337,44 @@ export class SolanaWalletService {
       // Handle specific error cases
       if (error.response?.status === 401) {
         const errorData = error.response?.data
+        console.log('401 error details:', errorData)
+        console.log('Request URL:', error.config?.url)
+        console.log('Request method:', error.config?.method)
+        console.log('Request data:', error.config?.data)
         if (errorData?.error === 'Invalid signature' || errorData?.detail === 'Invalid signature') {
           return { success: false, error: 'Невірний підпис' }
         } else {
-          return { success: false, error: 'Authentication failed. Please log in again.' }
+          // For wallet operations, 401 might not be an auth failure
+          console.log('401 error for wallet operation - not treating as auth failure')
+          return { success: false, error: 'Wallet verification failed. Please try again.' }
         }
       } else if (error.response?.status === 400) {
+        const errorData = error.response?.data
+        console.log('400 error details:', errorData)
+        console.log('Request URL:', error.config?.url)
+        console.log('Request method:', error.config?.method)
+        console.log('Request data:', error.config?.data)
+        if (errorData?.error?.includes('already') || errorData?.detail?.includes('already')) {
+          return { success: false, error: 'Wallet already connected to this account' }
+        }
         return { success: false, error: 'Неправильні дані' }
       } else if (error.response?.status === 403) {
+        console.log('403 error details:', error.response?.data)
         return { success: false, error: 'Access denied. Please log in first.' }
+      } else if (error.response?.status === 409) {
+        console.log('409 error details:', error.response?.data)
+        return { success: false, error: 'Wallet already exists. Please disconnect current wallet first.' }
       }
 
       return { success: false, error: error.message || 'Failed to verify Solana wallet' }
+    } finally {
+      // Clear state if verification failed
+      if (!this.isConnected || !this.publicKey) {
+        console.log('🧹 Clearing wallet state after verification failure')
+        this.wallet = null
+        this.publicKey = null
+        this.isConnected = false
+      }
     }
   }
 
@@ -638,7 +739,7 @@ export class SolanaWalletService {
     try {
       console.log('=== STARTING COMPLETE WALLET FLOW (NEW METHOD) ===')
 
-      // Step 1: Connect wallet
+      // Step 1: Connect wallet (don't save state yet)
       const connectResult = await this.connectWallet()
       if (!connectResult.success) {
         console.log('Wallet connection failed:', connectResult.error)
@@ -647,12 +748,66 @@ export class SolanaWalletService {
 
       console.log('Wallet connected successfully, proceeding to verify wallet...')
 
+      // Store the original wallet info for verification
+      const originalWallet = connectResult.wallet
+      const originalPublicKey = connectResult.publicKey
+
+      // Temporarily set wallet state for verification
+      this.wallet = originalWallet
+      this.publicKey = originalPublicKey
+      this.isConnected = true
+
       // Step 2: Verify wallet using new challenge-response method
       const verifyResult = await this.addWalletToAccount()
       if (!verifyResult.success) {
         console.log('Wallet verification failed:', verifyResult.error)
+
+        // Only check for wallet change if verification failed due to signature issues
+        if (verifyResult.error.includes('invalid signature') ||
+            verifyResult.error.includes('Invalid signature')) {
+
+          // Check if wallet was changed during verification
+          if (window.solana && window.solana.publicKey &&
+              window.solana.publicKey.toString() !== originalPublicKey) {
+            console.log('⚠️ Wallet was changed during verification process')
+            console.log('Original:', originalPublicKey)
+            console.log('Current:', window.solana.publicKey.toString())
+
+            // Clear state if verification failed
+            this.wallet = null
+            this.publicKey = null
+            this.isConnected = false
+
+            return {
+              success: false,
+              error: 'Wallet was changed during verification. Please try connecting again.'
+            }
+          }
+        }
+
+        // Always clear state if verification failed
+        console.log('🧹 Clearing wallet state - verification failed')
+        this.wallet = null
+        this.publicKey = null
+        this.isConnected = false
         return verifyResult
       }
+
+      // Step 3: Update wallet state to current wallet (in case it changed during verification)
+      if (window.solana && window.solana.publicKey) {
+        const currentPublicKey = window.solana.publicKey.toString()
+        if (currentPublicKey !== originalPublicKey) {
+          console.log('🔄 Wallet changed during verification, updating to current wallet')
+          console.log('Original:', originalPublicKey)
+          console.log('Current:', currentPublicKey)
+          this.publicKey = currentPublicKey
+        }
+      }
+
+      // Step 4: Save state only after successful verification
+      console.log('✅ Wallet verified successfully, saving state...')
+      localStorage.setItem('solana_wallet_connected', 'true')
+      localStorage.setItem('solana_wallet_public_key', this.publicKey)
 
       console.log('=== WALLET FLOW COMPLETED SUCCESSFULLY ===')
       return {
@@ -662,6 +817,53 @@ export class SolanaWalletService {
       }
     } catch (error) {
       console.error('Error in connectAndAddWallet:', error)
+      // Clear state on error
+      this.wallet = null
+      this.publicKey = null
+      this.isConnected = false
+
+      // Also disconnect from Phantom if connected
+      if (window.solana && window.solana.isConnected) {
+        try {
+          await window.solana.disconnect()
+          console.log('🔌 Disconnected from Phantom due to error')
+        } catch (disconnectError) {
+          console.log('⚠️ Failed to disconnect from Phantom:', disconnectError)
+        }
+      }
+
+      return { success: false, error: error.message }
+    }
+  }
+
+  // Test wallet connection flow
+  async testWalletFlow() {
+    try {
+      console.log('🧪 === TESTING WALLET CONNECTION FLOW ===')
+
+      // Step 1: Connect wallet
+      console.log('Step 1: Connecting wallet...')
+      const connectResult = await this.connectWallet()
+      if (!connectResult.success) {
+        console.log('❌ Step 1 failed:', connectResult.error)
+        return { success: false, error: connectResult.error }
+      }
+      console.log('✅ Step 1 success:', connectResult.publicKey)
+
+      // Step 2: Add wallet to account
+      console.log('Step 2: Adding wallet to account...')
+      const addResult = await this.addWalletToAccount()
+      if (!addResult.success) {
+        console.log('❌ Step 2 failed:', addResult.error)
+        return { success: false, error: addResult.error }
+      }
+      console.log('✅ Step 2 success:', addResult.message)
+
+      console.log('🎉 === WALLET FLOW TEST COMPLETED SUCCESSFULLY ===')
+      return { success: true, message: 'Wallet flow test completed successfully' }
+
+    } catch (error) {
+      console.error('❌ Wallet flow test failed:', error)
       return { success: false, error: error.message }
     }
   }

@@ -23,19 +23,20 @@
 <script setup>
 const Exit = defineAsyncComponent(() => import('@/assets/upg-modal-close.svg'))
 import { useTelegram } from '@/services/telegram'
-import { useTonAddress } from '@townsquarelabs/ui-vue'
+import { useAppStore } from '@/stores/app'
 import { defineAsyncComponent } from 'vue'
 import { host } from '../../axios.config'
 import { useI18n } from 'vue-i18n'
+import { SOLANA_CONTRACTS } from '@/utils/solanaContracts'
 
 const { t } = useI18n()
+const app = useAppStore()
 
 const props = defineProps({
   sum: Number,
 })
 
 const { user } = useTelegram()
-const ton_address = useTonAddress()
 
 const emit = defineEmits(['close'])
 
@@ -45,12 +46,22 @@ const emitClose = () => {
 
 async function withdrawTBTC() {
   const user_id = user?.id
-  const receiveWallet = ton_address.value
+  const receiveWallet = app.solanaWallet.publicKey
+
+  if (!receiveWallet) {
+    emit('close', {
+      status: 'error',
+      title: t('notification.st_error'),
+      body: 'Wallet not connected. Please connect your wallet first.',
+    })
+    return
+  }
+
   const reqData = {
     user_id: user_id,
     wallet_address: receiveWallet,
     token_amount: 1,
-    token_contract_address: 'EQBOqBiArR45GUlifxdzZ40ZahdVhjtU7GjY-lVtqruHvQEc',
+    token_contract_address: SOLANA_CONTRACTS.TBTC_TOKEN,
     is_rent: true,
   }
 

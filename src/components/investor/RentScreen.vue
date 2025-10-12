@@ -23,7 +23,6 @@ const { t } = useI18n()
 const all_asics = computed(() => app.getAsicsFromStorage())
 // TON Connect отключён — адреса не используются
 const connectedAddressString = ref(null)
-const ton_address = ref(null)
 const openRentListModal = ref(false)
 const openRentAvaliableModal = ref(false)
 
@@ -71,7 +70,7 @@ const rentalParams = ref({ side: null, kw_day: null, kw_all: null, tbtc: null, n
 const openRentalModal = ref(false)
 
 const makeRent = (side, kw_day, kw_all, tbtc, nft, time, nft_address, profit_per, id) => {
-  if (!ton_address.value) {
+  if (!app.solanaWallet.isConnected) {
     showModal('warning', t('notification.st_attention'), t('notification.unconnected'))
     return
   }
@@ -146,7 +145,7 @@ const allAvailablePages = ref(Math.ceil(app?.availableNftRentals?.count / 10) ||
 const currAvailablePageNum = ref(1)
 
 const handleRentAvailableModal = () => {
-  if (!ton_address.value) {
+  if (!app.solanaWallet.isConnected) {
     showModal('warning', t('notification.st_attention'), t('notification.unconnected'))
     return
   }

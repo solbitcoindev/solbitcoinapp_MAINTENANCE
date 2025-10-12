@@ -12,7 +12,6 @@ import { useI18n } from 'vue-i18n'
 
 const app = useAppStore()
 const connectedAddressString = ref(null)
-const ton_address = ref(null)
 const { t } = useI18n()
 const networkFee = null
 const userAddress = null

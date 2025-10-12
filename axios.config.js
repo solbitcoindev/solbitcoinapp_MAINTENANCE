@@ -129,17 +129,28 @@ host.interceptors.response.use(
       const isCriticalAuthError = status === 401 || (status === 403 && isInvalidToken)
 
       // Проверяем, является ли это ошибкой Solana кошелька
-      const isSolanaWalletError = originalRequest?.url?.includes('add-solana-wallet') &&
-                                 (status === 401 || status === 400) &&
+      const isSolanaWalletError = (originalRequest?.url?.includes('add-solana-wallet') ||
+                                   originalRequest?.url?.includes('solana-challenge') ||
+                                   originalRequest?.url?.includes('delete-ton-wallet')) &&
+                                 (status === 401 || status === 400 || status === 409) &&
                                  (error?.response?.data?.error === 'Invalid signature' ||
-                                  error?.response?.data?.detail === 'Invalid signature')
+                                  error?.response?.data?.detail === 'Invalid signature' ||
+                                  error?.response?.data?.error === 'invalid signature' ||
+                                  error?.response?.data?.detail === 'invalid signature' ||
+                                  error?.response?.data?.error?.includes('already') ||
+                                  error?.response?.data?.detail?.includes('already') ||
+                                  error?.response?.data?.error?.includes('wallet') ||
+                                  error?.response?.data?.detail?.includes('wallet'))
 
       if (isUserNotFound) {
         // user_not_found НЕ является критической ошибкой - не очищаем токены
         console.log('User not found - this may be a server-side issue, not clearing tokens:', error?.response?.data)
       } else if (isSolanaWalletError) {
         // Ошибки Solana кошелька НЕ являются критическими ошибками аутентификации
-        console.log('Solana wallet error - not clearing tokens, this is a wallet signature issue:', status, error?.response?.data)
+        console.log('Solana wallet error - not clearing tokens, this is a wallet operation issue:', status, error?.response?.data)
+        console.log('Request URL:', originalRequest?.url)
+        console.log('Error details:', error?.response?.data)
+        console.log('This is NOT an authentication failure - keeping user logged in')
       } else if (isCriticalAuthError && router?.currentRoute?.value?.path !== '/login') {
         console.log('Critical auth error, clearing tokens and redirecting to login:', status, error?.response?.data)
         localStorage.removeItem('auth_token')

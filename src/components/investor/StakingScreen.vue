@@ -16,7 +16,6 @@ const emit = defineEmits(['back'])
 const { t } = useI18n()
 const { networkFee, userAddress } = useTelegram()
 const connectedAddressString = ref(null)
-const ton_address = ref(null)
 
 const premiumActive = computed(() => new Date(app.user?.premium_sub_expires) >= new Date())
 const stakingDays = ref(app?.staking_config?.[0]?.days || 30)

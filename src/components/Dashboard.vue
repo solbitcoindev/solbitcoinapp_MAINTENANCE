@@ -18,7 +18,6 @@ const props = defineProps({
 
 let controller;
 const app = useAppStore()
-const ton_address = ref(null)
 const isProcessing = ref(false)
 const openRedirectModal = ref(false)
 const openSpecialModal = ref(false)

@@ -3,7 +3,6 @@ const UpTrend = defineAsyncComponent(() => import('@/assets/up-trend.svg'))
 const DownTrend = defineAsyncComponent(() => import('@/assets/down-trend.svg'))
 const Exit = defineAsyncComponent(() => import('@/assets/exit.svg'))
 import { useAppStore } from '@/stores/app'
-import { useTonAddress } from '@townsquarelabs/ui-vue'
 import { computed, defineAsyncComponent, ref } from 'vue'
 import ModalNew from './ModalNew.vue'
 import WithdrawRentModal from './WithdrawRentModal.vue'
@@ -16,8 +15,6 @@ const app = useAppStore()
 const all_asics = computed(() => app.getAsicsFromStorage())
 const { t } = useI18n()
 const emit = defineEmits(['close'])
-
-const ton_address = useTonAddress()
 
 const emitClose = () => {
   emit('close')
@@ -81,7 +78,7 @@ const showModal = (status, title, body) => {
 }
 
 async function withdraw(sum) {
-  if (!ton_address.value) {
+  if (!app.solanaWallet.isConnected) {
     showModal('warning', t('notification.st_attention'), t('notification.unconnected'))
     return
   }

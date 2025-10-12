@@ -2,11 +2,11 @@
 const Exit = defineAsyncComponent(() => import('@/assets/upg-modal-close.svg'))
 import { useTelegram } from '@/services/telegram'
 import { useAppStore } from '@/stores/app'
-import { useTonAddress } from '@townsquarelabs/ui-vue'
 import { computed, defineAsyncComponent, ref, watch } from 'vue'
 import { host } from '../../axios.config'
 import { useI18n } from 'vue-i18n'
 import CustomSlider from './CustomSlider.vue'
+import { SOLANA_CONTRACTS } from '@/utils/solanaContracts'
 
 const { t } = useI18n()
 
@@ -14,6 +14,11 @@ const app = useAppStore()
 
 const props = defineProps({
   claim: Boolean,
+})
+
+// Computed property для адреса кошелька
+const walletAddress = computed(() => {
+  return app.solanaWallet.publicKey || null
 })
 
 
@@ -141,7 +146,6 @@ watch(available, (newAvailable) => {
 })
 
 const { user } = useTelegram()
-const ton_address = useTonAddress()
 
 const emit = defineEmits(['close'])
 
@@ -167,14 +171,24 @@ function getTimeUntil(date) {
 
 async function withdrawTBTC() {
   const user_id = user?.id
-  const receiveWallet = ton_address.value
+  const receiveWallet = app.solanaWallet.publicKey
+
+  if (!receiveWallet) {
+    emit('close', {
+      status: 'error',
+      title: t('notification.st_error'),
+      body: 'Wallet not connected. Please connect your wallet first.',
+    })
+    return
+  }
+
   const tbtcToWithdraw = withdraw_amount.value
   const mining = props?.claim ? true : false
   const reqData = {
     user_id: user_id,
     wallet_address: receiveWallet,
     token_amount: tbtcToWithdraw,
-    token_contract_address: 'EQBOqBiArR45GUlifxdzZ40ZahdVhjtU7GjY-lVtqruHvQEc',
+    token_contract_address: SOLANA_CONTRACTS.TBTC_TOKEN,
     is_mining: mining,
   }
   try {
@@ -232,12 +246,12 @@ async function withdrawTBTC() {
             {{
               props?.claim
                 ? t('modals.withdraw_modal.claim_fbtc_desc', {
-                  address: ton_address?.slice(0, 5) + '...' +
-                    ton_address.slice(-5)
+                  address: walletAddress?.slice(0, 5) + '...' +
+                    walletAddress?.slice(-5)
                 })
                 : t('modals.withdraw_modal.withdraw_fbtc_desc', {
-                  address: ton_address?.slice(0, 5) + '...' +
-                    ton_address.slice(-5)
+                  address: walletAddress?.slice(0, 5) + '...' +
+                    walletAddress?.slice(-5)
                 })
             }}
           </div>

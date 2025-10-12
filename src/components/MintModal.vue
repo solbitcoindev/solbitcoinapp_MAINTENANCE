@@ -2,11 +2,11 @@
 const Exit = defineAsyncComponent(() => import('@/assets/upg-modal-close.svg'))
 import { useTelegram } from '@/services/telegram'
 import { useAppStore } from '@/stores/app'
-import { useTonAddress } from '@townsquarelabs/ui-vue'
 import { computed, defineAsyncComponent, ref } from 'vue'
 import { host } from '../../axios.config'
 import { useI18n } from 'vue-i18n'
 import CustomSlider from './CustomSlider.vue'
+import { SOLANA_CONTRACTS } from '@/utils/solanaContracts'
 
 const app = useAppStore()
 const { t } = useI18n()
@@ -15,8 +15,12 @@ const max = computed(() => Math.floor(app?.user?.energy))
 const available = computed(() => Math.max(0, Math.min(Math.floor(app?.wallet_info?.kw_amount), max.value)))
 const amount = ref(Math.min(available.value, max.value))
 
+// Computed property для адреса кошелька
+const walletAddress = computed(() => {
+  return app.solanaWallet.publicKey || null
+})
+
 const { user } = useTelegram()
-const ton_address = useTonAddress()
 
 const premiumActive = computed(() => new Date(app.user?.premium_sub_expires) >= new Date())
 
@@ -43,12 +47,22 @@ function getTimeUntil(date) {
 
 async function claim() {
   const user_id = user?.id
-  const receiveWallet = ton_address.value
+  const receiveWallet = app.solanaWallet.publicKey
+
+  if (!receiveWallet) {
+    emit('close', {
+      status: 'error',
+      title: t('notification.st_error'),
+      body: 'Wallet not connected. Please connect your wallet first.',
+    })
+    return
+  }
+
   const reqData = {
     user_id: user_id,
     wallet_address: receiveWallet,
     token_amount: +amount.value,
-    token_contract_address: 'EQDSYiFUtMVS9rhBDhbTfP-zbj_uqa69bHv6e5IberQH5n1N',
+    token_contract_address: SOLANA_CONTRACTS.KW_TOKEN,
     isMining: false,
   }
   try {
@@ -107,8 +121,8 @@ async function claim() {
         <div class="grouping">
           <div class="modal-header">{{ t('modals.mint_modal.title') }}</div>
           <div class="modal-body">{{ t('modals.mint_modal.description', {
-            address: ton_address?.slice(0, 5) + '...' +
-              ton_address.slice(-5)
+            address: walletAddress?.slice(0, 5) + '...' +
+              walletAddress?.slice(-5)
           }) }}</div>
           <CustomSlider v-model="amount" :min="min" :max="Math.max(max, available)" :available="available" />
           <!-- <VueSlider v-model="amount" :height="8" :dotSize="25" :dotStyle="{ boxShadow: 'none' }" :width="'100%'"

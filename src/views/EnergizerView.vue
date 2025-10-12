@@ -24,11 +24,11 @@ import CraftStationModal from '@/components/CraftStationModal.vue'
 import { useI18n } from 'vue-i18n'
 import InfoModal from '@/components/InfoModal.vue'
 import { useRouter } from 'vue-router'
+import { SOLANA_CONTRACTS } from '@/utils/solanaContracts'
 
 const { tg, user } = useTelegram()
 const ORBITAL_STATION = 'Orbital Power Station'
 const HYDRO_STATION = 'Hydroelectric Power Station'
-const ton_address = ref(null)
 const connectedAddressString = ref(null)
 
 const { t } = useI18n()
@@ -144,7 +144,7 @@ const openCraftStation = ref(false)
 const craftParams = ref({ kind: null, kw: null, tbtc: null, nft: null, eng_lost: null, time: null, notif_id: null })
 
 const craft = (kind, kw, tbtc, nft, eng_lost, time, notif_id) => {
-  if (!ton_address.value) {
+  if (!app.solanaWallet.isConnected) {
     showMeModal('warning', t('notification.st_attention'), t('notification.unconnected'))
     return
   }
@@ -426,7 +426,7 @@ const findMaxLevel = (array) => {
 
 async function claim() {
   await app.initUser()
-  if (!ton_address.value) {
+  if (!app.solanaWallet.isConnected) {
     showMeModal('warning', t('notification.st_attention'), t('notification.unconnected'))
     return
   }
@@ -442,7 +442,7 @@ async function claim() {
     showMeModal(
       'warning',
       t('notification.st_attention'),
-      t('notification.min_mint_bal_wallet', { bal: app.withdraw_config?.min_kw || 300, address: ton_address.value?.slice(0, 5) + '...' + ton_address.value?.slice(-5) })
+      t('notification.min_mint_bal_wallet', { bal: app.withdraw_config?.min_kw || 300, address: app.solanaWallet.publicKey?.slice(0, 5) + '...' + app.solanaWallet.publicKey?.slice(-5) })
     )
     return
   }
@@ -581,7 +581,7 @@ const enableHaptics = false
 
 async function increment(event) {
   // If temporary flag is disabled and wallet is not connected, block tapping (original behavior)
-  if (!allowTapWithoutWallet && !ton_address.value) {
+  if (!allowTapWithoutWallet && !app.solanaWallet.isConnected) {
     showMeModal('warning', t('notification.st_attention'), t('notification.unconnected'))
     return
   }
@@ -702,7 +702,7 @@ function getTimeUntil(date) {
 const responseSwapToken = async (val) => {
   if (val.check) {
     openSwapToken.value = false
-    if (!ton_address.value) {
+    if (!app.solanaWallet.isConnected) {
     showMeModal('warning', t('notification.st_attention'), t('notification.unconnected'))
     return
   }
@@ -714,18 +714,24 @@ const responseSwapToken = async (val) => {
     showMeModal(
       'warning',
       t('notification.st_attention'),
-      t('notification.min_mint_bal_wallet', { bal: app.withdraw_config?.min_kw || 300, address: ton_address.value?.slice(0, 5) + '...' + ton_address.value?.slice(-5) })
+      t('notification.min_mint_bal_wallet', { bal: app.withdraw_config?.min_kw || 300, address: app.solanaWallet.publicKey?.slice(0, 5) + '...' + app.solanaWallet.publicKey?.slice(-5) })
     )
     return
   }
 
     const user_id = user?.id
-    const receiveWallet = ton_address.value
+    const receiveWallet = app.solanaWallet.publicKey
+
+    if (!receiveWallet) {
+      showMeModal('error', t('notification.st_error'), 'Wallet not connected. Please connect your wallet first.')
+      return
+    }
+
     const reqData = {
       user_id: user_id,
       wallet_address: receiveWallet,
       token_amount: +amount.value,
-      token_contract_address: 'EQDSYiFUtMVS9rhBDhbTfP-zbj_uqa69bHv6e5IberQH5n1N',
+      token_contract_address: SOLANA_CONTRACTS.KW_TOKEN,
     }
     try {
       await host

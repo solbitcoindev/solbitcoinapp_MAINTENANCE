@@ -1,17 +1,29 @@
 <template>
-  <div
-    class="solana-wallet-btn phantom-connect-btn"
-    data-phantom-connect="true"
-    @click="handleWalletConnect"
-  >
-    <span class="wallet-label">
-      {{ isConnected ? formatWalletAddress(app.solanaWallet.publicKey) : 'Connect wallet' }}
-    </span>
-    <div v-if="isConnecting" class="loading-spinner"></div>
-    <div v-if="isConnected && !isConnecting" class="disconnect-icon" title="Click to disconnect">
-      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-        <path d="M18 6L6 18M6 6L18 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
-      </svg>
+  <div>
+    <!-- Modal for notifications -->
+    <ModalNew
+      v-if="openModal"
+      :status="modalStatus"
+      :title="modalTitle"
+      :body="modalBody"
+      @close="openModal = false"
+    />
+
+    <!-- Wallet button -->
+    <div
+      class="solana-wallet-btn phantom-connect-btn"
+      data-phantom-connect="true"
+      @click="handleWalletConnect"
+    >
+      <span class="wallet-label">
+        {{ isConnected ? formatWalletAddress(app.solanaWallet.publicKey) : 'Connect wallet' }}
+      </span>
+      <div v-if="isConnecting" class="loading-spinner"></div>
+      <div v-if="isConnected && !isConnecting" class="disconnect-icon" title="Click to disconnect">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M18 6L6 18M6 6L18 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+        </svg>
+      </div>
     </div>
   </div>
 </template>
@@ -20,12 +32,27 @@
 import { ref, onMounted, onUnmounted } from 'vue'
 import { solanaWalletService } from '@/services/solana'
 import { useAppStore } from '@/stores/app'
+import ModalNew from '@/components/ModalNew.vue'
 
 const app = useAppStore()
 
 const isConnecting = ref(false)
 const isConnected = ref(false)
 const error = ref('')
+
+// Modal state
+const openModal = ref(false)
+const modalStatus = ref('')
+const modalTitle = ref('')
+const modalBody = ref('')
+
+// Function to show modal notification
+const showNotification = (status, title, body) => {
+  modalStatus.value = status
+  modalTitle.value = title
+  modalBody.value = body
+  openModal.value = true
+}
 
 // Function to format wallet address (first 4 + last 4 characters)
 const formatWalletAddress = (address) => {
@@ -51,7 +78,12 @@ const handleWalletConnect = async () => {
     console.log('=== USER CLICKED CONNECT WALLET ===')
     const result = await solanaWalletService.connectAndAddWallet()
 
+    console.log('🔍 Connect result:', result)
+    console.log('🔍 Result success:', result.success)
+    console.log('🔍 Result publicKey:', result.publicKey)
+
     if (result.success) {
+      console.log('✅ Wallet connection successful, updating UI...')
       isConnected.value = true
 
       // Update app store with wallet info
@@ -69,41 +101,56 @@ const handleWalletConnect = async () => {
 
       // Show success message to user
       if (result.message) {
-        alert(`✅ ${result.message}`)
+        showNotification('success', 'Success', result.message)
       } else {
-        alert('✅ Solana wallet connected successfully!')
+        showNotification('success', 'Success', 'Solana wallet connected successfully!')
       }
     } else {
+      console.log('❌ Wallet connection failed, NOT updating UI')
       error.value = result.error
       console.error('❌ Failed to connect wallet:', result.error)
+
+      // Don't update UI if verification failed - keep it disconnected
+      // The wallet might be connected to Phantom but not verified on backend
+      if (window.solana && window.solana.isConnected && window.solana.publicKey) {
+        console.log('⚠️ Wallet is connected to Phantom but verification failed')
+        console.log('Current Phantom wallet:', window.solana.publicKey.toString())
+        console.log('⚠️ NOT updating UI - verification failed')
+      }
 
       // Show user-friendly message for different types of errors
       if (result.error.includes('User must be logged in') ||
           result.error.includes('Authentication failed') ||
           result.error.includes('Access denied')) {
-        alert('⚠️ You must be logged in to add Solana wallet.\n\nPlease log in first, then try connecting your Solana wallet.')
-      } else if (result.error.includes('Невірний підпис') || result.error.includes('Invalid signature')) {
-        alert('❌ Invalid signature provided. Please try connecting again.\n\nMake sure you sign the message when prompted.')
+        showNotification('warning', 'Authentication Required', 'You must be logged in to add Solana wallet.\n\nPlease log in first, then try connecting your Solana wallet.')
+      } else if (result.error.includes('Wallet already connected to this account')) {
+        showNotification('warning', 'Wallet Already Connected', 'This wallet is already connected to your account.\n\nIf you want to connect a different wallet, please disconnect the current one first.')
+      } else if (result.error.includes('Wallet already exists')) {
+        showNotification('warning', 'Wallet Exists', 'You already have a wallet connected.\n\nPlease disconnect your current wallet first, then connect the new one.')
+      } else if (result.error.includes('Невірний підпис') || result.error.includes('Invalid signature') || result.error.includes('invalid signature')) {
+        showNotification('warning', 'Signature Verification Failed', 'Signature verification failed. This can happen sometimes.\n\nPlease try connecting your wallet again - it should work on the second attempt.')
+      } else if (result.error.includes('Wallet verification failed')) {
+        showNotification('warning', 'Wallet Verification Failed', 'Wallet verification failed. This can happen sometimes.\n\nPlease try connecting your wallet again - it should work on the second attempt.')
       } else if (result.error.includes('Неправильні дані') || result.error.includes('Invalid wallet data')) {
-        alert('❌ Invalid wallet data. Please make sure your wallet is properly connected.')
+        showNotification('error', 'Invalid Wallet Data', 'Invalid wallet data. Please make sure your wallet is properly connected.')
       } else if (result.error.includes('Phantom wallet not found')) {
-        alert('❌ Phantom wallet not found. Please install Phantom wallet extension.')
+        showNotification('error', 'Phantom Wallet Not Found', 'Phantom wallet not found. Please install Phantom wallet extension.')
       } else if (result.error.includes('User rejected')) {
-        alert('❌ Connection was rejected. Please try again and approve the connection.')
+        showNotification('warning', 'Connection Rejected', 'Connection was rejected. Please try again and approve the connection.')
       } else if (result.error.includes('Connection request already pending')) {
-        alert('❌ Connection request is already pending. Please check your Phantom wallet.')
+        showNotification('warning', 'Connection Pending', 'Connection request is already pending. Please check your Phantom wallet.')
       } else if (result.error.includes('Wallet not connected')) {
-        alert('❌ Wallet connection failed. Please try again.')
+        showNotification('error', 'Connection Failed', 'Wallet connection failed. Please try again.')
       } else if (result.error.includes('Failed to get user ID')) {
-        alert('❌ Authentication error. Please log in again and try connecting your wallet.')
+        showNotification('error', 'Authentication Error', 'Authentication error. Please log in again and try connecting your wallet.')
       } else {
-        alert(`❌ Failed to connect Solana wallet: ${result.error}`)
+        showNotification('error', 'Connection Failed', `Failed to connect Solana wallet: ${result.error}`)
       }
     }
   } catch (err) {
     error.value = err.message
     console.error('❌ Unexpected error:', err)
-    alert(`❌ Unexpected error: ${err.message}`)
+    showNotification('error', 'Unexpected Error', err.message)
   } finally {
     isConnecting.value = false
   }
@@ -135,16 +182,16 @@ const handleWalletDisconnect = async () => {
       console.log('🗑️ Wallet state cleared from localStorage')
 
       console.log('✅ Solana wallet disconnected successfully')
-      alert('✅ Wallet disconnected successfully!')
+      showNotification('success', 'Success', 'Wallet disconnected successfully!')
     } else {
       error.value = result.error
       console.error('❌ Failed to disconnect wallet:', result.error)
-      alert(`❌ Failed to disconnect wallet: ${result.error}`)
+      showNotification('error', 'Disconnect Failed', `Failed to disconnect wallet: ${result.error}`)
     }
   } catch (err) {
     error.value = err.message
     console.error('❌ Unexpected error during disconnect:', err)
-    alert(`❌ Unexpected error: ${err.message}`)
+    showNotification('error', 'Unexpected Error', err.message)
   } finally {
     isConnecting.value = false
   }
@@ -171,6 +218,13 @@ const handleWalletChange = () => {
     // Listen for account changes (user switches wallet)
     window.solana.on('accountChanged', (publicKey) => {
       console.log('🔄 Wallet account changed:', publicKey)
+
+      // During connection process, only log the change but don't update state
+      if (isConnecting.value) {
+        console.log('⚠️ Account change detected during connection process - will be handled by connection flow')
+        return
+      }
+
       if (publicKey) {
         isConnected.value = true
         app.setSolanaWallet({
