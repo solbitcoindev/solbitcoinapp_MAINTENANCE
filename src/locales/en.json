@@ -545,7 +545,15 @@
     "recommend": "Recommended",
     "epic": "Epic",
     "legendary": "Legendary",
-    "mythic": "Mythic"
+    "mythic": "Mythic",
+    "shop": "ASICs",
+    "your": "Your",
+    "slot": "Slot",
+    "rented": "Rented",
+    "connecting": "Connecting",
+    "sell": "Sell",
+    "no_asics": "You don't have any ASICs yet",
+    "buy_first_asic": "Buy your first ASIC"
   },
   "miner": {
     "start_mine_btn": "Start mining",

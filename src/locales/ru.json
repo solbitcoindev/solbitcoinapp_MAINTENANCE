@@ -545,7 +545,15 @@
     "recommend": "Рекомендуется",
     "epic": "Эпический",
     "legendary": "Легендарный",
-    "mythic": "Мифический"
+    "mythic": "Мифический",
+    "shop": "ASICs",
+    "your": "Ваши",
+    "slot": "Слот",
+    "rented": "Арендованный",
+    "connecting": "Подключение",
+    "sell": "Продать",
+    "no_asics": "У вас пока нет ASIC'ов",
+    "buy_first_asic": "Купить первый ASIC"
   },
   "miner": {
     "start_mine_btn": "Начать майнинг",

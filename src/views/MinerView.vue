@@ -24,7 +24,6 @@ import { useI18n } from 'vue-i18n'
 
 import { useScreen } from '@/composables/useScreen'
 import SpeedUpModal from '@/components/SpeedUpModal.vue'
-import InfoModal from '@/components/InfoModal.vue'
 
 const app = useAppStore()
 const all_asics = computed(() => app.getAsicsFromStorage())
@@ -32,9 +31,11 @@ const tabs = useTabsStore()
 const { width } = useScreen()
 const tg = null
 const { t, locale } = useI18n()
-const connectedAddressString = ref(null)
 const asicsIsOpen = useTabsStore()
 const premiumActive = computed(() => new Date(app.user?.premium_sub_expires) >= new Date())
+
+// Состояние для переключения между магазином и купленными асиками
+const showOwnedAsics = ref(false)
 
 let controller = null
 
@@ -582,7 +583,7 @@ const reconnectMining = async () => {
 }
 
 const copyInvite = () => {
-  const link = `https://t.me/tBTCminer_bot?startapp=ref_id${user?.id}`
+  const link = `https://t.me/tBTCminer_bot?startapp=ref_id${app.user?.id}`
   showModal('success', t('notification.st_success'), t('notification.invite_copied'))
   return navigator.clipboard.writeText(link)
 }
@@ -713,8 +714,30 @@ onUnmounted(() => {
           <Exit :width="16" style="color: #fff" />
         </button>
       </div>
+
+      <!-- Кнопка переключения между магазином и купленными асиками -->
+      <div class="toggle-panel">
+        <div class="toggle-container">
+          <button
+            class="toggle-btn"
+            :class="{ active: !showOwnedAsics }"
+            @click="showOwnedAsics = false"
+          >
+            {{ t('asic_shop.shop') }}
+          </button>
+          <button
+            class="toggle-btn"
+            :class="{ active: showOwnedAsics }"
+            @click="showOwnedAsics = true"
+          >
+            {{ t('asic_shop.your') }}
+          </button>
+        </div>
+      </div>
       <div class="asics-list" ref="asicsList">
-        <div class="item" v-for="(asicItem, index) in asicsSheet.filter(el => el.shop)" :key="asicItem">
+        <!-- Магазин асиков -->
+        <template v-if="!showOwnedAsics">
+          <div class="item" v-for="(asicItem, index) in asicsSheet.filter(el => el.shop)" :key="asicItem">
           <div class="picture">
             <!-- <Asics :width="62" :height="62" /> -->
             <img :src="imagePathAsics(asicItem?.name)?.value" :style="asicItem?.rarity == 'Epic' || asicItem?.rarity == 'Legendary'
@@ -812,6 +835,38 @@ onUnmounted(() => {
               </p>
             </div>
           </span>
+        </div>
+        </template>
+
+        <!-- Купленные асики пользователя -->
+        <div v-if="showOwnedAsics" class="owned-asics">
+          <div v-if="cachedAsicNfts && cachedAsicNfts.length > 0" class="owned-list">
+            <div class="item owned-item" v-for="(item, idx) in cachedAsicNfts" :key="item">
+              <div class="picture">
+                <img :src="imagePath((item?.metadata?.attributes?.some(attr => attr.value?.toString()?.trim() == 'SBT') && item?.metadata?.attributes?.some(attr => attr.value.includes('class'))) ?
+                  `${item?.metadata?.name}-${item?.metadata?.attributes.find(attr => attr.value.includes('class'))?.value?.split(' ')[0]}` :
+                  (item?.metadata?.attributes?.some(attr => attr.value?.toString()?.trim() !== 'SBT') && item?.metadata?.attributes?.some(attr => attr.value.includes('class'))) ?
+                    `${item?.metadata?.name?.toUpperCase()}` :
+                    `${item.nft ? getAsicData(item.nft, all_asics, asicsSheet, 'name') : getAsicData(item.address, all_asics, asicsSheet, 'name')}`).value"
+                  :style="'min-width: 115px'" />
+              </div>
+              <div class="info">
+                <span class="name">{{ item?.metadata?.name || all_asics?.find(el => el.a == item?.nft)?.n || `ASIC #${idx + 1}` }}</span>
+                <span>{{ t('asic_shop.slot') }} {{ idx + 1 }}</span>
+                <span v-if="item?.nft">{{ t('asic_shop.rented') }}</span>
+                <span v-if="getTimedNftData(item)">{{ t('asic_shop.connecting') }}</span>
+              </div>
+              <button class="sell-btn" @click="() => {}">
+                <span>{{ t('asic_shop.sell') }}</span>
+              </button>
+            </div>
+          </div>
+          <div v-else class="empty-state">
+            <p>{{ t('asic_shop.no_asics') }}</p>
+            <button @click="showOwnedAsics = false" class="buy-asic-btn">
+              {{ t('asic_shop.buy_first_asic') }}
+            </button>
+          </div>
         </div>
       </div>
     </div>
@@ -1202,6 +1257,43 @@ onUnmounted(() => {
     }
   }
 
+  .toggle-panel {
+    display: flex;
+    width: 90%;
+    justify-content: center;
+    margin-bottom: 1rem;
+
+    .toggle-container {
+      display: flex;
+      background: rgba(0, 0, 0, 0.5);
+      border-radius: 20px;
+      padding: 2px;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+
+      .toggle-btn {
+        padding: 8px 20px;
+        border-radius: 20px;
+        border: none;
+        background: transparent;
+        color: #fff;
+        font-family: 'Inter' !important;
+        font-weight: 600;
+        font-size: 16px;
+        cursor: pointer;
+        transition: all 0.3s ease;
+
+        &.active {
+          background: linear-gradient(180deg, #e2f974 0%, #009600 100%);
+          color: #000;
+        }
+
+        &:hover:not(.active) {
+          background: rgba(255, 255, 255, 0.1);
+        }
+      }
+    }
+  }
+
   .asics-list {
     display: flex;
     width: 90%;
@@ -1473,6 +1565,139 @@ onUnmounted(() => {
             -1px -1px 2px 2px #00000020;
           background: radial-gradient(ellipse 100% 30% at bottom center, #ffffff70, transparent),
             linear-gradient(to bottom, #fcd909, #fea400);
+        }
+      }
+    }
+  }
+
+  .owned-asics {
+    display: flex;
+    width: 100%;
+    flex-direction: column;
+    align-items: center;
+
+    .owned-list {
+      display: flex;
+      width: 100%;
+      flex-direction: column;
+      gap: 1.5rem;
+
+      .owned-item {
+        position: relative;
+        display: flex;
+        align-items: center;
+        width: 100%;
+        background: #08150a50;
+        backdrop-filter: blur(5px);
+        box-shadow: inset 0 0 0 1px #ffffff25;
+        border-radius: 1rem;
+        padding: 0.7rem 1rem;
+        gap: 1rem;
+        overflow: visible;
+
+        .picture {
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          justify-content: center;
+          max-width: 95px;
+
+          img {
+            min-width: 115px;
+            margin: -25px 0 -10px;
+            height: auto;
+          }
+        }
+
+        .info {
+          display: flex;
+          flex-direction: column;
+          align-items: start;
+          justify-content: center;
+          width: 100%;
+          min-width: 110px;
+          line-height: 95%;
+          margin-bottom: 10px;
+
+          .name {
+            color: #fff;
+            font-family: 'Inter' !important;
+            font-weight: 700;
+            font-size: 1rem;
+            margin-bottom: 3px;
+          }
+
+          span:not(.name) {
+            color: #ffffff70;
+            font-family: 'Inter' !important;
+            font-weight: 400;
+            font-size: 10px;
+            text-wrap: nowrap;
+          }
+        }
+
+        .sell-btn {
+          position: absolute;
+          top: 50%;
+          right: 5px;
+          transform: translateY(-50%);
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          min-width: max-content;
+          padding: 0.2rem 0.7rem;
+          margin-right: 0.2rem;
+          margin-left: auto;
+          border-radius: 0.7rem;
+          overflow: visible;
+          background: radial-gradient(ellipse 80% 40% at bottom center, #ffffff90, transparent),
+            linear-gradient(to bottom, #f97474, #960000);
+
+          &:active {
+            background: radial-gradient(ellipse 80% 40% at bottom center, #ffffff90, transparent),
+              linear-gradient(to bottom, #f9747490, #96000090);
+          }
+
+          span {
+            color: #fff;
+            font-family: 'Inter' !important;
+            font-weight: 700;
+            font-size: 10px;
+          }
+        }
+      }
+    }
+
+    .empty-state {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 2rem;
+      text-align: center;
+
+      p {
+        color: #ffffff70;
+        font-family: 'Inter' !important;
+        font-size: 16px;
+        margin-bottom: 1rem;
+      }
+
+      .buy-asic-btn {
+        padding: 0.5rem 1rem;
+        border-radius: 0.7rem;
+        background: radial-gradient(ellipse 80% 40% at bottom center, #ffffff90, transparent),
+          linear-gradient(to bottom, #e2f974, #009600);
+        color: #000;
+        font-family: 'Inter' !important;
+        font-weight: 700;
+        font-size: 14px;
+        border: none;
+        cursor: pointer;
+
+        &:active {
+          background: radial-gradient(ellipse 80% 40% at bottom center, #ffffff90, transparent),
+            linear-gradient(to bottom, #e2f97490, #00960090);
         }
       }
     }
