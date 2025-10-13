@@ -42,6 +42,15 @@ export class SolanaWalletService {
     this.wallet = null
     this.publicKey = null
     this.isConnected = false
+    this.isMobile = this.detectMobile()
+  }
+
+  // Detect if user is on mobile device
+  detectMobile() {
+    if (typeof window === 'undefined') return false
+
+    const userAgent = navigator.userAgent || navigator.vendor || window.opera
+    return /android|iphone|ipad|ipod|blackberry|iemobile|opera mini/i.test(userAgent.toLowerCase())
   }
 
   // Wait for Phantom wallet to be available
@@ -70,6 +79,11 @@ export class SolanaWalletService {
       return false
     }
 
+    // On mobile, we can always try to connect via deep links
+    if (this.isMobile) {
+      return true
+    }
+
     try {
       await this.waitForPhantom()
       return true
@@ -79,10 +93,125 @@ export class SolanaWalletService {
     }
   }
 
+  // Get available mobile wallets
+  getMobileWallets() {
+    return [
+      {
+        name: 'Phantom',
+        icon: 'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMzYiIGhlaWdodD0iMzYiIHZpZXdCb3g9IjAgMCAzNiAzNiIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPHJlY3Qgd2lkdGg9IjM2IiBoZWlnaHQ9IjM2IiByeD0iOCIgZmlsbD0iIzU0NDJGRiIvPgo8cGF0aCBkPSJNMjIgMTBIMTRMMTggMTZMMjIgMTBaIiBmaWxsPSJ3aGl0ZSIvPgo8cGF0aCBkPSJNMTQgMjZIMjJMMTggMjBMMTQgMjZaIiBmaWxsPSJ3aGl0ZSIvPgo8L3N2Zz4K',
+        deepLink: 'https://phantom.app/ul/browse/',
+        appStore: 'https://apps.apple.com/app/phantom-solana-wallet/id1598432977',
+        playStore: 'https://play.google.com/store/apps/details?id=app.phantom'
+      },
+      {
+        name: 'Solflare',
+        icon: 'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMzYiIGhlaWdodD0iMzYiIHZpZXdCb3g9IjAgMCAzNiAzNiIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPHJlY3Qgd2lkdGg9IjM2IiBoZWlnaHQ9IjM2IiByeD0iOCIgZmlsbD0iIzAwMDAwMCIvPgo8cGF0aCBkPSJNMTggNkwxMiAxMkgxOFY2WiIgZmlsbD0iIzE0RjE5NSIvPgo8cGF0aCBkPSJNMjQgMTJIMThWMThIMjRWMTJaIiBmaWxsPSIjRkZEMDAwIi8+CjxwYXRoIGQ9Ik0xOCAxOEgxMlYyNEgxOFYxOFoiIGZpbGw9IiMxNEYxOTUiLz4KPC9zdmc+Cg==',
+        deepLink: 'https://solflare.com/access-wallet',
+        appStore: 'https://apps.apple.com/app/solflare/id1580902717',
+        playStore: 'https://play.google.com/store/apps/details?id=com.solflare.mobile'
+      },
+      {
+        name: 'Trust Wallet',
+        icon: 'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMzYiIGhlaWdodD0iMzYiIHZpZXdCb3g9IjAgMCAzNiAzNiIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPHJlY3Qgd2lkdGg9IjM2IiBoZWlnaHQ9IjM2IiByeD0iOCIgZmlsbD0iIzMzNzVGRiIvPgo8cGF0aCBkPSJNMTggMTBMMjIgMTRIMThWMThIMjJMMTggMjJMMTQgMThIMThWMTRIMTRMMTggMTBaIiBmaWxsPSJ3aGl0ZSIvPgo8L3N2Zz4K',
+        deepLink: 'https://link.trustwallet.com/open_url?coin_id=501&url=',
+        appStore: 'https://apps.apple.com/app/trust-crypto-bitcoin-wallet/id1288339409',
+        playStore: 'https://play.google.com/store/apps/details?id=com.wallet.crypto.trustapp'
+      }
+    ]
+  }
+
+  // Connect to mobile wallet via deep link
+  async connectMobileWallet(walletName = 'Phantom') {
+    try {
+      console.log(`Connecting to ${walletName} on mobile...`)
+
+      const wallets = this.getMobileWallets()
+      const wallet = wallets.find(w => w.name.toLowerCase() === walletName.toLowerCase())
+
+      if (!wallet) {
+        throw new Error(`Wallet ${walletName} not supported`)
+      }
+
+      // Create deep link URL
+      const currentUrl = encodeURIComponent(window.location.href)
+      const deepLinkUrl = `${wallet.deepLink}${currentUrl}`
+
+      console.log('Deep link URL:', deepLinkUrl)
+
+      // Try to open the wallet app
+      window.location.href = deepLinkUrl
+
+      // Show instructions to user
+      return {
+        success: true,
+        isMobile: true,
+        wallet: wallet,
+        message: `Opening ${wallet.name} app... Please approve the connection in your wallet app.`,
+        deepLinkUrl: deepLinkUrl
+      }
+
+    } catch (error) {
+      console.error('Error connecting to mobile wallet:', error)
+      return { success: false, error: error.message }
+    }
+  }
+
+  // Handle mobile wallet connection callback
+  async handleMobileWalletCallback() {
+    try {
+      console.log('Handling mobile wallet callback...')
+
+      // Check if we have wallet connection data in URL parameters
+      const urlParams = new URLSearchParams(window.location.search)
+      const publicKey = urlParams.get('publicKey')
+      // const signature = urlParams.get('signature') // Not used yet, but available for future use
+
+      if (publicKey) {
+        console.log('Mobile wallet connected:', publicKey)
+
+        // Update wallet state
+        this.publicKey = publicKey
+        this.isConnected = true
+
+        // Save to localStorage
+        localStorage.setItem('solana_wallet_connected', 'true')
+        localStorage.setItem('solana_wallet_public_key', publicKey)
+
+        // Clean up URL
+        const url = new URL(window.location)
+        url.searchParams.delete('publicKey')
+        url.searchParams.delete('signature')
+        window.history.replaceState({}, document.title, url.toString())
+
+        return {
+          success: true,
+          publicKey: publicKey,
+          message: 'Mobile wallet connected successfully!'
+        }
+      }
+
+      return { success: false, error: 'No wallet connection data found' }
+
+    } catch (error) {
+      console.error('Error handling mobile wallet callback:', error)
+      return { success: false, error: error.message }
+    }
+  }
+
   // Connect to Solana wallet
   async connectWallet() {
     try {
       console.log('Starting wallet connection...')
+      console.log('Is mobile device:', this.isMobile)
+
+      // On mobile devices, use mobile wallet connection
+      if (this.isMobile) {
+        console.log('Mobile device detected, using mobile wallet connection...')
+        return await this.connectMobileWallet('Phantom')
+      }
+
+      // On desktop, use Phantom extension
+      console.log('Desktop device detected, using Phantom extension...')
 
       // Wait for Phantom to be available
       await this.waitForPhantom()
@@ -744,12 +873,25 @@ export class SolanaWalletService {
   async connectAndAddWallet() {
     try {
       console.log('=== STARTING COMPLETE WALLET FLOW (NEW METHOD) ===')
+      console.log('Is mobile device:', this.isMobile)
 
       // Step 1: Connect wallet (don't save state yet)
       const connectResult = await this.connectWallet()
       if (!connectResult.success) {
         console.log('Wallet connection failed:', connectResult.error)
         return connectResult
+      }
+
+      // For mobile wallets, we can't verify immediately as the user needs to approve in the app
+      if (connectResult.isMobile) {
+        console.log('Mobile wallet connection initiated, waiting for user approval...')
+        return {
+          success: true,
+          isMobile: true,
+          message: connectResult.message,
+          wallet: connectResult.wallet,
+          deepLinkUrl: connectResult.deepLinkUrl
+        }
       }
 
       console.log('Wallet connected successfully, proceeding to verify wallet...')

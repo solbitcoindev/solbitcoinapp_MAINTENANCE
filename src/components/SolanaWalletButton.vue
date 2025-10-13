@@ -9,6 +9,13 @@
       @close="openModal = false"
     />
 
+    <!-- Mobile wallet selection modal -->
+    <MobileWalletModal
+      :is-open="showMobileWalletModal"
+      @close="showMobileWalletModal = false"
+      @wallet-selected="handleMobileWalletSelected"
+    />
+
     <!-- Wallet button -->
     <div
       class="solana-wallet-btn phantom-connect-btn"
@@ -33,6 +40,7 @@ import { ref, onMounted, onUnmounted } from 'vue'
 import { solanaWalletService } from '@/services/solana'
 import { useAppStore } from '@/stores/app'
 import ModalNew from '@/components/ModalNew.vue'
+import MobileWalletModal from '@/components/MobileWalletModal.vue'
 
 const app = useAppStore()
 
@@ -45,6 +53,9 @@ const openModal = ref(false)
 const modalStatus = ref('')
 const modalTitle = ref('')
 const modalBody = ref('')
+
+// Mobile wallet modal state
+const showMobileWalletModal = ref(false)
 
 // Function to show modal notification
 const showNotification = (status, title, body) => {
@@ -76,13 +87,41 @@ const handleWalletConnect = async () => {
 
   try {
     console.log('=== USER CLICKED CONNECT WALLET ===')
+
+    // Check if we're on mobile and show wallet selection modal
+    if (solanaWalletService.isMobile) {
+      console.log('📱 Mobile device detected, showing wallet selection modal')
+      showMobileWalletModal.value = true
+      isConnecting.value = false
+      return
+    }
+
     const result = await solanaWalletService.connectAndAddWallet()
 
     console.log('🔍 Connect result:', result)
     console.log('🔍 Result success:', result.success)
     console.log('🔍 Result publicKey:', result.publicKey)
+    console.log('🔍 Result isMobile:', result.isMobile)
 
     if (result.success) {
+      // Handle mobile wallet connection
+      if (result.isMobile) {
+        console.log('📱 Mobile wallet connection initiated')
+        showNotification('info', 'Mobile Wallet', result.message)
+
+        // Show additional instructions for mobile users
+        setTimeout(() => {
+          showNotification('info', 'Instructions',
+            '1. Approve the connection in your wallet app\n' +
+            '2. Return to this page after approval\n' +
+            '3. Your wallet will be automatically connected'
+          )
+        }, 2000)
+
+        isConnecting.value = false
+        return
+      }
+
       console.log('✅ Wallet connection successful, updating UI...')
       isConnected.value = true
 
@@ -153,6 +192,26 @@ const handleWalletConnect = async () => {
     showNotification('error', 'Unexpected Error', err.message)
   } finally {
     isConnecting.value = false
+  }
+}
+
+// Handle mobile wallet selection
+const handleMobileWalletSelected = (result) => {
+  console.log('📱 Mobile wallet selected:', result)
+
+  if (result.success) {
+    showNotification('info', 'Mobile Wallet', result.message)
+
+    // Show additional instructions for mobile users
+    setTimeout(() => {
+      showNotification('info', 'Instructions',
+        '1. Approve the connection in your wallet app\n' +
+        '2. Return to this page after approval\n' +
+        '3. Your wallet will be automatically connected'
+      )
+    }, 2000)
+  } else {
+    showNotification('error', 'Connection Failed', result.error)
   }
 }
 
@@ -272,9 +331,22 @@ const handleWalletChange = () => {
 
 // Check wallet availability and setup listeners on mount
 onMounted(async () => {
+  // First, check for mobile wallet callback
+  const mobileCallbackResult = await solanaWalletService.handleMobileWalletCallback()
+  if (mobileCallbackResult.success) {
+    console.log('📱 Mobile wallet callback successful:', mobileCallbackResult.publicKey)
+    isConnected.value = true
+    app.setSolanaWallet({
+      publicKey: mobileCallbackResult.publicKey,
+      isConnected: true
+    })
+    showNotification('success', 'Success', mobileCallbackResult.message)
+    return
+  }
+
   const isAvailable = await solanaWalletService.checkWalletAvailability()
   if (!isAvailable) {
-    console.warn('Phantom wallet not available')
+    console.warn('Wallet not available')
     return
   }
 
