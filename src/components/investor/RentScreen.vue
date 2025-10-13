@@ -511,7 +511,7 @@ onUnmounted(() => {
                 )
               }">
               <h1>{{ t('investor.rent_in') }}</h1>
-              <label><img src="@/assets/kw_token.png" width="14px" />{{((num) => num ? num < 1000 ? num.toString() :
+              <label><img src="@/assets/kW_token.png" width="14px" />{{((num) => num ? num < 1000 ? num.toString() :
                 +(num / 1000).toFixed(num % 1000 >= 100 ? 2 : num % 1000 >= 10 ? 1 : 0) + 'К' :
                 0)(getAsicData(item.nft, all_asics, asicsSheet, 'consumption') * 24) }}</label>
             </button>
