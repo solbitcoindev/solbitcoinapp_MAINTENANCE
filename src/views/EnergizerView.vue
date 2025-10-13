@@ -674,6 +674,18 @@ async function increment(event) {
   }
 }
 
+// Обработчик кликов мыши для ПК версии
+function handleClick(event) {
+  // Создаем объект события, похожий на touch событие
+  const mockTouchEvent = {
+    touches: [{
+      clientX: event.clientX,
+      clientY: event.clientY
+    }]
+  }
+  increment(mockTouchEvent)
+}
+
 function getWorkerImg(worker) {
   return new URL(`../assets/${worker}.webp`, import.meta.url).href;
 }
@@ -1868,7 +1880,7 @@ onUnmounted(() => {
   <div class="mainarea">
     <div class="tapzone" :class="{ orbital: app.user?.has_orbital_station }">
       <div class="flex flex-col w-full items-center justify-center station-image">
-        <div @touchstart="increment" ref="img" style="position: relative">
+        <div @touchstart="increment" @click="handleClick" ref="img" style="position: relative">
           <div
             v-if="isJarvis.active && (!app.user?.building_until || getTimeRemaining(app.user?.building_until).remain <= 0) && !hydroStation.lock && !orbitalStation.lock && unlockedWallet.bool"
             class="jarvis">
