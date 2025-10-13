@@ -1,6 +1,12 @@
 // services/solana.js
 import { host } from '../../axios.config'
 import bs58 from 'bs58'
+import * as solanaWeb3 from '@solana/web3.js'
+
+// Make Solana Web3 available globally for Phantom wallet
+if (typeof window !== 'undefined') {
+  window.solanaWeb3 = solanaWeb3
+}
 
 // Utility function to get user_id from auth token
 function getUserIdFromToken() {
@@ -514,7 +520,7 @@ export class SolanaWalletService {
       console.log('Public key starts with:', this.publicKey.substring(0, 10))
       console.log('Public key ends with:', this.publicKey.substring(this.publicKey.length - 10))
       console.log('Public key contains only base58 chars:', /^[1-9A-HJ-NP-Za-km-z]+$/.test(this.publicKey))
-      } catch (error) {
+      } catch {
         return { success: false, error: 'Failed to get user ID from authentication token' }
       }
 
@@ -556,7 +562,7 @@ export class SolanaWalletService {
           console.log('Message hex:', Array.from(messageBytes).map(b => b.toString(16).padStart(2, '0')).join(''))
           console.log('Bytes signature result:', signature)
           console.log('Bytes signature type:', typeof signature)
-          console.log('Bytes signature has signature property:', signature.hasOwnProperty('signature'))
+          console.log('Bytes signature has signature property:', Object.prototype.hasOwnProperty.call(signature, 'signature'))
 
           if (!signature || !signature.signature) {
             console.log('❌ Bytes method failed - no signature returned')
@@ -913,6 +919,113 @@ export class SolanaWalletService {
       }
 
       return { success: false, error: error.message || 'Failed to disconnect wallet from backend' }
+    }
+  }
+
+  // Send Solana transaction for ASIC purchase
+  async sendSolanaTransaction(recipientAddress, amountInSol, asicData) {
+    try {
+      console.log('=== SENDING SOLANA TRANSACTION ===')
+      console.log('Recipient:', recipientAddress)
+      console.log('Amount:', amountInSol, 'SOL')
+      console.log('ASIC Data:', asicData)
+
+      // Проверяем подключение кошелька через реальное состояние Phantom
+      if (!window.solana || !window.solana.isConnected || !window.solana.publicKey) {
+        throw new Error('Wallet not connected')
+      }
+
+      // Обновляем внутреннее состояние если нужно
+      if (!this.wallet || !this.isConnected) {
+        this.wallet = window.solana
+        this.publicKey = window.solana.publicKey.toString()
+        this.isConnected = true
+        console.log('Updated internal wallet state from Phantom')
+      }
+
+      // Convert SOL to lamports (1 SOL = 1,000,000,000 lamports)
+      const lamports = Math.floor(amountInSol * 1_000_000_000)
+      console.log('Amount in lamports:', lamports)
+
+      // Check if Solana Web3 is available
+      if (!window.solanaWeb3) {
+        throw new Error('Solana Web3 library not loaded')
+      }
+
+      // Create connection to devnet
+      const connection = new solanaWeb3.Connection('https://api.devnet.solana.com')
+
+      // Get recent blockhash
+      const { blockhash } = await connection.getRecentBlockhash()
+
+      // Create transaction
+      const transaction = new solanaWeb3.Transaction({
+        recentBlockhash: blockhash,
+        feePayer: window.solana.publicKey,
+      })
+
+      // Add transfer instruction
+      const transferInstruction = solanaWeb3.SystemProgram.transfer({
+        fromPubkey: window.solana.publicKey,
+        toPubkey: new solanaWeb3.PublicKey(recipientAddress),
+        lamports: lamports,
+      })
+
+      transaction.add(transferInstruction)
+
+      console.log('Transaction created, requesting signature...')
+
+      let signature
+
+      // Try different methods to send transaction
+      try {
+        // Method 1: signAndSendTransaction (newer Phantom versions)
+        signature = await window.solana.signAndSendTransaction(transaction)
+        console.log('Used signAndSendTransaction method')
+      } catch (method1Error) {
+        console.log('Method 1 failed, trying method 2:', method1Error.message)
+
+        try {
+          // Method 2: signTransaction + sendRawTransaction (older Phantom versions)
+          const signedTransaction = await window.solana.signTransaction(transaction)
+          signature = await connection.sendRawTransaction(signedTransaction.serialize())
+          console.log('Used signTransaction + sendRawTransaction method')
+        } catch (method2Error) {
+          console.log('Method 2 failed, trying method 3:', method2Error.message)
+
+          // Method 3: request method (some Phantom versions)
+          signature = await window.solana.request({
+            method: 'sol_signAndSendTransaction',
+            params: {
+              message: transaction.serialize().toString('base64'),
+            },
+          })
+          console.log('Used request method')
+        }
+      }
+
+      console.log('Transaction signature:', signature)
+      console.log('=== TRANSACTION SENT SUCCESSFULLY ===')
+
+      return {
+        success: true,
+        signature: signature,
+        transaction: transaction
+      }
+    } catch (error) {
+      console.error('❌ Error sending Solana transaction:', error)
+
+      let errorMessage = error.message
+      if (error.code === 4001) {
+        errorMessage = 'User rejected the transaction'
+      } else if (error.code === -32002) {
+        errorMessage = 'Transaction request already pending'
+      }
+
+      return {
+        success: false,
+        error: errorMessage
+      }
     }
   }
 

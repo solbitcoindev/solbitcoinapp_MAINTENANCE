@@ -33,7 +33,7 @@ export const useAppStore = defineStore('app', {
     nfts: [],
     jettons: [],
     prices: {},
-    tonBalance: 0,
+    solBalance: 0,
     isMining: false,
     power: 0,
     storage: 0,
@@ -321,8 +321,8 @@ export const useAppStore = defineStore('app', {
     setMiningTime(time) {
       this.miningTime = time
     },
-    setTonBalance(ton) {
-      this.tonBalance = ton
+    setSolBalance(sol) {
+      this.solBalance = sol
     },
     setStationsNft(station_nft) {
       this.stationsNft = station_nft

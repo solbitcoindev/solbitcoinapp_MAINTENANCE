@@ -186,7 +186,7 @@
       "description": "Выберите количество для создания токена kW \nдобытые {address}",
       "volume": "Объем:",
       "mint_fee": "Плата за MINT:",
-      "liquidity_pool": "Пополнение торговой пары kW/TON:",
+      "liquidity_pool": "Пополнение торговой пары kW/SOL:",
       "tokens_to_receive": "К начислению токенов kW:",
       "balance_remaining": "Останется на балансе:",
       "confirm": "Подтвердить",
@@ -280,7 +280,7 @@
     },
     "special_price_modal": {
       "title": "Внимание!",
-      "mint_price_message": "Цена минта в смарт контракте составляет {price} TON. Скидка в размере {discount} TON (-{percentage}%) будет отправлена вам в течение 1 часа после минта {name}",
+      "mint_price_message": "Цена минта в смарт контракте составляет {price} SOL. Скидка в размере {discount} SOL (-{percentage}%) будет отправлена вам в течение 1 часа после минта {name}",
       "proceed": "Перейти",
       "cancel": "Отмена"
     },
@@ -292,14 +292,14 @@
     },
     "tutorial_carousel": {
       "slide_1_title": "Вас приветствует\n<span style='color: #31CFFF'>Web 3.0 майнинг\nпроект TonBitcoin</span>",
-      "slide_1_description": "В этом месте добывается токен fBTC - собственный Bitcoin на блокчейне TON",
+      "slide_1_description": "В этом месте добывается токен fBTC - собственный Bitcoin на блокчейне Solana",
       "slide_2_title": "<span style='color: #31CFFF'>Добывай энергию</span>",
-      "slide_2_description": "Управляйте электростанциями как Энерджайзер и продавайте токены kW на DEX в один клик за реальные TON",
+      "slide_2_description": "Управляйте электростанциями как Энерджайзер и продавайте токены kW на DEX в один клик за реальные SOL",
       "slide_3_title": "<span style='color: #31FF80'>Web 3.0 майнинг</span>",
       "slide_3_description": "Майни токен fBTC как Майнер с помощью NFT Asic оборудования",
       "slide_4_title": "<span style='color: #8143FC'>Управляй активами</span>",
       "slide_4_description": "Сдавай в аренду NFT Asic оборудование или зарабатывай % за стейкинг токена fBTC как Инвестор",
-      "slide_5_title": "Начни добывать токен <span style='color: #FFE431'>kW</span> в проекте\nTonBitcoin и уже на <span style='color: #FFE431'>7й день</span> торгуй им на бирже DEX, получая реальные <span style='color: #FFE431'>TON</span>.",
+      "slide_5_title": "Начни добывать токен <span style='color: #FFE431'>kW</span> в проекте\nTonBitcoin и уже на <span style='color: #FFE431'>7й день</span> торгуй им на бирже DEX, получая реальные <span style='color: #FFE431'>SOL</span>.",
       "next": "Далее",
       "join": "Присоединиться"
     },
@@ -473,7 +473,7 @@
   "preloader": {
     "slider": {
       "energizer": "Энерджайзер: Управляй электростанциями",
-      "miner": "Майнер: Добывать свой Bitcoin на TON - fBTC",
+      "miner": "Майнер: Добывать свой Bitcoin на Solana - fBTC",
       "investor": "Инвестор: Зарабатывай на тех кто зарабатывает"
     },
     "agent": "Агент безопасности",

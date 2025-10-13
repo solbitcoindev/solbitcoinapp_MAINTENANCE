@@ -142,10 +142,10 @@ onUnmounted(() => {
           <img src="@/assets/SOL.png" width="35px" height="35px" />
           <div class="grouping">
             <h2 class="label">SOL</h2>
-            <span class="price">{{ app?.tonBalance / 10 ** 9 }} SOL</span>
+            <span class="price">{{ app?.solBalance / 10 ** 9 }} SOL</span>
           </div>
         </div>
-        <span class="current-val">{{ +(+(app?.tonBalance / 10 ** 9) * +(app.prices?.['TON'] || 0)).toFixed(2) }}
+        <span class="current-val">{{ +(+(app?.solBalance / 10 ** 9) * +(app.prices?.['SOL'] || 0)).toFixed(2) }}
           $</span>
       </div>
       <div class="tbit">

@@ -186,7 +186,7 @@
       "description": "Select the amount to create kW token \nmined by {address}",
       "volume": "Volume:",
       "mint_fee": "MINT fee:",
-      "liquidity_pool": "kW/TON trading pair replenishment:",
+      "liquidity_pool": "kW/SOL trading pair replenishment:",
       "tokens_to_receive": "kW tokens to receive:",
       "balance_remaining": "Remaining balance:",
       "confirm": "Confirm",
@@ -280,7 +280,7 @@
     },
     "special_price_modal": {
       "title": "Attention!",
-      "mint_price_message": "The mint price in the smart contract is {price} TON. A discount of {discount} TON (-{percentage}%) will be sent to you within 1 hour after minting {name}",
+      "mint_price_message": "The mint price in the smart contract is {price} SOL. A discount of {discount} SOL (-{percentage}%) will be sent to you within 1 hour after minting {name}",
       "proceed": "Proceed",
       "cancel": "Cancel"
     },
@@ -292,14 +292,14 @@
     },
     "tutorial_carousel": {
       "slide_1_title": "Welcome to\n<span style='color: #31CFFF'>Web 3.0 mining\nproject TonBitcoin</span>",
-      "slide_1_description": "Here the fBTC token is mined - your own Bitcoin on the TON blockchain",
+      "slide_1_description": "Here the fBTC token is mined - your own Bitcoin on the Solana blockchain",
       "slide_2_title": "<span style='color: #31CFFF'>Mine energy</span>",
-      "slide_2_description": "Manage power plants like Energizer and sell kW tokens on DEX in one click for real TON",
+      "slide_2_description": "Manage power plants like Energizer and sell kW tokens on DEX in one click for real SOL",
       "slide_3_title": "<span style='color: #31FF80'>Web 3.0 mining</span>",
       "slide_3_description": "Mine fBTC token as a Miner using NFT Asic equipment",
       "slide_4_title": "<span style='color: #8143FC'>Manage assets</span>",
       "slide_4_description": "Rent out NFT Asic equipment or earn % from fBTC token staking as an Investor",
-      "slide_5_title": "Start mining <span style='color: #FFE431'>kW</span> token in the\nTonBitcoin project and already on <span style='color: #FFE431'>day 7</span> trade it on DEX exchange, getting real <span style='color: #FFE431'>TON</span>.",
+      "slide_5_title": "Start mining <span style='color: #FFE431'>kW</span> token in the\nTonBitcoin project and already on <span style='color: #FFE431'>day 7</span> trade it on DEX exchange, getting real <span style='color: #FFE431'>SOL</span>.",
       "next": "Next",
       "join": "Join"
     },

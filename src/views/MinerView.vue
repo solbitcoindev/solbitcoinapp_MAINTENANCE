@@ -10,7 +10,6 @@ import { useTabsStore } from '@/stores/tabs'
 import { useAppStore } from '@/stores/app'
 // Telegram and TonConnect removed
 import { host } from '../../axios.config'
-import { beginCell, toNano } from '@ton/core'
 import { RouterLink } from 'vue-router'
 import ModalNew from '@/components/ModalNew.vue'
 import RedirectModal from '@/components/RedirectModal.vue'
@@ -21,6 +20,7 @@ import asicsSheet from '@/services/data'
 import _ from "lodash"
 import { getAsicData } from '@/utils/asics'
 import { useI18n } from 'vue-i18n'
+import { solanaWalletService } from '@/services/solana'
 
 import { useScreen } from '@/composables/useScreen'
 import SpeedUpModal from '@/components/SpeedUpModal.vue'
@@ -44,9 +44,6 @@ const miningInterval = ref(null)
 // const openMiningStopped = ref(false)
 
 const isProcessing = ref(false)
-
-// TON Connect UI is disabled in this build; provide a safe stub
-const tonConnectUI = { sendTransaction: async () => Promise.resolve() }
 
 const openModal = ref(false)
 const modalStatus = ref('')
@@ -392,6 +389,33 @@ const getTimeRemaining = (futureISO) => {
   }
 }
 
+// Функция для тестирования отправки Solana транзакций (доступна в консоли)
+window.testSolanaTransaction = async () => {
+  console.log('=== TESTING SOLANA TRANSACTION ===')
+
+  try {
+    const testData = {
+      name: 'Test ASIC',
+      hash_rate: 100,
+      consumption: 1,
+      speed: 0.25,
+      rarity: 'Common'
+    }
+
+    const result = await solanaWalletService.sendSolanaTransaction(
+      '68g7XUihoLLyToRbwnkAwawicRZNSNfYfNXsbUBPvkvq', // recipient address
+      0.001, // amount in SOL
+      testData
+    )
+
+    console.log('Test result:', result)
+    return result
+  } catch (error) {
+    console.error('Test failed:', error)
+    return { success: false, error: error.message }
+  }
+}
+
 const buyAsics = async (item, price, link, sale, shop = true) => {
   if (!shop) {
     return
@@ -408,34 +432,82 @@ const buyAsics = async (item, price, link, sale, shop = true) => {
   }
   if (isProcessing.value) return
   isProcessing.value = true
+
+  // Проверяем подключение Solana кошелька
+  console.log('Wallet connection check:', {
+    storeConnected: app.solanaWallet.isConnected,
+    storePublicKey: app.solanaWallet.publicKey,
+    phantomExists: !!window.solana,
+    phantomConnected: window.solana?.isConnected,
+    phantomPublicKey: window.solana?.publicKey?.toString()
+  })
+
   if (!app.solanaWallet.isConnected) {
     showModal('warning', t('notification.st_attention'), t('notification.unconnected'))
+    isProcessing.value = false
     return
   }
-  const mainCell = beginCell()
-    .storeUint(1, 32)
-    .storeUint(1, 64)
-    .storeUint(+item, 4)
-    .endCell()
-  try {
-    const transactionData = {
-      validUntil: Math.floor(Date.now() / 1000) + 600,
-      messages: [
-        {
-          address: 'EQAGKlyJq1BJ0h-ACkt9fNH3OYpNZNhcg8GxVvLw6ESy2C2n',
-          amount: toNano(price + 0.1).toString(), // Convert BigInt to string
-          payload: mainCell.toBoc().toString('base64'), // Convert mainCell to base64 string
-        },
-      ],
-    }
 
-    await tonConnectUI.sendTransaction(transactionData, {
-      modals: ['before', 'success'],
-      notifications: [],
-    })
+  try {
+    // Адрес кошелька для получения платежей (dev сеть)
+    const recipientAddress = '68g7XUihoLLyToRbwnkAwawicRZNSNfYfNXsbUBPvkvq'
+
+    // Получаем данные ASIC
+    const asicData = asicsSheet[item]
+
+    console.log('Покупка ASIC:', asicData.name, 'за', price, 'SOL')
+
+    // Отправляем Solana транзакцию
+    const transactionResult = await solanaWalletService.sendSolanaTransaction(
+      recipientAddress,
+      price,
+      asicData
+    )
+
+    if (transactionResult.success) {
+      console.log('✅ Solana транзакция успешна:', transactionResult.signature)
+
+      // Отправляем информацию о покупке на бэкенд
+      try {
+        const purchaseData = {
+          asic_name: asicData.name,
+          asic_price: price,
+          transaction_signature: transactionResult.signature,
+          asic_index: item,
+          asic_data: {
+            hash_rate: asicData.hash_rate,
+            consumption: asicData.consumption,
+            speed: asicData.speed,
+            rarity: asicData.rarity
+          }
+        }
+
+        const backendResponse = await host.post('asic-purchase-success/', purchaseData)
+
+        if (backendResponse.status === 200) {
+          showModal('success', t('notification.st_success'),
+            `ASIC ${asicData.name} успешно куплен! Транзакция: ${transactionResult.signature.substring(0, 8)}...`)
+
+          // Обновляем данные пользователя
+          await app.initUser()
+        } else {
+          showModal('warning', t('notification.st_attention'),
+            'Платеж прошел, но возникла проблема с обработкой на сервере. Обратитесь в поддержку.')
+        }
+      } catch (backendError) {
+        console.error('Ошибка при отправке данных на бэкенд:', backendError)
+        showModal('warning', t('notification.st_attention'),
+          'Платеж прошел, но возникла проблема с обработкой на сервере. Обратитесь в поддержку.')
+      }
+    } else {
+      console.error('❌ Ошибка Solana транзакции:', transactionResult.error)
+      showModal('error', t('notification.st_error'),
+        `Ошибка платежа: ${transactionResult.error}`)
+    }
   } catch (err) {
-    console.log(err)
-    // showModal('error', t('notification.st_error'), t('notification.failed_transaction'))
+    console.error('Общая ошибка при покупке ASIC:', err)
+    showModal('error', t('notification.st_error'),
+      err.message || t('notification.failed_transaction'))
   } finally {
     isProcessing.value = false
   }
@@ -707,7 +779,7 @@ onUnmounted(() => {
       <div class="top-panel">
         <div class="ton">
           <img src="@/assets/SOL.png" width="22px" height="22px" />
-          <span class="amount">{{ (app?.tonBalance / 10 ** 9).toFixed(3) || 0 }}</span>
+          <span class="amount">{{ (app?.solBalance / 10 ** 9).toFixed(3) || 0 }}</span>
         </div>
         <h1>{{ t('asic_shop.title') }}</h1>
         <button class="close" @click="openAsics(false)">
@@ -956,7 +1028,7 @@ onUnmounted(() => {
       <div class="ton currency">
         <!-- <Ton :width="22" :height="22" /> -->
         <img src="@/assets/SOL.png" width="22px" height="22px" />
-        <span>{{ (app?.tonBalance / 10 ** 9).toFixed(3) || 0 }}</span>
+        <span>{{ (app?.solBalance / 10 ** 9).toFixed(3) || 0 }}</span>
       </div>
       <RouterLink to="/wallet" @click="setNav('wallet')">
         <div class="coin currency">

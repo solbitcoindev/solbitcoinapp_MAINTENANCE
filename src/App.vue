@@ -129,7 +129,7 @@ async function loadInitialData() {
             break
           // TON branches removed
           case 'ton_balance':
-            app.setTonBalance(result.value.data?.balance)
+            app.setSolBalance(result.value.data?.balance)
             break
           case 'jettons':
             app.setJettons(result.value.data?.balances)
