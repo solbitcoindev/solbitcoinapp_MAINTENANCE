@@ -140,9 +140,10 @@ export class SolanaWalletService {
         // Use correct Phantom deep link format according to official documentation
         // Format: https://phantom.app/ul/<version>/<method>
         // For dApp connection, we need to use the connect method with required parameters
+        const redirectUrl = `${window.location.origin}${window.location.pathname}?phantom_callback=true`
         const params = new URLSearchParams({
           app_url: window.location.origin,
-          redirect_link: currentUrl
+          redirect_link: redirectUrl
         })
         deepLinkUrl = `https://phantom.app/ul/v1/connect?${params.toString()}`
       } else if (walletName.toLowerCase() === 'solflare') {
@@ -157,11 +158,15 @@ export class SolanaWalletService {
       }
 
       console.log('Deep link URL:', deepLinkUrl)
+      console.log('App URL:', window.location.origin)
+      console.log('Current URL:', window.location.href)
 
       // Try to open the wallet app
       try {
+        console.log('Attempting to open Phantom app...')
         // First try direct deep link
         window.location.href = deepLinkUrl
+        console.log('Deep link opened successfully')
       } catch (error) {
         console.warn('Direct deep link failed, trying alternative method:', error)
         // Alternative method: try to open in new window/tab
@@ -193,8 +198,59 @@ export class SolanaWalletService {
     try {
       console.log('Handling mobile wallet callback...')
 
-      // Check if we have wallet connection data in URL parameters
+      // Check if this is a Phantom callback
       const urlParams = new URLSearchParams(window.location.search)
+      const isPhantomCallback = urlParams.get('phantom_callback') === 'true'
+
+      if (isPhantomCallback) {
+        console.log('Phantom callback detected')
+
+        // Check for Phantom-specific parameters
+        const publicKey = urlParams.get('publicKey')
+        const signature = urlParams.get('signature')
+        const session = urlParams.get('session')
+        const error = urlParams.get('error')
+
+        if (error) {
+          console.error('Phantom connection error:', error)
+          return { success: false, error: `Phantom connection failed: ${error}` }
+        }
+
+        if (publicKey) {
+          console.log('Phantom wallet connected:', publicKey)
+
+          // Update wallet state
+          this.publicKey = publicKey
+          this.isConnected = true
+
+          // Save to localStorage
+          localStorage.setItem('solana_wallet_connected', 'true')
+          localStorage.setItem('solana_wallet_public_key', publicKey)
+          if (session) {
+            localStorage.setItem('solana_wallet_session', session)
+          }
+
+          // Clean up URL parameters
+          const url = new URL(window.location)
+          url.searchParams.delete('phantom_callback')
+          url.searchParams.delete('publicKey')
+          url.searchParams.delete('signature')
+          url.searchParams.delete('session')
+          url.searchParams.delete('error')
+          window.history.replaceState({}, document.title, url.toString())
+
+          return {
+            success: true,
+            publicKey: publicKey,
+            wallet: 'Phantom',
+            signature: signature,
+            session: session,
+            message: 'Phantom wallet connected successfully!'
+          }
+        }
+      }
+
+      // Check if we have wallet connection data in URL parameters (legacy support)
       const publicKey = urlParams.get('publicKey')
       const signature = urlParams.get('signature')
       const wallet = urlParams.get('wallet')
