@@ -151,13 +151,17 @@ export class SolanaWalletService {
 
         const params = new URLSearchParams({
           app_url: window.location.origin,
-          dapp_encryption_public_key: dappEncryptionKey,
           redirect_link: redirectUrl,
           cluster: 'mainnet-beta'
         })
         deepLinkUrl = `https://phantom.app/ul/v1/connect?${params.toString()}`
 
         console.log('Using Phantom deep link with required parameters:', deepLinkUrl)
+        console.log('Deep link parameters:', {
+          app_url: window.location.origin,
+          redirect_link: redirectUrl,
+          cluster: 'mainnet-beta'
+        })
       } else if (walletName.toLowerCase() === 'solflare') {
         // Use solflare:// protocol with dApp connection format
         deepLinkUrl = `solflare://v1/connect?dapp_encryption_public_key=${encodeURIComponent('')}&redirect_link=${currentUrl}`
@@ -277,17 +281,32 @@ export class SolanaWalletService {
         const signature = urlParams.get('signature')
         const session = urlParams.get('session')
         const error = urlParams.get('error')
+        const errorCode = urlParams.get('errorCode')
+        const errorMessage = urlParams.get('errorMessage')
 
         console.log('Phantom parameters found:', {
           publicKey: publicKey ? 'Present' : 'Not found',
           signature: signature ? 'Present' : 'Not found',
           session: session ? 'Present' : 'Not found',
-          error: error || 'None'
+          error: error || 'None',
+          errorCode: errorCode || 'None',
+          errorMessage: errorMessage || 'None'
         })
 
-        if (error) {
-          console.error('Phantom connection error:', error)
-          return { success: false, error: `Phantom connection failed: ${error}` }
+        // Check for Phantom encryption parameters
+        const phantomEncryptionKey = urlParams.get('phantom_encryption_public_key')
+        const nonce = urlParams.get('nonce')
+        const data = urlParams.get('data')
+
+        console.log('Phantom encryption parameters:', {
+          phantom_encryption_public_key: phantomEncryptionKey ? 'Present' : 'Not found',
+          nonce: nonce ? 'Present' : 'Not found',
+          data: data ? 'Present' : 'Not found'
+        })
+
+        if (error || errorCode) {
+          console.error('Phantom connection error:', { error, errorCode, errorMessage })
+          return { success: false, error: `Phantom connection failed: ${errorMessage || error}` }
         }
 
         if (publicKey) {
