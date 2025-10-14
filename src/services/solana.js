@@ -142,7 +142,6 @@ export class SolanaWalletService {
         // For dApp connection, we need to use the connect method with required parameters
         const redirectUrl = `${window.location.origin}${window.location.pathname}?phantom_callback=true`
         const params = new URLSearchParams({
-          dapp_encryption_public_key: '', // Required for dApp connection
           cluster: 'mainnet-beta',
           app_url: window.location.origin,
           redirect_link: redirectUrl
