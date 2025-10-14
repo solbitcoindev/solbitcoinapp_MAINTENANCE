@@ -163,14 +163,29 @@ export class SolanaWalletService {
 
       if (walletName.toLowerCase() === 'phantom') {
         // Use correct Phantom deep link format according to official documentation
-        // Format: https://phantom.app/ul/<version>/<method>
-        // For dApp connection, we need to use the connect method with required parameters
-        // Try the simplest possible deep link first
-        deepLinkUrl = `https://phantom.app/ul/v1/connect`
+        // Format: https://phantom.app/ul/v1/connect
+        // Required parameters: app_url, dapp_encryption_public_key, redirect_link
+        const redirectUrl = `${window.location.origin}${window.location.pathname}?phantom_callback=true`
 
-        console.log('Using simplest Phantom deep link:', deepLinkUrl)
-        console.log('Current URL:', window.location.href)
-        console.log('Origin:', window.location.origin)
+        // Generate a proper encryption key for dApp (required by Phantom)
+        // For now, we'll use a placeholder - in production this should be a proper x25519 key
+        const dappEncryptionKey = 'placeholder_key_for_now'
+
+        const params = new URLSearchParams({
+          app_url: window.location.origin,
+          dapp_encryption_public_key: dappEncryptionKey,
+          redirect_link: redirectUrl,
+          cluster: 'mainnet-beta'
+        })
+        deepLinkUrl = `https://phantom.app/ul/v1/connect?${params.toString()}`
+
+        console.log('Using Phantom deep link with required parameters:', deepLinkUrl)
+        console.log('Deep link parameters:', {
+          app_url: window.location.origin,
+          dapp_encryption_public_key: dappEncryptionKey,
+          redirect_link: redirectUrl,
+          cluster: 'mainnet-beta'
+        })
       } else if (walletName.toLowerCase() === 'solflare') {
         // Use solflare:// protocol with dApp connection format
         deepLinkUrl = `solflare://v1/connect?dapp_encryption_public_key=${encodeURIComponent('')}&redirect_link=${currentUrl}`
@@ -314,7 +329,7 @@ export class SolanaWalletService {
           errorMessage: errorMessage || 'None'
         })
 
-        // Check for Phantom encryption parameters
+        // Check for Phantom encryption parameters (according to documentation)
         const phantomEncryptionKey = urlParams.get('phantom_encryption_public_key')
         const nonce = urlParams.get('nonce')
         const data = urlParams.get('data')
@@ -324,6 +339,86 @@ export class SolanaWalletService {
           nonce: nonce ? 'Present' : 'Not found',
           data: data ? 'Present' : 'Not found'
         })
+
+        // If we have encrypted data, we need to decrypt it
+        if (data && nonce && phantomEncryptionKey) {
+          console.log('Phantom returned encrypted data - need to decrypt')
+          console.log('Encrypted data:', data)
+          console.log('Nonce:', nonce)
+          console.log('Phantom encryption key:', phantomEncryptionKey)
+
+          // For now, we'll try to decode the data directly
+          // In production, we need to implement proper decryption using shared secret
+          try {
+            // Try to decode as base58 first
+            const decodedData = bs58.decode(data)
+            console.log('Decoded data bytes:', Array.from(decodedData))
+
+            // Try to parse as JSON
+            const jsonString = new TextDecoder().decode(decodedData)
+            console.log('Decoded JSON string:', jsonString)
+
+            const sessionData = JSON.parse(jsonString)
+            console.log('Decoded session data:', sessionData)
+
+            if (sessionData.public_key) {
+              console.log('Found public key in encrypted data:', sessionData.public_key)
+
+              // Update wallet state temporarily for verification
+              this.publicKey = sessionData.public_key
+              this.isConnected = true
+
+              // Try to verify wallet with backend
+              console.log('Attempting to verify mobile wallet with backend...')
+              try {
+                const verifyResult = await this.addWalletToAccount()
+                if (verifyResult.success) {
+                  console.log('✅ Mobile wallet verified successfully')
+
+                  // Save to localStorage only after successful verification
+                  localStorage.setItem('solana_wallet_connected', 'true')
+                  localStorage.setItem('solana_wallet_public_key', sessionData.public_key)
+                  if (sessionData.session) {
+                    localStorage.setItem('solana_wallet_session', sessionData.session)
+                  }
+
+                  // Clean up URL parameters
+                  const url = new URL(window.location)
+                  url.searchParams.delete('phantom_callback')
+                  url.searchParams.delete('phantom_encryption_public_key')
+                  url.searchParams.delete('nonce')
+                  url.searchParams.delete('data')
+                  url.searchParams.delete('errorCode')
+                  url.searchParams.delete('errorMessage')
+                  window.history.replaceState({}, document.title, url.toString())
+
+                  return {
+                    success: true,
+                    publicKey: sessionData.public_key,
+                    wallet: 'Phantom',
+                    session: sessionData.session,
+                    message: 'Phantom wallet connected and verified successfully!',
+                  }
+                } else {
+                  console.error('❌ Mobile wallet verification failed:', verifyResult.error)
+                  // Clear state if verification failed
+                  this.publicKey = null
+                  this.isConnected = false
+                  return { success: false, error: verifyResult.error }
+                }
+              } catch (verifyError) {
+                console.error('❌ Error during mobile wallet verification:', verifyError)
+                // Clear state if verification failed
+                this.publicKey = null
+                this.isConnected = false
+                return { success: false, error: verifyError.message }
+              }
+            }
+          } catch (decodeError) {
+            console.error('❌ Error decoding Phantom data:', decodeError)
+            console.log('Data might be encrypted - need proper decryption implementation')
+          }
+        }
 
         if (error || errorCode) {
           console.error('Phantom connection error:', { error, errorCode, errorMessage })
