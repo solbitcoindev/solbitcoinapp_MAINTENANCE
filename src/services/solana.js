@@ -140,13 +140,12 @@ export class SolanaWalletService {
         // Use correct Phantom deep link format according to official documentation
         // Format: https://phantom.app/ul/<version>/<method>
         // For dApp connection, we need to use the connect method with required parameters
-        const redirectUrl = `${window.location.origin}${window.location.pathname}?phantom_callback=true`
-        const params = new URLSearchParams({
-          cluster: 'mainnet-beta',
-          app_url: window.location.origin,
-          redirect_link: redirectUrl
-        })
-        deepLinkUrl = `https://phantom.app/ul/v1/connect?${params.toString()}`
+        // Try the simplest possible deep link format
+        // First try universal link
+        deepLinkUrl = `https://phantom.app/ul/v1/connect`
+
+        // If universal link doesn't work, we'll try custom protocol as fallback
+        console.log('Using universal link:', deepLinkUrl)
       } else if (walletName.toLowerCase() === 'solflare') {
         // Use solflare:// protocol with dApp connection format
         deepLinkUrl = `solflare://v1/connect?dapp_encryption_public_key=${encodeURIComponent('')}&redirect_link=${currentUrl}`
@@ -165,8 +164,23 @@ export class SolanaWalletService {
       // Try to open the wallet app
       try {
         console.log('Attempting to open Phantom app...')
-        // First try direct deep link
-        window.location.href = deepLinkUrl
+
+        if (walletName.toLowerCase() === 'phantom') {
+          // For Phantom, try universal link first
+          console.log('Trying universal link first:', deepLinkUrl)
+          window.location.href = deepLinkUrl
+
+          // If universal link doesn't work, try custom protocol after a delay
+          setTimeout(() => {
+            console.log('Trying custom protocol as fallback...')
+            const customProtocolUrl = 'phantom://v1/connect'
+            window.location.href = customProtocolUrl
+          }, 1000)
+        } else {
+          // For other wallets, use direct deep link
+          window.location.href = deepLinkUrl
+        }
+
         console.log('Deep link opened successfully')
       } catch (error) {
         console.warn('Direct deep link failed, trying alternative method:', error)
