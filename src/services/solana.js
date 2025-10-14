@@ -139,14 +139,9 @@ export class SolanaWalletService {
       if (walletName.toLowerCase() === 'phantom') {
         // Use correct Phantom deep link format according to official documentation
         // Format: https://phantom.app/ul/<version>/<method>
-        // For dApp connection, we need to use the connect method with proper parameters
-        const params = new URLSearchParams({
-          dapp_encryption_public_key: '', // Required parameter for dApp connection
-          cluster: 'mainnet-beta',
-          app_url: window.location.origin,
-          redirect_link: currentUrl
-        })
-        deepLinkUrl = `https://phantom.app/ul/v1/connect?${params.toString()}`
+        // For dApp connection, we need to use the connect method
+        // The connect method should trigger the wallet connection flow
+        deepLinkUrl = `https://phantom.app/ul/v1/connect`
       } else if (walletName.toLowerCase() === 'solflare') {
         // Use solflare:// protocol with dApp connection format
         deepLinkUrl = `solflare://v1/connect?dapp_encryption_public_key=${encodeURIComponent('')}&redirect_link=${currentUrl}`
@@ -208,7 +203,7 @@ export class SolanaWalletService {
       if (walletName.toLowerCase() === 'phantom') {
         // Alternative Phantom connection method using custom protocol
         // Try phantom:// protocol as fallback
-        alternativeUrl = `phantom://v1/connect?dapp_encryption_public_key=&cluster=mainnet-beta&app_url=${encodeURIComponent(window.location.origin)}&redirect_link=${currentUrl}`
+        alternativeUrl = `phantom://v1/connect`
       } else if (walletName.toLowerCase() === 'solflare') {
         // Alternative Solflare connection method using HTTP deep link
         alternativeUrl = `https://solflare.com/access-wallet?url=${currentUrl}`
