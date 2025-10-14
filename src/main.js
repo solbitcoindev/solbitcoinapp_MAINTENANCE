@@ -10,6 +10,7 @@ import App from './App.vue'
 import router from './router'
 import i18n from './utils/i18n'
 import { startTokenAutoRefresh } from './services/auth'
+import { setupMobileErrorHandling } from './utils/mobileErrorHandler'
 
 const app = createApp(App)
 app.use(createPinia())
@@ -22,3 +23,6 @@ app.mount('#app')
 
 // Запускаем периодическое обновление токена после монтирования приложения
 startTokenAutoRefresh()
+
+// Настраиваем обработку ошибок для мобильных устройств
+setupMobileErrorHandling()

@@ -58,20 +58,32 @@ const router = createRouter({
 // Проверяем аутентификацию перед доступом к защищенным маршрутам
 router.beforeEach((to, from, next) => {
   const isAuthenticated = (() => {
-    try { return !!localStorage.getItem('auth_token') } catch (_) { return false }
+    try {
+      const token = localStorage.getItem('auth_token')
+      const refreshToken = localStorage.getItem('refresh_token')
+      // Проверяем наличие обоих токенов для более надежной проверки
+      return !!(token && refreshToken)
+    } catch (_) {
+      return false
+    }
   })()
+
+  console.log('🔍 Router guard - Path:', to.path, 'Authenticated:', isAuthenticated)
 
   // Если пользователь не аутентифицирован и пытается попасть на защищенный маршрут
   if (!isAuthenticated && to.path !== '/login' && to.path !== '/register') {
+    console.log('🚫 Unauthenticated access to protected route, redirecting to login')
     return next({ path: '/login' })
   }
 
   // Если пользователь аутентифицирован и находится на странице логина/регистрации
   if (isAuthenticated && (to.path === '/login' || to.path === '/register')) {
+    console.log('✅ Authenticated user on auth page, redirecting to preload')
     // Всегда переходим на прелоадер после логина
     return next({ path: '/preload' })
   }
 
+  console.log('✅ Route access allowed')
   return next()
 })
 

@@ -82,9 +82,13 @@ async function loadInitialData() {
   }
   controller = new AbortController()
   const { signal } = controller;
+
+  // Всегда сбрасываем прогресс в 0 для запуска анимации
   app.setLoadingProgress(0)
 
   try {
+    console.log('🔄 Starting initial data loading with progress bar...')
+
     // Проверяем наличие токена перед инициализацией пользователя
     const token = localStorage.getItem('auth_token')
     if (token) {
@@ -98,28 +102,36 @@ async function loadInitialData() {
 
     const promises = []
     const promiseTypes = []
-    // --- Запити, які не залежать від гаманця ---
-    // Roadmap для прелоадера
-    promises.push(host.get('roadmap-items/', { signal }));
-    promiseTypes.push('roadmap')
+
+    // Проверяем, нужно ли загружать роадмап
+    if (!app.roadmap || Object.keys(app.roadmap).length === 0) {
+      promises.push(host.get('roadmap-items/', { signal }));
+      promiseTypes.push('roadmap')
+    } else {
+      console.log('📊 Roadmap already loaded, skipping...')
+    }
+
+    // Всегда загружаем dashboard данные
     promises.push(host.get('dashboard-info/', { signal }));
     promiseTypes.push('dashboard_info')
     promises.push(host.get(`all-charts-dashboard/?filter_type=all_time`, { signal }));
     promiseTypes.push('all_charts')
 
     // Внешние TON-запросы отключены
-
     // TON-адреса отключена: пропускаем кошелёк и jettons
 
+    console.log('🔄 Making API requests...')
     const initialResults = await Promise.allSettled(promises)
     app.setLoadingProgress(50)
 
     initialResults.forEach((result, index) => {
       const type = promiseTypes[index]
       if (result.status === 'fulfilled' && result.value.status === 200) {
+        console.log(`✅ ${type} data loaded successfully`)
         switch (type) {
           case 'roadmap':
             app.roadmap = result.value.data
+            console.log('📊 Roadmap data set:', result.value.data)
             break
           case 'dashboard_info':
             app.setDashboardInfo(result.value.data)
@@ -135,16 +147,45 @@ async function loadInitialData() {
             app.setJettons(result.value.data?.balances)
             break
         }
+      } else {
+        console.error(`❌ Failed to load ${type}:`, result.reason)
       }
     })
 
     // Загрузка ASIC отключена (TON внешний сервис)
     app.setLoadingProgress(90)
+    console.log('✅ Initial data loading completed')
   } catch (err) {
-    console.error('Помилка під час початкового завантаження:', err)
+    console.error('❌ Error during initial data loading:', err)
   } finally {
     app.setLoadingProgress(100)
     controller = null
+  }
+}
+
+// Функция для загрузки данных фонового прелоадера (только роадмап)
+async function loadBackgroundPreloaderData() {
+  // Проверяем, есть ли уже данные роадмапа
+  if (app.roadmap && Object.keys(app.roadmap).length > 0) {
+    console.log('📊 Roadmap data already exists, skipping background load')
+    return
+  }
+
+  try {
+    console.log('🔄 Loading roadmap data for background preloader...')
+    const response = await host.get('roadmap-items/')
+
+    if (response.status === 200 && response.data) {
+      app.roadmap = response.data
+      console.log('✅ Background roadmap data loaded successfully')
+      console.log('📊 Roadmap items count:', Object.keys(response.data).length)
+    } else {
+      console.warn('⚠️ Invalid roadmap response for background preloader')
+    }
+  } catch (error) {
+    console.error('❌ Error loading background roadmap data:', error)
+    console.error('❌ Response status:', error?.response?.status)
+    console.error('❌ Response data:', error?.response?.data)
   }
 }
 
@@ -170,16 +211,85 @@ onMounted(async () => {
 
   // Проверяем аутентификацию перед загрузкой данных
   const token = localStorage.getItem('auth_token')
-  if (token) {
-    // Данные грузим в фоне только для аутентифицированных пользователей
-    await loadInitialData()
+  const refreshToken = localStorage.getItem('refresh_token')
+
+  console.log('🚀 App mounted - Token exists:', !!token, 'Refresh token exists:', !!refreshToken)
+  console.log('🚀 Current route:', route.path)
+
+  if (token && refreshToken) {
+    try {
+      // Данные грузим в фоне только для аутентифицированных пользователей
+      await loadInitialData()
+    } catch (error) {
+      console.error('❌ Error during initial data loading:', error)
+      // Если произошла ошибка при загрузке данных, проверяем токены
+      if (error?.response?.status === 401 || error?.response?.status === 403) {
+        console.log('🔑 Token validation failed, clearing tokens')
+        localStorage.removeItem('auth_token')
+        localStorage.removeItem('refresh_token')
+        localStorage.removeItem('auth_scheme')
+        // Перенаправляем на логин только если мы не на странице логина
+        if (route.path !== '/login' && route.path !== '/register') {
+          router.push('/login')
+        }
+      }
+    }
+  } else {
+    console.log('⚠️ No valid tokens found, checking if we need background data...')
+
+    // Загружаем данные для фонового прелоадера на страницах логина/регистрации
+    if (route.path === '/login' || route.path === '/register') {
+      console.log('🔄 Loading background preloader data on mount...')
+      try {
+        await loadBackgroundPreloaderData()
+      } catch (error) {
+        console.error('❌ Error loading background preloader data on mount:', error)
+      }
+    }
+
+    // Также загружаем данные роадмапа при первом посещении сайта
+    if (!app.roadmap || Object.keys(app.roadmap).length === 0) {
+      console.log('🔄 Loading initial roadmap data for first visit...')
+      try {
+        await loadBackgroundPreloaderData()
+      } catch (error) {
+        console.error('❌ Error loading initial roadmap data:', error)
+      }
+    }
   }
   return
 })
 
 // Если попадаем на /login или /register — всегда выключаем прелоадер
-watch(() => route.path, async () => {
-  // Перезагружать данные при смене маршрута не требуется постоянно
+watch(() => route.path, async (newPath, oldPath) => {
+  console.log('🔄 Route changed from', oldPath, 'to', newPath)
+
+  // Если переходим на /preload и у нас есть токены
+  if (newPath === '/preload') {
+    const token = localStorage.getItem('auth_token')
+    const refreshToken = localStorage.getItem('refresh_token')
+
+    if (token && refreshToken) {
+      console.log('🔄 Authenticated user on preload page, starting full data loading...')
+      try {
+        // Всегда запускаем полную загрузку данных с прогресс-баром для авторизованных пользователей
+        await loadInitialData()
+      } catch (error) {
+        console.error('❌ Error loading data for preloader:', error)
+      }
+    }
+  }
+
+  // Если переходим на /login или /register, загружаем данные для фонового прелоадера
+  if (newPath === '/login' || newPath === '/register') {
+    console.log('🔄 Loading background preloader data for auth page...')
+    try {
+      // Загружаем только роадмап для фонового прелоадера
+      await loadBackgroundPreloaderData()
+    } catch (error) {
+      console.error('❌ Error loading background preloader data:', error)
+    }
+  }
 })
 
 // Убираем авто-редирект на /register

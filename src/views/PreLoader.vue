@@ -9,6 +9,7 @@ import bg3 from '@/assets/loading_3.webp'
 import { useI18n } from 'vue-i18n'
 import { register } from '@/services/auth'
 import { useRouter } from 'vue-router'
+import { dataLoader } from '@/utils/dataLoader'
 const IconDone = defineAsyncComponent(() => import('@/assets/done.svg'))
 const IconWait = defineAsyncComponent(() => import('@/assets/wait.svg'))
 const IconComming = defineAsyncComponent(() => import('@/assets/comming.svg'))
@@ -126,6 +127,75 @@ const endLoader = () => {
 // }
 
 onMounted(async () => {
+  console.log('🚀 PreLoader mounted')
+  console.log('📊 Current roadmap data:', app.roadmap)
+  console.log('📊 Loading progress:', app.loadingProgress)
+  console.log('📊 Is backdrop mode:', props.asBackdrop)
+
+  // Проверяем, есть ли данные роадмапа
+  if (!dataLoader.hasData(app.roadmap)) {
+    console.log('⚠️ No roadmap data found, checking tokens...')
+    const token = localStorage.getItem('auth_token')
+    const refreshToken = localStorage.getItem('refresh_token')
+
+    if (token && refreshToken) {
+      console.log('🔄 Tokens found, loading data with DataLoader...')
+      try {
+        const data = await dataLoader.loadAllData()
+
+        if (data.success) {
+          // Обновляем данные в store
+          app.roadmap = data.roadmap
+          app.setDashboardInfo(data.dashboardInfo)
+          app.setDashboard(data.charts)
+          console.log('✅ Data loaded and updated in store successfully')
+        } else {
+          console.warn('⚠️ Data loading completed with errors')
+          // Попробуем альтернативный способ через app.init()
+          await app.init()
+        }
+      } catch (error) {
+        console.error('❌ Error loading data with DataLoader:', error)
+        // Fallback к старому методу
+        try {
+          await app.init()
+          console.log('✅ Fallback to app.init() successful')
+        } catch (fallbackError) {
+          console.error('❌ Fallback also failed:', fallbackError)
+        }
+      }
+    } else {
+      console.log('⚠️ No tokens found, trying to load roadmap only for backdrop...')
+
+      // Если это фоновый режим и нет токенов, попробуем загрузить только роадмап
+      if (props.asBackdrop) {
+        try {
+          console.log('🔄 Loading roadmap for backdrop mode...')
+          const roadmapData = await dataLoader.loadRoadmapData()
+          if (roadmapData && Object.keys(roadmapData).length > 0) {
+            app.roadmap = roadmapData
+            console.log('✅ Roadmap loaded for backdrop mode')
+          }
+        } catch (error) {
+          console.error('❌ Error loading roadmap for backdrop:', error)
+        }
+      }
+    }
+  }
+
+  // Дополнительная проверка: если данные уже загружены, но прогресс не запущен
+  if (dataLoader.hasData(app.roadmap) && app.loadingProgress === 0 && !props.asBackdrop) {
+    const token = localStorage.getItem('auth_token')
+    const refreshToken = localStorage.getItem('refresh_token')
+
+    if (token && refreshToken) {
+      console.log('🔄 Data already loaded, starting progress immediately...')
+      setTimeout(() => {
+        app.setLoadingProgress(100)
+      }, 500)
+    }
+  }
+
   // window.onload = makeProgress
   setTimeout(() => {
     scrollHandler() // Гарантовано правильні розміри
@@ -134,7 +204,43 @@ onMounted(async () => {
 })
 
 // Автопереход на регистрацию, когда загрузка достигла 100%
-watch(() => app.loadingProgress, () => {})
+watch(() => app.loadingProgress, (newProgress) => {
+  console.log('📊 Loading progress changed:', newProgress)
+})
+
+// Дополнительная проверка: если данные загружены, но прогресс не запущен
+watch(() => app.roadmap, (newRoadmap) => {
+  if (dataLoader.hasData(newRoadmap) && app.loadingProgress === 0) {
+    console.log('📊 Roadmap loaded but progress not started, checking if we need to start progress...')
+    const token = localStorage.getItem('auth_token')
+    const refreshToken = localStorage.getItem('refresh_token')
+
+    // Если пользователь авторизован и мы на странице прелоадера, запускаем прогресс
+    if (token && refreshToken && !props.asBackdrop) {
+      console.log('🔄 Starting progress for authenticated user...')
+      // Небольшая задержка для плавности
+      setTimeout(() => {
+        app.setLoadingProgress(100)
+      }, 1000)
+    }
+  }
+}, { deep: true })
+
+// Отслеживаем изменения в роадмапе и обновляем opacityLevels
+watch(() => app.roadmap, (newRoadmap) => {
+  if (dataLoader.hasData(newRoadmap)) {
+    console.log('📊 Roadmap data updated, initializing opacity levels')
+    // Инициализируем opacityLevels для всех элементов роадмапа
+    opacityLevels.value = new Array(Object.keys(newRoadmap).length).fill(1)
+
+    // Вызываем scrollHandler после обновления DOM
+    nextTick(() => {
+      setTimeout(() => {
+        scrollHandler()
+      }, 100)
+    })
+  }
+}, { deep: true })
 </script>
 
 <template>

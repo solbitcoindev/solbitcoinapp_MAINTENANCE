@@ -151,12 +151,20 @@ host.interceptors.response.use(
         console.log('Request URL:', originalRequest?.url)
         console.log('Error details:', error?.response?.data)
         console.log('This is NOT an authentication failure - keeping user logged in')
-      } else if (isCriticalAuthError && router?.currentRoute?.value?.path !== '/login') {
-        console.log('Critical auth error, clearing tokens and redirecting to login:', status, error?.response?.data)
+      } else if (isCriticalAuthError) {
+        const currentPath = router?.currentRoute?.value?.path
+        console.log('Critical auth error, clearing tokens:', status, error?.response?.data)
         localStorage.removeItem('auth_token')
         localStorage.removeItem('refresh_token')
         localStorage.removeItem('auth_scheme')
-        router.push('/login')
+
+        // Редирект на логин только если мы не на странице логина/регистрации
+        if (currentPath !== '/login' && currentPath !== '/register') {
+          console.log('🔄 Redirecting to login due to critical auth error')
+          router.push('/login')
+        } else {
+          console.log('ℹ️ Already on auth page, skipping redirect')
+        }
       } else {
         // Для остальных ошибок просто логируем
         console.log('Non-critical error:', status, error?.response?.data)
@@ -209,9 +217,13 @@ host.interceptors.response.use(
       localStorage.removeItem('refresh_token')
       localStorage.removeItem('auth_scheme')
 
-      // Редирект на логин
-      if (router?.currentRoute?.value?.path !== '/login') {
+      // Редирект на логин только если мы не на странице логина/регистрации
+      const currentPath = router?.currentRoute?.value?.path
+      if (currentPath !== '/login' && currentPath !== '/register') {
+        console.log('🔄 Redirecting to login due to token refresh failure')
         router.push('/login')
+      } else {
+        console.log('ℹ️ Already on auth page, skipping redirect')
       }
       return Promise.reject(err)
     } finally {

@@ -69,12 +69,16 @@ export const useAppStore = defineStore('app', {
     async init() {
       try {
         console.log('🔄 App store: Getting roadmap items...')
-        this.roadmap = (await host.get('roadmap-items/'))?.data
+        const roadmapResponse = await host.get('roadmap-items/')
+        this.roadmap = roadmapResponse?.data
         console.log('✅ App store: Roadmap items received:', this.roadmap)
+        console.log('📊 Roadmap items count:', Object.keys(this.roadmap || {}).length)
       } catch (e) {
         console.error('❌ App store: Error getting roadmap:', e)
         console.error('❌ Roadmap response data:', e?.response?.data)
         console.error('❌ Roadmap response status:', e?.response?.status)
+        // Устанавливаем пустой объект при ошибке
+        this.roadmap = {}
       }
       try {
         this.wallet_info = await getWallet()
