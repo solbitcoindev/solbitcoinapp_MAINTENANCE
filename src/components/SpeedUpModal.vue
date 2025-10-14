@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { host } from '../../axios.config'
 import { useTelegram } from '@/services/telegram'
 import { useAppStore } from '@/stores/app'
+import { solanaWalletService } from '@/services/solana'
 
 const Exit = defineAsyncComponent(() => import('@/assets/upg-modal-close.svg'))
 const { t } = useI18n()
@@ -64,8 +65,45 @@ const getTimeRemaining = (futureISO) => {
 }
 
 
-const btnAction = () => {
-  emitClose()
+const btnAction = async () => {
+  if (props.wallet) {
+    // Handle wallet change - disconnect current wallet
+    try {
+      console.log('=== USER CLICKED CHANGE WALLET ===')
+      const result = await solanaWalletService.disconnect()
+
+      if (result.success) {
+        console.log('✅ Wallet disconnected successfully for wallet change')
+
+        // Update app store
+        app.setSolanaWallet({
+          publicKey: null,
+          isConnected: false
+        })
+
+        // Clear saved wallet state from localStorage
+        localStorage.removeItem('solana_wallet_connected')
+        localStorage.removeItem('solana_wallet_public_key')
+        console.log('🗑️ Wallet state cleared from localStorage')
+
+        // Refresh user data to update wallet_info
+        await app.initUser()
+
+        emitClose()
+      } else {
+        console.error('❌ Failed to disconnect wallet:', result.error)
+        // Still close modal even if disconnect failed
+        emitClose()
+      }
+    } catch (err) {
+      console.error('❌ Unexpected error during wallet disconnect:', err)
+      // Still close modal even if error occurred
+      emitClose()
+    }
+  } else {
+    // For non-wallet cases, just close modal
+    emitClose()
+  }
 }
 
 const speedUp = async () => {

@@ -432,8 +432,8 @@ onUnmounted(() => {
   text-align: center !important;
   height: 40px;
   padding: 0 !important;
-  min-width: 140px;
-  max-width: 140px;
+  min-width: 110px;
+  max-width: fit-content !important;
   cursor: pointer;
   transition: all 0.3s ease;
   margin: 0 !important;
@@ -471,6 +471,9 @@ onUnmounted(() => {
     line-height: 1 !important;
     display: block !important;
     z-index: 1;
+    max-width: 120px;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .loading-spinner {
@@ -523,9 +526,6 @@ onUnmounted(() => {
 @media (max-width: 768px) {
   .solana-wallet-btn,
   .phantom-connect-btn {
-    min-width: 120px;
-    max-width: 120px;
-
     .wallet-content {
       padding: 0 0.75rem;
     }
