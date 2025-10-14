@@ -36,7 +36,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted, onUnmounted } from 'vue'
+import { ref, onMounted, onUnmounted, computed } from 'vue'
 import { solanaWalletService } from '@/services/solana'
 import { useAppStore } from '@/stores/app'
 import ModalNew from '@/components/ModalNew.vue'
@@ -45,7 +45,7 @@ import MobileWalletModal from '@/components/MobileWalletModal.vue'
 const app = useAppStore()
 
 const isConnecting = ref(false)
-const isConnected = ref(false)
+const isConnected = computed(() => app.solanaWallet.isConnected)
 const error = ref('')
 
 // Modal state
@@ -123,7 +123,6 @@ const handleWalletConnect = async () => {
       }
 
       console.log('✅ Wallet connection successful, updating UI...')
-      isConnected.value = true
 
       // Update app store with wallet info
       app.setSolanaWallet({
@@ -227,8 +226,6 @@ const handleWalletDisconnect = async () => {
     const result = await solanaWalletService.disconnect()
 
     if (result.success) {
-      isConnected.value = false
-
       // Update app store with wallet info
       app.setSolanaWallet({
         publicKey: null,
@@ -262,7 +259,6 @@ const handleWalletChange = () => {
     // Listen for disconnect events from Phantom wallet
     window.solana.on('disconnect', () => {
       console.log('🔌 Wallet disconnected by Phantom')
-      isConnected.value = false
       app.setSolanaWallet({
         publicKey: null,
         isConnected: false
@@ -285,7 +281,6 @@ const handleWalletChange = () => {
       }
 
       if (publicKey) {
-        isConnected.value = true
         app.setSolanaWallet({
           publicKey: publicKey.toString(),
           isConnected: true
@@ -296,7 +291,6 @@ const handleWalletChange = () => {
         localStorage.setItem('solana_wallet_public_key', publicKey.toString())
         console.log('💾 Wallet state updated for new account')
       } else {
-        isConnected.value = false
         app.setSolanaWallet({
           publicKey: null,
           isConnected: false
@@ -312,7 +306,6 @@ const handleWalletChange = () => {
     // Check if wallet is already connected on mount
     if (window.solana.isConnected && window.solana.publicKey) {
       console.log('🔌 Wallet already connected on mount:', window.solana.publicKey.toString())
-      isConnected.value = true
       app.setSolanaWallet({
         publicKey: window.solana.publicKey.toString(),
         isConnected: true
@@ -335,7 +328,6 @@ onMounted(async () => {
   const mobileCallbackResult = await solanaWalletService.handleMobileWalletCallback()
   if (mobileCallbackResult.success) {
     console.log('📱 Mobile wallet callback successful:', mobileCallbackResult.publicKey)
-    isConnected.value = true
     app.setSolanaWallet({
       publicKey: mobileCallbackResult.publicKey,
       isConnected: true
@@ -365,7 +357,6 @@ onMounted(async () => {
         if (currentPublicKey === savedPublicKey) {
           // Same wallet is still connected, restore state
           console.log('✅ Same wallet still connected, restoring state')
-          isConnected.value = true
           app.setSolanaWallet({
             publicKey: currentPublicKey,
             isConnected: true
@@ -384,7 +375,6 @@ onMounted(async () => {
         if (connectResult.success && connectResult.publicKey === savedPublicKey) {
           // Successfully reconnected to the same wallet
           console.log('✅ Successfully reconnected to saved wallet')
-          isConnected.value = true
           app.setSolanaWallet({
             publicKey: connectResult.publicKey,
             isConnected: true
