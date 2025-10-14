@@ -99,21 +99,21 @@ export class SolanaWalletService {
       {
         name: 'Phantom',
         icon: 'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMzYiIGhlaWdodD0iMzYiIHZpZXdCb3g9IjAgMCAzNiAzNiIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPHJlY3Qgd2lkdGg9IjM2IiBoZWlnaHQ9IjM2IiByeD0iOCIgZmlsbD0iIzU0NDJGRiIvPgo8cGF0aCBkPSJNMjIgMTBIMTRMMTggMTZMMjIgMTBaIiBmaWxsPSJ3aGl0ZSIvPgo8cGF0aCBkPSJNMTQgMjZIMjJMMTggMjBMMTQgMjZaIiBmaWxsPSJ3aGl0ZSIvPgo8L3N2Zz4K',
-        deepLink: 'https://phantom.app/ul/browse/',
+        deepLink: 'phantom://',
         appStore: 'https://apps.apple.com/app/phantom-solana-wallet/id1598432977',
         playStore: 'https://play.google.com/store/apps/details?id=app.phantom'
       },
       {
         name: 'Solflare',
         icon: 'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMzYiIGhlaWdodD0iMzYiIHZpZXdCb3g9IjAgMCAzNiAzNiIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPHJlY3Qgd2lkdGg9IjM2IiBoZWlnaHQ9IjM2IiByeD0iOCIgZmlsbD0iIzAwMDAwMCIvPgo8cGF0aCBkPSJNMTggNkwxMiAxMkgxOFY2WiIgZmlsbD0iIzE0RjE5NSIvPgo8cGF0aCBkPSJNMjQgMTJIMThWMThIMjRWMTJaIiBmaWxsPSIjRkZEMDAwIi8+CjxwYXRoIGQ9Ik0xOCAxOEgxMlYyNEgxOFYxOFoiIGZpbGw9IiMxNEYxOTUiLz4KPC9zdmc+Cg==',
-        deepLink: 'https://solflare.com/access-wallet',
+        deepLink: 'solflare://',
         appStore: 'https://apps.apple.com/app/solflare/id1580902717',
         playStore: 'https://play.google.com/store/apps/details?id=com.solflare.mobile'
       },
       {
         name: 'Trust Wallet',
         icon: 'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMzYiIGhlaWdodD0iMzYiIHZpZXdCb3g9IjAgMCAzNiAzNiIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPHJlY3Qgd2lkdGg9IjM2IiBoZWlnaHQ9IjM2IiByeD0iOCIgZmlsbD0iIzMzNzVGRiIvPgo8cGF0aCBkPSJNMTggMTBMMjIgMTRIMThWMThIMjJMMTggMjJMMTQgMThIMThWMTRIMTRMMTggMTBaIiBmaWxsPSJ3aGl0ZSIvPgo8L3N2Zz4K',
-        deepLink: 'https://link.trustwallet.com/open_url?coin_id=501&url=',
+        deepLink: 'trust://',
         appStore: 'https://apps.apple.com/app/trust-crypto-bitcoin-wallet/id1288339409',
         playStore: 'https://play.google.com/store/apps/details?id=com.wallet.crypto.trustapp'
       }
@@ -132,14 +132,39 @@ export class SolanaWalletService {
         throw new Error(`Wallet ${walletName} not supported`)
       }
 
-      // Create deep link URL
+      // Create deep link URL for dApp connection
       const currentUrl = encodeURIComponent(window.location.href)
-      const deepLinkUrl = `${wallet.deepLink}${currentUrl}`
+      let deepLinkUrl
+
+      if (walletName.toLowerCase() === 'phantom') {
+        // Use phantom:// protocol with dApp connection format
+        deepLinkUrl = `phantom://v1/connect?dapp_encryption_public_key=${encodeURIComponent('')}&redirect_link=${currentUrl}`
+      } else if (walletName.toLowerCase() === 'solflare') {
+        // Use solflare:// protocol with dApp connection format
+        deepLinkUrl = `solflare://v1/connect?dapp_encryption_public_key=${encodeURIComponent('')}&redirect_link=${currentUrl}`
+      } else if (walletName.toLowerCase() === 'trust wallet') {
+        // Use trust:// protocol with dApp connection format
+        deepLinkUrl = `trust://open_url?coin_id=501&url=${currentUrl}`
+      } else {
+        // Fallback to simple protocol
+        deepLinkUrl = `${wallet.deepLink}${currentUrl}`
+      }
 
       console.log('Deep link URL:', deepLinkUrl)
 
       // Try to open the wallet app
-      window.location.href = deepLinkUrl
+      try {
+        // First try direct deep link
+        window.location.href = deepLinkUrl
+      } catch (error) {
+        console.warn('Direct deep link failed, trying alternative method:', error)
+        // Alternative method: try to open in new window/tab
+        const newWindow = window.open(deepLinkUrl, '_blank')
+        if (!newWindow) {
+          // If popup blocked, fallback to current window
+          window.location.href = deepLinkUrl
+        }
+      }
 
       // Show instructions to user
       return {
@@ -156,6 +181,55 @@ export class SolanaWalletService {
     }
   }
 
+  // Alternative method for mobile wallet connection using WalletConnect
+  async connectMobileWalletAlternative(walletName = 'Phantom') {
+    try {
+      console.log(`Connecting to ${walletName} using alternative method...`)
+
+      const wallets = this.getMobileWallets()
+      const wallet = wallets.find(w => w.name.toLowerCase() === walletName.toLowerCase())
+
+      if (!wallet) {
+        throw new Error(`Wallet ${walletName} not supported`)
+      }
+
+      // For alternative method, we'll use a different approach
+      // This can be extended to use WalletConnect or other protocols
+      const currentUrl = encodeURIComponent(window.location.href)
+      let alternativeUrl
+
+      if (walletName.toLowerCase() === 'phantom') {
+        // Alternative Phantom connection method
+        alternativeUrl = `https://phantom.app/ul/browse/${currentUrl}`
+      } else if (walletName.toLowerCase() === 'solflare') {
+        // Alternative Solflare connection method
+        alternativeUrl = `https://solflare.com/access-wallet?url=${currentUrl}`
+      } else if (walletName.toLowerCase() === 'trust wallet') {
+        // Alternative Trust Wallet connection method
+        alternativeUrl = `https://link.trustwallet.com/open_url?coin_id=501&url=${currentUrl}`
+      } else {
+        alternativeUrl = `${wallet.deepLink}${currentUrl}`
+      }
+
+      console.log('Alternative URL:', alternativeUrl)
+
+      // Try to open the wallet app using alternative method
+      window.location.href = alternativeUrl
+
+      return {
+        success: true,
+        isMobile: true,
+        wallet: wallet,
+        message: `Opening ${wallet.name} app using alternative method... Please approve the connection in your wallet app.`,
+        deepLinkUrl: alternativeUrl
+      }
+
+    } catch (error) {
+      console.error('Error connecting to mobile wallet using alternative method:', error)
+      return { success: false, error: error.message }
+    }
+  }
+
   // Handle mobile wallet connection callback
   async handleMobileWalletCallback() {
     try {
@@ -164,10 +238,13 @@ export class SolanaWalletService {
       // Check if we have wallet connection data in URL parameters
       const urlParams = new URLSearchParams(window.location.search)
       const publicKey = urlParams.get('publicKey')
-      // const signature = urlParams.get('signature') // Not used yet, but available for future use
+      const signature = urlParams.get('signature')
+      const wallet = urlParams.get('wallet')
 
       if (publicKey) {
         console.log('Mobile wallet connected:', publicKey)
+        console.log('Wallet type:', wallet)
+        console.log('Signature:', signature ? 'Present' : 'Not present')
 
         // Update wallet state
         this.publicKey = publicKey
@@ -176,16 +253,21 @@ export class SolanaWalletService {
         // Save to localStorage
         localStorage.setItem('solana_wallet_connected', 'true')
         localStorage.setItem('solana_wallet_public_key', publicKey)
+        if (wallet) {
+          localStorage.setItem('solana_wallet_type', wallet)
+        }
 
         // Clean up URL
         const url = new URL(window.location)
         url.searchParams.delete('publicKey')
         url.searchParams.delete('signature')
+        url.searchParams.delete('wallet')
         window.history.replaceState({}, document.title, url.toString())
 
         return {
           success: true,
           publicKey: publicKey,
+          wallet: wallet,
           message: 'Mobile wallet connected successfully!'
         }
       }
