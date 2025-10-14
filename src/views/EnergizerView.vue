@@ -573,7 +573,7 @@ const premiumActive = computed(() => new Date(app.user?.premium_sub_expires) >= 
 
 // TEMP FEATURE FLAG: Allow tapping station without connected wallet
 // Set to false to restore original behavior requiring wallet for taps
-const allowTapWithoutWallet = true
+const allowTapWithoutWallet = false
 
 // TEMP FEATURE FLAG: Haptics (vibration) on tap
 // Set to true to re-enable haptics in Telegram WebApp environment
