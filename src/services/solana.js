@@ -140,28 +140,12 @@ export class SolanaWalletService {
         // Use correct Phantom deep link format according to official documentation
         // Format: https://phantom.app/ul/<version>/<method>
         // For dApp connection, we need to use the connect method with required parameters
-        // Use correct Phantom deep link format according to official documentation
-        // Format: https://phantom.app/ul/<version>/<method>
-        // Required parameters: app_url, dapp_encryption_public_key, redirect_link
-        const redirectUrl = `${window.location.origin}${window.location.pathname}?phantom_callback=true`
+        // Try the simplest possible deep link first
+        deepLinkUrl = `https://phantom.app/ul/v1/connect`
 
-        // Generate a simple encryption key for dApp (required by Phantom)
-        // For now, we'll use a placeholder - in production this should be a proper x25519 key
-        const dappEncryptionKey = 'placeholder_key_for_now'
-
-        const params = new URLSearchParams({
-          app_url: window.location.origin,
-          redirect_link: redirectUrl,
-          cluster: 'mainnet-beta'
-        })
-        deepLinkUrl = `https://phantom.app/ul/v1/connect?${params.toString()}`
-
-        console.log('Using Phantom deep link with required parameters:', deepLinkUrl)
-        console.log('Deep link parameters:', {
-          app_url: window.location.origin,
-          redirect_link: redirectUrl,
-          cluster: 'mainnet-beta'
-        })
+        console.log('Using simplest Phantom deep link:', deepLinkUrl)
+        console.log('Current URL:', window.location.href)
+        console.log('Origin:', window.location.origin)
       } else if (walletName.toLowerCase() === 'solflare') {
         // Use solflare:// protocol with dApp connection format
         deepLinkUrl = `solflare://v1/connect?dapp_encryption_public_key=${encodeURIComponent('')}&redirect_link=${currentUrl}`
@@ -177,36 +161,44 @@ export class SolanaWalletService {
       console.log('App URL:', window.location.origin)
       console.log('Current URL:', window.location.href)
 
-      // Try to open the wallet app
-      try {
-        console.log('Attempting to open Phantom app...')
+        // Try to open the wallet app
+        try {
+          console.log('=== ATTEMPTING TO OPEN PHANTOM APP ===')
+          console.log('Deep link URL:', deepLinkUrl)
+          console.log('Current location before redirect:', window.location.href)
 
-        if (walletName.toLowerCase() === 'phantom') {
-          // For Phantom, try universal link first
-          console.log('Trying universal link first:', deepLinkUrl)
-          window.location.href = deepLinkUrl
+          if (walletName.toLowerCase() === 'phantom') {
+            // For Phantom, try universal link first
+            console.log('Trying universal link first:', deepLinkUrl)
+            console.log('About to redirect to:', deepLinkUrl)
 
-          // If universal link doesn't work, try custom protocol after a delay
-          setTimeout(() => {
-            console.log('Trying custom protocol as fallback...')
-            const customProtocolUrl = 'phantom://v1/connect'
-            window.location.href = customProtocolUrl
-          }, 1000)
-        } else {
-          // For other wallets, use direct deep link
-          window.location.href = deepLinkUrl
+            // Add a small delay to ensure console logs are visible
+            setTimeout(() => {
+              window.location.href = deepLinkUrl
+            }, 100)
+
+            // If universal link doesn't work, try custom protocol after a delay
+            setTimeout(() => {
+              console.log('Trying custom protocol as fallback...')
+              const customProtocolUrl = 'phantom://v1/connect'
+              console.log('Fallback URL:', customProtocolUrl)
+              window.location.href = customProtocolUrl
+            }, 2000)
+          } else {
+            // For other wallets, use direct deep link
+            window.location.href = deepLinkUrl
+          }
+
+          console.log('Deep link opened successfully')
+        } catch (error) {
+          console.warn('Direct deep link failed, trying alternative method:', error)
+          // Alternative method: try to open in new window/tab
+          const newWindow = window.open(deepLinkUrl, '_blank')
+          if (!newWindow) {
+            // If popup blocked, fallback to current window
+            window.location.href = deepLinkUrl
+          }
         }
-
-        console.log('Deep link opened successfully')
-      } catch (error) {
-        console.warn('Direct deep link failed, trying alternative method:', error)
-        // Alternative method: try to open in new window/tab
-        const newWindow = window.open(deepLinkUrl, '_blank')
-        if (!newWindow) {
-          // If popup blocked, fallback to current window
-          window.location.href = deepLinkUrl
-        }
-      }
 
       // Show instructions to user
       return {
@@ -263,14 +255,18 @@ export class SolanaWalletService {
     }
   }
 
-  // Handle mobile wallet connection callback
-  async handleMobileWalletCallback() {
-    try {
-      console.log('Handling mobile wallet callback...')
+    // Handle mobile wallet connection callback
+    async handleMobileWalletCallback() {
+      try {
+        console.log('=== HANDLING MOBILE WALLET CALLBACK ===')
+        console.log('Current URL:', window.location.href)
+        console.log('Search params:', window.location.search)
 
-      // Check if this is a Phantom callback
-      const urlParams = new URLSearchParams(window.location.search)
-      const isPhantomCallback = urlParams.get('phantom_callback') === 'true'
+        // Check if this is a Phantom callback
+        const urlParams = new URLSearchParams(window.location.search)
+        const isPhantomCallback = urlParams.get('phantom_callback') === 'true'
+
+        console.log('Is Phantom callback:', isPhantomCallback)
 
       if (isPhantomCallback) {
         console.log('Phantom callback detected')
@@ -413,6 +409,16 @@ export class SolanaWalletService {
           // Let's check if there are any other parameters we might have missed
           const allParams = Object.fromEntries(urlParams.entries())
           console.log('All available parameters:', allParams)
+
+          // Check if Phantom returned any error
+          if (Object.keys(allParams).length === 0) {
+            console.log('⚠️ No parameters at all - Phantom might not be handling the deep link correctly')
+            console.log('This could mean:')
+            console.log('1. Phantom app is not installed')
+            console.log('2. Deep link format is incorrect')
+            console.log('3. Phantom version does not support this deep link')
+            return { success: false, error: 'Phantom did not return any data. Please check if Phantom app is installed and try again.' }
+          }
 
           // Check for common alternative parameter names
           const altPublicKey = urlParams.get('pubkey') || urlParams.get('wallet') || urlParams.get('address')
