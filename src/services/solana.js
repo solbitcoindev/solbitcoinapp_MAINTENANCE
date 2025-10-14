@@ -140,12 +140,24 @@ export class SolanaWalletService {
         // Use correct Phantom deep link format according to official documentation
         // Format: https://phantom.app/ul/<version>/<method>
         // For dApp connection, we need to use the connect method with required parameters
-        // Try the simplest possible deep link format
-        // First try universal link
-        deepLinkUrl = `https://phantom.app/ul/v1/connect`
+        // Use correct Phantom deep link format according to official documentation
+        // Format: https://phantom.app/ul/<version>/<method>
+        // Required parameters: app_url, dapp_encryption_public_key, redirect_link
+        const redirectUrl = `${window.location.origin}${window.location.pathname}?phantom_callback=true`
 
-        // If universal link doesn't work, we'll try custom protocol as fallback
-        console.log('Using universal link:', deepLinkUrl)
+        // Generate a simple encryption key for dApp (required by Phantom)
+        // For now, we'll use a placeholder - in production this should be a proper x25519 key
+        const dappEncryptionKey = 'placeholder_key_for_now'
+
+        const params = new URLSearchParams({
+          app_url: window.location.origin,
+          dapp_encryption_public_key: dappEncryptionKey,
+          redirect_link: redirectUrl,
+          cluster: 'mainnet-beta'
+        })
+        deepLinkUrl = `https://phantom.app/ul/v1/connect?${params.toString()}`
+
+        console.log('Using Phantom deep link with required parameters:', deepLinkUrl)
       } else if (walletName.toLowerCase() === 'solflare') {
         // Use solflare:// protocol with dApp connection format
         deepLinkUrl = `solflare://v1/connect?dapp_encryption_public_key=${encodeURIComponent('')}&redirect_link=${currentUrl}`
