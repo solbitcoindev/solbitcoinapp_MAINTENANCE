@@ -99,7 +99,7 @@ export class SolanaWalletService {
       {
         name: 'Phantom',
         icon: 'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMzYiIGhlaWdodD0iMzYiIHZpZXdCb3g9IjAgMCAzNiAzNiIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPHJlY3Qgd2lkdGg9IjM2IiBoZWlnaHQ9IjM2IiByeD0iOCIgZmlsbD0iIzU0NDJGRiIvPgo8cGF0aCBkPSJNMjIgMTBIMTRMMTggMTZMMjIgMTBaIiBmaWxsPSJ3aGl0ZSIvPgo8cGF0aCBkPSJNMTQgMjZIMjJMMTggMjBMMTQgMjZaIiBmaWxsPSJ3aGl0ZSIvPgo8L3N2Zz4K',
-        deepLink: 'phantom://',
+        deepLink: 'https://phantom.app/ul/v1/connect',
         appStore: 'https://apps.apple.com/app/phantom-solana-wallet/id1598432977',
         playStore: 'https://play.google.com/store/apps/details?id=app.phantom'
       },
@@ -137,8 +137,14 @@ export class SolanaWalletService {
       let deepLinkUrl
 
       if (walletName.toLowerCase() === 'phantom') {
-        // Use phantom:// protocol with dApp connection format
-        deepLinkUrl = `phantom://v1/connect?dapp_encryption_public_key=${encodeURIComponent('')}&redirect_link=${currentUrl}`
+        // Use correct Phantom deep link format for dApp connection
+        const params = new URLSearchParams({
+          dapp_encryption_public_key: '', // Empty for now, can be added later if needed
+          cluster: 'mainnet-beta',
+          app_url: window.location.origin,
+          redirect_link: currentUrl
+        })
+        deepLinkUrl = `https://phantom.app/ul/v1/connect?${params.toString()}`
       } else if (walletName.toLowerCase() === 'solflare') {
         // Use solflare:// protocol with dApp connection format
         deepLinkUrl = `solflare://v1/connect?dapp_encryption_public_key=${encodeURIComponent('')}&redirect_link=${currentUrl}`
@@ -199,7 +205,7 @@ export class SolanaWalletService {
       let alternativeUrl
 
       if (walletName.toLowerCase() === 'phantom') {
-        // Alternative Phantom connection method
+        // Alternative Phantom connection method using browse format
         alternativeUrl = `https://phantom.app/ul/browse/${currentUrl}`
       } else if (walletName.toLowerCase() === 'solflare') {
         // Alternative Solflare connection method
@@ -240,21 +246,34 @@ export class SolanaWalletService {
       const publicKey = urlParams.get('publicKey')
       const signature = urlParams.get('signature')
       const wallet = urlParams.get('wallet')
+      const cluster = urlParams.get('cluster')
+      // const dapp_encryption_public_key = urlParams.get('dapp_encryption_public_key') // Not used yet, but available for future use
 
-      if (publicKey) {
-        console.log('Mobile wallet connected:', publicKey)
-        console.log('Wallet type:', wallet)
-        console.log('Signature:', signature ? 'Present' : 'Not present')
+      // Also check for Phantom-specific parameters
+      const phantomPublicKey = urlParams.get('phantom_public_key')
+      const phantomSignature = urlParams.get('phantom_signature')
+
+      if (publicKey || phantomPublicKey) {
+        const finalPublicKey = publicKey || phantomPublicKey
+        const finalSignature = signature || phantomSignature
+
+        console.log('Mobile wallet connected:', finalPublicKey)
+        console.log('Wallet type:', wallet || 'Phantom')
+        console.log('Signature:', finalSignature ? 'Present' : 'Not present')
+        console.log('Cluster:', cluster)
 
         // Update wallet state
-        this.publicKey = publicKey
+        this.publicKey = finalPublicKey
         this.isConnected = true
 
         // Save to localStorage
         localStorage.setItem('solana_wallet_connected', 'true')
-        localStorage.setItem('solana_wallet_public_key', publicKey)
+        localStorage.setItem('solana_wallet_public_key', finalPublicKey)
         if (wallet) {
           localStorage.setItem('solana_wallet_type', wallet)
+        }
+        if (cluster) {
+          localStorage.setItem('solana_wallet_cluster', cluster)
         }
 
         // Clean up URL
@@ -262,12 +281,18 @@ export class SolanaWalletService {
         url.searchParams.delete('publicKey')
         url.searchParams.delete('signature')
         url.searchParams.delete('wallet')
+        url.searchParams.delete('cluster')
+        url.searchParams.delete('dapp_encryption_public_key')
+        url.searchParams.delete('phantom_public_key')
+        url.searchParams.delete('phantom_signature')
         window.history.replaceState({}, document.title, url.toString())
 
         return {
           success: true,
-          publicKey: publicKey,
-          wallet: wallet,
+          publicKey: finalPublicKey,
+          wallet: wallet || 'Phantom',
+          signature: finalSignature,
+          cluster: cluster,
           message: 'Mobile wallet connected successfully!'
         }
       }

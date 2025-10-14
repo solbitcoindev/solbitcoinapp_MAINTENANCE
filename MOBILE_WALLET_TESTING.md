@@ -39,7 +39,7 @@
 
 ### Решение
 Теперь используются правильные deep links:
-- **Phantom**: `phantom://v1/connect?dapp_encryption_public_key=&redirect_link=`
+- **Phantom**: `https://phantom.app/ul/v1/connect?dapp_encryption_public_key=&cluster=mainnet-beta&app_url=&redirect_link=`
 - **Solflare**: `solflare://v1/connect?dapp_encryption_public_key=&redirect_link=`
 - **Trust Wallet**: `trust://open_url?coin_id=501&url=`
 
@@ -130,7 +130,8 @@ console.log('Public key:', solanaWalletService.publicKey)
 **Проблема**: Phantom открывается, но просто показывает сайт без запроса на подключение
 **Решение**:
 - Это было исправлено использованием правильного формата deep link
-- Теперь используется `phantom://v1/connect` вместо `https://phantom.app/ul/browse/`
+- Теперь используется `https://phantom.app/ul/v1/connect` с правильными параметрами вместо `https://phantom.app/ul/browse/`
+- Добавлены обязательные параметры: `dapp_encryption_public_key`, `cluster`, `app_url`, `redirect_link`
 
 ## Дополнительные улучшения
 
