@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mobile Wallet Test</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 600px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #1a1a1a;
+            color: white;
+        }
+        .test-section {
+            margin: 20px 0;
+            padding: 15px;
+            border: 1px solid #333;
+            border-radius: 8px;
+            background-color: #2a2a2a;
+        }
+        button {
+            background-color: #14F195;
+            color: black;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 5px;
+            cursor: pointer;
+            margin: 5px;
+            font-weight: bold;
+        }
+        button:hover {
+            background-color: #12d085;
+        }
+        .log {
+            background-color: #000;
+            color: #0f0;
+            padding: 10px;
+            border-radius: 5px;
+            font-family: monospace;
+            font-size: 12px;
+            max-height: 300px;
+            overflow-y: auto;
+            white-space: pre-wrap;
+        }
+        .status {
+            padding: 10px;
+            border-radius: 5px;
+            margin: 10px 0;
+        }
+        .success { background-color: #0a4a0a; border: 1px solid #0f0; }
+        .error { background-color: #4a0a0a; border: 1px solid #f00; }
+        .info { background-color: #0a0a4a; border: 1px solid #00f; }
+    </style>
+</head>
+<body>
+    <h1>Mobile Wallet Connection Test</h1>
+    
+    <div class="test-section">
+        <h3>Device Detection</h3>
+        <div id="device-info"></div>
+        <button onclick="testDeviceDetection()">Test Device Detection</button>
+    </div>
+
+    <div class="test-section">
+        <h3>Encryption Test</h3>
+        <div id="encryption-status"></div>
+        <button onclick="testEncryption()">Test Encryption</button>
+    </div>
+
+    <div class="test-section">
+        <h3>Deep Link Test</h3>
+        <div id="deeplink-status"></div>
+        <button onclick="testDeepLink()">Test Phantom Deep Link</button>
+    </div>
+
+    <div class="test-section">
+        <h3>Callback Test</h3>
+        <div id="callback-status"></div>
+        <button onclick="testCallback()">Test Callback Handling</button>
+    </div>
+
+    <div class="test-section">
+        <h3>Console Log</h3>
+        <div id="console-log" class="log"></div>
+        <button onclick="clearLog()">Clear Log</button>
+    </div>
+
+    <script src="https://unpkg.com/tweetnacl@1.0.3/nacl.min.js"></script>
+    <script src="https://unpkg.com/bs58@5.0.0/dist/index.umd.js"></script>
+    <script>
+        // Mock the solanaWalletService for testing
+        class MockSolanaWalletService {
+            constructor() {
+                this.isMobile = this.detectMobile();
+                this.encryptionKeyPair = null;
+                this.sharedSecret = null;
+            }
+
+            detectMobile() {
+                const userAgent = navigator.userAgent || navigator.vendor || window.opera;
+                return /android|iphone|ipad|ipod|blackberry|iemobile|opera mini/i.test(userAgent.toLowerCase());
+            }
+
+            generateEncryptionKeyPair() {
+                try {
+                    log('Generating x25519 keypair for Phantom encryption...');
+                    this.encryptionKeyPair = nacl.box.keyPair();
+                    log('✅ Encryption keypair generated');
+                    log('Public key length: ' + this.encryptionKeyPair.publicKey.length);
+                    log('Secret key length: ' + this.encryptionKeyPair.secretKey.length);
+                    return this.encryptionKeyPair;
+                } catch (error) {
+                    log('❌ Error generating encryption keypair: ' + error.message);
+                    throw error;
+                }
+            }
+
+            createSharedSecret(phantomPublicKey) {
+                try {
+                    log('Creating shared secret with Phantom public key...');
+                    log('Phantom public key length: ' + phantomPublicKey.length);
+                    log('Our secret key length: ' + this.encryptionKeyPair.secretKey.length);
+                    
+                    const phantomPublicKeyBytes = bs58.decode(phantomPublicKey);
+                    log('Phantom public key bytes length: ' + phantomPublicKeyBytes.length);
+                    
+                    this.sharedSecret = nacl.box.before(phantomPublicKeyBytes, this.encryptionKeyPair.secretKey);
+                    log('✅ Shared secret created, length: ' + this.sharedSecret.length);
+                    return this.sharedSecret;
+                } catch (error) {
+                    log('❌ Error creating shared secret: ' + error.message);
+                    throw error;
+                }
+            }
+
+            decryptData(encryptedData, nonce) {
+                try {
+                    log('Decrypting Phantom data...');
+                    log('Encrypted data length: ' + encryptedData.length);
+                    log('Nonce length: ' + nonce.length);
+                    log('Shared secret length: ' + this.sharedSecret.length);
+                    
+                    const encryptedBytes = bs58.decode(encryptedData);
+                    const nonceBytes = bs58.decode(nonce);
+                    
+                    log('Encrypted bytes length: ' + encryptedBytes.length);
+                    log('Nonce bytes length: ' + nonceBytes.length);
+                    
+                    const decryptedBytes = nacl.box.open.after(encryptedBytes, nonceBytes, this.sharedSecret);
+                    
+                    if (!decryptedBytes) {
+                        throw new Error('Failed to decrypt data - invalid key or corrupted data');
+                    }
+                    
+                    log('✅ Data decrypted successfully, length: ' + decryptedBytes.length);
+                    
+                    const jsonString = new TextDecoder().decode(decryptedBytes);
+                    log('Decrypted JSON string: ' + jsonString);
+                    
+                    const decryptedData = JSON.parse(jsonString);
+                    log('✅ Decrypted data parsed: ' + JSON.stringify(decryptedData));
+                    
+                    return decryptedData;
+                } catch (error) {
+                    log('❌ Error decrypting data: ' + error.message);
+                    throw error;
+                }
+            }
+
+            createPhantomDeepLink() {
+                try {
+                    this.generateEncryptionKeyPair();
+                    
+                    const dappEncryptionKey = bs58.encode(this.encryptionKeyPair.publicKey);
+                    const redirectUrl = `${window.location.origin}${window.location.pathname}?phantom_callback=true`;
+
+                    const params = new URLSearchParams({
+                        app_url: window.location.origin,
+                        dapp_encryption_public_key: dappEncryptionKey,
+                        redirect_link: redirectUrl,
+                        cluster: 'mainnet-beta'
+                    });
+                    
+                    const deepLinkUrl = `https://phantom.app/ul/v1/connect?${params.toString()}`;
+                    
+                    log('Generated Phantom deep link: ' + deepLinkUrl);
+                    log('Deep link parameters:');
+                    log('- app_url: ' + window.location.origin);
+                    log('- dapp_encryption_public_key: ' + dappEncryptionKey.substring(0, 20) + '...');
+                    log('- redirect_link: ' + redirectUrl);
+                    log('- cluster: mainnet-beta');
+                    
+                    sessionStorage.setItem('phantom_encryption_keypair', JSON.stringify({
+                        publicKey: Array.from(this.encryptionKeyPair.publicKey),
+                        secretKey: Array.from(this.encryptionKeyPair.secretKey)
+                    }));
+                    
+                    return deepLinkUrl;
+                } catch (error) {
+                    log('❌ Error creating Phantom deep link: ' + error.message);
+                    throw error;
+                }
+            }
+        }
+
+        const walletService = new MockSolanaWalletService();
+
+        function log(message) {
+            const logElement = document.getElementById('console-log');
+            const timestamp = new Date().toLocaleTimeString();
+            logElement.textContent += `[${timestamp}] ${message}\n`;
+            logElement.scrollTop = logElement.scrollHeight;
+            console.log(message);
+        }
+
+        function clearLog() {
+            document.getElementById('console-log').textContent = '';
+        }
+
+        function testDeviceDetection() {
+            const deviceInfo = document.getElementById('device-info');
+            const isMobile = walletService.detectMobile();
+            
+            deviceInfo.innerHTML = `
+                <div class="status ${isMobile ? 'info' : 'success'}">
+                    <strong>Device Type:</strong> ${isMobile ? 'Mobile' : 'Desktop'}<br>
+                    <strong>User Agent:</strong> ${navigator.userAgent}<br>
+                    <strong>Screen Size:</strong> ${screen.width}x${screen.height}<br>
+                    <strong>Viewport:</strong> ${window.innerWidth}x${window.innerHeight}
+                </div>
+            `;
+            
+            log(`Device detection test: ${isMobile ? 'Mobile' : 'Desktop'} device detected`);
+        }
+
+        function testEncryption() {
+            const encryptionStatus = document.getElementById('encryption-status');
+            
+            try {
+                log('=== Testing Encryption ===');
+                
+                // Generate keypair
+                const keypair = walletService.generateEncryptionKeyPair();
+                
+                // Simulate Phantom's response
+                const phantomKeypair = nacl.box.keyPair();
+                const phantomPublicKey = bs58.encode(phantomKeypair.publicKey);
+                
+                // Create shared secret
+                walletService.createSharedSecret(phantomPublicKey);
+                
+                // Create test data
+                const testData = {
+                    public_key: 'BSFtCudCd4pR4LSFqWPjbtXPKSNVbGkc35gRNdnqjMCU',
+                    session: 'test_session_token'
+                };
+                
+                // Encrypt test data (simulating what Phantom would do)
+                const nonce = nacl.randomBytes(24);
+                const encryptedBytes = nacl.box.after(
+                    new TextEncoder().encode(JSON.stringify(testData)),
+                    nonce,
+                    walletService.sharedSecret
+                );
+                
+                const encryptedData = bs58.encode(encryptedBytes);
+                const nonceBase58 = bs58.encode(nonce);
+                
+                log('Test data encrypted successfully');
+                
+                // Now decrypt it
+                const decryptedData = walletService.decryptData(encryptedData, nonceBase58);
+                
+                encryptionStatus.innerHTML = `
+                    <div class="status success">
+                        <strong>✅ Encryption Test Passed</strong><br>
+                        <strong>Original Data:</strong> ${JSON.stringify(testData)}<br>
+                        <strong>Decrypted Data:</strong> ${JSON.stringify(decryptedData)}<br>
+                        <strong>Match:</strong> ${JSON.stringify(testData) === JSON.stringify(decryptedData) ? 'Yes' : 'No'}
+                    </div>
+                `;
+                
+                log('✅ Encryption test completed successfully');
+                
+            } catch (error) {
+                encryptionStatus.innerHTML = `
+                    <div class="status error">
+                        <strong>❌ Encryption Test Failed</strong><br>
+                        <strong>Error:</strong> ${error.message}
+                    </div>
+                `;
+                log('❌ Encryption test failed: ' + error.message);
+            }
+        }
+
+        function testDeepLink() {
+            const deeplinkStatus = document.getElementById('deeplink-status');
+            
+            try {
+                log('=== Testing Deep Link Generation ===');
+                
+                const deepLinkUrl = walletService.createPhantomDeepLink();
+                
+                deeplinkStatus.innerHTML = `
+                    <div class="status success">
+                        <strong>✅ Deep Link Generated Successfully</strong><br>
+                        <strong>URL:</strong> <a href="${deepLinkUrl}" target="_blank" style="color: #14F195;">${deepLinkUrl}</a><br>
+                        <strong>Note:</strong> Click the link to test on mobile device
+                    </div>
+                `;
+                
+                log('✅ Deep link test completed successfully');
+                
+            } catch (error) {
+                deeplinkStatus.innerHTML = `
+                    <div class="status error">
+                        <strong>❌ Deep Link Test Failed</strong><br>
+                        <strong>Error:</strong> ${error.message}
+                    </div>
+                `;
+                log('❌ Deep link test failed: ' + error.message);
+            }
+        }
+
+        function testCallback() {
+            const callbackStatus = document.getElementById('callback-status');
+            
+            try {
+                log('=== Testing Callback Handling ===');
+                
+                // Check if we have callback parameters in URL
+                const urlParams = new URLSearchParams(window.location.search);
+                const isPhantomCallback = urlParams.get('phantom_callback') === 'true';
+                
+                if (isPhantomCallback) {
+                    log('Phantom callback detected in URL');
+                    
+                    const phantomEncryptionKey = urlParams.get('phantom_encryption_public_key');
+                    const nonce = urlParams.get('nonce');
+                    const data = urlParams.get('data');
+                    
+                    if (data && nonce && phantomEncryptionKey) {
+                        log('Encrypted callback data found');
+                        
+                        // Restore keypair
+                        const storedKeypair = sessionStorage.getItem('phantom_encryption_keypair');
+                        if (storedKeypair) {
+                            const keypairData = JSON.parse(storedKeypair);
+                            walletService.encryptionKeyPair = {
+                                publicKey: new Uint8Array(keypairData.publicKey),
+                                secretKey: new Uint8Array(keypairData.secretKey)
+                            };
+                            
+                            // Create shared secret and decrypt
+                            walletService.createSharedSecret(phantomEncryptionKey);
+                            const decryptedData = walletService.decryptData(data, nonce);
+                            
+                            callbackStatus.innerHTML = `
+                                <div class="status success">
+                                    <strong>✅ Callback Test Passed</strong><br>
+                                    <strong>Decrypted Data:</strong> ${JSON.stringify(decryptedData)}<br>
+                                    <strong>Public Key:</strong> ${decryptedData.public_key || 'Not found'}
+                                </div>
+                            `;
+                            
+                            log('✅ Callback test completed successfully');
+                        } else {
+                            throw new Error('No encryption keypair found in sessionStorage');
+                        }
+                    } else {
+                        callbackStatus.innerHTML = `
+                            <div class="status info">
+                                <strong>ℹ️ No Encrypted Callback Data</strong><br>
+                                <strong>URL Parameters:</strong> ${Object.fromEntries(urlParams.entries())}<br>
+                                <strong>Note:</strong> This might be an older Phantom version or different callback format
+                            </div>
+                        `;
+                        log('ℹ️ No encrypted callback data found');
+                    }
+                } else {
+                    callbackStatus.innerHTML = `
+                        <div class="status info">
+                            <strong>ℹ️ No Callback Detected</strong><br>
+                            <strong>Current URL:</strong> ${window.location.href}<br>
+                            <strong>Note:</strong> This is normal when not returning from Phantom app
+                        </div>
+                    `;
+                    log('ℹ️ No Phantom callback detected in URL');
+                }
+                
+            } catch (error) {
+                callbackStatus.innerHTML = `
+                    <div class="status error">
+                        <strong>❌ Callback Test Failed</strong><br>
+                        <strong>Error:</strong> ${error.message}
+                    </div>
+                `;
+                log('❌ Callback test failed: ' + error.message);
+            }
+        }
+
+        // Auto-run device detection on page load
+        window.addEventListener('load', () => {
+            testDeviceDetection();
+            testCallback();
+        });
+    </script>
+</body>
+</html>
