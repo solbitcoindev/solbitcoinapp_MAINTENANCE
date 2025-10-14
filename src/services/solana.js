@@ -339,11 +339,23 @@ export class SolanaWalletService {
             if (decodedSession && decodedSession.sessionData) {
               console.log('Decoded session data:', decodedSession.sessionData)
 
-              // For now, we can't extract public key from session alone
-              // We need to wait for Phantom to provide the public key through other means
-              // or use a different approach
-              console.log('⚠️ Session decoded but no public key available')
-              console.log('This might be normal - Phantom may provide public key through other parameters')
+              // For mobile, we might need to use a different approach
+              // Since we can't get the signature directly, let's try to connect
+              // using the session data and see if we can get the public key
+              console.log('⚠️ Mobile session approach - trying alternative method')
+
+              // Save session for potential future use
+              localStorage.setItem('solana_wallet_session', session)
+
+              // Return success but indicate this is a mobile session
+              return {
+                success: true,
+                publicKey: null, // We don't have public key yet
+                wallet: 'Phantom',
+                session: session,
+                message: 'Phantom session received. Please try connecting again to complete the process.',
+                isMobileSession: true
+              }
             }
           } catch (sessionError) {
             console.error('❌ Error decoding Phantom session:', sessionError)
@@ -352,6 +364,44 @@ export class SolanaWalletService {
           console.log('⚠️ No publicKey or session found in Phantom callback')
           console.log('This might indicate that Phantom is not returning the expected data')
           console.log('Check if the deep link format is correct and Phantom version supports this')
+
+          // Maybe Phantom is using a different callback format
+          // Let's check if there are any other parameters we might have missed
+          const allParams = Object.fromEntries(urlParams.entries())
+          console.log('All available parameters:', allParams)
+
+          // Check for common alternative parameter names
+          const altPublicKey = urlParams.get('pubkey') || urlParams.get('wallet') || urlParams.get('address')
+          if (altPublicKey) {
+            console.log('Found alternative public key parameter:', altPublicKey)
+            // Try to use this as public key
+            this.publicKey = altPublicKey
+            this.isConnected = true
+
+            // Try verification
+            try {
+              const verifyResult = await this.addWalletToAccount()
+              if (verifyResult.success) {
+                localStorage.setItem('solana_wallet_connected', 'true')
+                localStorage.setItem('solana_wallet_public_key', altPublicKey)
+
+                // Clean up URL
+                const url = new URL(window.location)
+                url.searchParams.delete('phantom_callback')
+                Object.keys(allParams).forEach(key => url.searchParams.delete(key))
+                window.history.replaceState({}, document.title, url.toString())
+
+                return {
+                  success: true,
+                  publicKey: altPublicKey,
+                  wallet: 'Phantom',
+                  message: 'Phantom wallet connected successfully via alternative parameter!'
+                }
+              }
+            } catch (verifyError) {
+              console.error('❌ Verification failed with alternative parameter:', verifyError)
+            }
+          }
         }
       }
 
