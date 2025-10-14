@@ -229,7 +229,7 @@ onUnmounted(() => {
         </div>
 
         <!-- Solana Wallet Connect Button -->
-        <SolanaWalletButton />
+        <SolanaWalletButton v-if="unlockedWallet.bool" />
 
         <!-- <div class="questions" @click="tg?.openTelegramLink('https://t.me/tBTCapp_bot')">?</div> -->
         <div class="questions" @click="showTutorial = true">?</div>
