@@ -87,6 +87,8 @@ const onSubmit = async () => {
   try {
     await loginWithIdentifierPassword(identifier.value, password.value)
     await app.initUser()
+
+    // Всегда переходим на прелоадер после логина
     router.push('/preload')
   } catch (e) {
     error.value = 'Invalid email/username or password'

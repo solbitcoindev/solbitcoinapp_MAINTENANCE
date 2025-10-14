@@ -55,14 +55,23 @@ const router = createRouter({
   ],
 })
 
-// Показываем прелоадер перед первым входом на главную
+// Проверяем аутентификацию перед доступом к защищенным маршрутам
 router.beforeEach((to, from, next) => {
-  const passedPreload = (() => {
-    try { return localStorage.getItem('passedPreload') === 'true' } catch (_) { return false }
+  const isAuthenticated = (() => {
+    try { return !!localStorage.getItem('auth_token') } catch (_) { return false }
   })()
-  if (!passedPreload && to.path === '/') {
+
+  // Если пользователь не аутентифицирован и пытается попасть на защищенный маршрут
+  if (!isAuthenticated && to.path !== '/login' && to.path !== '/register') {
+    return next({ path: '/login' })
+  }
+
+  // Если пользователь аутентифицирован и находится на странице логина/регистрации
+  if (isAuthenticated && (to.path === '/login' || to.path === '/register')) {
+    // Всегда переходим на прелоадер после логина
     return next({ path: '/preload' })
   }
+
   return next()
 })
 

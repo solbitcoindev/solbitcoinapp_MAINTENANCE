@@ -168,8 +168,12 @@ onMounted(async () => {
 
   tg?.setHeaderColor('#000')
 
-  // Данные грузим в фоне, прелоадер на отдельном руте
-  await loadInitialData()
+  // Проверяем аутентификацию перед загрузкой данных
+  const token = localStorage.getItem('auth_token')
+  if (token) {
+    // Данные грузим в фоне только для аутентифицированных пользователей
+    await loadInitialData()
+  }
   return
 })
 

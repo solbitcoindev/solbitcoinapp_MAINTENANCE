@@ -155,6 +155,8 @@ const onSubmit = async () => {
       showLoginModal.value = true
     } else {
       await loginWithIdentifierPassword(identifier.value, password.value)
+
+      // Всегда переходим на прелоадер после логина
       router.push('/preload')
     }
   } catch (e) {
