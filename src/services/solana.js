@@ -221,33 +221,66 @@ export class SolanaWalletService {
         if (publicKey) {
           console.log('Phantom wallet connected:', publicKey)
 
-          // Update wallet state
+          // Update wallet state temporarily for verification
           this.publicKey = publicKey
           this.isConnected = true
 
-          // Save to localStorage
-          localStorage.setItem('solana_wallet_connected', 'true')
-          localStorage.setItem('solana_wallet_public_key', publicKey)
-          if (session) {
-            localStorage.setItem('solana_wallet_session', session)
-          }
+          // Try to verify wallet with backend (same as desktop)
+          console.log('Attempting to verify mobile wallet with backend...')
+          try {
+            const verifyResult = await this.addWalletToAccount()
+            if (verifyResult.success) {
+              console.log('✅ Mobile wallet verified successfully')
 
-          // Clean up URL parameters
-          const url = new URL(window.location)
-          url.searchParams.delete('phantom_callback')
-          url.searchParams.delete('publicKey')
-          url.searchParams.delete('signature')
-          url.searchParams.delete('session')
-          url.searchParams.delete('error')
-          window.history.replaceState({}, document.title, url.toString())
+              // Save to localStorage only after successful verification
+              localStorage.setItem('solana_wallet_connected', 'true')
+              localStorage.setItem('solana_wallet_public_key', publicKey)
+              if (session) {
+                localStorage.setItem('solana_wallet_session', session)
+              }
 
-          return {
-            success: true,
-            publicKey: publicKey,
-            wallet: 'Phantom',
-            signature: signature,
-            session: session,
-            message: 'Phantom wallet connected successfully!'
+              // Clean up URL parameters
+              const url = new URL(window.location)
+              url.searchParams.delete('phantom_callback')
+              url.searchParams.delete('publicKey')
+              url.searchParams.delete('signature')
+              url.searchParams.delete('session')
+              url.searchParams.delete('error')
+              window.history.replaceState({}, document.title, url.toString())
+
+              return {
+                success: true,
+                publicKey: publicKey,
+                wallet: 'Phantom',
+                signature: signature,
+                session: session,
+                message: 'Phantom wallet connected and verified successfully!'
+              }
+            } else {
+              console.error('❌ Mobile wallet verification failed:', verifyResult.error)
+              // Clear state if verification failed
+              this.publicKey = null
+              this.isConnected = false
+
+              // Handle specific error cases for mobile
+              if (verifyResult.error.includes('User must be logged in')) {
+                return { success: false, error: 'You must be logged in to connect wallet. Please log in first.' }
+              }
+
+              return { success: false, error: verifyResult.error }
+            }
+          } catch (verifyError) {
+            console.error('❌ Error during mobile wallet verification:', verifyError)
+            // Clear state if verification failed
+            this.publicKey = null
+            this.isConnected = false
+
+            // Handle specific error cases for mobile
+            if (verifyError.message.includes('User must be logged in')) {
+              return { success: false, error: 'You must be logged in to connect wallet. Please log in first.' }
+            }
+
+            return { success: false, error: verifyError.message }
           }
         }
       }
