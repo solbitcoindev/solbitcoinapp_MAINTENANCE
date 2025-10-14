@@ -86,16 +86,6 @@ const selectWallet = async (wallet) => {
       closeModal()
     } else {
       console.error('Failed to connect to wallet:', result.error)
-      // Try alternative method if primary method fails
-      console.log('Trying alternative connection method...')
-      const alternativeResult = await solanaWalletService.connectMobileWalletAlternative(wallet.name)
-
-      if (alternativeResult.success) {
-        emit('wallet-selected', alternativeResult)
-        closeModal()
-      } else {
-        console.error('Alternative method also failed:', alternativeResult.error)
-      }
     }
   } catch (error) {
     console.error('Error selecting wallet:', error)

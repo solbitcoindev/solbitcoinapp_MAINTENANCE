@@ -139,9 +139,12 @@ export class SolanaWalletService {
       if (walletName.toLowerCase() === 'phantom') {
         // Use correct Phantom deep link format according to official documentation
         // Format: https://phantom.app/ul/<version>/<method>
-        // For dApp connection, we need to use the connect method
-        // The connect method should trigger the wallet connection flow
-        deepLinkUrl = `https://phantom.app/ul/v1/connect`
+        // For dApp connection, we need to use the connect method with required parameters
+        const params = new URLSearchParams({
+          app_url: window.location.origin,
+          redirect_link: currentUrl
+        })
+        deepLinkUrl = `https://phantom.app/ul/v1/connect?${params.toString()}`
       } else if (walletName.toLowerCase() === 'solflare') {
         // Use solflare:// protocol with dApp connection format
         deepLinkUrl = `solflare://v1/connect?dapp_encryption_public_key=${encodeURIComponent('')}&redirect_link=${currentUrl}`
@@ -184,63 +187,6 @@ export class SolanaWalletService {
     }
   }
 
-  // Alternative method for mobile wallet connection
-  async connectMobileWalletAlternative(walletName = 'Phantom') {
-    try {
-      console.log(`Connecting to ${walletName} using alternative method...`)
-
-      const wallets = this.getMobileWallets()
-      const wallet = wallets.find(w => w.name.toLowerCase() === walletName.toLowerCase())
-
-      if (!wallet) {
-        throw new Error(`Wallet ${walletName} not supported`)
-      }
-
-      // For alternative method, we'll use a different approach
-      const currentUrl = encodeURIComponent(window.location.href)
-      let alternativeUrl
-
-      if (walletName.toLowerCase() === 'phantom') {
-        // Alternative Phantom connection method using custom protocol
-        // Try phantom:// protocol as fallback
-        alternativeUrl = `phantom://v1/connect`
-      } else if (walletName.toLowerCase() === 'solflare') {
-        // Alternative Solflare connection method using HTTP deep link
-        alternativeUrl = `https://solflare.com/access-wallet?url=${currentUrl}`
-      } else if (walletName.toLowerCase() === 'trust wallet') {
-        // Alternative Trust Wallet connection method using HTTP deep link
-        alternativeUrl = `https://link.trustwallet.com/open_url?coin_id=501&url=${currentUrl}`
-      } else {
-        alternativeUrl = `${wallet.deepLink}${currentUrl}`
-      }
-
-      console.log('Alternative URL:', alternativeUrl)
-
-      // Try to open the wallet app using alternative method
-      try {
-        window.location.href = alternativeUrl
-      } catch (error) {
-        console.warn('Alternative deep link failed, trying window.open:', error)
-        const newWindow = window.open(alternativeUrl, '_blank')
-        if (!newWindow) {
-          // If popup blocked, fallback to current window
-          window.location.href = alternativeUrl
-        }
-      }
-
-      return {
-        success: true,
-        isMobile: true,
-        wallet: wallet,
-        message: `Opening ${wallet.name} app using alternative method... Please approve the connection in your wallet app.`,
-        deepLinkUrl: alternativeUrl
-      }
-
-    } catch (error) {
-      console.error('Error connecting to mobile wallet using alternative method:', error)
-      return { success: false, error: error.message }
-    }
-  }
 
   // Handle mobile wallet connection callback
   async handleMobileWalletCallback() {
