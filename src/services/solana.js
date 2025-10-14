@@ -49,6 +49,23 @@ export class SolanaWalletService {
   detectMobile() {
     if (typeof window === 'undefined') return false
 
+    // Check if Phantom provider is available (even on mobile)
+    const hasPhantomProvider = window.phantom?.solana?.isPhantom || window.solana?.isPhantom
+
+    console.log('Mobile detection:', {
+      userAgent: navigator.userAgent,
+      hasPhantomProvider: hasPhantomProvider,
+      windowPhantom: !!window.phantom,
+      windowSolana: !!window.solana
+    })
+
+    // If Phantom provider is available, don't treat as mobile for connection purposes
+    if (hasPhantomProvider) {
+      console.log('Phantom provider detected, using desktop connection method')
+      return false
+    }
+
+    // Otherwise, check if it's a mobile device
     const userAgent = navigator.userAgent || navigator.vendor || window.opera
     return /android|iphone|ipad|ipod|blackberry|iemobile|opera mini/i.test(userAgent.toLowerCase())
   }
@@ -56,13 +73,21 @@ export class SolanaWalletService {
   // Wait for Phantom wallet to be available
   async waitForPhantom() {
     return new Promise((resolve) => {
-      if (window.solana && window.solana.isPhantom) {
+      // Check both window.solana and window.phantom
+      const phantomProvider = window.phantom?.solana || window.solana
+
+      if (phantomProvider && phantomProvider.isPhantom) {
+        console.log('Phantom provider already available')
         resolve(true)
         return
       }
 
+      console.log('Waiting for Phantom provider...')
+
       const checkPhantom = () => {
-        if (window.solana && window.solana.isPhantom) {
+        const provider = window.phantom?.solana || window.solana
+        if (provider && provider.isPhantom) {
+          console.log('Phantom provider detected!')
           resolve(true)
         } else {
           setTimeout(checkPhantom, 100)
@@ -554,16 +579,19 @@ export class SolanaWalletService {
       // Wait for Phantom to be available
       await this.waitForPhantom()
 
-      if (!window.solana || !window.solana.isPhantom) {
+      // Get the correct Phantom provider
+      const phantomProvider = window.phantom?.solana || window.solana
+
+      if (!phantomProvider || !phantomProvider.isPhantom) {
         throw new Error('Phantom wallet not found. Please install Phantom wallet extension.')
       }
 
       console.log('Phantom wallet detected')
 
       // Check if already connected
-      if (window.solana.isConnected && window.solana.publicKey) {
-        this.wallet = window.solana
-        this.publicKey = window.solana.publicKey.toString()
+      if (phantomProvider.isConnected && phantomProvider.publicKey) {
+        this.wallet = phantomProvider
+        this.publicKey = phantomProvider.publicKey.toString()
         this.isConnected = true
         console.log('Wallet already connected:', this.publicKey)
         return { success: true, publicKey: this.publicKey, wallet: this.wallet }
@@ -571,14 +599,14 @@ export class SolanaWalletService {
 
       // Connect to wallet
       console.log('Requesting wallet connection...')
-      const response = await window.solana.connect()
+      const response = await phantomProvider.connect()
 
       // Don't save state yet - only save after successful verification
       console.log('Wallet connection response received:', response.publicKey.toString())
       return {
         success: true,
         publicKey: response.publicKey.toString(),
-        wallet: window.solana,
+        wallet: phantomProvider,
         response: response
       }
 
