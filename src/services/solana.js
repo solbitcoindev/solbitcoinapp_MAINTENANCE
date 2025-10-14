@@ -195,6 +195,45 @@ export class SolanaWalletService {
   }
 
 
+  // Decode Phantom session to extract public key
+  decodePhantomSession(session) {
+    try {
+      console.log('Decoding Phantom session:', session)
+
+      // Session is base58 encoded
+      const decoded = bs58.decode(session)
+      console.log('Decoded session bytes:', Array.from(decoded))
+
+      // First 64 bytes are signature, rest is JSON data
+      const signature = decoded.slice(0, 64)
+      const jsonData = decoded.slice(64)
+
+      console.log('Signature bytes:', Array.from(signature))
+      console.log('JSON data bytes:', Array.from(jsonData))
+
+      // Parse JSON data
+      const jsonString = new TextDecoder().decode(jsonData)
+      console.log('JSON string:', jsonString)
+
+      const sessionData = JSON.parse(jsonString)
+      console.log('Session data:', sessionData)
+
+      // Extract public key from session data
+      // According to Phantom docs, session should contain app_url, timestamp, chain, cluster
+      // But we need to get the public key from somewhere
+      // For now, we'll return the session data and let the verification process handle it
+      return {
+        sessionData: sessionData,
+        signature: signature,
+        // We'll need to get public key from the verification process
+        publicKey: null
+      }
+    } catch (error) {
+      console.error('Error decoding Phantom session:', error)
+      return null
+    }
+  }
+
   // Handle mobile wallet connection callback
   async handleMobileWalletCallback() {
     try {
@@ -206,12 +245,20 @@ export class SolanaWalletService {
 
       if (isPhantomCallback) {
         console.log('Phantom callback detected')
+        console.log('All URL parameters:', Object.fromEntries(urlParams.entries()))
 
         // Check for Phantom-specific parameters
         const publicKey = urlParams.get('publicKey')
         const signature = urlParams.get('signature')
         const session = urlParams.get('session')
         const error = urlParams.get('error')
+
+        console.log('Phantom parameters found:', {
+          publicKey: publicKey ? 'Present' : 'Not found',
+          signature: signature ? 'Present' : 'Not found',
+          session: session ? 'Present' : 'Not found',
+          error: error || 'None'
+        })
 
         if (error) {
           console.error('Phantom connection error:', error)
@@ -282,6 +329,29 @@ export class SolanaWalletService {
 
             return { success: false, error: verifyError.message }
           }
+        } else if (session) {
+          console.log('Phantom session found, attempting to decode...')
+          // Try to decode session to get public key
+          try {
+            // Session contains base58 encoded data with signature and JSON
+            // We need to decode it to get the public key
+            const decodedSession = this.decodePhantomSession(session)
+            if (decodedSession && decodedSession.sessionData) {
+              console.log('Decoded session data:', decodedSession.sessionData)
+
+              // For now, we can't extract public key from session alone
+              // We need to wait for Phantom to provide the public key through other means
+              // or use a different approach
+              console.log('⚠️ Session decoded but no public key available')
+              console.log('This might be normal - Phantom may provide public key through other parameters')
+            }
+          } catch (sessionError) {
+            console.error('❌ Error decoding Phantom session:', sessionError)
+          }
+        } else {
+          console.log('⚠️ No publicKey or session found in Phantom callback')
+          console.log('This might indicate that Phantom is not returning the expected data')
+          console.log('Check if the deep link format is correct and Phantom version supports this')
         }
       }
 
