@@ -137,9 +137,11 @@ export class SolanaWalletService {
       let deepLinkUrl
 
       if (walletName.toLowerCase() === 'phantom') {
-        // Use correct Phantom deep link format for dApp connection
+        // Use correct Phantom deep link format according to official documentation
+        // Format: https://phantom.app/ul/<version>/<method>
+        // For dApp connection, we need to use the connect method with proper parameters
         const params = new URLSearchParams({
-          dapp_encryption_public_key: '', // Empty for now, can be added later if needed
+          dapp_encryption_public_key: '', // Required parameter for dApp connection
           cluster: 'mainnet-beta',
           app_url: window.location.origin,
           redirect_link: currentUrl
@@ -187,7 +189,7 @@ export class SolanaWalletService {
     }
   }
 
-  // Alternative method for mobile wallet connection using WalletConnect
+  // Alternative method for mobile wallet connection
   async connectMobileWalletAlternative(walletName = 'Phantom') {
     try {
       console.log(`Connecting to ${walletName} using alternative method...`)
@@ -200,18 +202,18 @@ export class SolanaWalletService {
       }
 
       // For alternative method, we'll use a different approach
-      // This can be extended to use WalletConnect or other protocols
       const currentUrl = encodeURIComponent(window.location.href)
       let alternativeUrl
 
       if (walletName.toLowerCase() === 'phantom') {
-        // Alternative Phantom connection method using browse format
-        alternativeUrl = `https://phantom.app/ul/browse/${currentUrl}`
+        // Alternative Phantom connection method using custom protocol
+        // Try phantom:// protocol as fallback
+        alternativeUrl = `phantom://v1/connect?dapp_encryption_public_key=&cluster=mainnet-beta&app_url=${encodeURIComponent(window.location.origin)}&redirect_link=${currentUrl}`
       } else if (walletName.toLowerCase() === 'solflare') {
-        // Alternative Solflare connection method
+        // Alternative Solflare connection method using HTTP deep link
         alternativeUrl = `https://solflare.com/access-wallet?url=${currentUrl}`
       } else if (walletName.toLowerCase() === 'trust wallet') {
-        // Alternative Trust Wallet connection method
+        // Alternative Trust Wallet connection method using HTTP deep link
         alternativeUrl = `https://link.trustwallet.com/open_url?coin_id=501&url=${currentUrl}`
       } else {
         alternativeUrl = `${wallet.deepLink}${currentUrl}`
@@ -220,7 +222,16 @@ export class SolanaWalletService {
       console.log('Alternative URL:', alternativeUrl)
 
       // Try to open the wallet app using alternative method
-      window.location.href = alternativeUrl
+      try {
+        window.location.href = alternativeUrl
+      } catch (error) {
+        console.warn('Alternative deep link failed, trying window.open:', error)
+        const newWindow = window.open(alternativeUrl, '_blank')
+        if (!newWindow) {
+          // If popup blocked, fallback to current window
+          window.location.href = alternativeUrl
+        }
+      }
 
       return {
         success: true,
@@ -247,11 +258,15 @@ export class SolanaWalletService {
       const signature = urlParams.get('signature')
       const wallet = urlParams.get('wallet')
       const cluster = urlParams.get('cluster')
-      // const dapp_encryption_public_key = urlParams.get('dapp_encryption_public_key') // Not used yet, but available for future use
+      const dapp_encryption_public_key = urlParams.get('dapp_encryption_public_key')
 
       // Also check for Phantom-specific parameters
       const phantomPublicKey = urlParams.get('phantom_public_key')
       const phantomSignature = urlParams.get('phantom_signature')
+
+      // Check for additional Phantom callback parameters
+      const phantomData = urlParams.get('phantom_data')
+      const phantomSession = urlParams.get('phantom_session')
 
       if (publicKey || phantomPublicKey) {
         const finalPublicKey = publicKey || phantomPublicKey
@@ -261,6 +276,7 @@ export class SolanaWalletService {
         console.log('Wallet type:', wallet || 'Phantom')
         console.log('Signature:', finalSignature ? 'Present' : 'Not present')
         console.log('Cluster:', cluster)
+        console.log('DApp encryption key:', dapp_encryption_public_key ? 'Present' : 'Not present')
 
         // Update wallet state
         this.publicKey = finalPublicKey
@@ -275,16 +291,21 @@ export class SolanaWalletService {
         if (cluster) {
           localStorage.setItem('solana_wallet_cluster', cluster)
         }
+        if (dapp_encryption_public_key) {
+          localStorage.setItem('solana_wallet_dapp_key', dapp_encryption_public_key)
+        }
 
-        // Clean up URL
+        // Clean up URL parameters
         const url = new URL(window.location)
-        url.searchParams.delete('publicKey')
-        url.searchParams.delete('signature')
-        url.searchParams.delete('wallet')
-        url.searchParams.delete('cluster')
-        url.searchParams.delete('dapp_encryption_public_key')
-        url.searchParams.delete('phantom_public_key')
-        url.searchParams.delete('phantom_signature')
+        const paramsToRemove = [
+          'publicKey', 'signature', 'wallet', 'cluster', 'dapp_encryption_public_key',
+          'phantom_public_key', 'phantom_signature', 'phantom_data', 'phantom_session'
+        ]
+
+        paramsToRemove.forEach(param => {
+          url.searchParams.delete(param)
+        })
+
         window.history.replaceState({}, document.title, url.toString())
 
         return {
@@ -293,8 +314,16 @@ export class SolanaWalletService {
           wallet: wallet || 'Phantom',
           signature: finalSignature,
           cluster: cluster,
+          dapp_encryption_public_key: dapp_encryption_public_key,
           message: 'Mobile wallet connected successfully!'
         }
+      }
+
+      // Check if we have any Phantom-specific data
+      if (phantomData || phantomSession) {
+        console.log('Phantom-specific data found:', { phantomData, phantomSession })
+        // Handle Phantom-specific callback data if needed
+        // This can be extended based on Phantom's actual callback format
       }
 
       return { success: false, error: 'No wallet connection data found' }

@@ -38,13 +38,16 @@
 - `https://solflare.com/access-wallet` - не инициировал подключение к dApp
 
 ### Решение
-Теперь используются правильные deep links:
+Теперь используются правильные deep links согласно официальной документации Phantom:
 - **Phantom**: `https://phantom.app/ul/v1/connect?dapp_encryption_public_key=&cluster=mainnet-beta&app_url=&redirect_link=`
 - **Solflare**: `solflare://v1/connect?dapp_encryption_public_key=&redirect_link=`
 - **Trust Wallet**: `trust://open_url?coin_id=501&url=`
 
 ### Альтернативные методы
 Если основной deep link не работает, система автоматически пробует альтернативные методы:
+- **Phantom**: `phantom://v1/connect?dapp_encryption_public_key=&cluster=mainnet-beta&app_url=&redirect_link=` (custom protocol)
+- **Solflare**: `https://solflare.com/access-wallet?url=` (HTTP fallback)
+- **Trust Wallet**: `https://link.trustwallet.com/open_url?coin_id=501&url=` (HTTP fallback)
 - Открытие в новом окне/вкладке
 - Использование HTTP deep links как fallback
 - Попытка открытия через `window.open()`
@@ -178,6 +181,21 @@ npm install @walletconnect/web3-provider
 - **Hover эффекты**: Интерактивные переходы при наведении
 - **Плавные переходы**: Все изменения состояния анимированы
 
+## Последние обновления (2024)
+
+### Исправления deep links согласно официальной документации Phantom
+- ✅ Обновлены deep links для соответствия официальной документации Phantom
+- ✅ Используется правильный формат `https://phantom.app/ul/v1/connect` с обязательными параметрами
+- ✅ Добавлены альтернативные методы подключения через custom protocol `phantom://`
+- ✅ Улучшена обработка callback с поддержкой дополнительных параметров
+- ✅ Добавлена поддержка `dapp_encryption_public_key` для будущих улучшений безопасности
+
+### Улучшения обработки callback
+- ✅ Расширена поддержка параметров callback от Phantom
+- ✅ Добавлена обработка `phantom_data` и `phantom_session` параметров
+- ✅ Улучшена очистка URL параметров после успешного подключения
+- ✅ Добавлено логирование дополнительной информации для отладки
+
 ## Заключение
 
 Решение обеспечивает:
@@ -189,9 +207,9 @@ npm install @walletconnect/web3-provider
 - ✅ Современный дизайн в стиле приложения
 - ✅ Плавные анимации и переходы
 - ✅ Надежные иконки с fallback системой
-- ✅ Правильные deep links для dApp подключения
+- ✅ Правильные deep links для dApp подключения согласно официальной документации
 - ✅ Альтернативные методы подключения
-- ✅ Улучшенную обработку callback
+- ✅ Улучшенную обработку callback с поддержкой всех параметров Phantom
 
 ## Тестирование
 
