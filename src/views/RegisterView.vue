@@ -38,13 +38,17 @@
             <input :type="showPassword ? 'text' : 'password'" v-model="password" required autocomplete="new-password" class="w-full rounded-xl bg-white/10 outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400/60 transition px-4 py-3 placeholder:text-white/40" placeholder="Enter a strong password" />
             <button type="button" @click="showPassword = !showPassword" class="absolute inset-y-0 right-2 my-auto h-9 px-2 rounded-md text-white/70 hover:text-white hover:bg-white/10" :aria-label="showPassword ? 'Hide password' : 'Show password'">{{ showPassword ? 'Hide' : 'Show' }}</button>
           </div>
-          <div class="text-xs text-white/60">
-            <div>Password must contain:</div>
-            <div>• At least 6 characters</div>
-            <div>• One uppercase letter (A-Z)</div>
-            <div>• One lowercase letter (a-z)</div>
-            <div>• One number (0-9)</div>
-            <div>• One special character (!@#$%^&*()_+-=[]{}|;:,.<>?)</div>
+          <!-- Показываем ошибки валидации только если они есть -->
+          <div v-if="passwordValidationErrors.length > 0" class="text-xs text-red-400 space-y-1">
+            <div v-for="error in passwordValidationErrors" :key="error" class="flex items-center">
+              <span class="text-red-400 mr-1">•</span>
+              <span>{{ error }}</span>
+            </div>
+          </div>
+
+          <!-- Показываем краткую подсказку только если пароль пустой -->
+          <div v-else-if="!password" class="text-xs text-white/60">
+            <div>Password must contain: 6+ chars, A-Z, a-z, 0-9, special chars</div>
           </div>
         </div>
           <div v-if="accountCreated === 'confirmed'" class="space-y-2">
@@ -119,6 +123,7 @@ const codeSentMessage = ref('')
 const accountCreated = ref(false)
 const successMessage = ref('')
 const isConfirmingEmail = ref(false)
+const passwordValidationErrors = ref([])
 
 const startTimer = (seconds = 60) => {
   secondsLeft.value = seconds
@@ -181,6 +186,15 @@ const validatePassword = (password) => {
   }
 
   return errors
+}
+
+// Функция для проверки пароля в реальном времени
+const checkPasswordValidation = () => {
+  if (password.value && accountCreated.value === 'confirmed') {
+    passwordValidationErrors.value = validatePassword(password.value)
+  } else {
+    passwordValidationErrors.value = []
+  }
 }
 
 const onSubmit = async () => {
@@ -271,7 +285,8 @@ const onSubmit = async () => {
         // Валидация пароля
         const passwordErrors = validatePassword(password.value)
         if (passwordErrors.length > 0) {
-          errors.value = passwordErrors
+          passwordValidationErrors.value = passwordErrors
+          errors.value = ['Please fix password requirements above']
           return
         }
 
@@ -339,6 +354,18 @@ watch(isLogin, (now) => {
     successMessage.value = ''
     clearInterval(timerId)
     timerId = null
+  }
+})
+
+// Watch password changes for real-time validation
+watch(password, () => {
+  checkPasswordValidation()
+})
+
+// Watch accountCreated changes to reset validation
+watch(accountCreated, () => {
+  if (accountCreated.value !== 'confirmed') {
+    passwordValidationErrors.value = []
   }
 })
 
