@@ -2,23 +2,43 @@
 import CraftScreen from '@/components/investor/CraftScreen.vue'
 import RentScreen from '@/components/investor/RentScreen.vue'
 import StakingScreen from '@/components/investor/StakingScreen.vue'
-import { useAppStore } from '@/stores/app'
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import ModalNew from '@/components/ModalNew.vue'
+import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-const app = useAppStore()
 const { t } = useI18n()
 const currInvestorScreen = ref(null) // 'staking', 'rent', 'craft'
+
+// Modal state
+const openModal = ref(false)
+const modalStatus = ref('')
+const modalTitle = ref('')
+const modalBody = ref('')
+
+const showModal = (status, title, body) => {
+  modalStatus.value = status
+  modalTitle.value = title
+  modalBody.value = body
+  openModal.value = true
+}
+
+const handleStakingClick = () => {
+  showModal('warning', t('notification.st_attention'), 'This functionality is under development, stay tuned for updates.')
+}
+
+const handleRentClick = () => {
+  showModal('warning', t('notification.st_attention'), 'This functionality is under development, stay tuned for updates.')
+}
 </script>
 
 <template>
   <div class="screen-box">
     <div class="investor">
       <div v-if="!currInvestorScreen" class="select-pannel">
-        <div class="staking-pan" @click="currInvestorScreen = 'staking'">
+        <div class="staking-pan disabled" @click="handleStakingClick">
           <h1>{{ t('investor.staking_tab') }}</h1>
         </div>
-        <div class="rent-pan" @click="currInvestorScreen = 'rent'">
+        <div class="rent-pan disabled" @click="handleRentClick">
           <h1>{{ t('investor.rental_tab') }}</h1>
         </div>
         <!-- @click="currInvestorScreen = 'craft'" -->
@@ -31,6 +51,9 @@ const currInvestorScreen = ref(null) // 'staking', 'rent', 'craft'
       <RentScreen v-else-if="currInvestorScreen == 'rent'" @back="currInvestorScreen = null" />
       <CraftScreen v-else-if="currInvestorScreen == 'craft'" @back="currInvestorScreen = null" />
     </div>
+
+    <!-- Modal for disabled functionality -->
+    <ModalNew v-if="openModal" :status="modalStatus" :title="modalTitle" :body="modalBody" @close="openModal = false" />
   </div>
 </template>
 
@@ -112,6 +135,24 @@ const currInvestorScreen = ref(null) // 'staking', 'rent', 'craft'
           opacity: 0.8;
           scale: 0.97;
           box-shadow: none;
+        }
+
+        &.disabled {
+          opacity: 0.6;
+          cursor: pointer;
+
+          &::before {
+            background: #8143FC66;
+          }
+
+          &:hover {
+            opacity: 0.8;
+          }
+
+          &:active {
+            opacity: 0.7;
+            scale: 0.98;
+          }
         }
 
         >h1 {

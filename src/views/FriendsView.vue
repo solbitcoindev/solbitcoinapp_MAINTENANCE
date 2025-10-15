@@ -102,7 +102,7 @@ const setFilter = (filter) => {
 }
 
 const shareInvite = () => {
-  const link = `https://t.me/share/url?url=https://t.me/tBTCminer_bot?startapp=ref_id${user?.id}&text=Присоединяйся к TonBitcoin Mine`
+  const link = `https://t.me/share/url?url=https://t.me/tBTCminer_bot?startapp=ref_id${user?.id}&text=Присоединяйся к SolBitcoin Mine`
   return (window.location.href = link)
 }
 
