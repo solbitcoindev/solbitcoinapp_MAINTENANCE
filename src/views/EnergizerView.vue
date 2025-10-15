@@ -1995,9 +1995,7 @@ onUnmounted(() => {
         <div class="station-label-group">
           <span class="station-label">{{ app?.user?.has_orbital_station ? t(`stations.${'Orbital power plant'}`) :
             app?.user?.has_hydro_station ? t(`stations.${'Hydroelectric power plant'}`) :
-              (app.user?.station_type ? t(`stations.${app.user?.station_type}`) : '') }} {{ allStations.indexOf(app.user?.station_type)
-              != -1 ?
-                `/ ${allStations.indexOf(app.user?.station_type) + 1}/${allStations.length}` : '' }}</span>
+              (app.user?.station_type ? t(`stations.${app.user?.station_type}`) : '') }}</span>
           <button class="station-label-btn" v-if="
             !app.user.has_orbital_station &&
             !app.user.has_hydro_station &&
