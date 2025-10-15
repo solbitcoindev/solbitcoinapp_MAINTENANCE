@@ -5,25 +5,21 @@
       <form
         class="relative w-full rounded-2xl border border-white/10 bg-white/5 backdrop-blur-xl p-6 text-white shadow-2xl space-y-4"
         @submit.prevent="onSubmit"
+        autocomplete="on"
       >
-        <div class="flex items-center justify-between">
-          <div class="space-y-1">
+        <div class="text-center space-y-1">
             <h1 class="text-2xl font-semibold tracking-tight">{{ isLogin ? 'Sign in' : 'Create account' }}</h1>
             <p class="text-sm text-white/60">{{ isLogin ? 'Continue your progress' : 'Start your journey' }}</p>
-          </div>
-          <button type="button" class="text-xs text-yellow-500 hover:text-yellow-300" @click="isLogin = !isLogin">
-            {{ isLogin ? 'Need an account?' : 'I already have an account' }}
-          </button>
         </div>
 
         <template v-if="!isLogin">
           <div class="space-y-2">
             <label class="block text-xs text-white/70">Username</label>
-            <input v-model="username" required autocomplete="username" class="w-full rounded-xl bg-white/10 outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400/60 transition px-4 py-3 placeholder:text-white/40" placeholder="your_username" />
+            <input v-model="username" name="username" required autocomplete="username" class="w-full rounded-xl bg-white/10 outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400/60 transition px-4 py-3 placeholder:text-white/40" placeholder="your_username" />
           </div>
           <div class="space-y-2">
             <label class="block text-xs text-white/70">Email</label>
-            <input v-model="email" type="email" required autocomplete="email" class="w-full rounded-xl bg-white/10 outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400/60 transition px-4 py-3 placeholder:text-white/40" placeholder="you@example.com" />
+            <input v-model="email" name="email" type="email" required autocomplete="email" class="w-full rounded-xl bg-white/10 outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400/60 transition px-4 py-3 placeholder:text-white/40" placeholder="you@example.com" />
             <div v-if="codeSentMessage" class="text-xs text-white/60">
               {{ codeSentMessage }}
             </div>
@@ -33,11 +29,11 @@
             <input v-model="emailCode" inputmode="numeric" autocomplete="one-time-code" class="w-full rounded-xl bg-white/10 outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400/60 transition px-4 py-3 placeholder:text-white/40" placeholder="Enter verification code" />
           </div>
         <div v-if="accountCreated === 'confirmed'" class="space-y-2">
-          <label class="block text-xs text-white/70">Password</label>
-          <div class="relative">
-            <input :type="showPassword ? 'text' : 'password'" v-model="password" required autocomplete="new-password" class="w-full rounded-xl bg-white/10 outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400/60 transition px-4 py-3 placeholder:text-white/40" placeholder="Enter a strong password" />
-            <button type="button" @click="showPassword = !showPassword" class="absolute inset-y-0 right-2 my-auto h-9 px-2 rounded-md text-white/70 hover:text-white hover:bg-white/10" :aria-label="showPassword ? 'Hide password' : 'Show password'">{{ showPassword ? 'Hide' : 'Show' }}</button>
-          </div>
+            <label class="block text-xs text-white/70">Password</label>
+            <div class="relative">
+              <input :type="showPassword ? 'text' : 'password'" v-model="password" name="password" required autocomplete="new-password" class="w-full rounded-xl bg-white/10 outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400/60 transition px-4 py-3 placeholder:text-white/40" placeholder="Enter a strong password" />
+              <button type="button" @click="showPassword = !showPassword" class="absolute inset-y-0 right-2 my-auto h-9 px-2 rounded-md text-white/70 hover:text-white hover:bg-white/10" :aria-label="showPassword ? 'Hide password' : 'Show password'">{{ showPassword ? 'Hide' : 'Show' }}</button>
+            </div>
           <!-- Показываем ошибки валидации только если они есть -->
           <div v-if="passwordValidationErrors.length > 0" class="text-xs text-red-400 space-y-1">
             <div v-for="error in passwordValidationErrors" :key="error" class="flex items-center">
@@ -54,7 +50,7 @@
           <div v-if="accountCreated === 'confirmed'" class="space-y-2">
             <label class="block text-xs text-white/70">Confirm password</label>
             <div class="relative">
-              <input :type="showPassword2 ? 'text' : 'password'" v-model="password2" required autocomplete="new-password" class="w-full rounded-xl bg-white/10 outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400/60 transition px-4 py-3 placeholder:text-white/40" placeholder="Repeat your password" />
+              <input :type="showPassword2 ? 'text' : 'password'" v-model="password2" name="password2" required autocomplete="new-password" class="w-full rounded-xl bg-white/10 outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400/60 transition px-4 py-3 placeholder:text-white/40" placeholder="Repeat your password" />
               <button type="button" @click="showPassword2 = !showPassword2" class="absolute inset-y-0 right-2 my-auto h-9 px-2 rounded-md text-white/70 hover:text-white hover:bg-white/10" :aria-label="showPassword2 ? 'Hide password' : 'Show password'">{{ showPassword2 ? 'Hide' : 'Show' }}</button>
             </div>
           </div>
@@ -70,12 +66,12 @@
         <template v-else>
           <div class="space-y-2">
             <label class="block text-xs text-white/70">Email</label>
-            <input v-model="identifier" required autocomplete="username" class="w-full rounded-xl bg-white/10 outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400/60 transition px-4 py-3 placeholder:text-white/40" placeholder="you@example.com" />
+            <input v-model="identifier" name="identifier" required autocomplete="username" class="w-full rounded-xl bg-white/10 outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400/60 transition px-4 py-3 placeholder:text-white/40" placeholder="you@example.com" />
           </div>
           <div class="space-y-2">
             <label class="block text-xs text-white/70">Password</label>
             <div class="relative">
-              <input :type="showPassword ? 'text' : 'password'" v-model="password" required autocomplete="current-password" class="w-full rounded-xl bg-white/10 outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400/60 transition px-4 py-3 placeholder:text-white/40" placeholder="Enter your password" />
+              <input :type="showPassword ? 'text' : 'password'" v-model="password" name="password" required autocomplete="current-password" class="w-full rounded-xl bg-white/10 outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400/60 transition px-4 py-3 placeholder:text-white/40" placeholder="Enter your password" />
               <button type="button" @click="showPassword = !showPassword" class="absolute inset-y-0 right-2 my-auto h-9 px-2 rounded-md text-white/70 hover:text-white hover:bg-white/10" :aria-label="showPassword ? 'Hide password' : 'Show password'">{{ showPassword ? 'Hide' : 'Show' }}</button>
             </div>
           </div>
@@ -88,6 +84,13 @@
         </div>
         <div v-if="successMessage" class="text-green-400 text-sm">
           {{ successMessage }}
+        </div>
+
+        <!-- Кнопка переключения между логином и регистрацией -->
+        <div class="text-center pt-2">
+          <button type="button" class="text-sm text-yellow-500 hover:text-yellow-300 transition-colors" @click="isLogin = !isLogin">
+            {{ isLogin ? 'Need an account? Sign up' : 'Already have an account? Sign in' }}
+          </button>
         </div>
       </form>
     </div>
@@ -298,7 +301,7 @@ const onSubmit = async () => {
         // Переключаемся на экран логина
         console.log('✅ Step 3 completed: Account created successfully')
         isLogin.value = true
-        successMessage.value = 'Account created successfully! Please sign in with your credentials.'
+        successMessage.value = 'Account created successfully! Please sign in with your email and password.'
 
         // Очищаем поля регистрации и устанавливаем email для логина
         identifier.value = email.value.toLowerCase() // Устанавливаем email для логина в нижнем регистре
