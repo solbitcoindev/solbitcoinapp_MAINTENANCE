@@ -77,33 +77,20 @@ async function repairStation() {
   }
 }
 
-async function upgrade(params, eng_side) {
+async function upgrade(params, eng_side, payment_type = 'energy') {
   try {
-    if (eng_side) {
-      const res = await host.post(`upgrade-${params}/`)
-      if (res.status == 200) {
-        await app.initUser()
-        switch (params) {
-          case 'engineer':
-            emit('close', {
-              status: 'success',
-              title: t('notification.st_success'),
-              body: t('modals.upgrade_modal.engineer_hired'),
-            })
-            break
-        }
-      }
-    } else {
-      const invoiceLink = await host.post(`stars-engineer/`)
-      if (invoiceLink.status == 200) {
-        const link = invoiceLink.data?.link
-        if (link) window.open(link, '_blank', 'noopener')
-        await app.initUser()
-        emit('close', {
-          status: 'success',
-          title: t('notification.st_success'),
-          body: t('modals.upgrade_modal.engineer_hired'),
-        })
+    // Оплата энергией (kW) или fBTC токенами
+    const res = await host.post(`upgrade-${params}/`, { payment_type })
+    if (res.status == 200) {
+      await app.initUser()
+      switch (params) {
+        case 'engineer':
+          emit('close', {
+            status: 'success',
+            title: t('notification.st_success'),
+            body: t('modals.upgrade_modal.engineer_hired'),
+          })
+          break
       }
     }
   } catch (err) {
@@ -141,7 +128,7 @@ const emitClose = () => {
           <div class="price">
             <div v-if="props.price.kw && props.kind !== 'engineer'" class="kw-price">
               <span v-if="props.kind == 'engineer'">{{ app.user?.engineer_level >= 49 ?
-                t('modals.upgrade_modal.cost_in_stars') : t('modals.upgrade_modal.cost_in_kw') }}</span>
+                t('modals.upgrade_modal.cost_in_fbtc') : t('modals.upgrade_modal.cost_in_kw') }}</span>
               <span v-if="props.kind !== 'engineer'">{{ t('modals.upgrade_modal.cost_in_kw') }}</span>
               <span class="font-semibold flex justify-center items-center gap-1">
                 {{ +(+props?.price?.kw).toFixed(6) }}
@@ -149,7 +136,7 @@ const emitClose = () => {
                 <img v-if="props.kind == 'engineer' && app.user?.engineer_level < 49" class="ml-1" src="@/assets/kW.png"
                   width="16px" height="16px" />
                 <img v-if="props.kind == 'engineer' && app.user?.engineer_level >= 49" class="ml-1"
-                  src="@/assets/stars.png" width="14px" height="14px" />
+                  src="@/assets/sBTC.webp" width="14px" height="14px" />
               </span>
             </div>
             <div v-if="props.price.tbtc && props.kind !== 'engineer'" class="tbtc-price">
@@ -162,9 +149,9 @@ const emitClose = () => {
                 <img src="@/assets/kW.png" width="16px" height="16px" />
                 <span>{{ props?.price?.kw }}</span>
               </div>
-              <div class="stars-side" :class="{ disabled: !props.price.stars }">
-                <img src="@/assets/stars.png" width="16px" height="16px" />
-                <span>{{ props?.price?.stars }}</span>
+              <div class="fbtc-side" :class="{ disabled: !props.price.fbtc }">
+                <img src="@/assets/sBTC.webp" width="16px" height="16px" />
+                <span>{{ props?.price?.fbtc }}</span>
               </div>
             </div>
           </div>
@@ -174,9 +161,9 @@ const emitClose = () => {
             <button v-if="props.kind !== 'engineer'" class="cancel" @click="emitClose">{{
               t('modals.upgrade_modal.cancel') }}</button>
             <button v-if="props.kind == 'engineer'" class="eng-energy" :class="{ disabled: !props.price.kw }"
-              @click="upgrade('engineer', 1)" :disabled="!props.price.kw">kW</button>
-            <button v-if="props.kind == 'engineer'" class="eng-stars" :class="{ disabled: !props.price.stars }"
-              @click="upgrade('engineer')" :disabled="!props.price.stars">Stars</button>
+              @click="upgrade('engineer', 1, 'energy')" :disabled="!props.price.kw">kW</button>
+            <button v-if="props.kind == 'engineer'" class="eng-fbtc" :class="{ disabled: !props.price.fbtc }"
+              @click="upgrade('engineer', 1, 'fbtc')" :disabled="!props.price.fbtc">fBTC</button>
           </div>
         </div>
       </div>
@@ -258,7 +245,7 @@ $bar-height: 8px;
         align-items: center;
 
         .energy-side,
-        .stars-side {
+        .fbtc-side {
           width: 100%;
           display: flex;
           align-items: center;
@@ -341,7 +328,7 @@ $bar-height: 8px;
         }
       }
 
-      .eng-stars {
+      .eng-fbtc {
         width: 50%;
         padding: 0.3rem 0.5rem;
         border-radius: 5rem;

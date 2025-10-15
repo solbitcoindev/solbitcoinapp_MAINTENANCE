@@ -1596,15 +1596,15 @@ onUnmounted(() => {
                   )?.hire_cost > 0 &&
                   app.stations?.eng_configs?.find(
                     (el) => el?.level == app.user?.engineer_level + 1,
-                  )?.hire_cost_stars > 0">{{ t('common.or') }}</span>
-                <img src="@/assets/stars.png" v-if="
+                  )?.hire_cost_fbtc > 0">{{ t('common.or') }}</span>
+                <img src="@/assets/sBTC.webp" v-if="
                   app.stations?.eng_configs?.find(
                     (el) => el?.level == app.user?.engineer_level + 1,
-                  )?.hire_cost_stars > 0
+                  )?.hire_cost_fbtc > 0
                 " width="10px" height="10px" />
                 <span class="energy">{{
                   app.stations?.eng_configs?.find((el) => el?.level == app.user?.engineer_level + 1)
-                    ?.hire_cost_stars || ''
+                    ?.hire_cost_fbtc || ''
                 }}</span>
               </div>
             </div>
@@ -1619,9 +1619,9 @@ onUnmounted(() => {
                       (el) => el?.level == app.user?.engineer_level + 1,
                     )?.hire_cost,
                     tbtc: null,
-                    stars: app.stations?.eng_configs?.find(
+                    fbtc: app.stations?.eng_configs?.find(
                       (el) => el?.level == app.user?.engineer_level + 1,
-                    )?.hire_cost_stars
+                    )?.hire_cost_fbtc
                   },
                   'engineer',
                 )
