@@ -23,13 +23,19 @@ const otherBasePath = (base, lvl) => {
   return com
 }
 
-const allStations = [...new Set(app.stations?.storage_configs?.filter(el => !app.user.has_hydro_station ? el?.station_type !== 'Hydroelectric power plant' : !app.user.has_orbital_station ? el?.station_type !== 'Orbital power plant' : el)?.map((el) => el?.station_type))]
+const allStations = app.stations?.storage_configs ? [...new Set(app.stations?.storage_configs?.filter(el => !app.user.has_hydro_station ? el?.station_type !== 'Hydroelectric power plant' : !app.user.has_orbital_station ? el?.station_type !== 'Orbital power plant' : el)?.map((el) => el?.station_type))] : []
 
 const currStation = ref(app.user?.station_type)
 
 function makeElementCentral(array, targetElement) {
+  if (!targetElement || !array || array.length === 0) {
+    return array || [];
+  }
   const targetIndex = array.indexOf(targetElement);
-  if (targetIndex === -1) throw new Error('Елемент не знайдено в масиві');
+  if (targetIndex === -1) {
+    // Если элемент не найден, возвращаем исходный массив
+    return array;
+  }
   const middleIndex = Math.floor(array.length / 2);
   const offset = (targetIndex - middleIndex + array.length) % array.length;
   const newArray = [...array.slice(offset), ...array.slice(0, offset)];

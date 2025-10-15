@@ -248,9 +248,7 @@ export const useAppStore = defineStore('app', {
       this.isMining = !!this.user?.is_mining
 
       try {
-        this.stations = !this.stations
-          ? (await host.get('power-station-configs/'))?.data
-          : this.stations
+        this.stations = (await host.get('power-station-configs/'))?.data
         this.withdraw_config = this.stations?.withdraw_config || {}
         this.gen_config = this.stations?.gen_configs || []
         this.rental_config = this.stations?.rental_config || {}
