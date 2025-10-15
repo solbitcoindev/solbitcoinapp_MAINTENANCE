@@ -238,9 +238,19 @@ const onSubmit = async () => {
         const registerResult = await register({ username: username.value, email: email.value, password: password.value, password2: password2.value })
         console.log('✅ Register function completed:', registerResult)
 
-        // Показываем модальное окно логина
+        // Переключаемся на экран логина
         console.log('✅ Step 3 completed: Account created successfully')
-        showLoginModal.value = true
+        isLogin.value = true
+        successMessage.value = 'Account created successfully! Please sign in with your credentials.'
+        
+        // Очищаем поля регистрации и устанавливаем email для логина
+        identifier.value = email.value // Устанавливаем email для логина
+        username.value = ''
+        email.value = ''
+        emailCode.value = ''
+        password.value = ''
+        password2.value = ''
+        accountCreated.value = false
       } else {
         console.log('❌ Unexpected accountCreated value:', accountCreated.value)
       }
