@@ -4580,7 +4580,7 @@ class RegisterView(APIView):
     def post(self, request):
         data = request.data
         username = data.get("username")
-        email = data.get("email")
+        email = data.get("email", "").lower()  # Приводим к нижнему регистру
         password = data.get("password")
         password2 = data.get("password2")
         print(f"🔍 RegisterView called:")
@@ -4708,7 +4708,7 @@ class ConfirmEmailView(APIView):
         },
     )
     def post(self, request):
-        email = request.data.get("email")
+        email = request.data.get("email", "").lower()  # Приводим к нижнему регистру
         code = request.data.get("code")
         print(f"🔍 ConfirmEmailView called:")
         print(f"  - email: {email}")
@@ -4833,7 +4833,7 @@ class LoginView(APIView):
         },
     )
     def post(self, request):
-        email = request.data.get("email")
+        email = request.data.get("email", "").lower()  # Приводим к нижнему регистру
         password = request.data.get("password")
 
         try:

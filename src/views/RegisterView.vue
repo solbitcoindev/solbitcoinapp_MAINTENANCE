@@ -172,7 +172,7 @@ const onSubmit = async () => {
           errors.value = ['Please enter your email address']
           return
         }
-        await requestEmailCode(email.value)
+        await requestEmailCode(email.value.toLowerCase())
         accountCreated.value = true
         successMessage.value = 'Confirmation code sent! Please check your email and enter the code.'
         errors.value = []
@@ -235,16 +235,16 @@ const onSubmit = async () => {
 
         console.log('🔄 Creating user with password:', { username: username.value, email: email.value })
         console.log('🔄 About to call register function...')
-        const registerResult = await register({ username: username.value, email: email.value, password: password.value, password2: password2.value })
+        const registerResult = await register({ username: username.value, email: email.value.toLowerCase(), password: password.value, password2: password2.value })
         console.log('✅ Register function completed:', registerResult)
 
         // Переключаемся на экран логина
         console.log('✅ Step 3 completed: Account created successfully')
         isLogin.value = true
         successMessage.value = 'Account created successfully! Please sign in with your credentials.'
-        
+
         // Очищаем поля регистрации и устанавливаем email для логина
-        identifier.value = email.value // Устанавливаем email для логина
+        identifier.value = email.value.toLowerCase() // Устанавливаем email для логина в нижнем регистре
         username.value = ''
         email.value = ''
         emailCode.value = ''
@@ -255,7 +255,7 @@ const onSubmit = async () => {
         console.log('❌ Unexpected accountCreated value:', accountCreated.value)
       }
     } else {
-      await loginWithIdentifierPassword(identifier.value, password.value)
+      await loginWithIdentifierPassword(identifier.value.toLowerCase(), password.value)
 
       // Всегда переходим на прелоадер после логина
       router.push('/preload')
