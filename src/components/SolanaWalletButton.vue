@@ -23,10 +23,10 @@
       @click="handleWalletConnect"
     >
       <span class="wallet-label">
-        {{ isConnected ? formatWalletAddress(app.solanaWallet.publicKey) : 'Connect wallet' }}
+        {{ app.solanaWallet.isConnected && app.solanaWallet.publicKey ? formatWalletAddress(app.solanaWallet.publicKey) : 'Connect wallet' }}
       </span>
       <div v-if="isConnecting" class="loading-spinner"></div>
-      <div v-if="isConnected && !isConnecting" class="disconnect-icon" title="Click to disconnect">
+      <div v-if="app.solanaWallet.isConnected && !isConnecting" class="disconnect-icon" title="Click to disconnect">
         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
           <path d="M18 6L6 18M6 6L18 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
         </svg>
@@ -36,7 +36,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted, onUnmounted, computed } from 'vue'
+import { ref, onMounted, onUnmounted } from 'vue'
 import { solanaWalletService } from '@/services/solana'
 import { useAppStore } from '@/stores/app'
 import ModalNew from '@/components/ModalNew.vue'
@@ -45,7 +45,6 @@ import MobileWalletModal from '@/components/MobileWalletModal.vue'
 const app = useAppStore()
 
 const isConnecting = ref(false)
-const isConnected = computed(() => app.solanaWallet.isConnected)
 const error = ref('')
 
 // Modal state
@@ -72,12 +71,115 @@ const formatWalletAddress = (address) => {
   return `${address.slice(0, 4)}...${address.slice(-4)}`
 }
 
+// Check if wallet is connected on backend
+const checkBackendWalletStatus = async () => {
+  try {
+    console.log('🔍 Checking backend wallet status...')
+
+    // Check if user is authenticated
+    const authToken = localStorage.getItem('auth_token')
+    if (!authToken) {
+      console.log('⚠️ No auth token found, skipping backend wallet check')
+      return
+    }
+
+    // Try to get wallet info from backend
+    const walletInfo = await solanaWalletService.checkExistingWallet()
+
+    if (walletInfo && walletInfo.publicKey) {
+      console.log('✅ Wallet found on backend:', walletInfo.publicKey)
+
+      // Update app store with backend wallet info
+      app.setSolanaWallet({
+        publicKey: walletInfo.publicKey,
+        isConnected: true
+      })
+
+      // Update localStorage to match backend state
+      localStorage.setItem('solana_wallet_connected', 'true')
+      localStorage.setItem('solana_wallet_public_key', walletInfo.publicKey)
+
+      console.log('✅ Backend wallet state synchronized with frontend')
+    } else {
+      console.log('ℹ️ No wallet found on backend')
+
+      // If no wallet on backend, clear frontend state
+      app.setSolanaWallet({
+        publicKey: null,
+        isConnected: false
+      })
+
+      localStorage.removeItem('solana_wallet_connected')
+      localStorage.removeItem('solana_wallet_public_key')
+
+      console.log('🧹 Frontend wallet state cleared (no backend wallet)')
+    }
+  } catch (error) {
+    console.error('❌ Error checking backend wallet status:', error)
+
+    // If there's an error (like 404), treat as no wallet
+    if (error?.response?.status === 404) {
+      console.log('ℹ️ No wallet found on backend (404)')
+
+      app.setSolanaWallet({
+        publicKey: null,
+        isConnected: false
+      })
+
+      localStorage.removeItem('solana_wallet_connected')
+      localStorage.removeItem('solana_wallet_public_key')
+    } else if (error?.response?.status === 401 || error?.response?.status === 403) {
+      console.log('⚠️ Authentication error, clearing wallet state')
+
+      app.setSolanaWallet({
+        publicKey: null,
+        isConnected: false
+      })
+
+      localStorage.removeItem('solana_wallet_connected')
+      localStorage.removeItem('solana_wallet_public_key')
+    } else {
+      // For other errors, don't clear state - might be temporary network issue
+      console.log('⚠️ Network or server error, keeping current state')
+    }
+  }
+}
+
+// Periodic wallet state synchronization
+let walletSyncInterval = null
+
+const startWalletSync = () => {
+  // Clear existing interval
+  if (walletSyncInterval) {
+    clearInterval(walletSyncInterval)
+  }
+
+  // Check backend wallet status every 30 seconds
+  walletSyncInterval = setInterval(async () => {
+    // Only sync if user is authenticated
+    const authToken = localStorage.getItem('auth_token')
+    if (authToken) {
+      await checkBackendWalletStatus()
+    }
+  }, 30000) // 30 seconds
+
+  console.log('🔄 Started periodic wallet state synchronization')
+}
+
+const stopWalletSync = () => {
+  if (walletSyncInterval) {
+    clearInterval(walletSyncInterval)
+    walletSyncInterval = null
+    console.log('⏹️ Stopped periodic wallet state synchronization')
+  }
+}
+
 // Handle wallet connection/disconnection
 const handleWalletConnect = async () => {
   if (isConnecting.value) return
 
   // If wallet is connected, disconnect it
-  if (isConnected.value) {
+  if (app.solanaWallet.isConnected) {
     await handleWalletDisconnect()
     return
   }
@@ -336,18 +438,23 @@ onMounted(async () => {
     return
   }
 
+  // Check if wallet is connected on backend first
+  await checkBackendWalletStatus()
+
   const isAvailable = await solanaWalletService.checkWalletAvailability()
   if (!isAvailable) {
     console.warn('Wallet not available')
     return
   }
 
-  // Check if wallet was previously connected and restore connection
+  // Only restore from localStorage if backend check didn't find a wallet
+  // and we have saved state in localStorage
   const wasConnected = localStorage.getItem('solana_wallet_connected') === 'true'
   const savedPublicKey = localStorage.getItem('solana_wallet_public_key')
+  const backendHasWallet = app.solanaWallet.isConnected && app.solanaWallet.publicKey
 
-  if (wasConnected && savedPublicKey) {
-    console.log('🔄 Restoring previous wallet connection:', savedPublicKey)
+  if (!backendHasWallet && wasConnected && savedPublicKey) {
+    console.log('🔄 Backend has no wallet, checking if Phantom wallet is still connected:', savedPublicKey)
 
     try {
       // Check if Phantom wallet is still connected to the same account
@@ -355,46 +462,55 @@ onMounted(async () => {
         const currentPublicKey = window.solana.publicKey.toString()
 
         if (currentPublicKey === savedPublicKey) {
-          // Same wallet is still connected, restore state
-          console.log('✅ Same wallet still connected, restoring state')
+          // Same wallet is still connected, but not on backend
+          // This means wallet was disconnected from backend, so clear local state
+          console.log('⚠️ Wallet connected to Phantom but not on backend - clearing local state')
+          localStorage.removeItem('solana_wallet_connected')
+          localStorage.removeItem('solana_wallet_public_key')
           app.setSolanaWallet({
-            publicKey: currentPublicKey,
-            isConnected: true
+            publicKey: null,
+            isConnected: false
           })
         } else {
           // Different wallet connected, clear saved state
           console.log('⚠️ Different wallet connected, clearing saved state')
           localStorage.removeItem('solana_wallet_connected')
           localStorage.removeItem('solana_wallet_public_key')
+          app.setSolanaWallet({
+            publicKey: null,
+            isConnected: false
+          })
         }
       } else {
-        // Wallet not connected, try to reconnect
-        console.log('🔄 Wallet not connected, attempting to reconnect...')
-        const connectResult = await solanaWalletService.connectWallet()
-
-        if (connectResult.success && connectResult.publicKey === savedPublicKey) {
-          // Successfully reconnected to the same wallet
-          console.log('✅ Successfully reconnected to saved wallet')
-          app.setSolanaWallet({
-            publicKey: connectResult.publicKey,
-            isConnected: true
-          })
-        } else {
-          // Failed to reconnect or different wallet
-          console.log('❌ Failed to reconnect to saved wallet, clearing state')
-          localStorage.removeItem('solana_wallet_connected')
-          localStorage.removeItem('solana_wallet_public_key')
-        }
+        // Wallet not connected to Phantom, clear saved state
+        console.log('ℹ️ Wallet not connected to Phantom, clearing saved state')
+        localStorage.removeItem('solana_wallet_connected')
+        localStorage.removeItem('solana_wallet_public_key')
+        app.setSolanaWallet({
+          publicKey: null,
+          isConnected: false
+        })
       }
     } catch (error) {
-      console.error('❌ Error restoring wallet connection:', error)
+      console.error('❌ Error checking wallet state:', error)
       // Clear saved state on error
       localStorage.removeItem('solana_wallet_connected')
       localStorage.removeItem('solana_wallet_public_key')
+      app.setSolanaWallet({
+        publicKey: null,
+        isConnected: false
+      })
     }
+  } else if (backendHasWallet) {
+    console.log('✅ Backend has wallet, using backend state:', app.solanaWallet.publicKey)
+  } else {
+    console.log('ℹ️ No wallet on backend and no saved state')
   }
 
   handleWalletChange()
+
+  // Start periodic wallet state synchronization
+  startWalletSync()
 })
 
 onUnmounted(() => {
@@ -402,6 +518,9 @@ onUnmounted(() => {
     window.solana.removeAllListeners('disconnect')
     window.solana.removeAllListeners('accountChanged')
   }
+
+  // Stop periodic wallet state synchronization
+  stopWalletSync()
 })
 </script>
 
