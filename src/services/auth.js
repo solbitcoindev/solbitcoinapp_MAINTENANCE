@@ -159,18 +159,49 @@ export function stopTokenAutoRefresh() {
 // --- Регистрация ---
 export async function register({ username, email, password, password2 }) {
   const payload = { username, email, password, password2 }
-  const { data } = await hostPublic.post('auth/register/', payload)
-  return data
+  console.log('🔍 Register function called with:', { username, email, password: '***', password2: '***' })
+  console.log('🔍 Sending to URL: auth/register/')
+  try {
+    const { data } = await hostPublic.post('auth/register/', payload)
+    console.log('✅ Register success:', data)
+    return data
+  } catch (error) {
+    console.error('❌ Register error:', error)
+    console.error('❌ Error response:', error?.response?.data)
+    throw error
+  }
 }
+
 
 // --- Подтверждение email / запрос кода подтверждения ---
 // Если передан только email → сервер отправит код на почту
-// Если передан email и code → сервер подтвердит email
+// Если передан только code → сервер подтвердит email
+let confirmEmailInProgress = false
+
 export async function confirmEmail({ email, code }) {
-  const payload = { email }
+  if (confirmEmailInProgress) {
+    console.log('⚠️ ConfirmEmail already in progress, ignoring duplicate request')
+    throw new Error('Email confirmation already in progress')
+  }
+
+  confirmEmailInProgress = true
+
+  const payload = {}
+  if (email) payload.email = email
   if (code) payload.code = code
-  const { data } = await hostPublic.post('auth/confirm-email/', payload)
-  return data
+  console.log('🔍 ConfirmEmail payload:', payload)
+  console.log('🔍 Sending to URL: auth/confirm-email/')
+  try {
+    const { data } = await hostPublic.post('auth/confirm-email/', payload)
+    console.log('✅ ConfirmEmail success:', data)
+    return data
+  } catch (error) {
+    console.error('❌ ConfirmEmail error:', error)
+    console.error('❌ Error response:', error?.response?.data)
+    throw error
+  } finally {
+    confirmEmailInProgress = false
+  }
 }
 
 // --- Запросить отправку кода на email ---

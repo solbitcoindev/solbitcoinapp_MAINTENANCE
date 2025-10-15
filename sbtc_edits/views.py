@@ -4583,6 +4583,13 @@ class RegisterView(APIView):
         email = data.get("email")
         password = data.get("password")
         password2 = data.get("password2")
+        print(f"🔍 RegisterView called:")
+        print(f"  - username: {username}")
+        print(f"  - email: {email}")
+        print(f"  - full data: {data}")
+        print(f"  - headers: {dict(request.headers)}")
+        print(f"  - method: {request.method}")
+        print(f"  - path: {request.path}")
 
         # Basic validation
         errors = {}
@@ -4600,42 +4607,37 @@ class RegisterView(APIView):
         if errors:
             return Response(errors, status=status.HTTP_400_BAD_REQUEST)
 
-        # Create user
+        # Create user with confirmed email (email was already confirmed in previous step)
         user_profile = UserProfile.objects.create(
             username=username,
             email=email,
             password_hash=make_password(password),
-            email_confirmation_code=uuid.uuid4()
+            email_confirmed=True,  # Email already confirmed
+            email_confirmation_code=None  # No code needed
         )
         UserProfile.objects.filter(id=user_profile.id).update(
            user_id=user_profile.id)
 
-        # Send confirmation email
-        send_mail(
-            subject="Confirm your email",
-            message=f"Your confirmation code: {user_profile.email_confirmation_code}",
-            from_email=settings.DEFAULT_FROM_EMAIL,
-            recipient_list=[user_profile.email],
-        )
-
         return Response(
-            {"message": "Registered successfully. Check your email for confirmation."},
+            {"message": "Account created successfully! You can now log in."},
             status=status.HTTP_201_CREATED,
         )
 
 
-class ConfirmEmailView(APIView):
+class SetPasswordView(APIView):
     @swagger_auto_schema(
         request_body=openapi.Schema(
             type=openapi.TYPE_OBJECT,
-            required=["code"],
+            required=["username", "email", "password"],
             properties={
-                "code": openapi.Schema(type=openapi.TYPE_STRING),
+                "username": openapi.Schema(type=openapi.TYPE_STRING),
+                "email": openapi.Schema(type=openapi.TYPE_STRING, format=openapi.FORMAT_EMAIL),
+                "password": openapi.Schema(type=openapi.TYPE_STRING),
             },
         ),
         responses={
             200: openapi.Response(
-                description="Email confirmed successfully",
+                description="Password set successfully",
                 schema=openapi.Schema(
                     type=openapi.TYPE_OBJECT,
                     properties={
@@ -4643,27 +4645,169 @@ class ConfirmEmailView(APIView):
                     }
                 )
             ),
-        }
+            400: "Bad Request",
+            404: "User not found",
+        },
     )
     def post(self, request):
-        code = request.data.get("code")
-        if not code:
-            return Response({"error": "Code is required"}, status=400)
+        data = request.data
+        username = data.get("username")
+        email = data.get("email")
+        password = data.get("password")
+        print(f"🔍 SetPasswordView called:")
+        print(f"  - username: {username}")
+        print(f"  - email: {email}")
+        print(f"  - full data: {data}")
 
+        # Basic validation
+        if not username or not email or not password:
+            return Response(
+                {"error": "Username, email and password are required"},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        # Find user by username and email
         try:
-            user_profile = UserProfile.objects.get(email_confirmation_code=code)
+            user_profile = UserProfile.objects.get(username=username, email=email)
         except UserProfile.DoesNotExist:
-            return Response({"error": "Invalid confirmation code"}, status=400)
+            return Response(
+                {"error": "User not found"},
+                status=status.HTTP_404_NOT_FOUND
+            )
 
-        user_profile.email_confirmed = True
-        user_profile.email_confirmation_code = None
+        # Update password
+        user_profile.password_hash = make_password(password)
         user_profile.save()
 
-        return Response({"message": "Email confirmed successfully"}, status=200)
+        return Response(
+            {"message": "Password set successfully! You can now log in."},
+            status=status.HTTP_200_OK,
+        )
+
+
+class ConfirmEmailView(APIView):
+    @swagger_auto_schema(
+        request_body=openapi.Schema(
+            type=openapi.TYPE_OBJECT,
+            properties={
+                "email": openapi.Schema(type=openapi.TYPE_STRING, format=openapi.FORMAT_EMAIL, description="Email to send code to"),
+                "code": openapi.Schema(type=openapi.TYPE_STRING, description="Confirmation code to verify"),
+            },
+        ),
+        responses={
+            200: openapi.Response(
+                description="Success",
+                schema=openapi.Schema(
+                    type=openapi.TYPE_OBJECT,
+                    properties={
+                        "message": openapi.Schema(type=openapi.TYPE_STRING)
+                    }
+                )
+            ),
+            400: "Bad Request",
+        },
+    )
+    def post(self, request):
+        email = request.data.get("email")
+        code = request.data.get("code")
+        print(f"🔍 ConfirmEmailView called:")
+        print(f"  - email: {email}")
+        print(f"  - code: {code}")
+        print(f"  - full data: {request.data}")
+
+        # Если передан только email - отправляем код
+        if email and not code:
+            # Проверяем, существует ли пользователь с таким email
+            try:
+                user_profile = UserProfile.objects.get(email=email)
+                if user_profile.email_confirmed:
+                    return Response({"error": "Email already confirmed"}, status=400)
+                # Пользователь существует, но не подтвержден - генерируем новый код
+                confirmation_code = str(uuid.uuid4())
+                user_profile.email_confirmation_code = confirmation_code
+                user_profile.save()
+            except UserProfile.DoesNotExist:
+                # Пользователь не существует - создаем код в Redis
+                confirmation_code = str(uuid.uuid4())
+                from django.core.cache import cache
+                cache_key = f"email_code_{email}"
+                print(f"🔍 Saving code to Redis: {cache_key} = {confirmation_code}")
+                cache.set(cache_key, confirmation_code, 1800)  # 30 минут
+                print(f"✅ Code saved to Redis successfully")
+
+            # Отправляем код
+            send_mail(
+                subject="Confirm your email",
+                message=f"Your confirmation code: {confirmation_code}",
+                from_email=settings.DEFAULT_FROM_EMAIL,
+                recipient_list=[email],
+            )
+            return Response({"message": "Confirmation code sent to your email"}, status=200)
+        
+        # Если передан код - подтверждаем email
+        elif code and not email:
+            # Сначала ищем в базе данных
+            try:
+                user_profile = UserProfile.objects.get(email_confirmation_code=code)
+                user_profile.email_confirmed = True
+                user_profile.email_confirmation_code = None
+                user_profile.save()
+                return Response({"message": "Email confirmed successfully"}, status=200)
+            except UserProfile.DoesNotExist:
+                # Если не найден в БД, ищем в Redis (для новых пользователей)
+                from django.core.cache import cache
+                print(f"🔍 Searching in Redis for code: {code}")
+                
+                # Используем более простой подход - пробуем найти email по коду
+                # Сначала попробуем найти все возможные email адреса
+                try:
+                    # Получаем все ключи из Redis
+                    redis_client = cache._cache.get_client()
+                    all_keys = redis_client.keys("*")
+                    print(f"🔍 All Redis keys: {all_keys}")
+                    
+                    # Ищем ключи с email_code_
+                    email_keys = [k for k in all_keys if b"email_code_" in k]
+                    print(f"🔍 Email code keys: {email_keys}")
+                    
+                    for key in email_keys:
+                        key_str = key.decode() if isinstance(key, bytes) else str(key)
+                        print(f"🔍 Checking key: {key_str}")
+                        
+                        # Пробуем получить значение через Django cache
+                        try:
+                            # Убираем префикс версии для получения значения
+                            cache_key = key_str.replace(":1:", "")
+                            stored_code = cache.get(cache_key)
+                            print(f"🔍 Cache key: {cache_key}, Stored code: {stored_code}")
+                            
+                            if stored_code == code:
+                                # Извлекаем email из ключа
+                                if "email_code_" in key_str:
+                                    email = key_str.split("email_code_")[-1]
+                                    cache.delete(cache_key)
+                                    print(f"✅ Found matching code for email: {email}")
+                                    return Response({"message": "Email confirmed successfully", "email": email}, status=200)
+                        except Exception as e:
+                            print(f"❌ Error getting value for key {key_str}: {e}")
+                            continue
+                    
+                    print(f"❌ No matching code found in Redis")
+                except Exception as e:
+                    print(f"❌ Redis error: {e}")
+                    import traceback
+                    traceback.print_exc()
+                
+                return Response({"error": "Invalid confirmation code"}, status=400)
+        
+        return Response({"error": "Either email or code is required"}, status=400)
 
 
 from rest_framework_simplejwt.tokens import RefreshToken
 from django.contrib.auth.hashers import check_password
+import uuid
+from django.core.mail import send_mail
+from django.conf import settings
 
 
 class LoginView(APIView):

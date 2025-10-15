@@ -24,32 +24,35 @@
           <div class="space-y-2">
             <label class="block text-xs text-white/70">Email</label>
             <input v-model="email" type="email" required autocomplete="email" class="w-full rounded-xl bg-white/10 outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400/60 transition px-4 py-3 placeholder:text-white/40" placeholder="you@example.com" />
-            <div class="flex items-center justify-between">
-              <button type="button" class="text-xs text-yellow-500 hover:text-yellow-300 disabled:opacity-60 disabled:cursor-not-allowed" :disabled="!email || sendingCode || secondsLeft > 0" @click="onSendCode">
-                {{ secondsLeft > 0 ? `Resend code in ${secondsLeft}s` : (sendingCode ? 'Sending…' : 'Send code to email') }}
-              </button>
-              <span v-if="codeSentMessage" class="text-xs text-white/60">{{ codeSentMessage }}</span>
+            <div v-if="codeSentMessage" class="text-xs text-white/60">
+              {{ codeSentMessage }}
             </div>
           </div>
-          <div class="space-y-2">
+          <div v-if="accountCreated" class="space-y-2">
             <label class="block text-xs text-white/70">Email code</label>
             <input v-model="emailCode" inputmode="numeric" autocomplete="one-time-code" class="w-full rounded-xl bg-white/10 outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400/60 transition px-4 py-3 placeholder:text-white/40" placeholder="Enter verification code" />
           </div>
-          <div class="space-y-2">
+          <div v-if="accountCreated === 'confirmed'" class="space-y-2">
             <label class="block text-xs text-white/70">Password</label>
             <div class="relative">
               <input :type="showPassword ? 'text' : 'password'" v-model="password" required autocomplete="new-password" class="w-full rounded-xl bg-white/10 outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400/60 transition px-4 py-3 placeholder:text-white/40" placeholder="Enter a strong password" />
               <button type="button" @click="showPassword = !showPassword" class="absolute inset-y-0 right-2 my-auto h-9 px-2 rounded-md text-white/70 hover:text-white hover:bg-white/10" :aria-label="showPassword ? 'Hide password' : 'Show password'">{{ showPassword ? 'Hide' : 'Show' }}</button>
             </div>
           </div>
-          <div class="space-y-2">
+          <div v-if="accountCreated === 'confirmed'" class="space-y-2">
             <label class="block text-xs text-white/70">Confirm password</label>
             <div class="relative">
               <input :type="showPassword2 ? 'text' : 'password'" v-model="password2" required autocomplete="new-password" class="w-full rounded-xl bg-white/10 outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400/60 transition px-4 py-3 placeholder:text-white/40" placeholder="Repeat your password" />
               <button type="button" @click="showPassword2 = !showPassword2" class="absolute inset-y-0 right-2 my-auto h-9 px-2 rounded-md text-white/70 hover:text-white hover:bg-white/10" :aria-label="showPassword2 ? 'Hide password' : 'Show password'">{{ showPassword2 ? 'Hide' : 'Show' }}</button>
             </div>
           </div>
-          <button :disabled="loading" class="w-full py-3 rounded-xl bg-gradient-to-r from-yellow-500 to-yellow-600 shadow-lg shadow-orange-500/30 text-black disabled:opacity-60 disabled:cursor-not-allowed font-medium">Create account</button>
+          <button :disabled="loading || isConfirmingEmail" class="w-full py-3 rounded-xl bg-gradient-to-r from-yellow-500 to-yellow-600 shadow-lg shadow-orange-500/30 text-black disabled:opacity-60 disabled:cursor-not-allowed font-medium">
+            {{
+              !accountCreated ? 'Send Code' :
+              accountCreated === true ? (isConfirmingEmail ? 'Confirming...' : 'Confirm Email') :
+              'Create Account'
+            }}
+          </button>
         </template>
 
         <template v-else>
@@ -70,6 +73,9 @@
         <LoginModal v-if="showLoginModal" @close="showLoginModal=false" />
         <div v-if="errors.length" class="text-red-400 text-sm space-y-1">
           <div v-for="(e, i) in errors" :key="i">{{ e }}</div>
+        </div>
+        <div v-if="successMessage" class="text-green-400 text-sm">
+          {{ successMessage }}
         </div>
       </form>
     </div>
@@ -102,6 +108,9 @@ const secondsLeft = ref(0)
 let timerId = null
 const sendingCode = ref(false)
 const codeSentMessage = ref('')
+const accountCreated = ref(false)
+const successMessage = ref('')
+const isConfirmingEmail = ref(false)
 
 const startTimer = (seconds = 60) => {
   secondsLeft.value = seconds
@@ -140,19 +149,101 @@ const onSendCode = async () => {
 }
 
 const onSubmit = async () => {
+  console.log('🚀 onSubmit called - isLogin:', isLogin.value, 'accountCreated:', accountCreated.value)
+  console.log('🚀 accountCreated type:', typeof accountCreated.value)
+  console.log('🚀 accountCreated === "confirmed":', accountCreated.value === 'confirmed')
+  console.log('🚀 Current form state:', {
+    username: username.value,
+    email: email.value,
+    emailCode: emailCode.value,
+    password: password.value ? '***' : 'empty',
+    password2: password2.value ? '***' : 'empty'
+  })
   errors.value = []
+  successMessage.value = ''
   loading.value = true
   try {
-    errors.value = []
     if (!isLogin.value) {
-      // Требуем код подтверждения перед регистрацией
-      if (!emailCode.value) {
-        errors.value = ['Enter the email verification code']
+      console.log('🔍 Entering registration flow')
+      if (!accountCreated.value) {
+        // Первый шаг: отправляем код подтверждения
+        console.log('📧 Step 1: Sending email code for:', email.value)
+        if (!email.value) {
+          errors.value = ['Please enter your email address']
+          return
+        }
+        await requestEmailCode(email.value)
+        accountCreated.value = true
+        successMessage.value = 'Confirmation code sent! Please check your email and enter the code.'
+        errors.value = []
+        console.log('✅ Step 1 completed: Code sent, accountCreated set to true')
         return
+      } else if (accountCreated.value === true) {
+        // Второй шаг: подтверждаем код
+        console.log('🔐 Step 2: Confirming email code:', emailCode.value)
+        if (!emailCode.value) {
+          errors.value = ['Please enter the confirmation code']
+          return
+        }
+
+        // Подтверждаем email
+        if (isConfirmingEmail.value) {
+          console.log('⚠️ Already confirming email, ignoring duplicate request')
+          return // Защита от повторных нажатий
+        }
+        isConfirmingEmail.value = true
+
+        console.log('🔄 Calling confirmEmail with code:', emailCode.value)
+        try {
+          const result = await confirmEmail({ code: emailCode.value })
+          console.log('✅ confirmEmail result:', result)
+
+          // Переходим к третьему шагу - вводу пароля
+          accountCreated.value = 'confirmed'
+          successMessage.value = 'Email confirmed! Please enter your password to complete registration.'
+          errors.value = []
+          console.log('✅ Step 2 completed: Email confirmed, accountCreated set to confirmed')
+          return
+        } catch (error) {
+          console.error('❌ Step 2 failed: Email confirmation error:', error)
+          console.error('❌ Error details:', error?.response?.data)
+          if (error?.response?.data?.error === 'Invalid confirmation code') {
+            errors.value = ['This confirmation code has already been used or has expired. Please request a new code.']
+          } else {
+            errors.value = [error?.response?.data?.error || 'Email confirmation failed']
+          }
+          return
+        } finally {
+          // Задержка перед сбросом флага, чтобы предотвратить повторные вызовы
+          setTimeout(() => {
+            isConfirmingEmail.value = false
+            console.log('🔄 isConfirmingEmail reset to false')
+          }, 1000)
+        }
+      } else if (accountCreated.value === 'confirmed') {
+        // Третий шаг: создаем пользователя с паролем
+        console.log('👤 Step 3: Creating account with password:', username.value, email.value)
+        if (!password.value || !password2.value) {
+          errors.value = ['Please enter password and confirm it']
+          return
+        }
+
+        if (password.value !== password2.value) {
+          errors.value = ['Passwords do not match']
+          return
+        }
+
+        console.log('🔄 Creating user with password:', { username: username.value, email: email.value })
+        console.log('🔄 About to call register function...')
+        const registerResult = await register({ username: username.value, email: email.value, password: password.value, password2: password2.value })
+        console.log('✅ Register function completed:', registerResult)
+
+        // Показываем модальное окно логина
+        console.log('✅ Step 3 completed: Account created successfully')
+        showLoginModal.value = true
+      } else {
+        console.log('❌ Unexpected accountCreated value:', accountCreated.value)
       }
-      await confirmEmail({ email: email.value, code: emailCode.value })
-      await register({ username: username.value, email: email.value, password: password.value, password2: password2.value })
-      showLoginModal.value = true
     } else {
       await loginWithIdentifierPassword(identifier.value, password.value)
 
@@ -192,6 +283,8 @@ watch(isLogin, (now) => {
     password2.value = ''
     codeSentMessage.value = ''
     secondsLeft.value = 0
+    accountCreated.value = false
+    successMessage.value = ''
     clearInterval(timerId)
     timerId = null
   }
