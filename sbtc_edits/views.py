@@ -4601,6 +4601,16 @@ class RegisterView(APIView):
             errors["email"] = "Email already registered."
         if not password:
             errors["password"] = "This field is required."
+        elif len(password) < 6:
+            errors["password"] = "Password must be at least 6 characters long."
+        elif not any(c.isupper() for c in password):
+            errors["password"] = "Password must contain at least one uppercase letter."
+        elif not any(c.islower() for c in password):
+            errors["password"] = "Password must contain at least one lowercase letter."
+        elif not any(c.isdigit() for c in password):
+            errors["password"] = "Password must contain at least one number."
+        elif not any(c in "!@#$%^&*()_+-=[]{}|;:,.<>?" for c in password):
+            errors["password"] = "Password must contain at least one special character."
         if password != password2:
             errors["password2"] = "Passwords must match."
 

@@ -32,13 +32,21 @@
             <label class="block text-xs text-white/70">Email code</label>
             <input v-model="emailCode" inputmode="numeric" autocomplete="one-time-code" class="w-full rounded-xl bg-white/10 outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400/60 transition px-4 py-3 placeholder:text-white/40" placeholder="Enter verification code" />
           </div>
-          <div v-if="accountCreated === 'confirmed'" class="space-y-2">
-            <label class="block text-xs text-white/70">Password</label>
-            <div class="relative">
-              <input :type="showPassword ? 'text' : 'password'" v-model="password" required autocomplete="new-password" class="w-full rounded-xl bg-white/10 outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400/60 transition px-4 py-3 placeholder:text-white/40" placeholder="Enter a strong password" />
-              <button type="button" @click="showPassword = !showPassword" class="absolute inset-y-0 right-2 my-auto h-9 px-2 rounded-md text-white/70 hover:text-white hover:bg-white/10" :aria-label="showPassword ? 'Hide password' : 'Show password'">{{ showPassword ? 'Hide' : 'Show' }}</button>
-            </div>
+        <div v-if="accountCreated === 'confirmed'" class="space-y-2">
+          <label class="block text-xs text-white/70">Password</label>
+          <div class="relative">
+            <input :type="showPassword ? 'text' : 'password'" v-model="password" required autocomplete="new-password" class="w-full rounded-xl bg-white/10 outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400/60 transition px-4 py-3 placeholder:text-white/40" placeholder="Enter a strong password" />
+            <button type="button" @click="showPassword = !showPassword" class="absolute inset-y-0 right-2 my-auto h-9 px-2 rounded-md text-white/70 hover:text-white hover:bg-white/10" :aria-label="showPassword ? 'Hide password' : 'Show password'">{{ showPassword ? 'Hide' : 'Show' }}</button>
           </div>
+          <div class="text-xs text-white/60">
+            <div>Password must contain:</div>
+            <div>• At least 6 characters</div>
+            <div>• One uppercase letter (A-Z)</div>
+            <div>• One lowercase letter (a-z)</div>
+            <div>• One number (0-9)</div>
+            <div>• One special character (!@#$%^&*()_+-=[]{}|;:,.<>?)</div>
+          </div>
+        </div>
           <div v-if="accountCreated === 'confirmed'" class="space-y-2">
             <label class="block text-xs text-white/70">Confirm password</label>
             <div class="relative">
@@ -148,6 +156,33 @@ const onSendCode = async () => {
   }
 }
 
+// Функция валидации пароля
+const validatePassword = (password) => {
+  const errors = []
+
+  if (password.length < 6) {
+    errors.push('Password must be at least 6 characters long')
+  }
+
+  if (!/[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]/.test(password)) {
+    errors.push('Password must contain at least one special character (!@#$%^&*()_+-=[]{}|;:,.<>?)')
+  }
+
+  if (!/[A-Z]/.test(password)) {
+    errors.push('Password must contain at least one uppercase letter')
+  }
+
+  if (!/[a-z]/.test(password)) {
+    errors.push('Password must contain at least one lowercase letter')
+  }
+
+  if (!/\d/.test(password)) {
+    errors.push('Password must contain at least one number')
+  }
+
+  return errors
+}
+
 const onSubmit = async () => {
   console.log('🚀 onSubmit called - isLogin:', isLogin.value, 'accountCreated:', accountCreated.value)
   console.log('🚀 accountCreated type:', typeof accountCreated.value)
@@ -230,6 +265,13 @@ const onSubmit = async () => {
 
         if (password.value !== password2.value) {
           errors.value = ['Passwords do not match']
+          return
+        }
+
+        // Валидация пароля
+        const passwordErrors = validatePassword(password.value)
+        if (passwordErrors.length > 0) {
+          errors.value = passwordErrors
           return
         }
 
