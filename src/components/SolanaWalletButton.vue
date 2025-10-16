@@ -269,6 +269,8 @@ const handleWalletConnect = async () => {
         showNotification('error', 'Connection Failed', 'Wallet connection failed. Please try again.')
       } else if (result.error.includes('Failed to get user ID')) {
         showNotification('error', 'Authentication Error', 'Authentication error. Please log in again and try connecting your wallet.')
+      } else if (result.error.includes('Connection session expired') || result.error.includes('Connection failed') || result.error.includes('Failed to decrypt connection data') || result.error.includes('No wallet data received')) {
+        showNotification('warning', 'Connection Expired', 'Connection session expired. Please try connecting again.')
       } else {
         showNotification('error', 'Connection Failed', `Failed to connect Solana wallet: ${result.error}`)
       }

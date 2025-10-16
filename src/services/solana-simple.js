@@ -405,7 +405,24 @@ export class SolanaWalletService {
                 console.log('⚠️ Trying fallback with unencrypted public key:', publicKey)
                 return await this.handleUnencryptedCallback(publicKey, session, signature)
               }
-              throw new Error('No encryption keypair found in sessionStorage, localStorage, or URL fallback. Please try connecting again.')
+
+              // If no unencrypted data available and no keypair, show user-friendly error
+              console.log('❌ No keypair found and no unencrypted data available')
+
+              // Clean up URL parameters
+              const url = new URL(window.location)
+              url.searchParams.delete('phantom_callback')
+              url.searchParams.delete('phantom_encryption_public_key')
+              url.searchParams.delete('nonce')
+              url.searchParams.delete('data')
+              url.searchParams.delete('keypair_fallback')
+              window.history.replaceState({}, document.title, url.toString())
+
+              return {
+                success: false,
+                error: 'Connection failed. Please try connecting again.',
+                needsReconnection: true
+              }
             }
 
             const keypairData = JSON.parse(storedKeypair)
@@ -422,7 +439,24 @@ export class SolanaWalletService {
                 console.log('⚠️ Trying fallback with unencrypted public key:', publicKey)
                 return await this.handleUnencryptedCallback(publicKey, session, signature)
               }
-              throw new Error('Encryption keypair expired, please try connecting again')
+
+              // If no unencrypted data available and keypair expired, show user-friendly error
+              console.log('❌ Keypair expired and no unencrypted data available')
+
+              // Clean up URL parameters
+              const url = new URL(window.location)
+              url.searchParams.delete('phantom_callback')
+              url.searchParams.delete('phantom_encryption_public_key')
+              url.searchParams.delete('nonce')
+              url.searchParams.delete('data')
+              url.searchParams.delete('keypair_fallback')
+              window.history.replaceState({}, document.title, url.toString())
+
+              return {
+                success: false,
+                error: 'Connection session expired. Please try connecting again.',
+                needsReconnection: true
+              }
             }
 
             console.log('🔑 Restoring keypair from storage:', {
@@ -520,7 +554,23 @@ export class SolanaWalletService {
                 console.log('⚠️ Trying fallback with unencrypted public key:', publicKey)
                 return await this.handleUnencryptedCallback(publicKey, session, signature)
               }
-              return { success: false, error: 'No public key found in Phantom response' }
+
+              // If no unencrypted data available and no public key in decrypted data
+
+              // Clean up URL parameters
+              const url = new URL(window.location)
+              url.searchParams.delete('phantom_callback')
+              url.searchParams.delete('phantom_encryption_public_key')
+              url.searchParams.delete('nonce')
+              url.searchParams.delete('data')
+              url.searchParams.delete('keypair_fallback')
+              window.history.replaceState({}, document.title, url.toString())
+
+              return {
+                success: false,
+                error: 'No wallet data received. Please try connecting again.',
+                needsReconnection: true
+              }
             }
           } catch (decryptError) {
             console.error('❌ Error decrypting Phantom data:', decryptError)
@@ -540,7 +590,22 @@ export class SolanaWalletService {
               return await this.handleUnencryptedCallback(publicKey, session, signature)
             }
 
-            return { success: false, error: 'Failed to decrypt Phantom data: ' + decryptError.message }
+            // If no unencrypted data available and decryption failed, show user-friendly error
+
+            // Clean up URL parameters
+            const url = new URL(window.location)
+            url.searchParams.delete('phantom_callback')
+            url.searchParams.delete('phantom_encryption_public_key')
+            url.searchParams.delete('nonce')
+            url.searchParams.delete('data')
+            url.searchParams.delete('keypair_fallback')
+            window.history.replaceState({}, document.title, url.toString())
+
+            return {
+              success: false,
+              error: 'Failed to decrypt connection data. Please try connecting again.',
+              needsReconnection: true
+            }
           }
         }
 
