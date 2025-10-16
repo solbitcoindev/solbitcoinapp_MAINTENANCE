@@ -324,10 +324,17 @@ export class SolanaWalletService {
         })
 
         // Store encryption keypair in sessionStorage for callback handling
-        sessionStorage.setItem('phantom_encryption_keypair', JSON.stringify({
+        const keypairData = {
           publicKey: Array.from(this.encryptionKeyPair.publicKey),
           secretKey: Array.from(this.encryptionKeyPair.secretKey)
-        }))
+        }
+        sessionStorage.setItem('phantom_encryption_keypair', JSON.stringify(keypairData))
+
+        console.log('🔑 Storing keypair in sessionStorage:', {
+          publicKeyLength: keypairData.publicKey.length,
+          secretKeyLength: keypairData.secretKey.length,
+          stored: !!sessionStorage.getItem('phantom_encryption_keypair')
+        })
 
       } else if (walletName.toLowerCase() === 'solflare') {
         // Use solflare:// protocol with dApp connection format
@@ -532,6 +539,13 @@ export class SolanaWalletService {
       if (isPhantomCallback) {
         console.log('Phantom callback detected')
         console.log('All URL parameters:', Object.fromEntries(urlParams.entries()))
+
+        // Check if keypair exists in sessionStorage
+        const storedKeypair = sessionStorage.getItem('phantom_encryption_keypair')
+        console.log('🔑 Checking for stored keypair:', {
+          exists: !!storedKeypair,
+          length: storedKeypair?.length
+        })
 
         // Check for Phantom-specific parameters
         const publicKey = urlParams.get('publicKey')
