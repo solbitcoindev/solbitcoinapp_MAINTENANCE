@@ -229,7 +229,7 @@ export class SolanaWalletService {
         // Create redirect URL with callback parameter
         const redirectUrl = `${window.location.origin}${window.location.pathname}?phantom_callback=true`
 
-        // Use official Phantom deep link format
+        // Use official Phantom deep link format with proper URL encoding
         const params = new URLSearchParams({
           app_url: window.location.origin,
           dapp_encryption_public_key: dappEncryptionKey,

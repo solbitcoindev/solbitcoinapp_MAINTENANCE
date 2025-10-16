@@ -4,7 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { host } from '../../axios.config'
 import { useTelegram } from '@/services/telegram'
 import { useAppStore } from '@/stores/app'
-import { solanaWalletService } from '@/services/solana'
+import { solanaWalletService } from '@/services/solana-simple'
 
 const Exit = defineAsyncComponent(() => import('@/assets/upg-modal-close.svg'))
 const { t } = useI18n()

@@ -20,7 +20,7 @@ import asicsSheet from '@/services/data'
 import _ from "lodash"
 import { getAsicData } from '@/utils/asics'
 import { useI18n } from 'vue-i18n'
-import { solanaWalletService } from '@/services/solana'
+import { solanaWalletService } from '@/services/solana-simple'
 
 import { useScreen } from '@/composables/useScreen'
 import SpeedUpModal from '@/components/SpeedUpModal.vue'
