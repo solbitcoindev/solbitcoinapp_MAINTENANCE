@@ -57,7 +57,7 @@
 
 <script setup>
 import { ref, computed } from 'vue'
-import { solanaWalletService } from '@/services/solana'
+import { solanaWalletService } from '@/services/solana-simple'
 
 const props = defineProps({
   isOpen: {

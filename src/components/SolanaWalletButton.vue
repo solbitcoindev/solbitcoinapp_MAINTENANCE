@@ -37,7 +37,7 @@
 
 <script setup>
 import { ref, onMounted, onUnmounted, watch } from 'vue'
-import { solanaWalletService } from '@/services/solana'
+import { solanaWalletService } from '@/services/solana-simple'
 import { useAppStore } from '@/stores/app'
 import ModalNew from '@/components/ModalNew.vue'
 import MobileWalletModal from '@/components/MobileWalletModal.vue'
