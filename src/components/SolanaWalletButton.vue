@@ -176,7 +176,7 @@ const handleWalletConnect = async () => {
       innerWidth: window.innerWidth,
       innerHeight: window.innerHeight
     })
-    
+
     if (solanaWalletService.isMobile) {
       console.log('📱 Mobile device detected, showing wallet selection modal')
       showMobileWalletModal.value = true

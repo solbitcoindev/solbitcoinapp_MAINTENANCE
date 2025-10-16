@@ -87,10 +87,15 @@ export class SolanaWalletService {
   // Decrypt data using shared secret
   decryptData(encryptedData, nonce) {
     try {
-      console.log('Decrypting Phantom data...')
-      console.log('Encrypted data length:', encryptedData.length)
-      console.log('Nonce length:', nonce.length)
-      console.log('Shared secret length:', this.sharedSecret.length)
+      console.log('🔓 Decrypting Phantom data...')
+      console.log('🔓 Encrypted data length:', encryptedData.length)
+      console.log('🔓 Nonce length:', nonce.length)
+      console.log('🔓 Shared secret length:', this.sharedSecret?.length)
+      console.log('🔓 Shared secret exists:', !!this.sharedSecret)
+
+      if (!this.sharedSecret) {
+        throw new Error('No shared secret available for decryption')
+      }
 
       // Convert base58 encoded data to Uint8Array
       const encryptedBytes = bs58.decode(encryptedData)
@@ -118,6 +123,13 @@ export class SolanaWalletService {
       return decryptedData
     } catch (error) {
       console.error('❌ Error decrypting data:', error)
+      console.error('❌ Error details:', {
+        message: error.message,
+        stack: error.stack,
+        sharedSecretLength: this.sharedSecret?.length,
+        encryptedDataLength: encryptedData?.length,
+        nonceLength: nonce?.length
+      })
       throw error
     }
   }
@@ -559,7 +571,8 @@ export class SolanaWalletService {
             console.log('✅ Encryption keypair restored from sessionStorage')
 
             // Create shared secret with Phantom's public key
-            this.createSharedSecret(phantomEncryptionKey)
+            const sharedSecret = this.createSharedSecret(phantomEncryptionKey)
+            console.log('🔑 Shared secret created:', !!sharedSecret, 'length:', sharedSecret?.length)
 
             // Decrypt the data
             const decryptedData = this.decryptData(data, nonce)
