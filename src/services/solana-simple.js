@@ -628,11 +628,11 @@ export class SolanaWalletService {
 
       // Step 1: Get nonce from backend
       console.log('Step 1: Getting nonce from backend...')
-      console.log('Challenge URL:', `${host}/solana-challenge/`)
+      console.log('Challenge URL:', `${host.getUri()}/solana-challenge/`)
 
       let challengeResponse
       try {
-        challengeResponse = await fetch(`${host}/solana-challenge/`, {
+        challengeResponse = await fetch(`${host.getUri()}/solana-challenge/`, {
           method: 'GET',
           headers: {
             'Authorization': `Bearer ${authToken}`
@@ -694,7 +694,7 @@ export class SolanaWalletService {
         nonce: verifyData.nonce
       })
 
-      const response = await fetch(`${host}/add-solana-wallet/`, {
+      const response = await fetch(`${host.getUri()}/add-solana-wallet/`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
