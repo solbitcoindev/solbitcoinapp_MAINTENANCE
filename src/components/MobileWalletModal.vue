@@ -97,11 +97,20 @@ const selectWallet = async (wallet) => {
         if (callbackResult.success) {
           console.log('📱 Mobile wallet connected successfully!')
           clearInterval(checkConnection)
-          emit('wallet-selected', callbackResult)
+          
+          // Update the result with the actual connection data
+          const finalResult = {
+            ...result,
+            publicKey: callbackResult.publicKey,
+            wallet: callbackResult.wallet,
+            message: callbackResult.message
+          }
+          
+          emit('wallet-selected', finalResult)
           closeModal()
         }
       }, 2000) // Check every 2 seconds
-
+      
       // Clear interval after 60 seconds to avoid infinite checking
       setTimeout(() => {
         clearInterval(checkConnection)

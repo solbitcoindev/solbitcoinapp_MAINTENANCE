@@ -274,20 +274,58 @@ const handleWalletConnect = async () => {
 }
 
 // Handle mobile wallet selection
-const handleMobileWalletSelected = (result) => {
+const handleMobileWalletSelected = async (result) => {
   console.log('📱 Mobile wallet selected:', result)
 
   if (result.success) {
-    showNotification('info', 'Mobile Wallet', result.message)
+    // If we have a public key, it means the wallet was actually connected
+    if (result.publicKey) {
+      console.log('📱 Mobile wallet connected with public key:', result.publicKey)
+      
+      // First, update the wallet service state
+      solanaWalletService.publicKey = result.publicKey
+      solanaWalletService.isConnected = true
+      
+      // Now verify the wallet with the backend API
+      console.log('📱 Verifying mobile wallet with backend...')
+      try {
+        const verifyResult = await solanaWalletService.addWalletToAccount()
+        if (verifyResult.success) {
+          console.log('✅ Mobile wallet verified successfully with backend')
+          
+          // Update app store with wallet info
+          app.setSolanaWallet({
+            publicKey: result.publicKey,
+            isConnected: true
+          })
 
-    // Show additional instructions for mobile users
-    setTimeout(() => {
-      showNotification('info', 'Instructions',
-        '1. Approve the connection in your wallet app\n' +
-        '2. Return to this page after approval\n' +
-        '3. Your wallet will be automatically connected'
-      )
-    }, 2000)
+          // Save wallet state to localStorage for persistence
+          localStorage.setItem('solana_wallet_connected', 'true')
+          localStorage.setItem('solana_wallet_public_key', result.publicKey)
+          console.log('💾 Mobile wallet state saved to localStorage')
+
+          showNotification('success', 'Success', 'Mobile wallet connected and verified successfully!')
+        } else {
+          console.error('❌ Mobile wallet verification failed:', verifyResult.error)
+          showNotification('error', 'Verification Failed', `Wallet verification failed: ${verifyResult.error}`)
+        }
+      } catch (error) {
+        console.error('❌ Error verifying mobile wallet:', error)
+        showNotification('error', 'Verification Error', `Error verifying wallet: ${error.message}`)
+      }
+    } else {
+      // This is just the initial connection initiation
+      showNotification('info', 'Mobile Wallet', result.message)
+
+      // Show additional instructions for mobile users
+      setTimeout(() => {
+        showNotification('info', 'Instructions',
+          '1. Approve the connection in your wallet app\n' +
+          '2. Return to this page after approval\n' +
+          '3. Your wallet will be automatically connected'
+        )
+      }, 2000)
+    }
   } else {
     showNotification('error', 'Connection Failed', result.error)
   }
@@ -447,11 +485,36 @@ onMounted(() => {
       const mobileCallbackResult = await solanaWalletService.handleMobileWalletCallback()
       if (mobileCallbackResult.success) {
         console.log('📱 Mobile wallet callback successful on visibility change:', mobileCallbackResult.publicKey)
-        app.setSolanaWallet({
-          publicKey: mobileCallbackResult.publicKey,
-          isConnected: true
-        })
-        showNotification('success', 'Success', mobileCallbackResult.message)
+        
+        // First, update the wallet service state
+        solanaWalletService.publicKey = mobileCallbackResult.publicKey
+        solanaWalletService.isConnected = true
+        
+        // Now verify the wallet with the backend API
+        console.log('📱 Verifying mobile wallet with backend on visibility change...')
+        try {
+          const verifyResult = await solanaWalletService.addWalletToAccount()
+          if (verifyResult.success) {
+            console.log('✅ Mobile wallet verified successfully with backend on visibility change')
+            
+            app.setSolanaWallet({
+              publicKey: mobileCallbackResult.publicKey,
+              isConnected: true
+            })
+            
+            // Save wallet state to localStorage for persistence
+            localStorage.setItem('solana_wallet_connected', 'true')
+            localStorage.setItem('solana_wallet_public_key', mobileCallbackResult.publicKey)
+            
+            showNotification('success', 'Success', 'Mobile wallet connected and verified successfully!')
+          } else {
+            console.error('❌ Mobile wallet verification failed on visibility change:', verifyResult.error)
+            showNotification('error', 'Verification Failed', `Wallet verification failed: ${verifyResult.error}`)
+          }
+        } catch (error) {
+          console.error('❌ Error verifying mobile wallet on visibility change:', error)
+          showNotification('error', 'Verification Error', `Error verifying wallet: ${error.message}`)
+        }
       }
     }
   }
