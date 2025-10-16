@@ -349,6 +349,22 @@ export class SolanaWalletService {
           localStorageKeys: Object.keys(localStorage).filter(key => key.includes('phantom'))
         })
 
+        // Check if we have unencrypted data first (simpler approach)
+        if (publicKey) {
+          console.log('📱 Phantom returned public key - trying unencrypted approach first')
+          try {
+            const result = await this.handleUnencryptedCallback(publicKey, session, signature)
+            if (result.success) {
+              console.log('✅ Unencrypted approach succeeded')
+              return result
+            } else {
+              console.log('⚠️ Unencrypted approach failed, trying encrypted approach...')
+            }
+          } catch (error) {
+            console.log('⚠️ Unencrypted approach failed with error:', error.message)
+          }
+        }
+
         // If we have encrypted data, we need to decrypt it
         if (data && nonce && phantomEncryptionKey) {
           console.log('Phantom returned encrypted data - decrypting with proper encryption')
@@ -384,6 +400,11 @@ export class SolanaWalletService {
               const phantomKeys = allKeys.filter(key => key.toLowerCase().includes('phantom'))
               console.log('Phantom-related keys found:', phantomKeys)
 
+              // Try fallback with unencrypted data if available
+              if (publicKey) {
+                console.log('⚠️ Trying fallback with unencrypted public key:', publicKey)
+                return await this.handleUnencryptedCallback(publicKey, session, signature)
+              }
               throw new Error('No encryption keypair found in sessionStorage, localStorage, or URL fallback. Please try connecting again.')
             }
 
@@ -396,6 +417,11 @@ export class SolanaWalletService {
               console.log('⚠️ Keypair is too old, clearing and regenerating...')
               sessionStorage.removeItem('phantom_encryption_keypair')
               localStorage.removeItem('phantom_encryption_keypair')
+              // Try fallback with unencrypted data if available
+              if (publicKey) {
+                console.log('⚠️ Trying fallback with unencrypted public key:', publicKey)
+                return await this.handleUnencryptedCallback(publicKey, session, signature)
+              }
               throw new Error('Encryption keypair expired, please try connecting again')
             }
 
@@ -489,6 +515,11 @@ export class SolanaWalletService {
               console.error('❌ No public_key found in decrypted data')
               sessionStorage.removeItem('phantom_encryption_keypair')
               localStorage.removeItem('phantom_encryption_keypair')
+              // Try fallback with unencrypted data if available
+              if (publicKey) {
+                console.log('⚠️ Trying fallback with unencrypted public key:', publicKey)
+                return await this.handleUnencryptedCallback(publicKey, session, signature)
+              }
               return { success: false, error: 'No public key found in Phantom response' }
             }
           } catch (decryptError) {
