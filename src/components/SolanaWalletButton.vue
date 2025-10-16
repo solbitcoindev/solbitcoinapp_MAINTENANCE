@@ -526,7 +526,19 @@ onMounted(async () => {
   const handleVisibilityChange = async () => {
     if (document.visibilityState === 'visible') {
       console.log('📱 Page became visible, checking for mobile wallet callback...')
-      await handleMobileWalletCallback()
+      console.log('📱 Current URL on visibility change:', window.location.href)
+      console.log('📱 Document referrer on visibility change:', document.referrer)
+
+      const callbackHandled = await handleMobileWalletCallback()
+      if (!callbackHandled) {
+        console.log('📱 No callback handled, checking if user might have returned from Phantom without callback...')
+        // Check if we have any Phantom-related data in localStorage
+        const phantomKeypair = localStorage.getItem('phantom_encryption_keypair')
+        if (phantomKeypair) {
+          console.log('📱 Found Phantom keypair in localStorage - user might have returned from Phantom')
+          // Don't show error, just log for debugging
+        }
+      }
     }
   }
 

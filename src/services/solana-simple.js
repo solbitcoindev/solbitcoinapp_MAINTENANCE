@@ -246,6 +246,12 @@ export class SolanaWalletService {
         })
         deepLinkUrl = `https://phantom.app/ul/v1/connect?${params.toString()}`
 
+        console.log('🔗 Deep link components:')
+        console.log('  - app_url:', window.location.origin)
+        console.log('  - dapp_encryption_public_key:', dappEncryptionKey.substring(0, 20) + '...')
+        console.log('  - redirect_link:', redirectUrl)
+        console.log('  - cluster:', 'mainnet-beta')
+
         console.log('Using official Phantom deep link:', deepLinkUrl)
         console.log('Deep link parameters:', {
           app_url: window.location.origin,
@@ -274,13 +280,20 @@ export class SolanaWalletService {
 
       // Try to open the deep link
       console.log('Opening deep link:', deepLinkUrl)
+        console.log('🔗 Deep link will redirect to:', redirectUrl)
+
+        // Add a small delay to ensure logs are visible
+        setTimeout(() => {
       window.location.href = deepLinkUrl
+        }, 100)
 
       return {
         success: true,
         message: `Opening ${walletName} app...`,
         wallet: walletName,
-        isMobile: true
+          isMobile: true,
+          deepLinkUrl: deepLinkUrl,
+          redirectUrl: redirectUrl
       }
     } catch (error) {
       console.error('Error connecting to mobile wallet:', error)
@@ -296,6 +309,8 @@ export class SolanaWalletService {
       console.log('Search params:', window.location.search)
       console.log('Document referrer:', document.referrer)
       console.log('Is mobile device:', this.isMobile)
+      console.log('User agent:', navigator.userAgent)
+      console.log('Timestamp:', new Date().toISOString())
 
       // Check if this is a Phantom callback
       const urlParams = new URLSearchParams(window.location.search)
