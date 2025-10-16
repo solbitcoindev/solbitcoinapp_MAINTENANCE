@@ -226,8 +226,16 @@ export class SolanaWalletService {
         // Convert public key to base58 for Phantom
         const dappEncryptionKey = bs58.encode(this.encryptionKeyPair.publicKey)
 
-        // Create redirect URL with callback parameter
-        const redirectUrl = `${window.location.origin}${window.location.pathname}?phantom_callback=true`
+        // Prepare keypair data for storage and fallback
+        const keypairData = {
+          publicKey: Array.from(this.encryptionKeyPair.publicKey),
+          secretKey: Array.from(this.encryptionKeyPair.secretKey),
+          timestamp: Date.now()
+        }
+
+        // Create redirect URL with callback parameter and keypair as fallback
+        const keypairBase64 = btoa(JSON.stringify(keypairData))
+        const redirectUrl = `${window.location.origin}${window.location.pathname}?phantom_callback=true&keypair_fallback=${encodeURIComponent(keypairBase64)}`
 
         // Use official Phantom deep link format with proper URL encoding
         const params = new URLSearchParams({
@@ -247,18 +255,15 @@ export class SolanaWalletService {
         })
 
         // Store encryption keypair in both sessionStorage and localStorage for callback handling
-        const keypairData = {
-          publicKey: Array.from(this.encryptionKeyPair.publicKey),
-          secretKey: Array.from(this.encryptionKeyPair.secretKey),
-          timestamp: Date.now()
-        }
         sessionStorage.setItem('phantom_encryption_keypair', JSON.stringify(keypairData))
         localStorage.setItem('phantom_encryption_keypair', JSON.stringify(keypairData))
 
-        console.log('🔑 Storing keypair in sessionStorage:', {
+        console.log('🔑 Storing keypair in both storages:', {
           publicKeyLength: keypairData.publicKey.length,
           secretKeyLength: keypairData.secretKey.length,
-          stored: !!sessionStorage.getItem('phantom_encryption_keypair')
+          sessionStorageStored: !!sessionStorage.getItem('phantom_encryption_keypair'),
+          localStorageStored: !!localStorage.getItem('phantom_encryption_keypair'),
+          timestamp: keypairData.timestamp
         })
       } else if (walletName.toLowerCase() === 'solflare') {
         // Use solflare:// protocol with dApp connection format
@@ -318,6 +323,7 @@ export class SolanaWalletService {
         const phantomEncryptionKey = urlParams.get('phantom_encryption_public_key')
         const nonce = urlParams.get('nonce')
         const data = urlParams.get('data')
+        const keypairFallback = urlParams.get('keypair_fallback')
 
         console.log('Phantom parameters found:', {
           publicKey: publicKey ? 'Present' : 'Not found',
@@ -331,7 +337,8 @@ export class SolanaWalletService {
         console.log('Phantom encryption parameters:', {
           phantom_encryption_public_key: phantomEncryptionKey ? 'Present' : 'Not found',
           nonce: nonce ? 'Present' : 'Not found',
-          data: data ? 'Present' : 'Not found'
+          data: data ? 'Present' : 'Not found',
+          keypair_fallback: keypairFallback ? 'Present' : 'Not found'
         })
 
         // Debug storage state
@@ -350,15 +357,34 @@ export class SolanaWalletService {
           console.log('Phantom encryption key length:', phantomEncryptionKey.length)
 
           try {
-            // Restore encryption keypair from sessionStorage or localStorage
+            // Restore encryption keypair from sessionStorage, localStorage, or URL fallback
             let storedKeypair = sessionStorage.getItem('phantom_encryption_keypair')
             if (!storedKeypair) {
               console.log('⚠️ Keypair not found in sessionStorage, trying localStorage...')
               storedKeypair = localStorage.getItem('phantom_encryption_keypair')
             }
 
+            if (!storedKeypair && keypairFallback) {
+              console.log('⚠️ Keypair not found in storage, trying URL fallback...')
+              try {
+                storedKeypair = atob(keypairFallback)
+                console.log('✅ Keypair restored from URL fallback')
+              } catch (error) {
+                console.error('❌ Failed to decode keypair from URL fallback:', error)
+              }
+            }
+
             if (!storedKeypair) {
-              throw new Error('No encryption keypair found in sessionStorage or localStorage')
+              console.error('❌ No encryption keypair found in any storage or URL')
+              console.log('Available sessionStorage keys:', Object.keys(sessionStorage))
+              console.log('Available localStorage keys:', Object.keys(localStorage))
+
+              // Try to find any phantom-related keys
+              const allKeys = [...Object.keys(sessionStorage), ...Object.keys(localStorage)]
+              const phantomKeys = allKeys.filter(key => key.toLowerCase().includes('phantom'))
+              console.log('Phantom-related keys found:', phantomKeys)
+
+              throw new Error('No encryption keypair found in sessionStorage, localStorage, or URL fallback. Please try connecting again.')
             }
 
             const keypairData = JSON.parse(storedKeypair)
@@ -425,6 +451,7 @@ export class SolanaWalletService {
                   url.searchParams.delete('phantom_encryption_public_key')
                   url.searchParams.delete('nonce')
                   url.searchParams.delete('data')
+                  url.searchParams.delete('keypair_fallback')
                   url.searchParams.delete('errorCode')
                   url.searchParams.delete('errorMessage')
                   window.history.replaceState({}, document.title, url.toString())
