@@ -628,7 +628,7 @@ export class SolanaWalletService {
 
       // Step 1: Get nonce from backend
       console.log('Step 1: Getting nonce from backend...')
-      const challengeResponse = await fetch(`${host}/api/solana-challenge/`, {
+      const challengeResponse = await fetch(`${host}/solana-challenge/`, {
         method: 'GET',
         headers: {
           'Authorization': `Bearer ${authToken}`
@@ -663,8 +663,8 @@ export class SolanaWalletService {
         timestamp: timestamp
       }))
 
-      // Step 4: Encode signature to Base58
-      const signatureBase58 = bs58.encode(new TextEncoder().encode(mockSignature))
+      // Step 4: Create a simple signature for mobile (not real signature)
+      const signatureBase58 = btoa(mockSignature)
       console.log('Signature Base58:', signatureBase58)
 
       // Step 5: Send verification request to backend
@@ -683,7 +683,7 @@ export class SolanaWalletService {
         nonce: verifyData.nonce
       })
 
-      const response = await fetch(`${host}/api/add-solana-wallet/`, {
+      const response = await fetch(`${host}/add-solana-wallet/`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
