@@ -628,12 +628,22 @@ export class SolanaWalletService {
 
       // Step 1: Get nonce from backend
       console.log('Step 1: Getting nonce from backend...')
-      const challengeResponse = await fetch(`${host}/solana-challenge/`, {
-        method: 'GET',
-        headers: {
-          'Authorization': `Bearer ${authToken}`
-        }
-      })
+      console.log('Challenge URL:', `${host}/solana-challenge/`)
+
+      let challengeResponse
+      try {
+        challengeResponse = await fetch(`${host}/solana-challenge/`, {
+          method: 'GET',
+          headers: {
+            'Authorization': `Bearer ${authToken}`
+          }
+        })
+      } catch (fetchError) {
+        console.error('❌ Fetch error:', fetchError)
+        return { success: false, error: `Network error: ${fetchError.message}` }
+      }
+
+      console.log('Challenge response status:', challengeResponse.status)
 
       if (!challengeResponse.ok) {
         const errorData = await challengeResponse.json()
@@ -642,6 +652,7 @@ export class SolanaWalletService {
       }
 
       const challengeData = await challengeResponse.json()
+      console.log('Challenge data received:', challengeData)
       const { nonce } = challengeData
       console.log('Received nonce:', nonce)
 
@@ -664,7 +675,7 @@ export class SolanaWalletService {
       }))
 
       // Step 4: Create a simple signature for mobile (not real signature)
-      const signatureBase58 = btoa(mockSignature)
+      const signatureBase58 = mockSignature
       console.log('Signature Base58:', signatureBase58)
 
       // Step 5: Send verification request to backend
