@@ -66,13 +66,19 @@ export class SolanaWalletService {
   // Create shared secret using Diffie-Hellman
   createSharedSecret(phantomPublicKey) {
     try {
-      console.log('Creating shared secret with Phantom public key...')
-      console.log('Phantom public key length:', phantomPublicKey.length)
-      console.log('Our secret key length:', this.encryptionKeyPair.secretKey.length)
+      console.log('🔑 Creating shared secret with Phantom public key...')
+      console.log('🔑 Phantom public key:', phantomPublicKey)
+      console.log('🔑 Phantom public key length:', phantomPublicKey.length)
+      console.log('🔑 Our secret key length:', this.encryptionKeyPair?.secretKey?.length)
+      console.log('🔑 Encryption keypair exists:', !!this.encryptionKeyPair)
+
+      if (!this.encryptionKeyPair) {
+        throw new Error('No encryption keypair available')
+      }
 
       // Convert base58 phantom public key to Uint8Array
       const phantomPublicKeyBytes = bs58.decode(phantomPublicKey)
-      console.log('Phantom public key bytes length:', phantomPublicKeyBytes.length)
+      console.log('🔑 Phantom public key bytes length:', phantomPublicKeyBytes.length)
 
       // Create shared secret using Diffie-Hellman
       this.sharedSecret = nacl.box.before(phantomPublicKeyBytes, this.encryptionKeyPair.secretKey)
@@ -80,6 +86,13 @@ export class SolanaWalletService {
       return this.sharedSecret
     } catch (error) {
       console.error('❌ Error creating shared secret:', error)
+      console.error('❌ Error details:', {
+        message: error.message,
+        stack: error.stack,
+        phantomPublicKey: phantomPublicKey,
+        encryptionKeyPairExists: !!this.encryptionKeyPair,
+        secretKeyLength: this.encryptionKeyPair?.secretKey?.length
+      })
       throw error
     }
   }
@@ -563,12 +576,22 @@ export class SolanaWalletService {
             }
 
             const keypairData = JSON.parse(storedKeypair)
+            console.log('🔑 Restoring keypair from sessionStorage:', {
+              keypairDataExists: !!keypairData,
+              publicKeyLength: keypairData?.publicKey?.length,
+              secretKeyLength: keypairData?.secretKey?.length
+            })
+
             this.encryptionKeyPair = {
               publicKey: new Uint8Array(keypairData.publicKey),
               secretKey: new Uint8Array(keypairData.secretKey)
             }
 
             console.log('✅ Encryption keypair restored from sessionStorage')
+            console.log('✅ Restored keypair details:', {
+              publicKeyLength: this.encryptionKeyPair.publicKey.length,
+              secretKeyLength: this.encryptionKeyPair.secretKey.length
+            })
 
             // Create shared secret with Phantom's public key
             const sharedSecret = this.createSharedSecret(phantomEncryptionKey)
