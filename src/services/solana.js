@@ -281,6 +281,7 @@ export class SolanaWalletService {
   // Connect to mobile wallet via deep link
   async connectMobileWallet(walletName = 'Phantom') {
     try {
+      console.log(`🚀 CONNECT MOBILE WALLET CALLED for ${walletName}`)
       console.log(`Connecting to ${walletName} on mobile...`)
 
       const wallets = this.getMobileWallets()
@@ -296,7 +297,12 @@ export class SolanaWalletService {
 
       if (walletName.toLowerCase() === 'phantom') {
         // Generate encryption keypair for this session
+        console.log('🔑 Generating encryption keypair for Phantom...')
         this.generateEncryptionKeyPair()
+        console.log('🔑 Keypair generated:', {
+          publicKeyLength: this.encryptionKeyPair?.publicKey?.length,
+          secretKeyLength: this.encryptionKeyPair?.secretKey?.length
+        })
 
         // Convert public key to base58 for Phantom
         const dappEncryptionKey = bs58.encode(this.encryptionKeyPair.publicKey)
