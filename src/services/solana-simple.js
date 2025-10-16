@@ -2,6 +2,7 @@
 import { host } from '../../axios.config'
 import bs58 from 'bs58'
 import * as solanaWeb3 from '@solana/web3.js'
+import nacl from 'tweetnacl'
 
 // Make Solana Web3 available globally for Phantom wallet
 if (typeof window !== 'undefined') {
@@ -43,6 +44,108 @@ export class SolanaWalletService {
     this.publicKey = null
     this.isConnected = false
     this.isMobile = this.detectMobile()
+    this.encryptionKeyPair = null
+    this.sharedSecret = null
+  }
+
+  // Generate x25519 keypair for encryption
+  generateEncryptionKeyPair() {
+    try {
+      console.log('Generating x25519 keypair for Phantom encryption...')
+      this.encryptionKeyPair = nacl.box.keyPair()
+      console.log('✅ Encryption keypair generated')
+      console.log('Public key length:', this.encryptionKeyPair.publicKey.length)
+      console.log('Secret key length:', this.encryptionKeyPair.secretKey.length)
+      return this.encryptionKeyPair
+    } catch (error) {
+      console.error('❌ Error generating encryption keypair:', error)
+      throw error
+    }
+  }
+
+  // Create shared secret using Diffie-Hellman
+  createSharedSecret(phantomPublicKey) {
+    try {
+      console.log('🔑 Creating shared secret with Phantom public key...')
+      console.log('🔑 Phantom public key:', phantomPublicKey)
+      console.log('🔑 Phantom public key length:', phantomPublicKey.length)
+      console.log('🔑 Our secret key length:', this.encryptionKeyPair?.secretKey?.length)
+      console.log('🔑 Encryption keypair exists:', !!this.encryptionKeyPair)
+
+      if (!this.encryptionKeyPair) {
+        throw new Error('No encryption keypair available')
+      }
+
+      // Convert base58 phantom public key to Uint8Array
+      const phantomPublicKeyBytes = bs58.decode(phantomPublicKey)
+      console.log('🔑 Phantom public key bytes length:', phantomPublicKeyBytes.length)
+
+      // Create shared secret using Diffie-Hellman
+      this.sharedSecret = nacl.box.before(phantomPublicKeyBytes, this.encryptionKeyPair.secretKey)
+      console.log('✅ Shared secret created, length:', this.sharedSecret.length)
+      return this.sharedSecret
+    } catch (error) {
+      console.error('❌ Error creating shared secret:', error)
+      console.error('❌ Error details:', {
+        message: error.message,
+        stack: error.stack,
+        phantomPublicKey: phantomPublicKey,
+        encryptionKeyPairExists: !!this.encryptionKeyPair,
+        secretKeyLength: this.encryptionKeyPair?.secretKey?.length
+      })
+      throw error
+    }
+  }
+
+  // Decrypt data using shared secret
+  decryptData(encryptedData, nonce) {
+    try {
+      console.log('🔓 Decrypting Phantom data...')
+      console.log('🔓 Encrypted data length:', encryptedData.length)
+      console.log('🔓 Nonce length:', nonce.length)
+      console.log('🔓 Shared secret length:', this.sharedSecret?.length)
+      console.log('🔓 Shared secret exists:', !!this.sharedSecret)
+
+      if (!this.sharedSecret) {
+        throw new Error('No shared secret available for decryption')
+      }
+
+      // Convert base58 strings to Uint8Array
+      const encryptedBytes = bs58.decode(encryptedData)
+      const nonceBytes = bs58.decode(nonce)
+
+      console.log('🔓 Encrypted bytes length:', encryptedBytes.length)
+      console.log('🔓 Nonce bytes length:', nonceBytes.length)
+
+      // Decrypt using nacl.box.open.after
+      const decryptedBytes = nacl.box.open.after(encryptedBytes, nonceBytes, this.sharedSecret)
+
+      if (!decryptedBytes) {
+        throw new Error('Failed to decrypt data - invalid key or corrupted data')
+      }
+
+      console.log('✅ Data decrypted successfully, length:', decryptedBytes.length)
+
+      // Convert decrypted bytes to JSON string
+      const jsonString = new TextDecoder().decode(decryptedBytes)
+      console.log('🔓 Decrypted JSON string:', jsonString)
+
+      // Parse JSON
+      const decryptedData = JSON.parse(jsonString)
+      console.log('✅ Decrypted data parsed successfully:', decryptedData)
+
+      return decryptedData
+    } catch (error) {
+      console.error('❌ Error decrypting data:', error)
+      console.error('❌ Error details:', {
+        message: error.message,
+        stack: error.stack,
+        sharedSecretLength: this.sharedSecret?.length,
+        encryptedDataLength: encryptedData?.length,
+        nonceLength: nonce?.length
+      })
+      throw error
+    }
   }
 
   // Detect if user is on mobile device
@@ -114,10 +217,47 @@ export class SolanaWalletService {
       let deepLinkUrl
 
       if (walletName.toLowerCase() === 'phantom') {
-        // Use simple Phantom deep link format
-        console.log('🔑 Using simple Phantom deep link (no encryption)')
-        deepLinkUrl = `https://phantom.app/ul/browse/${encodeURIComponent(window.location.origin)}`
-        console.log('Using simple Phantom deep link:', deepLinkUrl)
+        // Use official Phantom deep link format according to documentation
+        console.log('🔑 Using official Phantom deep link format')
+
+        // Generate encryption keypair for this session
+        this.generateEncryptionKeyPair()
+
+        // Convert public key to base58 for Phantom
+        const dappEncryptionKey = bs58.encode(this.encryptionKeyPair.publicKey)
+
+        // Create redirect URL with callback parameter
+        const redirectUrl = `${window.location.origin}${window.location.pathname}?phantom_callback=true`
+
+        // Use official Phantom deep link format
+        const params = new URLSearchParams({
+          app_url: window.location.origin,
+          dapp_encryption_public_key: dappEncryptionKey,
+          redirect_link: redirectUrl,
+          cluster: 'mainnet-beta'
+        })
+        deepLinkUrl = `https://phantom.app/ul/v1/connect?${params.toString()}`
+
+        console.log('Using official Phantom deep link:', deepLinkUrl)
+        console.log('Deep link parameters:', {
+          app_url: window.location.origin,
+          dapp_encryption_public_key: dappEncryptionKey.substring(0, 20) + '...',
+          redirect_link: redirectUrl,
+          cluster: 'mainnet-beta'
+        })
+
+        // Store encryption keypair in sessionStorage for callback handling
+        const keypairData = {
+          publicKey: Array.from(this.encryptionKeyPair.publicKey),
+          secretKey: Array.from(this.encryptionKeyPair.secretKey)
+        }
+        sessionStorage.setItem('phantom_encryption_keypair', JSON.stringify(keypairData))
+
+        console.log('🔑 Storing keypair in sessionStorage:', {
+          publicKeyLength: keypairData.publicKey.length,
+          secretKeyLength: keypairData.secretKey.length,
+          stored: !!sessionStorage.getItem('phantom_encryption_keypair')
+        })
       } else if (walletName.toLowerCase() === 'solflare') {
         // Use solflare:// protocol with dApp connection format
         deepLinkUrl = `solflare://v1/connect?redirect_link=${encodeURIComponent(window.location.href)}`
@@ -172,6 +312,11 @@ export class SolanaWalletService {
         const errorCode = urlParams.get('errorCode')
         const errorMessage = urlParams.get('errorMessage')
 
+        // Check for encrypted data parameters
+        const phantomEncryptionKey = urlParams.get('phantom_encryption_public_key')
+        const nonce = urlParams.get('nonce')
+        const data = urlParams.get('data')
+
         console.log('Phantom parameters found:', {
           publicKey: publicKey ? 'Present' : 'Not found',
           signature: signature ? 'Present' : 'Not found',
@@ -181,20 +326,146 @@ export class SolanaWalletService {
           errorMessage: errorMessage || 'None'
         })
 
-        // Handle simple callback without encryption
+        console.log('Phantom encryption parameters:', {
+          phantom_encryption_public_key: phantomEncryptionKey ? 'Present' : 'Not found',
+          nonce: nonce ? 'Present' : 'Not found',
+          data: data ? 'Present' : 'Not found'
+        })
+
+        // If we have encrypted data, we need to decrypt it
+        if (data && nonce && phantomEncryptionKey) {
+          console.log('Phantom returned encrypted data - decrypting with proper encryption')
+          console.log('Encrypted data length:', data.length)
+          console.log('Nonce length:', nonce.length)
+          console.log('Phantom encryption key length:', phantomEncryptionKey.length)
+
+          try {
+            // Restore encryption keypair from sessionStorage
+            const storedKeypair = sessionStorage.getItem('phantom_encryption_keypair')
+            if (!storedKeypair) {
+              throw new Error('No encryption keypair found in sessionStorage')
+            }
+
+            const keypairData = JSON.parse(storedKeypair)
+            console.log('🔑 Restoring keypair from sessionStorage:', {
+              keypairDataExists: !!keypairData,
+              publicKeyLength: keypairData?.publicKey?.length,
+              secretKeyLength: keypairData?.secretKey?.length
+            })
+
+            this.encryptionKeyPair = {
+              publicKey: new Uint8Array(keypairData.publicKey),
+              secretKey: new Uint8Array(keypairData.secretKey)
+            }
+
+            console.log('✅ Encryption keypair restored from sessionStorage')
+
+            // Create shared secret with Phantom's public key
+            const sharedSecret = this.createSharedSecret(phantomEncryptionKey)
+            console.log('🔑 Shared secret created:', !!sharedSecret, 'length:', sharedSecret?.length)
+
+            // Decrypt the data
+            const decryptedData = this.decryptData(data, nonce)
+            console.log('✅ Successfully decrypted Phantom data:', decryptedData)
+
+            if (decryptedData.public_key) {
+              console.log('Found public key in decrypted data:', decryptedData.public_key)
+
+              // Update wallet state temporarily for verification
+              this.publicKey = decryptedData.public_key
+              this.isConnected = true
+
+              // Try to verify wallet with backend
+              console.log('Attempting to verify mobile wallet with backend...')
+              try {
+                const verifyResult = await this.addWalletToAccount()
+                if (verifyResult.success) {
+                  console.log('✅ Mobile wallet verified successfully')
+
+                  // Save to localStorage only after successful verification
+                  localStorage.setItem('solana_wallet_connected', 'true')
+                  localStorage.setItem('solana_wallet_public_key', this.publicKey)
+                  localStorage.setItem('solana_wallet_type', 'Phantom')
+                  if (decryptedData.session) {
+                    localStorage.setItem('solana_wallet_session', decryptedData.session)
+                  }
+
+                  // Clean up URL parameters and sessionStorage
+                  const url = new URL(window.location)
+                  url.searchParams.delete('phantom_callback')
+                  url.searchParams.delete('phantom_encryption_public_key')
+                  url.searchParams.delete('nonce')
+                  url.searchParams.delete('data')
+                  url.searchParams.delete('errorCode')
+                  url.searchParams.delete('errorMessage')
+                  window.history.replaceState({}, document.title, url.toString())
+
+                  // Clear encryption keypair from sessionStorage
+                  sessionStorage.removeItem('phantom_encryption_keypair')
+
+                  return {
+                    success: true,
+                    publicKey: decryptedData.public_key,
+                    wallet: 'Phantom',
+                    session: decryptedData.session,
+                    message: 'Phantom wallet connected and verified successfully!',
+                  }
+                } else {
+                  console.error('❌ Mobile wallet verification failed:', verifyResult.error)
+                  // Clear state if verification failed
+                  this.publicKey = null
+                  this.isConnected = false
+                  sessionStorage.removeItem('phantom_encryption_keypair')
+                  return { success: false, error: verifyResult.error }
+                }
+              } catch (verifyError) {
+                console.error('❌ Error during mobile wallet verification:', verifyError)
+                // Clear state if verification failed
+                this.publicKey = null
+                this.isConnected = false
+                sessionStorage.removeItem('phantom_encryption_keypair')
+                return { success: false, error: verifyError.message }
+              }
+            } else {
+              console.error('❌ No public_key found in decrypted data')
+              sessionStorage.removeItem('phantom_encryption_keypair')
+              return { success: false, error: 'No public key found in Phantom response' }
+            }
+          } catch (decryptError) {
+            console.error('❌ Error decrypting Phantom data:', decryptError)
+            console.error('❌ Decrypt error details:', {
+              message: decryptError.message,
+              stack: decryptError.stack,
+              name: decryptError.name
+            })
+
+            // Clear encryption keypair on error
+            sessionStorage.removeItem('phantom_encryption_keypair')
+
+            // Try fallback method - check if we have unencrypted data
+            if (publicKey) {
+              console.log('⚠️ Trying fallback with unencrypted public key:', publicKey)
+              return await this.handleUnencryptedCallback(publicKey, session, signature)
+            }
+
+            return { success: false, error: 'Failed to decrypt Phantom data: ' + decryptError.message }
+          }
+        }
+
+        // Handle unencrypted callback (fallback for older Phantom versions)
         if (publicKey) {
-          console.log('📱 Simple Phantom callback detected with public key:', publicKey)
+          console.log('⚠️ Handling unencrypted Phantom callback (fallback)')
+          console.log('📱 Unencrypted callback data:', { publicKey, session: !!session, signature: !!signature })
           return await this.handleUnencryptedCallback(publicKey, session, signature)
         }
 
-        // If no public key found, return error
         if (error || errorCode) {
           console.error('Phantom connection error:', { error, errorCode, errorMessage })
           return { success: false, error: `Phantom connection failed: ${errorMessage || error}` }
         }
 
-        console.log('❌ No public key found in Phantom callback')
-        return { success: false, error: 'No public key found in Phantom response' }
+        console.log('❌ No wallet connection data found')
+        return { success: false, error: 'No wallet connection data found' }
       }
 
       // If not a Phantom callback, check for other wallet types
