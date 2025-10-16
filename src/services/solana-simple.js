@@ -52,7 +52,8 @@ export class SolanaWalletService {
   generateEncryptionKeyPair() {
     try {
       console.log('Generating x25519 keypair for Phantom encryption...')
-      this.encryptionKeyPair = nacl.box.keyPair()
+      // Generate X25519 keypair for encryption
+      this.encryptionKeyPair = nacl.scalarMult.keyPair()
       console.log('✅ Encryption keypair generated')
       console.log('Public key length:', this.encryptionKeyPair.publicKey.length)
       console.log('Secret key length:', this.encryptionKeyPair.secretKey.length)
@@ -80,8 +81,8 @@ export class SolanaWalletService {
       const phantomPublicKeyBytes = bs58.decode(phantomPublicKey)
       console.log('🔑 Phantom public key bytes length:', phantomPublicKeyBytes.length)
 
-      // Create shared secret using Diffie-Hellman
-      this.sharedSecret = nacl.box.before(phantomPublicKeyBytes, this.encryptionKeyPair.secretKey)
+      // Create shared secret using X25519 scalar multiplication (Diffie-Hellman)
+      this.sharedSecret = nacl.scalarMult(this.encryptionKeyPair.secretKey, phantomPublicKeyBytes)
       console.log('✅ Shared secret created, length:', this.sharedSecret.length)
       return this.sharedSecret
     } catch (error) {
@@ -117,8 +118,8 @@ export class SolanaWalletService {
       console.log('🔓 Encrypted bytes length:', encryptedBytes.length)
       console.log('🔓 Nonce bytes length:', nonceBytes.length)
 
-      // Decrypt using nacl.box.open.after
-      const decryptedBytes = nacl.box.open.after(encryptedBytes, nonceBytes, this.sharedSecret)
+      // Decrypt using nacl.secretbox.open for symmetric encryption
+      const decryptedBytes = nacl.secretbox.open(encryptedBytes, nonceBytes, this.sharedSecret)
 
       if (!decryptedBytes) {
         throw new Error('Failed to decrypt data - invalid key or corrupted data')
