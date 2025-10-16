@@ -294,6 +294,8 @@ export class SolanaWalletService {
       console.log('=== HANDLING MOBILE WALLET CALLBACK ===')
       console.log('Current URL:', window.location.href)
       console.log('Search params:', window.location.search)
+      console.log('Document referrer:', document.referrer)
+      console.log('Is mobile device:', this.isMobile)
 
       // Check if this is a Phantom callback
       const urlParams = new URLSearchParams(window.location.search)
@@ -301,10 +303,10 @@ export class SolanaWalletService {
 
       console.log('Is Phantom callback:', isPhantomCallback)
 
-      // If no callback parameters, return early
+      // If no callback parameters, return early with no error
       if (!isPhantomCallback && Object.keys(Object.fromEntries(urlParams.entries())).length === 0) {
-        console.log('No callback parameters found')
-        return { success: false, error: 'No wallet connection data found' }
+        console.log('No callback parameters found - this is normal for regular page loads')
+        return { success: false, noCallback: true }
       }
 
       if (isPhantomCallback) {
@@ -621,13 +623,13 @@ export class SolanaWalletService {
           return { success: false, error: `Phantom connection failed: ${errorMessage || error}` }
         }
 
-        console.log('❌ No wallet connection data found')
+        console.log('❌ No wallet connection data found in Phantom callback')
         return { success: false, error: 'No wallet connection data found' }
       }
 
       // If not a Phantom callback, check for other wallet types
-      console.log('❌ No wallet connection data found')
-      return { success: false, error: 'No wallet connection data found' }
+      console.log('❌ Not a Phantom callback - checking for other wallet types')
+      return { success: false, noCallback: true }
     } catch (error) {
       console.error('❌ Error handling mobile wallet callback:', error)
       return { success: false, error: error.message }

@@ -465,17 +465,47 @@ const handleWalletChange = () => {
 }
 
 // Check wallet availability and setup listeners on mount
-onMounted(async () => {
-  // First, check for mobile wallet callback
+// Function to handle mobile wallet callback
+const handleMobileWalletCallback = async () => {
+  console.log('📱 Checking for mobile wallet callback...')
   const mobileCallbackResult = await solanaWalletService.handleMobileWalletCallback()
+
   if (mobileCallbackResult.success) {
     console.log('📱 Mobile wallet callback successful:', mobileCallbackResult.publicKey)
+
+    // Update the wallet service state
+    solanaWalletService.publicKey = mobileCallbackResult.publicKey
+    solanaWalletService.isConnected = true
+
+    // Update app store
     app.setSolanaWallet({
       publicKey: mobileCallbackResult.publicKey,
       isConnected: true
     })
-    showNotification('success', 'Success', mobileCallbackResult.message)
-    return
+
+    // Save wallet state to localStorage for persistence
+    localStorage.setItem('solana_wallet_connected', 'true')
+    localStorage.setItem('solana_wallet_public_key', mobileCallbackResult.publicKey)
+
+    showNotification('success', 'Success', mobileCallbackResult.message || 'Mobile wallet connected successfully!')
+    return true
+  } else if (mobileCallbackResult.noCallback) {
+    console.log('📱 No mobile wallet callback found - this is normal')
+    return false // No callback, continue with normal initialization
+  } else if (mobileCallbackResult.needsReconnection) {
+    console.log('📱 Mobile wallet callback needs reconnection:', mobileCallbackResult.error)
+    // Don't show error notification here, let the user try again
+    return false
+  }
+
+  return false
+}
+
+onMounted(async () => {
+  // First, check for mobile wallet callback
+  const callbackHandled = await handleMobileWalletCallback()
+  if (callbackHandled) {
+    return // If callback was handled successfully, don't proceed with normal initialization
   }
 
   // Check wallet status from user profile
@@ -491,49 +521,12 @@ onMounted(async () => {
 
   // Start periodic wallet state synchronization
   startWalletSync()
-})
 
-// Add visibility change listener to check for mobile wallet callback when returning from app
-onMounted(() => {
+  // Add visibility change listener to check for mobile wallet callback when returning from app
   const handleVisibilityChange = async () => {
     if (document.visibilityState === 'visible') {
       console.log('📱 Page became visible, checking for mobile wallet callback...')
-
-      // Check for mobile wallet callback when returning from Phantom
-      const mobileCallbackResult = await solanaWalletService.handleMobileWalletCallback()
-      if (mobileCallbackResult.success) {
-        console.log('📱 Mobile wallet callback successful on visibility change:', mobileCallbackResult.publicKey)
-
-        // First, update the wallet service state
-        solanaWalletService.publicKey = mobileCallbackResult.publicKey
-        solanaWalletService.isConnected = true
-
-        // Now verify the wallet with the backend API
-        console.log('📱 Verifying mobile wallet with backend on visibility change...')
-        try {
-          const verifyResult = await solanaWalletService.addWalletToAccount()
-          if (verifyResult.success) {
-            console.log('✅ Mobile wallet verified successfully with backend on visibility change')
-
-            app.setSolanaWallet({
-              publicKey: mobileCallbackResult.publicKey,
-              isConnected: true
-            })
-
-            // Save wallet state to localStorage for persistence
-            localStorage.setItem('solana_wallet_connected', 'true')
-            localStorage.setItem('solana_wallet_public_key', mobileCallbackResult.publicKey)
-
-            showNotification('success', 'Success', 'Mobile wallet connected and verified successfully!')
-          } else {
-            console.error('❌ Mobile wallet verification failed on visibility change:', verifyResult.error)
-            showNotification('error', 'Verification Failed', `Wallet verification failed: ${verifyResult.error}`)
-          }
-        } catch (error) {
-          console.error('❌ Error verifying mobile wallet on visibility change:', error)
-          showNotification('error', 'Verification Error', `Error verifying wallet: ${error.message}`)
-        }
-      }
+      await handleMobileWalletCallback()
     }
   }
 
