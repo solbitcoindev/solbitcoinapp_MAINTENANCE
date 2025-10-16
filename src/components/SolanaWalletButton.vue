@@ -468,37 +468,75 @@ const handleWalletChange = () => {
 // Function to handle mobile wallet callback
 const handleMobileWalletCallback = async () => {
   console.log('📱 Checking for mobile wallet callback...')
-  const mobileCallbackResult = await solanaWalletService.handleMobileWalletCallback()
 
-  if (mobileCallbackResult.success) {
-    console.log('📱 Mobile wallet callback successful:', mobileCallbackResult.publicKey)
+  try {
+    const mobileCallbackResult = await solanaWalletService.handleMobileWalletCallback()
 
-    // Update the wallet service state
-    solanaWalletService.publicKey = mobileCallbackResult.publicKey
-    solanaWalletService.isConnected = true
+    if (mobileCallbackResult.success) {
+      console.log('📱 Mobile wallet callback successful:', mobileCallbackResult.publicKey)
 
-    // Update app store
-    app.setSolanaWallet({
-      publicKey: mobileCallbackResult.publicKey,
-      isConnected: true
-    })
+      // Show processing notification
+      showNotification('info', 'Verifying Wallet', 'Verifying your wallet with our servers...')
 
-    // Save wallet state to localStorage for persistence
-    localStorage.setItem('solana_wallet_connected', 'true')
-    localStorage.setItem('solana_wallet_public_key', mobileCallbackResult.publicKey)
+      // Update the wallet service state
+      solanaWalletService.publicKey = mobileCallbackResult.publicKey
+      solanaWalletService.isConnected = true
 
-    showNotification('success', 'Success', mobileCallbackResult.message || 'Mobile wallet connected successfully!')
-    return true
-  } else if (mobileCallbackResult.noCallback) {
-    console.log('📱 No mobile wallet callback found - this is normal')
-    return false // No callback, continue with normal initialization
-  } else if (mobileCallbackResult.needsReconnection) {
-    console.log('📱 Mobile wallet callback needs reconnection:', mobileCallbackResult.error)
-    // Don't show error notification here, let the user try again
+      // Update app store
+      app.setSolanaWallet({
+        publicKey: mobileCallbackResult.publicKey,
+        isConnected: true
+      })
+
+      // Save wallet state to localStorage for persistence
+      localStorage.setItem('solana_wallet_connected', 'true')
+      localStorage.setItem('solana_wallet_public_key', mobileCallbackResult.publicKey)
+      localStorage.setItem('solana_wallet_type', 'Phantom')
+      if (mobileCallbackResult.session) {
+        localStorage.setItem('solana_wallet_session', mobileCallbackResult.session)
+      }
+
+      // Show success notification
+      showNotification('success', 'Wallet Connected!', mobileCallbackResult.message || 'Your Phantom wallet has been connected successfully!')
+
+      // Clean up URL parameters
+      try {
+        const url = new URL(window.location)
+        url.searchParams.delete('phantom_callback')
+        url.searchParams.delete('phantom_encryption_public_key')
+        url.searchParams.delete('nonce')
+        url.searchParams.delete('data')
+        url.searchParams.delete('keypair_fallback')
+        url.searchParams.delete('errorCode')
+        url.searchParams.delete('errorMessage')
+        window.history.replaceState({}, document.title, url.toString())
+        console.log('✅ URL cleaned after successful connection')
+      } catch (urlError) {
+        console.error('❌ Error cleaning URL:', urlError)
+      }
+
+      return true
+
+    } else if (mobileCallbackResult.noCallback) {
+      console.log('📱 No mobile wallet callback found - this is normal')
+      return false // No callback, continue with normal initialization
+
+    } else if (mobileCallbackResult.needsReconnection) {
+      console.log('📱 Mobile wallet callback needs reconnection:', mobileCallbackResult.error)
+      showNotification('warning', 'Connection Expired', 'Please try connecting your wallet again.')
+      return false
+
+    } else {
+      console.log('📱 Mobile wallet callback failed:', mobileCallbackResult.error)
+      showNotification('error', 'Connection Failed', mobileCallbackResult.error || 'Failed to connect wallet')
+      return false
+    }
+
+  } catch (error) {
+    console.error('❌ Error in handleMobileWalletCallback:', error)
+    showNotification('error', 'Connection Error', `Unexpected error: ${error.message}`)
     return false
   }
-
-  return false
 }
 
 onMounted(async () => {
