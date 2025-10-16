@@ -85,6 +85,7 @@ const selectWallet = async (wallet) => {
     })
 
     // Connect to the selected wallet
+    console.log('🚀 CALLING connectMobileWallet for:', wallet.name)
     const result = await solanaWalletService.connectMobileWallet(wallet.name)
     console.log('📱 Connect result:', result)
 
