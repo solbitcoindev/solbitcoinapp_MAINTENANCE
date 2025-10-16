@@ -567,6 +567,7 @@ export class SolanaWalletService {
           console.log('Encrypted data length:', data.length)
           console.log('Nonce length:', nonce.length)
           console.log('Phantom encryption key length:', phantomEncryptionKey.length)
+          console.log('🔑 About to enter decryption try block...')
 
           try {
             // Restore encryption keypair from sessionStorage
@@ -665,6 +666,11 @@ export class SolanaWalletService {
             }
           } catch (decryptError) {
             console.error('❌ Error decrypting Phantom data:', decryptError)
+            console.error('❌ Decrypt error details:', {
+              message: decryptError.message,
+              stack: decryptError.stack,
+              name: decryptError.name
+            })
             console.log('This might indicate:')
             console.log('1. Phantom app version does not support encryption')
             console.log('2. Encryption keypair was lost or corrupted')
