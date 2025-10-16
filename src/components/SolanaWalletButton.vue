@@ -168,6 +168,15 @@ const handleWalletConnect = async () => {
     console.log('=== USER CLICKED CONNECT WALLET ===')
 
     // Check if we're on mobile and show wallet selection modal
+    console.log('🔍 Checking device type:', {
+      isMobile: solanaWalletService.isMobile,
+      userAgent: navigator.userAgent,
+      screenWidth: window.screen?.width,
+      screenHeight: window.screen?.height,
+      innerWidth: window.innerWidth,
+      innerHeight: window.innerHeight
+    })
+    
     if (solanaWalletService.isMobile) {
       console.log('📱 Mobile device detected, showing wallet selection modal')
       showMobileWalletModal.value = true
@@ -276,23 +285,30 @@ const handleWalletConnect = async () => {
 // Handle mobile wallet selection
 const handleMobileWalletSelected = async (result) => {
   console.log('📱 Mobile wallet selected:', result)
+  console.log('📱 Result details:', {
+    success: result.success,
+    publicKey: result.publicKey,
+    wallet: result.wallet,
+    message: result.message,
+    isMobile: result.isMobile
+  })
 
   if (result.success) {
     // If we have a public key, it means the wallet was actually connected
     if (result.publicKey) {
       console.log('📱 Mobile wallet connected with public key:', result.publicKey)
-      
+
       // First, update the wallet service state
       solanaWalletService.publicKey = result.publicKey
       solanaWalletService.isConnected = true
-      
+
       // Now verify the wallet with the backend API
       console.log('📱 Verifying mobile wallet with backend...')
       try {
         const verifyResult = await solanaWalletService.addWalletToAccount()
         if (verifyResult.success) {
           console.log('✅ Mobile wallet verified successfully with backend')
-          
+
           // Update app store with wallet info
           app.setSolanaWallet({
             publicKey: result.publicKey,
@@ -485,27 +501,27 @@ onMounted(() => {
       const mobileCallbackResult = await solanaWalletService.handleMobileWalletCallback()
       if (mobileCallbackResult.success) {
         console.log('📱 Mobile wallet callback successful on visibility change:', mobileCallbackResult.publicKey)
-        
+
         // First, update the wallet service state
         solanaWalletService.publicKey = mobileCallbackResult.publicKey
         solanaWalletService.isConnected = true
-        
+
         // Now verify the wallet with the backend API
         console.log('📱 Verifying mobile wallet with backend on visibility change...')
         try {
           const verifyResult = await solanaWalletService.addWalletToAccount()
           if (verifyResult.success) {
             console.log('✅ Mobile wallet verified successfully with backend on visibility change')
-            
+
             app.setSolanaWallet({
               publicKey: mobileCallbackResult.publicKey,
               isConnected: true
             })
-            
+
             // Save wallet state to localStorage for persistence
             localStorage.setItem('solana_wallet_connected', 'true')
             localStorage.setItem('solana_wallet_public_key', mobileCallbackResult.publicKey)
-            
+
             showNotification('success', 'Success', 'Mobile wallet connected and verified successfully!')
           } else {
             console.error('❌ Mobile wallet verification failed on visibility change:', verifyResult.error)

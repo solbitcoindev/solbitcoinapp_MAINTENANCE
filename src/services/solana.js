@@ -650,6 +650,7 @@ export class SolanaWalletService {
         // Handle unencrypted callback (fallback for older Phantom versions)
         if (publicKey) {
           console.log('⚠️ Handling unencrypted Phantom callback (fallback)')
+          console.log('📱 Unencrypted callback data:', { publicKey, session: !!session, signature: !!signature })
           return await this.handleUnencryptedCallback(publicKey, session, signature)
         }
 

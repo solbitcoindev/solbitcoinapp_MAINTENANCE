@@ -77,9 +77,16 @@ const closeModal = () => {
 const selectWallet = async (wallet) => {
   try {
     console.log('Selected wallet:', wallet.name)
+    console.log('📱 Wallet details:', {
+      name: wallet.name,
+      deepLink: wallet.deepLink,
+      appStore: wallet.appStore,
+      playStore: wallet.playStore
+    })
 
     // Connect to the selected wallet
     const result = await solanaWalletService.connectMobileWallet(wallet.name)
+    console.log('📱 Connect result:', result)
 
     if (result.success) {
       console.log('📱 Mobile wallet connection initiated, showing instructions...')
@@ -97,7 +104,7 @@ const selectWallet = async (wallet) => {
         if (callbackResult.success) {
           console.log('📱 Mobile wallet connected successfully!')
           clearInterval(checkConnection)
-          
+
           // Update the result with the actual connection data
           const finalResult = {
             ...result,
@@ -105,12 +112,13 @@ const selectWallet = async (wallet) => {
             wallet: callbackResult.wallet,
             message: callbackResult.message
           }
-          
+
+          console.log('📱 Final result with publicKey:', finalResult)
           emit('wallet-selected', finalResult)
           closeModal()
         }
       }, 2000) // Check every 2 seconds
-      
+
       // Clear interval after 60 seconds to avoid infinite checking
       setTimeout(() => {
         clearInterval(checkConnection)
