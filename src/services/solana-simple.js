@@ -288,7 +288,13 @@ export class SolanaWalletService {
 
         // Add a small delay to ensure logs are visible
         setTimeout(() => {
-      window.location.href = deepLinkUrl
+          console.log('🚀 Attempting to redirect to Phantom...')
+          try {
+            window.location.href = deepLinkUrl
+            console.log('✅ Redirect initiated successfully')
+          } catch (error) {
+            console.error('❌ Error during redirect:', error)
+          }
         }, 100)
 
       const result = {
