@@ -133,18 +133,49 @@ export class SolanaWalletService {
       userAgent: navigator.userAgent,
       hasPhantomProvider: hasPhantomProvider,
       windowPhantom: !!window.phantom,
-      windowSolana: !!window.solana
+      windowSolana: !!window.solana,
+      screenWidth: window.screen?.width,
+      screenHeight: window.screen?.height,
+      innerWidth: window.innerWidth,
+      innerHeight: window.innerHeight
     })
 
-    // If Phantom provider is available, don't treat as mobile for connection purposes
+    // Check if it's a mobile device based on user agent and screen size
+    const userAgent = navigator.userAgent || navigator.vendor || window.opera
+    const isMobileUserAgent = /android|iphone|ipad|ipod|blackberry|iemobile|opera mini/i.test(userAgent.toLowerCase())
+
+    // Check screen size (mobile devices typically have smaller screens)
+    const isMobileScreen = window.screen && (window.screen.width <= 768 || window.screen.height <= 768)
+
+    // Check viewport size
+    const isMobileViewport = window.innerWidth <= 768 || window.innerHeight <= 768
+
+    const isMobile = isMobileUserAgent || isMobileScreen || isMobileViewport
+
+    console.log('Mobile detection results:', {
+      isMobileUserAgent,
+      isMobileScreen,
+      isMobileViewport,
+      isMobile,
+      hasPhantomProvider
+    })
+
+    // If it's a mobile device, always use mobile connection method
+    // even if Phantom provider is available (it might be from browser extension)
+    if (isMobile) {
+      console.log('Mobile device detected, using mobile connection method')
+      return true
+    }
+
+    // If Phantom provider is available on desktop, use desktop method
     if (hasPhantomProvider) {
-      console.log('Phantom provider detected, using desktop connection method')
+      console.log('Desktop with Phantom provider detected, using desktop connection method')
       return false
     }
 
-    // Otherwise, check if it's a mobile device
-    const userAgent = navigator.userAgent || navigator.vendor || window.opera
-    return /android|iphone|ipad|ipod|blackberry|iemobile|opera mini/i.test(userAgent.toLowerCase())
+    // Default to mobile if uncertain (better to show wallet selection modal)
+    console.log('Uncertain device type, defaulting to mobile connection method')
+    return true
   }
 
   // Wait for Phantom wallet to be available
@@ -466,6 +497,12 @@ export class SolanaWalletService {
       const isPhantomCallback = urlParams.get('phantom_callback') === 'true'
 
       console.log('Is Phantom callback:', isPhantomCallback)
+
+      // If no callback parameters, return early
+      if (!isPhantomCallback && Object.keys(Object.fromEntries(urlParams.entries())).length === 0) {
+        console.log('No callback parameters found')
+        return { success: false, error: 'No wallet connection data found' }
+      }
 
       if (isPhantomCallback) {
         console.log('Phantom callback detected')

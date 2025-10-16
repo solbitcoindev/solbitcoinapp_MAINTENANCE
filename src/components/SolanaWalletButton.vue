@@ -437,6 +437,37 @@ onMounted(async () => {
   startWalletSync()
 })
 
+// Add visibility change listener to check for mobile wallet callback when returning from app
+onMounted(() => {
+  const handleVisibilityChange = async () => {
+    if (document.visibilityState === 'visible') {
+      console.log('📱 Page became visible, checking for mobile wallet callback...')
+
+      // Check for mobile wallet callback when returning from Phantom
+      const mobileCallbackResult = await solanaWalletService.handleMobileWalletCallback()
+      if (mobileCallbackResult.success) {
+        console.log('📱 Mobile wallet callback successful on visibility change:', mobileCallbackResult.publicKey)
+        app.setSolanaWallet({
+          publicKey: mobileCallbackResult.publicKey,
+          isConnected: true
+        })
+        showNotification('success', 'Success', mobileCallbackResult.message)
+      }
+    }
+  }
+
+  document.addEventListener('visibilitychange', handleVisibilityChange)
+
+  // Also check on focus (for some mobile browsers)
+  window.addEventListener('focus', handleVisibilityChange)
+
+  // Cleanup
+  onUnmounted(() => {
+    document.removeEventListener('visibilitychange', handleVisibilityChange)
+    window.removeEventListener('focus', handleVisibilityChange)
+  })
+})
+
 // Watch for changes in user profile ton_wallet
 watch(() => app.user?.ton_wallet, (newTonWallet, oldTonWallet) => {
   console.log('🔄 User profile ton_wallet changed:', { old: oldTonWallet, new: newTonWallet })

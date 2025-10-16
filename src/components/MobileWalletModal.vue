@@ -82,13 +82,39 @@ const selectWallet = async (wallet) => {
     const result = await solanaWalletService.connectMobileWallet(wallet.name)
 
     if (result.success) {
+      console.log('📱 Mobile wallet connection initiated, showing instructions...')
+
+      // Show instructions to user
       emit('wallet-selected', result)
-      closeModal()
+
+      // Don't close modal immediately - let user see the instructions
+      // The modal will be closed when the wallet is actually connected
+
+      // Set up a periodic check for wallet connection
+      const checkConnection = setInterval(async () => {
+        console.log('📱 Checking for mobile wallet callback...')
+        const callbackResult = await solanaWalletService.handleMobileWalletCallback()
+        if (callbackResult.success) {
+          console.log('📱 Mobile wallet connected successfully!')
+          clearInterval(checkConnection)
+          emit('wallet-selected', callbackResult)
+          closeModal()
+        }
+      }, 2000) // Check every 2 seconds
+
+      // Clear interval after 60 seconds to avoid infinite checking
+      setTimeout(() => {
+        clearInterval(checkConnection)
+        console.log('📱 Stopped checking for mobile wallet connection')
+      }, 60000)
+
     } else {
       console.error('Failed to connect to wallet:', result.error)
+      emit('wallet-selected', result)
     }
   } catch (error) {
     console.error('Error selecting wallet:', error)
+    emit('wallet-selected', { success: false, error: error.message })
   }
 }
 

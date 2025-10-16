@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mobile Wallet Fix Test</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 600px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #1a1a1a;
+            color: white;
+        }
+        .test-section {
+            margin: 20px 0;
+            padding: 15px;
+            border: 1px solid #333;
+            border-radius: 8px;
+            background-color: #2a2a2a;
+        }
+        button {
+            background-color: #14F195;
+            color: black;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 5px;
+            cursor: pointer;
+            margin: 5px;
+            font-weight: bold;
+        }
+        button:hover {
+            background-color: #12d085;
+        }
+        .log {
+            background-color: #000;
+            color: #0f0;
+            padding: 10px;
+            border-radius: 5px;
+            font-family: monospace;
+            font-size: 12px;
+            max-height: 300px;
+            overflow-y: auto;
+            white-space: pre-wrap;
+        }
+        .status {
+            padding: 10px;
+            border-radius: 5px;
+            margin: 10px 0;
+        }
+        .success { background-color: #0a4a0a; border: 1px solid #0f0; }
+        .error { background-color: #4a0a0a; border: 1px solid #f00; }
+        .info { background-color: #0a0a4a; border: 1px solid #00f; }
+    </style>
+</head>
+<body>
+    <h1>Mobile Wallet Fix Test</h1>
+    
+    <div class="test-section">
+        <h3>Device Detection Test</h3>
+        <div id="device-info"></div>
+        <button onclick="testDeviceDetection()">Test Device Detection</button>
+    </div>
+
+    <div class="test-section">
+        <h3>Visibility Change Test</h3>
+        <div id="visibility-status"></div>
+        <button onclick="testVisibilityChange()">Test Visibility Change</button>
+    </div>
+
+    <div class="test-section">
+        <h3>Callback Simulation Test</h3>
+        <div id="callback-status"></div>
+        <button onclick="simulateCallback()">Simulate Phantom Callback</button>
+    </div>
+
+    <div class="test-section">
+        <h3>Console Log</h3>
+        <div id="console-log" class="log"></div>
+        <button onclick="clearLog()">Clear Log</button>
+    </div>
+
+    <script>
+        // Mock the solanaWalletService for testing
+        class MockSolanaWalletService {
+            constructor() {
+                this.isMobile = this.detectMobile();
+                this.callbackHandled = false;
+            }
+
+            detectMobile() {
+                const userAgent = navigator.userAgent || navigator.vendor || window.opera;
+                const isMobileUserAgent = /android|iphone|ipad|ipod|blackberry|iemobile|opera mini/i.test(userAgent.toLowerCase());
+                const isMobileScreen = window.screen && (window.screen.width <= 768 || window.screen.height <= 768);
+                const isMobileViewport = window.innerWidth <= 768 || window.innerHeight <= 768;
+                const isMobile = isMobileUserAgent || isMobileScreen || isMobileViewport;
+                
+                return isMobile;
+            }
+
+            async handleMobileWalletCallback() {
+                console.log('=== HANDLING MOBILE WALLET CALLBACK ===');
+                console.log('Current URL:', window.location.href);
+                console.log('Search params:', window.location.search);
+
+                const urlParams = new URLSearchParams(window.location.search);
+                const isPhantomCallback = urlParams.get('phantom_callback') === 'true';
+
+                console.log('Is Phantom callback:', isPhantomCallback);
+                
+                if (!isPhantomCallback && Object.keys(Object.fromEntries(urlParams.entries())).length === 0) {
+                    console.log('No callback parameters found');
+                    return { success: false, error: 'No wallet connection data found' };
+                }
+
+                if (isPhantomCallback) {
+                    const publicKey = urlParams.get('publicKey');
+                    const signature = urlParams.get('signature');
+                    const session = urlParams.get('session');
+
+                    if (publicKey) {
+                        console.log('✅ Phantom callback successful:', publicKey);
+                        return {
+                            success: true,
+                            publicKey: publicKey,
+                            wallet: 'Phantom',
+                            message: 'Phantom wallet connected successfully!'
+                        };
+                    }
+                }
+
+                return { success: false, error: 'No wallet connection data found' };
+            }
+        }
+
+        const walletService = new MockSolanaWalletService();
+
+        function log(message) {
+            const logElement = document.getElementById('console-log');
+            const timestamp = new Date().toLocaleTimeString();
+            logElement.textContent += `[${timestamp}] ${message}\n`;
+            logElement.scrollTop = logElement.scrollHeight;
+            console.log(message);
+        }
+
+        function clearLog() {
+            document.getElementById('console-log').textContent = '';
+        }
+
+        function testDeviceDetection() {
+            const deviceInfo = document.getElementById('device-info');
+            const isMobile = walletService.detectMobile();
+            
+            deviceInfo.innerHTML = `
+                <div class="status ${isMobile ? 'info' : 'success'}">
+                    <strong>Device Type:</strong> ${isMobile ? 'Mobile' : 'Desktop'}<br>
+                    <strong>User Agent:</strong> ${navigator.userAgent}<br>
+                    <strong>Screen Size:</strong> ${screen.width}x${screen.height}<br>
+                    <strong>Viewport:</strong> ${window.innerWidth}x${window.innerHeight}<br>
+                    <strong>Mobile Detection:</strong> ${isMobile ? 'YES' : 'NO'}
+                </div>
+            `;
+            
+            log(`Device detection test: ${isMobile ? 'Mobile' : 'Desktop'} device detected`);
+        }
+
+        function testVisibilityChange() {
+            const visibilityStatus = document.getElementById('visibility-status');
+            
+            visibilityStatus.innerHTML = `
+                <div class="status info">
+                    <strong>Visibility Change Test</strong><br>
+                    <strong>Current State:</strong> ${document.visibilityState}<br>
+                    <strong>Instructions:</strong> Switch to another tab/app and come back to test visibility change detection
+                </div>
+            `;
+            
+            log('Setting up visibility change listener...');
+            
+            const handleVisibilityChange = async () => {
+                if (document.visibilityState === 'visible') {
+                    log('📱 Page became visible, checking for mobile wallet callback...');
+                    
+                    const callbackResult = await walletService.handleMobileWalletCallback();
+                    if (callbackResult.success) {
+                        log('📱 Mobile wallet callback successful on visibility change: ' + callbackResult.publicKey);
+                        visibilityStatus.innerHTML = `
+                            <div class="status success">
+                                <strong>✅ Visibility Change Test Passed</strong><br>
+                                <strong>Callback Result:</strong> ${JSON.stringify(callbackResult)}
+                            </div>
+                        `;
+                    } else {
+                        log('📱 No callback data found on visibility change');
+                    }
+                }
+            };
+
+            document.addEventListener('visibilitychange', handleVisibilityChange);
+            window.addEventListener('focus', handleVisibilityChange);
+            
+            log('✅ Visibility change listener set up');
+        }
+
+        function simulateCallback() {
+            const callbackStatus = document.getElementById('callback-status');
+            
+            log('=== Simulating Phantom Callback ===');
+            
+            // Simulate adding callback parameters to URL
+            const currentUrl = new URL(window.location);
+            currentUrl.searchParams.set('phantom_callback', 'true');
+            currentUrl.searchParams.set('publicKey', 'BSFtCudCd4pR4LSFqWPjbtXPKSNVbGkc35gRNdnqjMCU');
+            currentUrl.searchParams.set('signature', 'test_signature');
+            currentUrl.searchParams.set('session', 'test_session');
+            
+            log('Simulated URL: ' + currentUrl.toString());
+            
+            // Update the URL without reloading
+            window.history.pushState({}, '', currentUrl.toString());
+            
+            // Now test the callback handling
+            walletService.handleMobileWalletCallback().then(result => {
+                if (result.success) {
+                    callbackStatus.innerHTML = `
+                        <div class="status success">
+                            <strong>✅ Callback Simulation Successful</strong><br>
+                            <strong>Public Key:</strong> ${result.publicKey}<br>
+                            <strong>Wallet:</strong> ${result.wallet}<br>
+                            <strong>Message:</strong> ${result.message}
+                        </div>
+                    `;
+                    log('✅ Callback simulation successful: ' + JSON.stringify(result));
+                } else {
+                    callbackStatus.innerHTML = `
+                        <div class="status error">
+                            <strong>❌ Callback Simulation Failed</strong><br>
+                            <strong>Error:</strong> ${result.error}
+                        </div>
+                    `;
+                    log('❌ Callback simulation failed: ' + result.error);
+                }
+            });
+        }
+
+        // Auto-run device detection on page load
+        window.addEventListener('load', () => {
+            testDeviceDetection();
+            testVisibilityChange();
+        });
+    </script>
+</body>
+</html>
