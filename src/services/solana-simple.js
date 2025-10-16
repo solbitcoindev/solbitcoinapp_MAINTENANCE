@@ -246,12 +246,14 @@ export class SolanaWalletService {
           cluster: 'mainnet-beta'
         })
 
-        // Store encryption keypair in sessionStorage for callback handling
+        // Store encryption keypair in both sessionStorage and localStorage for callback handling
         const keypairData = {
           publicKey: Array.from(this.encryptionKeyPair.publicKey),
-          secretKey: Array.from(this.encryptionKeyPair.secretKey)
+          secretKey: Array.from(this.encryptionKeyPair.secretKey),
+          timestamp: Date.now()
         }
         sessionStorage.setItem('phantom_encryption_keypair', JSON.stringify(keypairData))
+        localStorage.setItem('phantom_encryption_keypair', JSON.stringify(keypairData))
 
         console.log('🔑 Storing keypair in sessionStorage:', {
           publicKeyLength: keypairData.publicKey.length,
@@ -332,6 +334,14 @@ export class SolanaWalletService {
           data: data ? 'Present' : 'Not found'
         })
 
+        // Debug storage state
+        console.log('Storage state check:', {
+          sessionStorageKeypair: !!sessionStorage.getItem('phantom_encryption_keypair'),
+          localStorageKeypair: !!localStorage.getItem('phantom_encryption_keypair'),
+          sessionStorageKeys: Object.keys(sessionStorage),
+          localStorageKeys: Object.keys(localStorage).filter(key => key.includes('phantom'))
+        })
+
         // If we have encrypted data, we need to decrypt it
         if (data && nonce && phantomEncryptionKey) {
           console.log('Phantom returned encrypted data - decrypting with proper encryption')
@@ -340,17 +350,36 @@ export class SolanaWalletService {
           console.log('Phantom encryption key length:', phantomEncryptionKey.length)
 
           try {
-            // Restore encryption keypair from sessionStorage
-            const storedKeypair = sessionStorage.getItem('phantom_encryption_keypair')
+            // Restore encryption keypair from sessionStorage or localStorage
+            let storedKeypair = sessionStorage.getItem('phantom_encryption_keypair')
             if (!storedKeypair) {
-              throw new Error('No encryption keypair found in sessionStorage')
+              console.log('⚠️ Keypair not found in sessionStorage, trying localStorage...')
+              storedKeypair = localStorage.getItem('phantom_encryption_keypair')
+            }
+
+            if (!storedKeypair) {
+              throw new Error('No encryption keypair found in sessionStorage or localStorage')
             }
 
             const keypairData = JSON.parse(storedKeypair)
-            console.log('🔑 Restoring keypair from sessionStorage:', {
+
+            // Check if keypair is not too old (10 minutes max)
+            const now = Date.now()
+            const keypairAge = now - (keypairData.timestamp || 0)
+            if (keypairAge > 10 * 60 * 1000) { // 10 minutes
+              console.log('⚠️ Keypair is too old, clearing and regenerating...')
+              sessionStorage.removeItem('phantom_encryption_keypair')
+              localStorage.removeItem('phantom_encryption_keypair')
+              throw new Error('Encryption keypair expired, please try connecting again')
+            }
+
+            console.log('🔑 Restoring keypair from storage:', {
               keypairDataExists: !!keypairData,
               publicKeyLength: keypairData?.publicKey?.length,
-              secretKeyLength: keypairData?.secretKey?.length
+              secretKeyLength: keypairData?.secretKey?.length,
+              timestamp: keypairData?.timestamp,
+              age: Math.round(keypairAge / 1000) + 's',
+              source: storedKeypair === sessionStorage.getItem('phantom_encryption_keypair') ? 'sessionStorage' : 'localStorage'
             })
 
             this.encryptionKeyPair = {
@@ -400,8 +429,9 @@ export class SolanaWalletService {
                   url.searchParams.delete('errorMessage')
                   window.history.replaceState({}, document.title, url.toString())
 
-                  // Clear encryption keypair from sessionStorage
+                  // Clear encryption keypair from both storages
                   sessionStorage.removeItem('phantom_encryption_keypair')
+                  localStorage.removeItem('phantom_encryption_keypair')
 
                   return {
                     success: true,
@@ -416,6 +446,7 @@ export class SolanaWalletService {
                   this.publicKey = null
                   this.isConnected = false
                   sessionStorage.removeItem('phantom_encryption_keypair')
+                  localStorage.removeItem('phantom_encryption_keypair')
                   return { success: false, error: verifyResult.error }
                 }
               } catch (verifyError) {
@@ -424,11 +455,13 @@ export class SolanaWalletService {
                 this.publicKey = null
                 this.isConnected = false
                 sessionStorage.removeItem('phantom_encryption_keypair')
+                localStorage.removeItem('phantom_encryption_keypair')
                 return { success: false, error: verifyError.message }
               }
             } else {
               console.error('❌ No public_key found in decrypted data')
               sessionStorage.removeItem('phantom_encryption_keypair')
+              localStorage.removeItem('phantom_encryption_keypair')
               return { success: false, error: 'No public key found in Phantom response' }
             }
           } catch (decryptError) {
@@ -441,6 +474,7 @@ export class SolanaWalletService {
 
             // Clear encryption keypair on error
             sessionStorage.removeItem('phantom_encryption_keypair')
+            localStorage.removeItem('phantom_encryption_keypair')
 
             // Try fallback method - check if we have unencrypted data
             if (publicKey) {
