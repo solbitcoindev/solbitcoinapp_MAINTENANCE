@@ -215,6 +215,7 @@ export class SolanaWalletService {
 
       // Create deep link URL for dApp connection
       let deepLinkUrl
+      let redirectUrl = ''
 
       if (walletName.toLowerCase() === 'phantom') {
         // Use official Phantom deep link format according to documentation
@@ -273,28 +274,36 @@ export class SolanaWalletService {
         })
       } else if (walletName.toLowerCase() === 'solflare') {
         // Use solflare:// protocol with dApp connection format
-        deepLinkUrl = `solflare://v1/connect?redirect_link=${encodeURIComponent(window.location.href)}`
+        redirectUrl = window.location.href
+        deepLinkUrl = `solflare://v1/connect?redirect_link=${encodeURIComponent(redirectUrl)}`
       } else {
         throw new Error(`Unsupported wallet: ${walletName}`)
       }
 
       // Try to open the deep link
       console.log('Opening deep link:', deepLinkUrl)
+      if (redirectUrl) {
         console.log('🔗 Deep link will redirect to:', redirectUrl)
+      }
 
         // Add a small delay to ensure logs are visible
         setTimeout(() => {
       window.location.href = deepLinkUrl
         }, 100)
 
-      return {
+      const result = {
         success: true,
         message: `Opening ${walletName} app...`,
         wallet: walletName,
-          isMobile: true,
-          deepLinkUrl: deepLinkUrl,
-          redirectUrl: redirectUrl
+        isMobile: true,
+        deepLinkUrl: deepLinkUrl
       }
+
+      if (redirectUrl) {
+        result.redirectUrl = redirectUrl
+      }
+
+      return result
     } catch (error) {
       console.error('Error connecting to mobile wallet:', error)
       return { success: false, error: error.message }
