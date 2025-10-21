@@ -594,7 +594,7 @@ export function usePhantomWallet() {
       connected: connected.value,
       loading: loading.value
     });
-    
+
     try {
       if (!publicKey.value) {
         throw new Error('No public key available for verification');
@@ -699,7 +699,7 @@ export function usePhantomWallet() {
           // This must match the server-side fallback detection logic exactly
           const fallbackSignature = new Uint8Array(64);
           const publicKeyStr = publicKey.value;
-          
+
           // Fill the 64-byte array with deterministic data
           // This matches the server-side fallback detection logic:
           // expected_byte = (ord(public_key_b58[i % len(public_key_b58)]) + (int(time.time()) % 256) + i) % 256
@@ -896,9 +896,43 @@ export function usePhantomWallet() {
 
   async function disconnect() {
     try {
+      console.log('🔌 Disconnecting wallet...');
+
+      // First, try to disconnect from backend API
+      try {
+        console.log('📤 Sending disconnect request to backend...');
+        const authToken = localStorage.getItem('auth_token');
+        if (authToken) {
+          const baseURL = host.defaults.baseURL;
+          const response = await fetch(`${baseURL}delete-ton-wallet/`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': `Bearer ${authToken}`
+            }
+          });
+
+          if (response.ok) {
+            const result = await response.json();
+            console.log('✅ Backend disconnect successful:', result);
+          } else {
+            console.warn('⚠️ Backend disconnect failed:', response.status, await response.text());
+          }
+        } else {
+          console.log('ℹ️ No auth token found, skipping backend disconnect');
+        }
+      } catch (backendError) {
+        console.warn('⚠️ Backend disconnect failed:', backendError);
+        // Continue with local disconnect even if backend fails
+      }
+
+      // Disconnect from Phantom wallet
       if (window.solana && window.solana.disconnect) {
         await window.solana.disconnect();
+        console.log('✅ Disconnected from Phantom wallet');
       }
+
+      // Clear local state
       connected.value = false;
       publicKey.value = null;
       clearPending();
@@ -915,7 +949,10 @@ export function usePhantomWallet() {
       sessionStorage.removeItem('phantom_encryption_keypair');
       sessionStorage.removeItem('phantom_callback_processed');
       localStorage.removeItem('phantom_encryption_keypair');
+
+      console.log('✅ Wallet disconnected successfully');
     } catch (e: any) {
+      console.error('❌ Error disconnecting wallet:', e);
       error.value = e.message || String(e);
     }
   }
