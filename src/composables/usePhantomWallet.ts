@@ -1,0 +1,544 @@
+import { ref, onMounted } from "vue";
+import bs58 from 'bs58';
+import nacl from 'tweetnacl';
+import { host } from '../../axios.config';
+import router from '@/router';
+
+export type PhantomProvider = {
+  isPhantom?: boolean;
+  publicKey?: { toString(): string };
+  connect?: (opts?: any) => Promise<any>;
+  disconnect?: () => Promise<any>;
+  signMessage?: (message: Uint8Array, encoding?: "utf8") => Promise<{ signature: Uint8Array }>;
+};
+
+declare global {
+  interface Window {
+    solana?: PhantomProvider;
+  }
+}
+
+const PENDING_KEY = "phantom_connect_pending";
+const PENDING_META = "phantom_connect_meta";
+
+export function usePhantomWallet() {
+  const connected = ref(false);
+  const publicKey = ref<string | null>(null);
+  const loading = ref(false);
+  const error = ref<string | null>(null);
+  const encryptionKeyPair = ref<{ publicKey: Uint8Array; secretKey: Uint8Array } | null>(null);
+
+  function isMobile() {
+    return /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+  }
+
+  function isInAppBrowser() {
+    return /FBAN|FBAV|Instagram|Telegram|Line|Messenger/i.test(navigator.userAgent);
+  }
+
+  function buildPhantomDeepLink(redirectUrl: string) {
+    const base = "https://phantom.app/ul/v1/connect";
+    const params = new URLSearchParams({
+      app_url: location.origin,
+      redirect_link: redirectUrl,
+    });
+    return `${base}?${params.toString()}`;
+  }
+
+  async function waitForProvider(timeoutMs = 7000, pollInterval = 300): Promise<PhantomProvider | null> {
+    const start = Date.now();
+    if (window.solana && (window.solana.isPhantom || window.solana.publicKey)) return window.solana;
+
+    return new Promise((resolve) => {
+      const t = setInterval(() => {
+        if (window.solana) {
+          clearInterval(t);
+          resolve(window.solana);
+        } else if (Date.now() - start > timeoutMs) {
+          clearInterval(t);
+          resolve(null);
+        }
+      }, pollInterval);
+    });
+  }
+
+  function markPending(meta: Record<string, any>) {
+    localStorage.setItem(PENDING_KEY, "1");
+    localStorage.setItem(PENDING_META, JSON.stringify(meta || {}));
+  }
+
+  function clearPending() {
+    localStorage.removeItem(PENDING_KEY);
+    localStorage.removeItem(PENDING_META);
+  }
+
+  function getPendingMeta(): Record<string, any> | null {
+    const raw = localStorage.getItem(PENDING_META);
+    if (!raw) return null;
+    try {
+      return JSON.parse(raw);
+    } catch {
+      return null;
+    }
+  }
+
+  // Generate x25519 keypair for encryption
+  function generateEncryptionKeyPair() {
+    try {
+      console.log('Generating x25519 keypair for Phantom encryption...');
+      const keypair = nacl.box.keyPair();
+      encryptionKeyPair.value = keypair;
+      console.log('✅ Encryption keypair generated');
+      return keypair;
+    } catch (error) {
+      console.error('❌ Error generating encryption keypair:', error);
+      throw error;
+    }
+  }
+
+  // Create shared secret using Diffie-Hellman
+  function createSharedSecret(phantomPublicKey: string) {
+    try {
+      console.log('🔑 Creating shared secret with Phantom public key...');
+
+      if (!encryptionKeyPair.value) {
+        throw new Error('No encryption keypair available');
+      }
+
+      // Convert base58 phantom public key to Uint8Array
+      const phantomPublicKeyBytes = new Uint8Array(bs58.decode(phantomPublicKey));
+
+      // Create shared secret using nacl.box.before for X25519 key exchange
+      const sharedSecret = nacl.box.before(phantomPublicKeyBytes, encryptionKeyPair.value.secretKey);
+      console.log('✅ Shared secret created, length:', sharedSecret.length);
+      return sharedSecret;
+    } catch (error) {
+      console.error('❌ Error creating shared secret:', error);
+      throw error;
+    }
+  }
+
+  // Decrypt data using shared secret
+  function decryptData(encryptedData: string, nonce: string, sharedSecret: Uint8Array) {
+    try {
+      console.log('🔓 Decrypting Phantom data...');
+
+      // Convert base58 strings to Uint8Array
+      const encryptedBytes = new Uint8Array(bs58.decode(encryptedData));
+      const nonceBytes = new Uint8Array(bs58.decode(nonce));
+
+      // Decrypt using nacl.box.open.after for X25519 encryption
+      const decryptedBytes = nacl.box.open.after(encryptedBytes, nonceBytes, sharedSecret);
+
+      if (!decryptedBytes) {
+        throw new Error('Failed to decrypt data - invalid key or corrupted data');
+      }
+
+      console.log('✅ Data decrypted successfully, length:', decryptedBytes.length);
+
+      // Convert decrypted bytes to JSON string
+      const jsonString = new TextDecoder().decode(decryptedBytes);
+      const decryptedData = JSON.parse(jsonString);
+
+      console.log('✅ Decrypted data parsed successfully:', decryptedData);
+      return decryptedData;
+    } catch (error) {
+      console.error('❌ Error decrypting data:', error);
+      throw error;
+    }
+  }
+
+  async function connectAndSignThenVerify() {
+    loading.value = true;
+    error.value = null;
+
+    try {
+      // 1) Fetch nonce from backend
+      const authToken = localStorage.getItem('auth_token');
+      if (!authToken) {
+        throw new Error('User must be logged in to connect wallet');
+      }
+
+      const baseURL = host.defaults.baseURL;
+      const challengeRes = await fetch(`${baseURL}solana-challenge/`, {
+        headers: { 'Authorization': `Bearer ${authToken}` }
+      });
+
+      if (!challengeRes.ok) {
+        throw new Error("Failed to get nonce from backend");
+      }
+
+      const { nonce } = await challengeRes.json();
+
+      // 2) Ensure provider
+      const provider = window.solana;
+      if (!provider) throw new Error("window.solana is not available");
+
+      // If not connected yet, request connect
+      if (provider.connect) {
+        try {
+          await provider.connect();
+        } catch (e: any) {
+          throw new Error("User cancelled connect or connection failed: " + e.message);
+        }
+      }
+
+      if (!provider.publicKey) throw new Error("Provider connected but publicKey is missing");
+
+      const pk = provider.publicKey.toString();
+      publicKey.value = pk;
+
+      // Build challenge the same way server expects
+      const challenge = `Login to tbtc\nPublicKey: ${pk}\nNonce: ${nonce}\nTimestamp: ${Date.now()}`;
+      const encoded = new TextEncoder().encode(challenge);
+
+      // Sign message
+      if (!provider.signMessage) throw new Error("Provider does not support signMessage");
+      const signed = await provider.signMessage(encoded, "utf8");
+
+      // Encode signature to base58
+      const signatureBase58 = bs58.encode(signed.signature);
+
+      // Step 3: send to backend verify endpoint (correct endpoint according to backend code)
+      const verifyRes = await fetch(`${baseURL}add-solana-wallet/`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          'Authorization': `Bearer ${authToken}`
+        },
+        body: JSON.stringify({
+          publicKey: pk,
+          signatureBase58,
+          challenge,
+          nonce,
+        }),
+      });
+
+      const result = await verifyRes.json();
+      if (!verifyRes.ok) {
+        throw new Error(result?.error || result?.message || "Verification failed");
+      }
+
+      connected.value = true;
+      loading.value = false;
+      clearPending();
+
+      // Save to localStorage
+      localStorage.setItem('solana_wallet_connected', 'true');
+      localStorage.setItem('solana_wallet_public_key', pk);
+
+      return result;
+    } catch (err: any) {
+      loading.value = false;
+      error.value = err?.message || String(err);
+      throw err;
+    }
+  }
+
+  /**
+   * Main connect entrypoint - to be called from UI
+   */
+  async function connectPhantom() {
+    error.value = null;
+    loading.value = true;
+
+    // Prevent multiple parallel attempts
+    if (localStorage.getItem(PENDING_KEY)) {
+      loading.value = false;
+      error.value = "Connection already in progress. Please check your browser or return from Phantom.";
+      return;
+    }
+
+    // If provider exists and isPhantom -> connect directly
+    if (window.solana && window.solana.isPhantom) {
+      try {
+        await connectAndSignThenVerify();
+        return;
+      } catch (err) {
+        loading.value = false;
+        throw err;
+      }
+    }
+
+    // Mobile flow: use deep link/universal link
+    if (isMobile()) {
+      // Prevent redirect loops: store meta with timestamp
+      const meta = { ts: Date.now(), origin: location.origin };
+      markPending(meta);
+
+      // Generate encryption keypair for mobile connection
+      generateEncryptionKeyPair();
+
+      // Convert public key to base58 for Phantom
+      const dappEncryptionKey = bs58.encode(encryptionKeyPair.value!.publicKey);
+
+      // Prepare keypair data for storage
+      const keypairData = {
+        publicKey: Array.from(encryptionKeyPair.value!.publicKey),
+        secretKey: Array.from(encryptionKeyPair.value!.secretKey),
+        timestamp: Date.now()
+      };
+
+      // Store encryption keypair in both sessionStorage and localStorage
+      sessionStorage.setItem('phantom_encryption_keypair', JSON.stringify(keypairData));
+      localStorage.setItem('phantom_encryption_keypair', JSON.stringify(keypairData));
+
+      // Build redirect URL with callback parameter
+      const redirectPath = "/callback";
+      const callbackUrl = `${location.origin}${redirectPath}`;
+
+      // Create deeplink URL with encryption key according to Phantom documentation
+      const params = new URLSearchParams({
+        app_url: location.origin,
+        dapp_encryption_public_key: dappEncryptionKey,
+        redirect_link: callbackUrl,
+        cluster: 'mainnet-beta'
+      });
+
+      const deepLink = `https://phantom.app/ul/v1/connect?${params.toString()}`;
+
+      console.log('🔗 Mobile deeplink URL:', deepLink);
+      console.log('🔗 Redirect URL:', callbackUrl);
+
+      // If in-app browser likely to block deep links, open in new tab
+      if (isInAppBrowser()) {
+        const opened = window.open(deepLink, "_blank");
+        if (!opened) {
+          window.location.href = deepLink;
+        }
+      } else {
+        window.location.href = deepLink;
+      }
+
+      return;
+    }
+
+    // Fallback: no provider & not mobile
+    loading.value = false;
+    error.value = "Phantom not detected. Please install Phantom extension or open in Phantom mobile app.";
+  }
+
+  // Handle return from Phantom callback
+  async function handleReturnFromPhantom() {
+    const urlParams = new URLSearchParams(window.location.search);
+    const isCallback = urlParams.has('data') || urlParams.has('public_key') || urlParams.has('publicKey') ||
+                      urlParams.has('phantom_encryption_public_key');
+
+    if (!isCallback) return;
+
+    try {
+      const data = urlParams.get("data");
+      const phantomEncryptionKey = urlParams.get("phantom_encryption_public_key");
+      const nonce = urlParams.get("nonce");
+
+      // Restore encryption keypair from storage
+      const storedKeypair = sessionStorage.getItem('phantom_encryption_keypair') ||
+                           localStorage.getItem('phantom_encryption_keypair');
+
+      if (storedKeypair && data && nonce && phantomEncryptionKey) {
+        console.log('Processing encrypted callback data...');
+
+        const keypairData = JSON.parse(storedKeypair);
+        encryptionKeyPair.value = {
+          publicKey: new Uint8Array(keypairData.publicKey),
+          secretKey: new Uint8Array(keypairData.secretKey)
+        };
+
+        // Create shared secret and decrypt data
+        const sharedSecret = createSharedSecret(phantomEncryptionKey);
+        const decryptedData = decryptData(data, nonce, sharedSecret);
+
+        if (decryptedData.public_key) {
+          publicKey.value = decryptedData.public_key;
+          connected.value = true;
+
+          // Save to localStorage including session if available
+          localStorage.setItem('solana_wallet_connected', 'true');
+          localStorage.setItem('solana_wallet_public_key', decryptedData.public_key);
+          if (decryptedData.session) {
+            localStorage.setItem('solana_wallet_session', decryptedData.session);
+          }
+
+          // For mobile callback, we already have the connection established by Phantom
+          // Backend verification will happen when user tries to use wallet features
+          console.log('Mobile wallet connected successfully, skipping immediate verification');
+
+          // Clean up URL parameters
+          const url = new URL(window.location.href);
+          url.searchParams.delete('data');
+          url.searchParams.delete('phantom_encryption_public_key');
+          url.searchParams.delete('nonce');
+          url.searchParams.delete('public_key');
+          url.searchParams.delete('publicKey');
+          window.history.replaceState({}, document.title, url.pathname);
+
+          clearPending();
+          return;
+        }
+      }
+
+      // Fallback: check for direct public key parameter
+      const directPublicKey = urlParams.get("public_key") || urlParams.get("publicKey");
+      if (directPublicKey) {
+        console.log('Processing direct public key callback...');
+
+        publicKey.value = directPublicKey;
+        connected.value = true;
+
+        // Save to localStorage
+        localStorage.setItem('solana_wallet_connected', 'true');
+        localStorage.setItem('solana_wallet_public_key', directPublicKey);
+
+        // For direct public key callback (fallback), also skip immediate verification
+        // Backend verification will happen when user tries to use wallet features
+        console.log('Wallet connected with direct public key, skipping immediate verification');
+
+        // Clean up URL and navigate
+        const url = new URL(window.location.href);
+        url.searchParams.delete('public_key');
+        url.searchParams.delete('publicKey');
+        url.searchParams.delete('data');
+        url.searchParams.delete('phantom_encryption_public_key');
+        url.searchParams.delete('nonce');
+        window.history.replaceState({}, document.title, url.pathname);
+
+        clearPending();
+        return;
+      }
+
+      throw new Error("No wallet data received from Phantom");
+    } catch (err: any) {
+      console.error('Callback processing error:', err);
+      error.value = err.message || "Failed to process wallet connection";
+      clearPending();
+    }
+  }
+
+  // Verify wallet with backend
+  async function verifySolanaWallet() {
+    try {
+      if (!publicKey.value) {
+        throw new Error('No public key available for verification');
+      }
+
+      const authToken = localStorage.getItem('auth_token');
+      if (!authToken) {
+        throw new Error('User must be logged in to verify wallet');
+      }
+
+      const baseURL = host.defaults.baseURL;
+
+      // Get challenge
+      const challengeRes = await fetch(`${baseURL}solana-challenge/`, {
+        headers: { 'Authorization': `Bearer ${authToken}` }
+      });
+
+      if (!challengeRes.ok) {
+        throw new Error("Failed to get challenge from backend");
+      }
+
+      const { nonce } = await challengeRes.json();
+
+      // Create challenge message
+      const timestamp = Date.now();
+      const challenge = `Login to tbtc\nPublicKey: ${publicKey.value}\nNonce: ${nonce}\nTimestamp: ${timestamp}`;
+
+      // Sign with wallet - handle desktop vs mobile differently
+      const provider = window.solana;
+      let signatureBase58;
+
+      if (provider && provider.signMessage) {
+        // Desktop: sign directly
+        console.log('Desktop signing with provider...');
+        const encoded = new TextEncoder().encode(challenge);
+        const signed = await provider.signMessage(encoded, "utf8");
+        signatureBase58 = bs58.encode(signed.signature);
+      } else if (isMobile()) {
+        // Mobile: cannot sign directly, this should not be called from mobile callback
+        // For mobile, verification should happen through the backend during callback processing
+        console.log('Mobile device detected - verification should be handled during callback');
+        throw new Error("Mobile wallet verification should be handled during callback processing");
+      } else {
+        throw new Error("Wallet not available for signing");
+      }
+
+      // Send verification (correct endpoint according to backend code)
+      const verifyRes = await fetch(`${baseURL}add-solana-wallet/`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          'Authorization': `Bearer ${authToken}`
+        },
+        body: JSON.stringify({
+          publicKey: publicKey.value,
+          signatureBase58,
+          challenge,
+          nonce,
+        }),
+      });
+
+      const result = await verifyRes.json();
+      if (!verifyRes.ok) {
+        throw new Error(result?.error || result?.message || "Verification failed");
+      }
+
+      return result;
+    } catch (err: any) {
+      console.error('Verification failed:', err);
+      throw err;
+    }
+  }
+
+  async function disconnect() {
+    try {
+      if (window.solana && window.solana.disconnect) {
+        await window.solana.disconnect();
+      }
+      connected.value = false;
+      publicKey.value = null;
+      clearPending();
+
+      // Clear localStorage including session
+      localStorage.removeItem('solana_wallet_connected');
+      localStorage.removeItem('solana_wallet_public_key');
+      localStorage.removeItem('solana_wallet_session');
+      localStorage.removeItem('solana_wallet_type');
+
+      // Clear session storage
+      sessionStorage.removeItem('phantom_encryption_keypair');
+      localStorage.removeItem('phantom_encryption_keypair');
+    } catch (e: any) {
+      error.value = e.message || String(e);
+    }
+  }
+
+  // Check if wallet is already connected on mount
+  function checkExistingConnection() {
+    try {
+      const isConnected = localStorage.getItem('solana_wallet_connected') === 'true';
+      const storedPublicKey = localStorage.getItem('solana_wallet_public_key');
+
+      if (isConnected && storedPublicKey) {
+        connected.value = true;
+        publicKey.value = storedPublicKey;
+      }
+    } catch (error) {
+      console.error('Error checking existing connection:', error);
+    }
+  }
+
+  onMounted(() => {
+    checkExistingConnection();
+  });
+
+  return {
+    connected,
+    publicKey,
+    loading,
+    error,
+    connectPhantom,
+    disconnect,
+    handleReturnFromPhantom,
+    verifySolanaWallet,
+  };
+}

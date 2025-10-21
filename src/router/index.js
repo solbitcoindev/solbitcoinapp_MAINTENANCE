@@ -52,6 +52,11 @@ const router = createRouter({
       name: 'wheel',
       component: () => import('@/views/WheelView.vue'),
     },
+    {
+      path: '/callback',
+      name: 'callback',
+      component: () => import('@/components/CallbackHandler.vue'),
+    },
   ],
 })
 
@@ -71,7 +76,7 @@ router.beforeEach((to, from, next) => {
   console.log('🔍 Router guard - Path:', to.path, 'Authenticated:', isAuthenticated)
 
   // Если пользователь не аутентифицирован и пытается попасть на защищенный маршрут
-  if (!isAuthenticated && to.path !== '/login' && to.path !== '/register') {
+  if (!isAuthenticated && to.path !== '/login' && to.path !== '/register' && to.path !== '/callback') {
     console.log('🚫 Unauthenticated access to protected route, redirecting to login')
     return next({ path: '/login' })
   }
