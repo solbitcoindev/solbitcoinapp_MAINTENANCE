@@ -1325,6 +1325,7 @@ export class SolanaWalletService {
       console.log('Disconnecting wallet...')
 
       // Try to disconnect from backend first
+      let backendDisconnectSuccess = false
       if (this.publicKey) {
         try {
           const baseURL = host.defaults.baseURL
@@ -1344,13 +1345,38 @@ export class SolanaWalletService {
             console.log('✅ Wallet disconnected from backend successfully')
             const responseData = await response.json()
             console.log('Backend response:', responseData)
+            backendDisconnectSuccess = true
           } else {
             const errorData = await response.json()
             console.error('❌ Backend disconnect failed:', errorData)
+
+            // Still try to disconnect locally even if backend fails
+            // This handles cases where wallet might not exist on backend
+            if (response.status === 404) {
+              console.log('⚠️ Wallet not found on backend (404) - will disconnect locally')
+              backendDisconnectSuccess = true
+            } else {
+              throw new Error(`Backend disconnect failed: ${response.status} - ${errorData.error || errorData.message || 'Unknown error'}`)
+            }
           }
         } catch (error) {
           console.error('❌ Error disconnecting from backend:', error)
+          // For network errors, still allow local disconnect
+          if (error.name === 'TypeError' || error.message.includes('fetch')) {
+            console.log('⚠️ Network error - will disconnect locally')
+            backendDisconnectSuccess = true
+          } else {
+            throw error
+          }
         }
+      } else {
+        // No public key, just disconnect locally
+        backendDisconnectSuccess = true
+      }
+
+      // Only proceed with local disconnect if backend was successful or we have no choice
+      if (!backendDisconnectSuccess) {
+        throw new Error('Backend disconnect failed')
       }
 
       // Disconnect from Phantom wallet on desktop

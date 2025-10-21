@@ -46,6 +46,7 @@ const app = useAppStore()
 
 const isConnecting = ref(false)
 const error = ref('')
+const isDisconnecting = ref(false) // Flag to prevent sync during disconnect
 
 // Modal state
 const openModal = ref(false)
@@ -74,6 +75,12 @@ const formatWalletAddress = (address) => {
 // Check wallet status from user profile
 const checkWalletStatusFromProfile = () => {
   try {
+    // Skip sync if we're currently disconnecting
+    if (isDisconnecting.value) {
+      console.log('⏸️ Skipping wallet sync - disconnect in progress')
+      return
+    }
+
     console.log('🔍 Checking wallet status from user profile...')
     console.log('User profile:', app.user)
 
@@ -134,8 +141,9 @@ const startWalletSync = () => {
   // (since user-profile is already being fetched periodically)
   walletSyncInterval = setInterval(() => {
     // Only sync if user is authenticated and profile is loaded
+    // and we're not currently disconnecting
     const authToken = localStorage.getItem('auth_token')
-    if (authToken && app.user) {
+    if (authToken && app.user && !isDisconnecting.value) {
       checkWalletStatusFromProfile()
     }
   }, 10000) // 10 seconds
@@ -351,9 +359,10 @@ const handleMobileWalletSelected = async (result) => {
 
 // Handle wallet disconnection
 const handleWalletDisconnect = async () => {
-  if (isConnecting.value) return
+  if (isConnecting.value || isDisconnecting.value) return
 
   isConnecting.value = true
+  isDisconnecting.value = true
   error.value = ''
 
   try {
@@ -370,19 +379,30 @@ const handleWalletDisconnect = async () => {
       // Clear saved wallet state from localStorage
       localStorage.removeItem('solana_wallet_connected')
       localStorage.removeItem('solana_wallet_public_key')
+      localStorage.removeItem('solana_wallet_type')
+      localStorage.removeItem('solana_wallet_session')
       console.log('🗑️ Wallet state cleared from localStorage')
 
       console.log('✅ Solana wallet disconnected successfully')
       showNotification('success', 'Success', 'Wallet disconnected successfully!')
+
+      // Keep the disconnect flag for a bit longer to prevent immediate sync
+      setTimeout(() => {
+        isDisconnecting.value = false
+        console.log('🔄 Wallet sync re-enabled after disconnect')
+      }, 15000) // 15 seconds delay to allow server to update
+
     } else {
       error.value = result.error
       console.error('❌ Failed to disconnect wallet:', result.error)
       showNotification('error', 'Disconnect Failed', `Failed to disconnect wallet: ${result.error}`)
+      isDisconnecting.value = false // Reset flag on failure
     }
   } catch (err) {
     error.value = err.message
     console.error('❌ Unexpected error during disconnect:', err)
     showNotification('error', 'Unexpected Error', err.message)
+    isDisconnecting.value = false // Reset flag on error
   } finally {
     isConnecting.value = false
   }
