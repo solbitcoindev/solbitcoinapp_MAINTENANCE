@@ -346,6 +346,7 @@ export function usePhantomWallet() {
     console.log('🔍 Processing callback URL:', url.href);
     console.log('🔍 Callback path:', url.pathname);
     console.log('🔍 URL params:', Object.fromEntries(urlParams.entries()));
+    console.log('🔍 Full URL search:', window.location.search);
 
     // Check if we're on the phantom-connect callback path (following official example pattern)
     const isPhantomConnectCallback = url.pathname === '/phantom-connect';
@@ -367,16 +368,18 @@ export function usePhantomWallet() {
       allParams: Object.fromEntries(urlParams.entries())
     });
 
-    // Only process if we're on the callback path AND have relevant callback parameters
-    // Don't process on main page without callback path
-    if (!isPhantomConnectCallback) {
-      console.log('⚠️ Not on phantom-connect callback path, skipping handleReturnFromPhantom');
+    // Process callback if we have callback parameters, regardless of path
+    // Phantom might redirect to main page instead of the specified redirect_link
+    if (!hasCallbackParams && !isSigningCallback && !hasError && !hasPhantomParams) {
+      console.log('⚠️ No callback parameters found, skipping handleReturnFromPhantom');
       return;
     }
 
-    if (!hasCallbackParams && !isSigningCallback && !hasError && !hasPhantomParams) {
-      console.log('⚠️ No callback parameters found on phantom-connect path, skipping handleReturnFromPhantom');
-      return;
+    // Log which path we're processing on
+    if (isPhantomConnectCallback) {
+      console.log('✅ Processing callback on phantom-connect path');
+    } else {
+      console.log('⚠️ Processing callback on main page (Phantom redirected to main instead of phantom-connect)');
     }
 
     console.log('✅ Found callback parameters, processing...');
@@ -885,12 +888,14 @@ export function usePhantomWallet() {
   onMounted(async () => {
     checkExistingConnection();
 
-    // Check for callback on mount
-    try {
-      await handleReturnFromPhantom();
-    } catch (error) {
-      console.log('No callback to process on mount:', error);
-    }
+    // Check for callback on mount with a small delay to ensure URL is ready
+    setTimeout(async () => {
+      try {
+        await handleReturnFromPhantom();
+      } catch (error) {
+        console.log('No callback to process on mount:', error);
+      }
+    }, 100);
 
     // Listen for visibility changes to handle callback after returning from Phantom
     const handleVisibilityChange = async () => {
