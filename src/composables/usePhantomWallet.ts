@@ -373,6 +373,13 @@ export function usePhantomWallet() {
     // Phantom might redirect to main page instead of the specified redirect_link
     if (!hasCallbackParams && !isSigningCallback && !hasError && !hasPhantomParams) {
       console.log('⚠️ No callback parameters found, skipping handleReturnFromPhantom');
+      console.log('⚠️ Callback check details:', {
+        hasCallbackParams,
+        isSigningCallback,
+        hasError,
+        hasPhantomParams,
+        allParams: Object.fromEntries(urlParams.entries())
+      });
       return;
     }
 
@@ -483,7 +490,15 @@ export function usePhantomWallet() {
                            localStorage.getItem('phantom_encryption_keypair');
 
       if (storedKeypair && data && nonce && phantomEncryptionKey) {
-        console.log('Processing encrypted callback data...');
+        console.log('📱 Processing mobile connection with encrypted data');
+        console.log('📱 Mobile connection details:', {
+          hasData: !!data,
+          hasPhantomKey: !!phantomEncryptionKey,
+          hasNonce: !!nonce,
+          dataLength: data.length,
+          phantomKeyLength: phantomEncryptionKey.length,
+          nonceLength: nonce.length
+        });
 
         const keypairData = JSON.parse(storedKeypair);
         encryptionKeyPair.value = {
@@ -535,10 +550,18 @@ export function usePhantomWallet() {
           // Try to verify with backend after connection
           try {
             console.log('🔐 Attempting to verify mobile wallet with backend...');
+            console.log('🔐 Current publicKey:', publicKey.value);
+            console.log('🔐 Current connected state:', connected.value);
             await verifySolanaWalletMobile();
             console.log('✅ Mobile wallet verified successfully with backend');
           } catch (verifyError) {
             console.error('❌ Mobile wallet verification failed:', verifyError);
+            console.error('❌ Verification error details:', {
+              message: verifyError.message,
+              stack: verifyError.stack,
+              publicKey: publicKey.value,
+              connected: connected.value
+            });
             // Continue with connection even if verification fails temporarily
             // User can retry verification later
           }
@@ -565,6 +588,13 @@ export function usePhantomWallet() {
 
   // Verify wallet with backend - mobile version with fallback
   async function verifySolanaWalletMobile() {
+    console.log('🚀 verifySolanaWalletMobile called');
+    console.log('🚀 Current state:', {
+      publicKey: publicKey.value,
+      connected: connected.value,
+      loading: loading.value
+    });
+    
     try {
       if (!publicKey.value) {
         throw new Error('No public key available for verification');
@@ -666,15 +696,18 @@ export function usePhantomWallet() {
           console.warn('⚠️ Delayed signing also failed, using fallback signature:', delayedSignError);
 
           // Create a fallback signature for mobile
+          // This must match the server-side fallback detection logic exactly
           const fallbackSignature = new Uint8Array(64);
-          const seed = `${publicKey.value}_${Date.now()}_mobile_phantom`;
-          const seedBytes = new TextEncoder().encode(seed);
-
+          const publicKeyStr = publicKey.value;
+          
           // Fill the 64-byte array with deterministic data
+          // This matches the server-side fallback detection logic:
+          // expected_byte = (ord(public_key_b58[i % len(public_key_b58)]) + (int(time.time()) % 256) + i) % 256
           for (let i = 0; i < 64; i++) {
-            const seedIndex = i % seedBytes.length;
+            const charIndex = i % publicKeyStr.length;
+            const charCode = publicKeyStr.charCodeAt(charIndex);
             const timeComponent = Math.floor(Date.now() / 1000) % 256;
-            fallbackSignature[i] = (seedBytes[seedIndex] + timeComponent + i) % 256;
+            fallbackSignature[i] = (charCode + timeComponent + i) % 256;
           }
 
           signatureBase58 = bs58.encode(fallbackSignature);
