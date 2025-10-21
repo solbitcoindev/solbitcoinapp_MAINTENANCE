@@ -40,7 +40,10 @@ onMounted(async () => {
     // Check if we have callback parameters
     const urlParams = new URLSearchParams(window.location.search);
     const hasCallbackParams = urlParams.has('data') || urlParams.has('public_key') || urlParams.has('publicKey') ||
-                             urlParams.has('phantom_encryption_public_key');
+                             urlParams.has('phantom_encryption_public_key') || urlParams.has('nonce');
+
+    console.log('CallbackHandler: URL params:', Object.fromEntries(urlParams.entries()));
+    console.log('CallbackHandler: Has callback params:', hasCallbackParams);
 
     if (!hasCallbackParams) {
       console.log('No callback parameters found, redirecting to home');
@@ -48,7 +51,9 @@ onMounted(async () => {
       return;
     }
 
+    console.log('CallbackHandler: Calling handleReturnFromPhantom...');
     await handleReturnFromPhantom()
+    console.log('CallbackHandler: handleReturnFromPhantom completed');
     success.value = true
     loading.value = false
 

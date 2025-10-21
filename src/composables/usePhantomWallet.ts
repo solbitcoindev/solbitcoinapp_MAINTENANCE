@@ -160,7 +160,7 @@ export function usePhantomWallet() {
       }
 
       const baseURL = host.defaults.baseURL;
-      const challengeRes = await fetch(`${baseURL}challenge/`, {
+      const challengeRes = await fetch(`${baseURL}solana-challenge/`, {
         headers: { 'Authorization': `Bearer ${authToken}` }
       });
 
@@ -340,6 +340,7 @@ export function usePhantomWallet() {
 
   // Handle return from Phantom callback
   async function handleReturnFromPhantom() {
+    console.log('🚀 handleReturnFromPhantom called');
     const url = new URL(window.location.href);
     const urlParams = new URLSearchParams(window.location.search);
 
@@ -575,7 +576,7 @@ export function usePhantomWallet() {
 
       // Get challenge
       console.log('🔐 Getting challenge from backend...');
-      const challengeRes = await fetch(`${baseURL}challenge/`, {
+      const challengeRes = await fetch(`${baseURL}solana-challenge/`, {
         headers: { 'Authorization': `Bearer ${authToken}` }
       });
 
@@ -763,7 +764,7 @@ export function usePhantomWallet() {
 
       // Get challenge
       console.log('🔐 Getting challenge from backend...');
-      const challengeRes = await fetch(`${baseURL}challenge/`, {
+      const challengeRes = await fetch(`${baseURL}solana-challenge/`, {
         headers: { 'Authorization': `Bearer ${authToken}` }
       });
 
