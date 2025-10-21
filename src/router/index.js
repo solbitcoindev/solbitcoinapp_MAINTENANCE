@@ -57,6 +57,11 @@ const router = createRouter({
       name: 'callback',
       component: () => import('@/components/CallbackHandler.vue'),
     },
+    {
+      path: '/phantom-connect',
+      name: 'phantom-connect',
+      component: () => import('@/components/CallbackHandler.vue'),
+    },
   ],
 })
 
@@ -76,7 +81,7 @@ router.beforeEach((to, from, next) => {
   console.log('🔍 Router guard - Path:', to.path, 'Authenticated:', isAuthenticated)
 
   // Если пользователь не аутентифицирован и пытается попасть на защищенный маршрут
-  if (!isAuthenticated && to.path !== '/login' && to.path !== '/register' && to.path !== '/callback') {
+  if (!isAuthenticated && to.path !== '/login' && to.path !== '/register' && to.path !== '/callback' && to.path !== '/phantom-connect') {
     console.log('🚫 Unauthenticated access to protected route, redirecting to login')
     return next({ path: '/login' })
   }

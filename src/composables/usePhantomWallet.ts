@@ -301,8 +301,9 @@ export function usePhantomWallet() {
       sessionStorage.setItem('phantom_encryption_keypair', JSON.stringify(keypairData));
       localStorage.setItem('phantom_encryption_keypair', JSON.stringify(keypairData));
 
-      // Build redirect URL with callback parameter
-      const redirectPath = "/callback";
+      // Build redirect URL following official React Native example
+      // Use a specific path that Phantom will redirect to, similar to "onConnect"
+      const redirectPath = "/phantom-connect";
       const callbackUrl = `${location.origin}${redirectPath}`;
 
       // Create deeplink URL with encryption key according to Phantom documentation
@@ -346,7 +347,8 @@ export function usePhantomWallet() {
     console.log('🔍 Callback path:', url.pathname);
     console.log('🔍 URL params:', Object.fromEntries(urlParams.entries()));
 
-    // Check if we have callback parameters first, regardless of route
+    // Check if we're on the phantom-connect callback path (following official example pattern)
+    const isPhantomConnectCallback = url.pathname === '/phantom-connect';
     const hasCallbackParams = urlParams.has('data') && urlParams.has('phantom_encryption_public_key') && urlParams.has('nonce');
     const isSigningCallback = urlParams.has('phantom_sign_callback');
     const hasError = urlParams.has('errorCode') || urlParams.has('errorMessage');
@@ -357,6 +359,7 @@ export function usePhantomWallet() {
                             urlParams.has('phantom_sign_callback') || urlParams.has('session');
 
     console.log('🔍 Callback parameter check:', {
+      isPhantomConnectCallback,
       hasCallbackParams,
       isSigningCallback,
       hasError,
@@ -364,8 +367,8 @@ export function usePhantomWallet() {
       allParams: Object.fromEntries(urlParams.entries())
     });
 
-    // Only process if we have relevant callback parameters
-    if (!hasCallbackParams && !isSigningCallback && !hasError && !hasPhantomParams) {
+    // Only process if we're on the callback path or have relevant callback parameters
+    if (!isPhantomConnectCallback && !hasCallbackParams && !isSigningCallback && !hasError && !hasPhantomParams) {
       console.log('⚠️ No callback parameters found, skipping handleReturnFromPhantom');
       return;
     }
