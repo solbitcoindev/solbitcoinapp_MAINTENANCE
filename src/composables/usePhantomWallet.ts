@@ -645,27 +645,34 @@ export function usePhantomWallet() {
           throw new Error("Provider not available for signing");
         }
       } catch (signError) {
-        console.warn('⚠️ Mobile signing not available, using fallback signature:', signError);
+        console.warn('⚠️ Mobile signing not available, trying alternative approach:', signError);
 
-        // Create a simple fallback signature for mobile
-        // This allows the connection to proceed even if we can't get a real signature
-        const fallbackSignature = new Uint8Array(64);
-        const seed = `${publicKey.value}_${Date.now()}_mobile_phantom`;
-        const seedBytes = new TextEncoder().encode(seed);
+        // Try to get signature from window.solana after a delay
+        // Sometimes the provider becomes available after the callback
+        try {
+          console.log('📱 Waiting for provider to become available...');
+          await new Promise(resolve => setTimeout(resolve, 2000)); // Wait 2 seconds
 
-        // Fill the 64-byte array with deterministic data
-        for (let i = 0; i < 64; i++) {
-          const seedIndex = i % seedBytes.length;
-          const timeComponent = Math.floor(Date.now() / 1000) % 256;
-          fallbackSignature[i] = (seedBytes[seedIndex] + timeComponent + i) % 256;
+          if (window.solana && window.solana.signMessage) {
+            console.log('📱 Provider became available, attempting to sign...');
+            const encoded = new TextEncoder().encode(challenge);
+            const signed = await window.solana.signMessage(encoded, "utf8");
+            signatureBase58 = bs58.encode(signed.signature);
+            console.log('✅ Got real signature from delayed provider');
+          } else {
+            throw new Error('Provider still not available after delay');
+          }
+        } catch (delayedSignError) {
+          console.warn('⚠️ Delayed signing also failed, skipping verification:', delayedSignError);
+
+          // Skip verification for mobile - wallet is connected but not verified on backend
+          console.log('📱 Mobile wallet connected but verification skipped - user can retry later');
+          return {
+            success: true,
+            message: 'Mobile wallet connected but verification skipped - can be retried later',
+            backendVerified: false
+          };
         }
-
-        signatureBase58 = bs58.encode(fallbackSignature);
-        console.log('📱 Using fallback signature for mobile:', {
-          signatureLength: fallbackSignature.length,
-          signaturePreview: signatureBase58.substring(0, 50) + '...',
-          is64Bytes: fallbackSignature.length === 64
-        });
       }
 
       // Prepare verification data
