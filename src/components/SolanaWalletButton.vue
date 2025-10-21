@@ -207,24 +207,8 @@ const handleWalletConnect = async () => {
   try {
     console.log('=== USER CLICKED CONNECT WALLET ===')
 
-    // Check if we're on mobile and show wallet selection modal
-    console.log('🔍 Checking device type:', {
-      isMobile: solanaWalletService.isMobile,
-      userAgent: navigator.userAgent,
-      screenWidth: window.screen?.width,
-      screenHeight: window.screen?.height,
-      innerWidth: window.innerWidth,
-      innerHeight: window.innerHeight
-    })
-
-    if (solanaWalletService.isMobile) {
-      console.log('📱 Mobile device detected, showing wallet selection modal')
-      showMobileWalletModal.value = true
-      isConnecting.value = false
-      return
-    }
-
-    const result = await solanaWalletService.connectAndAddWallet()
+    // Use the new universal connection function
+    const result = await solanaWalletService.connectPhantomWallet()
 
     console.log('🔍 Connect result:', result)
     console.log('🔍 Result success:', result.success)
@@ -235,12 +219,12 @@ const handleWalletConnect = async () => {
       // Handle mobile wallet connection
       if (result.isMobile) {
         console.log('📱 Mobile wallet connection initiated')
-        showNotification('info', 'Mobile Wallet', result.message)
+        showNotification('info', 'Mobile Wallet', result.message || 'Opening Phantom app...')
 
         // Show additional instructions for mobile users
         setTimeout(() => {
           showNotification('info', 'Instructions',
-            '1. Approve the connection in your wallet app\n' +
+            '1. Approve the connection in your Phantom app\n' +
             '2. Return to this page after approval\n' +
             '3. Your wallet will be automatically connected'
           )
@@ -250,17 +234,40 @@ const handleWalletConnect = async () => {
         return
       }
 
-      console.log('✅ Wallet connection successful, updating UI...')
+      // Desktop connection successful - proceed with verification
+      console.log('✅ Desktop wallet connected, proceeding with verification...')
 
-      // Use centralized state update
+      // Update state temporarily
       updateWalletState(result.publicKey, true)
-      console.log('✅ Solana wallet connected successfully:', result.publicKey)
 
-      // Show success message to user
-      if (result.message) {
-        showNotification('success', 'Success', result.message)
-      } else {
-        showNotification('success', 'Success', 'Solana wallet connected successfully!')
+      // Verify wallet with backend
+      try {
+        const verifyResult = await solanaWalletService.verifySolanaWallet()
+        if (verifyResult.success) {
+          console.log('✅ Wallet verified successfully')
+          showNotification('success', 'Success', verifyResult.message || 'Solana wallet connected and verified successfully!')
+        } else {
+          console.error('❌ Wallet verification failed:', verifyResult.error)
+
+          // Disconnect wallet if verification failed
+          if (solanaWalletService.wallet && solanaWalletService.wallet.disconnect) {
+            try {
+              await solanaWalletService.wallet.disconnect()
+            } catch (disconnectError) {
+              console.warn('Could not disconnect wallet:', disconnectError)
+            }
+          }
+
+          // Clear state
+          updateWalletState(null, false)
+          handleConnectionError(verifyResult.error)
+        }
+      } catch (verifyError) {
+        console.error('❌ Verification error:', verifyError)
+
+        // Clear state on error
+        updateWalletState(null, false)
+        handleConnectionError(verifyError.message)
       }
     } else {
       console.log('❌ Wallet connection failed, NOT updating UI')
@@ -454,34 +461,45 @@ const handleMobileWalletCallback = async () => {
       // Show processing notification
       showNotification('info', 'Verifying Wallet', 'Verifying your wallet with our servers...')
 
-      // Use centralized state update
-      updateWalletState(mobileCallbackResult.publicKey, true)
+      // Update service state temporarily for verification
+      solanaWalletService.publicKey = mobileCallbackResult.publicKey
+      solanaWalletService.isConnected = true
 
-      // Add session info if available
-      if (mobileCallbackResult.session) {
-        localStorage.setItem('solana_wallet_session', mobileCallbackResult.session)
-      }
-      localStorage.setItem('solana_wallet_type', 'Phantom')
-
-      // Show success notification
-      showNotification('success', 'Wallet Connected!', mobileCallbackResult.message || 'Your Phantom wallet has been connected successfully!')
-
-      // Clean up URL parameters
+      // Verify wallet with backend
       try {
-        const url = new URL(window.location)
-        url.searchParams.delete('phantom_callback')
-        url.searchParams.delete('phantom_encryption_public_key')
-        url.searchParams.delete('nonce')
-        url.searchParams.delete('data')
-        url.searchParams.delete('keypair_fallback')
-        url.searchParams.delete('errorCode')
-        url.searchParams.delete('errorMessage')
-        window.history.replaceState({}, document.title, url.toString())
-        console.log('✅ URL cleaned after successful connection')
-      } catch (urlError) {
-        console.error('❌ Error cleaning URL:', urlError)
+        const verifyResult = await solanaWalletService.verifySolanaWallet()
+        if (verifyResult.success) {
+          console.log('✅ Mobile wallet verified successfully')
+
+          // Use centralized state update after successful verification
+          updateWalletState(mobileCallbackResult.publicKey, true)
+
+          // Add session info if available
+          if (mobileCallbackResult.session) {
+            localStorage.setItem('solana_wallet_session', mobileCallbackResult.session)
+          }
+          localStorage.setItem('solana_wallet_type', 'Phantom')
+
+          // Show success notification
+          showNotification('success', 'Wallet Connected!', verifyResult.message || 'Your Phantom wallet has been connected and verified successfully!')
+        } else {
+          console.error('❌ Mobile wallet verification failed:', verifyResult.error)
+
+          // Clear state if verification failed
+          updateWalletState(null, false)
+          showNotification('error', 'Verification Failed', verifyResult.error || 'Failed to verify wallet')
+          return false
+        }
+      } catch (verifyError) {
+        console.error('❌ Error verifying mobile wallet:', verifyError)
+
+        // Clear state on error
+        updateWalletState(null, false)
+        showNotification('error', 'Verification Error', `Error verifying wallet: ${verifyError.message}`)
+        return false
       }
 
+      // Clean up URL parameters (moved to service function)
       return true
 
     } else if (mobileCallbackResult.noCallback) {

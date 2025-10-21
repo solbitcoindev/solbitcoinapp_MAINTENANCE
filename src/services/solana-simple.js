@@ -348,13 +348,8 @@ export class SolanaWalletService {
       console.log('User agent:', navigator.userAgent)
       console.log('Timestamp:', new Date().toISOString())
 
-      // Check if this is a Phantom callback
       const urlParams = new URLSearchParams(window.location.search)
-      const isPhantomCallback = urlParams.get('phantom_callback') === 'true'
       const isSigningCallback = urlParams.get('phantom_sign_callback') === 'true'
-
-      console.log('Is Phantom callback:', isPhantomCallback)
-      console.log('Is signing callback:', isSigningCallback)
 
       // Handle signing callback first
       if (isSigningCallback) {
@@ -362,12 +357,22 @@ export class SolanaWalletService {
         return await this.handleSigningCallback(urlParams)
       }
 
+      // Try the new universal Phantom callback handler first
+      const phantomCallbackResult = await this.handlePhantomMobileCallback()
+      if (!phantomCallbackResult.noCallback) {
+        return phantomCallbackResult
+      }
+
+      // Fallback to original callback handling for other wallet types
+      const isPhantomCallback = urlParams.get('phantom_callback') === 'true'
+
       // If no callback parameters, return early with no error
       if (!isPhantomCallback && Object.keys(Object.fromEntries(urlParams.entries())).length === 0) {
         console.log('No callback parameters found - this is normal for regular page loads')
         return { success: false, noCallback: true }
       }
 
+      // Legacy Phantom callback handling (fallback)
       if (isPhantomCallback) {
         console.log('Phantom callback detected')
         console.log('All URL parameters:', Object.fromEntries(urlParams.entries()))
@@ -1209,19 +1214,32 @@ export class SolanaWalletService {
     }
   }
 
-  // Connect and add wallet (desktop)
-  async connectAndAddWallet() {
+  // Universal Phantom wallet connection function
+  async connectPhantomWallet() {
     try {
-      console.log('Connecting to wallet...')
+      console.log('=== CONNECTING PHANTOM WALLET (UNIVERSAL) ===')
 
-      // On mobile, use mobile connection method
-      if (this.isMobile) {
-        console.log('Mobile device detected, using mobile connection method')
-        return await this.connectMobileWallet('Phantom')
+      // Check if user is on mobile device
+      const isMobileDevice = this.detectMobile()
+      console.log('Device type:', isMobileDevice ? 'Mobile' : 'Desktop')
+
+      if (!isMobileDevice) {
+        // Desktop: Use window.solana.connect()
+        return await this.connectPhantomDesktop()
+      } else {
+        // Mobile: Use deeplink connection
+        return await this.connectPhantomMobile()
       }
+    } catch (error) {
+      console.error('❌ Error in connectPhantomWallet:', error)
+      return { success: false, error: error.message }
+    }
+  }
 
-      // On desktop, use Phantom extension
-      console.log('Desktop device detected, using Phantom extension...')
+  // Desktop Phantom connection
+  async connectPhantomDesktop() {
+    try {
+      console.log('🖥️ Connecting to Phantom on desktop...')
 
       // Wait for Phantom to be available
       await this.waitForPhantom()
@@ -1233,54 +1251,30 @@ export class SolanaWalletService {
         throw new Error('Phantom wallet not found. Please install Phantom wallet extension.')
       }
 
-      console.log('Phantom wallet detected')
+      console.log('✅ Phantom wallet detected on desktop')
 
-      // Always attempt connection even if wallet appears connected
-      // This ensures the user explicitly approves the connection and we get fresh state
-      console.log('Current wallet state:', {
-        isConnected: phantomProvider.isConnected,
-        publicKey: phantomProvider.publicKey?.toString()
-      })
-
-      // Connect to wallet - use proper connection method
-      console.log('Requesting wallet connection...')
-
-      try {
-        // Use the proper connection method according to Phantom documentation
-        const connectionRequest = {
-          onlyIfTrusted: false // Allow connection prompt
-        }
-
+      // Connect to wallet
+      const connectionRequest = { onlyIfTrusted: false }
         const response = await phantomProvider.connect(connectionRequest)
-        console.log('Connection response:', response)
 
         if (response && response.publicKey) {
           this.wallet = phantomProvider
           this.publicKey = response.publicKey.toString()
           this.isConnected = true
 
-          console.log('Wallet connected successfully:', this.publicKey)
+        console.log('✅ Desktop Phantom wallet connected:', this.publicKey)
 
-          // Add wallet to user account with proper signing
-          const addResult = await this.addWalletToAccount()
-          if (addResult.success) {
-            console.log('Wallet added to account successfully')
-            return { success: true, publicKey: this.publicKey, wallet: this.wallet }
-          } else {
-            console.error('Failed to add wallet to account:', addResult.error)
-            // Disconnect wallet if verification failed
-            try {
-              await phantomProvider.disconnect()
-            } catch (disconnectError) {
-              console.warn('Could not disconnect wallet:', disconnectError)
-            }
-            return { success: false, error: addResult.error }
+        return {
+          success: true,
+          publicKey: this.publicKey,
+          wallet: this.wallet,
+          isMobile: false
           }
         } else {
           throw new Error('No public key received from wallet connection')
         }
       } catch (connectError) {
-        console.error('Wallet connection failed:', connectError)
+      console.error('❌ Desktop connection failed:', connectError)
 
         // Handle specific connection errors
         if (connectError.code === 4001) {
@@ -1292,9 +1286,360 @@ export class SolanaWalletService {
         } else {
           throw new Error('Failed to connect to wallet')
         }
+    }
+  }
+
+  // Mobile Phantom connection via deeplink
+  async connectPhantomMobile() {
+    try {
+      console.log('📱 Connecting to Phantom on mobile via deeplink...')
+
+      // Generate encryption keypair for this session
+      this.generateEncryptionKeyPair()
+
+      // Convert public key to base58 for Phantom
+      const dappEncryptionKey = bs58.encode(this.encryptionKeyPair.publicKey)
+
+      // Create redirect URL with callback parameter
+      const redirectUrl = `${window.location.origin}${window.location.pathname}?phantom_callback=true`
+
+      // Create deeplink URL according to Phantom documentation
+      // https://phantom.app/ul/v1/connect?app_url=...&redirect_link=...
+      const params = new URLSearchParams({
+        app_url: window.location.origin,
+        redirect_link: redirectUrl,
+        cluster: 'mainnet-beta'
+      })
+
+      // Add encryption key if available (for encrypted communication)
+      if (dappEncryptionKey) {
+        params.set('dapp_encryption_public_key', dappEncryptionKey)
+      }
+
+      const deepLinkUrl = `https://phantom.app/ul/v1/connect?${params.toString()}`
+
+      console.log('🔗 Mobile deeplink URL:', deepLinkUrl)
+      console.log('🔗 Redirect URL:', redirectUrl)
+
+      // Store encryption keypair for callback handling
+      if (this.encryptionKeyPair) {
+        const keypairData = {
+          publicKey: Array.from(this.encryptionKeyPair.publicKey),
+          secretKey: Array.from(this.encryptionKeyPair.secretKey),
+          timestamp: Date.now()
+        }
+        sessionStorage.setItem('phantom_encryption_keypair', JSON.stringify(keypairData))
+        localStorage.setItem('phantom_encryption_keypair', JSON.stringify(keypairData))
+      }
+
+      // Try to open the deeplink
+      console.log('🚀 Opening Phantom deeplink...')
+      try {
+        // Try window.open first to preserve browser context
+        const phantomWindow = window.open(deepLinkUrl, '_blank')
+        if (phantomWindow && !phantomWindow.closed) {
+          console.log('✅ Phantom opened in new window/tab')
+          setTimeout(() => phantomWindow.close(), 1000)
+        } else {
+          // Fallback to direct redirect
+          console.log('🔄 Fallback to direct redirect...')
+          window.location.href = deepLinkUrl
       }
     } catch (error) {
-      console.error('Error connecting to wallet:', error)
+        console.error('❌ Error opening deeplink:', error)
+        window.location.href = deepLinkUrl
+      }
+
+      return {
+        success: true,
+        message: 'Opening Phantom app...',
+        wallet: 'Phantom',
+        isMobile: true,
+        deepLinkUrl: deepLinkUrl,
+        redirectUrl: redirectUrl
+      }
+    } catch (error) {
+      console.error('❌ Error in connectPhantomMobile:', error)
+      return { success: false, error: error.message }
+    }
+  }
+
+  // Handle mobile callback and extract public_key from URL
+  async handlePhantomMobileCallback() {
+    try {
+      console.log('📱 Handling Phantom mobile callback...')
+
+      const urlParams = new URLSearchParams(window.location.search)
+      const isPhantomCallback = urlParams.get('phantom_callback') === 'true'
+
+      if (!isPhantomCallback) {
+        return { success: false, noCallback: true }
+      }
+
+      console.log('✅ Phantom callback detected')
+
+      // Extract public_key from URL parameters
+      const publicKey = urlParams.get('public_key') || urlParams.get('publicKey')
+
+      if (!publicKey) {
+        // Check for encrypted data parameters
+        const phantomEncryptionKey = urlParams.get('phantom_encryption_public_key')
+        const nonce = urlParams.get('nonce')
+        const data = urlParams.get('data')
+
+        if (data && nonce && phantomEncryptionKey) {
+          console.log('📱 Handling encrypted callback data...')
+
+          // Restore encryption keypair
+          const storedKeypair = sessionStorage.getItem('phantom_encryption_keypair') ||
+                               localStorage.getItem('phantom_encryption_keypair')
+
+          if (storedKeypair) {
+            const keypairData = JSON.parse(storedKeypair)
+            this.encryptionKeyPair = {
+              publicKey: new Uint8Array(keypairData.publicKey),
+              secretKey: new Uint8Array(keypairData.secretKey)
+            }
+
+            // Create shared secret and decrypt data
+            const sharedSecret = this.createSharedSecret(phantomEncryptionKey)
+            const decryptedData = this.decryptData(data, nonce)
+
+            if (decryptedData.public_key) {
+              this.publicKey = decryptedData.public_key
+              this.isConnected = true
+
+              console.log('✅ Mobile wallet connected via encrypted callback:', this.publicKey)
+
+              // Clean up URL parameters
+              this.cleanupPhantomCallbackURL()
+
+              return {
+                success: true,
+                publicKey: this.publicKey,
+                wallet: 'Phantom',
+                session: decryptedData.session,
+                message: 'Phantom wallet connected successfully!'
+              }
+            }
+          }
+        }
+
+        console.log('❌ No public key found in callback')
+        return { success: false, error: 'No public key received from Phantom' }
+      }
+
+      // Handle unencrypted callback
+      console.log('📱 Handling unencrypted callback with public key:', publicKey)
+
+      this.publicKey = publicKey
+      this.isConnected = true
+
+      // Clean up URL parameters
+      this.cleanupPhantomCallbackURL()
+
+      return {
+        success: true,
+        publicKey: this.publicKey,
+        wallet: 'Phantom',
+        message: 'Phantom wallet connected successfully!'
+      }
+
+    } catch (error) {
+      console.error('❌ Error handling Phantom mobile callback:', error)
+      return { success: false, error: error.message }
+    }
+  }
+
+  // Clean up Phantom callback URL parameters
+  cleanupPhantomCallbackURL() {
+    try {
+      const url = new URL(window.location)
+      url.searchParams.delete('phantom_callback')
+      url.searchParams.delete('phantom_encryption_public_key')
+      url.searchParams.delete('nonce')
+      url.searchParams.delete('data')
+      url.searchParams.delete('public_key')
+      url.searchParams.delete('publicKey')
+      url.searchParams.delete('errorCode')
+      url.searchParams.delete('errorMessage')
+      window.history.replaceState({}, document.title, url.toString())
+      console.log('✅ URL cleaned after Phantom callback')
+    } catch (error) {
+      console.error('❌ Error cleaning URL:', error)
+    }
+  }
+
+  // Universal verify function that works on both desktop and mobile
+  async verifySolanaWallet() {
+    try {
+      console.log('=== VERIFYING SOLANA WALLET (UNIVERSAL) ===')
+      console.log('Current wallet state:', {
+        publicKey: this.publicKey,
+        isConnected: this.isConnected,
+        isMobile: this.isMobile
+      })
+
+      // Check authentication
+      const authToken = localStorage.getItem('auth_token')
+      if (!authToken) {
+        throw new Error('User must be logged in to verify Solana wallet')
+      }
+
+      // Check wallet connection
+      if (!this.isConnected || !this.publicKey) {
+        throw new Error('Wallet not connected')
+      }
+
+      // Step 1: Get challenge from backend
+      console.log('Step 1: Getting challenge from backend...')
+      const baseURL = host.defaults.baseURL
+
+      const challengeResponse = await fetch(`${baseURL}solana-challenge/`, {
+        method: 'GET',
+        headers: { 'Authorization': `Bearer ${authToken}` }
+      })
+
+      if (!challengeResponse.ok) {
+        const errorData = await challengeResponse.json()
+        throw new Error(errorData.error || 'Failed to get challenge')
+      }
+
+      const challengeData = await challengeResponse.json()
+      const { nonce } = challengeData
+      console.log('✅ Challenge received:', nonce)
+
+      // Step 2: Create challenge message (same format as required)
+      const timestamp = Date.now()
+      const challenge = `Login to tbtc\nPublicKey: ${this.publicKey}\nNonce: ${nonce}\nTimestamp: ${timestamp}`
+      console.log('Challenge message:', challenge)
+
+      // Step 3: Sign the challenge message
+      console.log('Step 3: Signing challenge message...')
+      const encoded = new TextEncoder().encode(challenge)
+
+      let signatureBase58
+
+      if (this.isMobile) {
+        // Mobile: Handle signing through deep link or stored session
+        console.log('📱 Mobile wallet signing...')
+
+        // For now, we'll try to use any available signing method
+        // This will be enhanced based on the actual mobile callback handling
+        try {
+          signatureBase58 = await this.signMessageMobile(challenge, encoded)
+          console.log('✅ Mobile signature Base58:', signatureBase58?.substring(0, 20) + '...')
+        } catch (signError) {
+          console.error('❌ Mobile signing failed:', signError)
+          // For mobile, we might need to handle this differently
+          // depending on how the callback system works
+          throw new Error(`Mobile signing failed: ${signError.message}`)
+        }
+      } else {
+        // Desktop: Use actual wallet signing
+        console.log('🖥️ Desktop wallet signing...')
+
+        if (!this.wallet) {
+          throw new Error('Wallet not available for signing')
+        }
+
+        try {
+          const signedMessage = await this.wallet.signMessage(encoded, 'utf8')
+          signatureBase58 = bs58.encode(signedMessage.signature)
+          console.log('✅ Desktop signature Base58:', signatureBase58?.substring(0, 20) + '...')
+        } catch (signError) {
+          console.error('❌ Desktop signing failed:', signError)
+          throw new Error(`Failed to sign message: ${signError.message}`)
+        }
+      }
+
+      // Step 4: Send verification request to backend (same format as required)
+      console.log('Step 4: Sending verification request...')
+      const verifyData = {
+        publicKey: this.publicKey,
+        signatureBase58: signatureBase58,
+        challenge: challenge,
+        nonce: nonce
+      }
+
+      const response = await fetch(`${baseURL}add-solana-wallet/`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${authToken}`
+        },
+        body: JSON.stringify(verifyData)
+      })
+
+      if (!response.ok) {
+        const errorData = await response.json()
+        throw new Error(errorData.error || 'Wallet verification failed')
+      }
+
+      const data = await response.json()
+      console.log('✅ Wallet verification successful:', data)
+
+      return {
+        success: true,
+        data: data,
+        message: 'Solana wallet verified and added successfully'
+      }
+
+    } catch (error) {
+      console.error('❌ Wallet verification error:', error)
+      return { success: false, error: error.message }
+    }
+  }
+
+  // Connect and add wallet (legacy wrapper - now uses universal function)
+  async connectAndAddWallet() {
+    try {
+      console.log('=== CONNECT AND ADD WALLET (LEGACY WRAPPER) ===')
+
+      // Use the new universal connection function
+      const connectResult = await this.connectPhantomWallet()
+
+      if (!connectResult.success) {
+        return connectResult
+      }
+
+      // For mobile, the connection is just initiated
+      if (connectResult.isMobile) {
+        console.log('📱 Mobile connection initiated')
+        return connectResult
+      }
+
+      // For desktop, proceed with verification
+      console.log('🖥️ Desktop connected, proceeding with verification...')
+
+      // Add wallet to user account with proper signing
+      const addResult = await this.addWalletToAccount()
+      if (addResult.success) {
+        console.log('✅ Wallet added to account successfully')
+        return {
+          success: true,
+          publicKey: this.publicKey,
+          wallet: this.wallet,
+          message: addResult.message
+        }
+      } else {
+        console.error('❌ Failed to add wallet to account:', addResult.error)
+        // Disconnect wallet if verification failed
+        if (this.wallet && this.wallet.disconnect) {
+          try {
+            await this.wallet.disconnect()
+          } catch (disconnectError) {
+            console.warn('Could not disconnect wallet:', disconnectError)
+          }
+        }
+        // Clear local state
+        this.wallet = null
+        this.publicKey = null
+        this.isConnected = false
+        return { success: false, error: addResult.error }
+      }
+    } catch (error) {
+      console.error('❌ Error in connectAndAddWallet:', error)
       return { success: false, error: error.message }
     }
   }
