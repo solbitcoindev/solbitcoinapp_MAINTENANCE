@@ -36,6 +36,18 @@ const goHome = () => {
 onMounted(async () => {
   try {
     console.log('CallbackHandler: Handling return from Phantom...')
+
+    // Check if we have callback parameters
+    const urlParams = new URLSearchParams(window.location.search);
+    const hasCallbackParams = urlParams.has('data') || urlParams.has('public_key') || urlParams.has('publicKey') ||
+                             urlParams.has('phantom_encryption_public_key');
+
+    if (!hasCallbackParams) {
+      console.log('No callback parameters found, redirecting to home');
+      router.push('/');
+      return;
+    }
+
     await handleReturnFromPhantom()
     success.value = true
     loading.value = false
@@ -48,6 +60,11 @@ onMounted(async () => {
     console.error('CallbackHandler error:', err)
     error.value = err.message || 'Failed to process wallet connection'
     loading.value = false
+
+    // Redirect to home even on error after a delay
+    setTimeout(() => {
+      router.push('/')
+    }, 3000)
   }
 })
 </script>

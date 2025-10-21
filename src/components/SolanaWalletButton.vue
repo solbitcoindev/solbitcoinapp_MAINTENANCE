@@ -541,12 +541,19 @@ const handleMobileWalletCallback = async () => {
 }
 
 onMounted(async () => {
+  // Skip callback handling if we're on the dedicated callback route
+  const isCallbackRoute = window.location.pathname === '/callback';
+  if (isCallbackRoute) {
+    console.log('📍 On callback route, skipping SolanaWalletButton callback handling');
+    return;
+  }
+
   // Initialize wallet adapter if using it
   if (USE_WALLET_ADAPTER) {
     await currentWalletService.initialize()
   }
 
-  // First, check for mobile wallet callback
+  // First, check for mobile wallet callback (only if not on callback route)
   const callbackHandled = await handleMobileWalletCallback()
   if (callbackHandled) {
     return // If callback was handled successfully, don't proceed with normal initialization
@@ -569,6 +576,13 @@ onMounted(async () => {
   // Add visibility change listener to check for mobile wallet callback when returning from app
   const handleVisibilityChange = async () => {
     if (document.visibilityState === 'visible') {
+      // Skip callback handling if we're on the dedicated callback route
+      const isCallbackRoute = window.location.pathname === '/callback';
+      if (isCallbackRoute) {
+        console.log('📍 On callback route during visibility change, skipping SolanaWalletButton callback handling');
+        return;
+      }
+
       console.log('📱 Page became visible, checking for mobile wallet callback...')
       console.log('📱 Current URL on visibility change:', window.location.href)
       console.log('📱 Document referrer on visibility change:', document.referrer)

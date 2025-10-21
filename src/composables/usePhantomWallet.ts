@@ -320,16 +320,61 @@ export function usePhantomWallet() {
 
   // Handle return from Phantom callback
   async function handleReturnFromPhantom() {
+    // Only process on callback route or if explicitly called
+    const isCallbackRoute = window.location.pathname === '/callback';
+    if (!isCallbackRoute) {
+      console.log('⚠️ Not on callback route, skipping handleReturnFromPhantom');
+      return;
+    }
+
     const urlParams = new URLSearchParams(window.location.search);
+
+    // Check for signing callback first (this means user returned from signing attempt, not connection)
+    const isSigningCallback = urlParams.has('phantom_sign_callback');
+    if (isSigningCallback) {
+      console.log('⚠️ Detected signing callback, but this should be handled separately');
+      // Clean up signing callback parameters and prevent infinite loop
+      const url = new URL(window.location.href);
+      url.searchParams.delete('phantom_sign_callback');
+      url.searchParams.delete('keypair_fallback');
+      url.searchParams.delete('errorCode');
+      url.searchParams.delete('errorMessage');
+      window.history.replaceState({}, document.title, url.pathname);
+      return;
+    }
+
     const isCallback = urlParams.has('data') || urlParams.has('public_key') || urlParams.has('publicKey') ||
                       urlParams.has('phantom_encryption_public_key');
 
     if (!isCallback) return;
 
     try {
+      // Prevent multiple processing of the same callback
+      const currentUrl = window.location.href;
+      const processedUrl = sessionStorage.getItem('phantom_callback_processed');
+      if (processedUrl === currentUrl) {
+        console.log('⚠️ Callback already processed, preventing duplicate processing');
+        return;
+      }
+      sessionStorage.setItem('phantom_callback_processed', currentUrl);
+
       const data = urlParams.get("data");
       const phantomEncryptionKey = urlParams.get("phantom_encryption_public_key");
       const nonce = urlParams.get("nonce");
+      const error = urlParams.get("error");
+      const errorCode = urlParams.get("errorCode");
+      const errorMessage = urlParams.get("errorMessage");
+
+      // Check for error first
+      if (error || errorCode) {
+        console.error('❌ Phantom callback returned error:', { error, errorCode, errorMessage });
+        // Clean up URL and throw error
+        const url = new URL(window.location.href);
+        Object.keys(Object.fromEntries(urlParams.entries())).forEach(key => url.searchParams.delete(key));
+        window.history.replaceState({}, document.title, url.pathname);
+        sessionStorage.removeItem('phantom_callback_processed');
+        throw new Error(`Phantom connection failed: ${errorMessage || error}`);
+      }
 
       // Restore encryption keypair from storage
       const storedKeypair = sessionStorage.getItem('phantom_encryption_keypair') ||
@@ -363,7 +408,7 @@ export function usePhantomWallet() {
           // Backend verification will happen when user tries to use wallet features
           console.log('Mobile wallet connected successfully, skipping immediate verification');
 
-          // Clean up URL parameters
+          // Clean up URL parameters and mark as processed
           const url = new URL(window.location.href);
           url.searchParams.delete('data');
           url.searchParams.delete('phantom_encryption_public_key');
@@ -372,6 +417,8 @@ export function usePhantomWallet() {
           url.searchParams.delete('publicKey');
           window.history.replaceState({}, document.title, url.pathname);
 
+          // Clean up session storage
+          sessionStorage.removeItem('phantom_callback_processed');
           clearPending();
           return;
         }
@@ -402,6 +449,8 @@ export function usePhantomWallet() {
         url.searchParams.delete('nonce');
         window.history.replaceState({}, document.title, url.pathname);
 
+        // Clean up session storage
+        sessionStorage.removeItem('phantom_callback_processed');
         clearPending();
         return;
       }
@@ -410,6 +459,9 @@ export function usePhantomWallet() {
     } catch (err: any) {
       console.error('Callback processing error:', err);
       error.value = err.message || "Failed to process wallet connection";
+
+      // Clean up on error
+      sessionStorage.removeItem('phantom_callback_processed');
       clearPending();
     }
   }
