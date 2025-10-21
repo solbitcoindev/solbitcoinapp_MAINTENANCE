@@ -1,4 +1,4 @@
-import { ref, onMounted } from "vue";
+import { ref, onMounted, onUnmounted } from "vue";
 import bs58 from 'bs58';
 import nacl from 'tweetnacl';
 import { host } from '../../axios.config';
@@ -339,18 +339,38 @@ export function usePhantomWallet() {
 
   // Handle return from Phantom callback
   async function handleReturnFromPhantom() {
-    // Only process on callback route or if explicitly called
-    const isCallbackRoute = window.location.pathname === '/callback';
-    if (!isCallbackRoute) {
-      console.log('⚠️ Not on callback route, skipping handleReturnFromPhantom');
-      return;
-    }
-
     const url = new URL(window.location.href);
     const urlParams = new URLSearchParams(window.location.search);
 
     console.log('🔍 Processing callback URL:', url.href);
     console.log('🔍 Callback path:', url.pathname);
+    console.log('🔍 URL params:', Object.fromEntries(urlParams.entries()));
+
+    // Check if we have callback parameters first, regardless of route
+    const hasCallbackParams = urlParams.has('data') && urlParams.has('phantom_encryption_public_key') && urlParams.has('nonce');
+    const isSigningCallback = urlParams.has('phantom_sign_callback');
+    const hasError = urlParams.has('errorCode') || urlParams.has('errorMessage');
+
+    // Also check for any Phantom-related parameters
+    const hasPhantomParams = urlParams.has('data') || urlParams.has('phantom_encryption_public_key') ||
+                            urlParams.has('nonce') || urlParams.has('public_key') || urlParams.has('publicKey') ||
+                            urlParams.has('phantom_sign_callback') || urlParams.has('session');
+
+    console.log('🔍 Callback parameter check:', {
+      hasCallbackParams,
+      isSigningCallback,
+      hasError,
+      hasPhantomParams,
+      allParams: Object.fromEntries(urlParams.entries())
+    });
+
+    // Only process if we have relevant callback parameters
+    if (!hasCallbackParams && !isSigningCallback && !hasError && !hasPhantomParams) {
+      console.log('⚠️ No callback parameters found, skipping handleReturnFromPhantom');
+      return;
+    }
+
+    console.log('✅ Found callback parameters, processing...');
 
     // Check for errors first (following official example pattern)
     if (urlParams.get("errorCode")) {
@@ -366,7 +386,6 @@ export function usePhantomWallet() {
     }
 
     // Check for signing callback first (this means user returned from signing attempt, not connection)
-    const isSigningCallback = urlParams.has('phantom_sign_callback');
     if (isSigningCallback) {
       console.log('⚠️ Detected signing callback, but this should be handled separately');
       // Clean up signing callback parameters and prevent infinite loop
@@ -379,11 +398,40 @@ export function usePhantomWallet() {
       return;
     }
 
-    // Following official example: check for connect callback
-    const isConnectCallback = urlParams.has('data') && urlParams.has('phantom_encryption_public_key') && urlParams.has('nonce');
+    // Check if we have a pending connection first
+    const hasPendingConnection = localStorage.getItem(PENDING_KEY) === "1";
+    console.log('🔍 Has pending connection:', hasPendingConnection);
 
-    if (!isConnectCallback) {
-      console.log('⚠️ No connect callback parameters found');
+    // Process connect callback if we have the required parameters or if we have pending connection
+    if (!hasCallbackParams && !hasPendingConnection) {
+      console.log('⚠️ No connect callback parameters found and no pending connection');
+      return;
+    }
+
+    // If we have pending connection but no proper callback params, try to handle anyway
+    if (hasPendingConnection && !hasCallbackParams) {
+      console.log('⚠️ Pending connection found but improper callback parameters - this might be a different callback type');
+      // Check if we have any phantom-related params that might indicate success
+      const publicKeyParam = urlParams.get('public_key') || urlParams.get('publicKey');
+      if (publicKeyParam) {
+        console.log('✅ Found public key parameter, treating as successful connection');
+        // This might be an unencrypted callback - handle it
+        publicKey.value = publicKeyParam;
+        connected.value = true;
+        localStorage.setItem('solana_wallet_connected', 'true');
+        localStorage.setItem('solana_wallet_public_key', publicKeyParam);
+        clearPending();
+
+        // Clean up URL
+        const url = new URL(window.location.href);
+        urlParams.forEach((value, key) => url.searchParams.delete(key));
+        window.history.replaceState({}, document.title, url.pathname);
+
+        console.log('✅ Wallet connected via unencrypted callback');
+        return;
+      }
+
+      console.log('⚠️ No recognizable callback parameters found');
       return;
     }
 
@@ -646,8 +694,34 @@ export function usePhantomWallet() {
     }
   }
 
-  onMounted(() => {
+  onMounted(async () => {
     checkExistingConnection();
+
+    // Check for callback on mount
+    try {
+      await handleReturnFromPhantom();
+    } catch (error) {
+      console.log('No callback to process on mount:', error);
+    }
+
+    // Listen for visibility changes to handle callback after returning from Phantom
+    const handleVisibilityChange = async () => {
+      if (document.visibilityState === 'visible') {
+        console.log('📱 Page became visible, checking for Phantom callback...');
+        try {
+          await handleReturnFromPhantom();
+        } catch (error) {
+          console.log('No callback to process on visibility change:', error);
+        }
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    // Cleanup on unmount
+    onUnmounted(() => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    });
   });
 
   return {
