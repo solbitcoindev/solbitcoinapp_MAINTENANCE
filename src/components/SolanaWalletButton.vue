@@ -65,6 +65,42 @@ const showNotification = (status, title, body) => {
   openModal.value = true
 }
 
+// Function to handle connection errors with user-friendly messages
+const handleConnectionError = (error) => {
+  const errorMessage = error.toLowerCase()
+
+  if (errorMessage.includes('user must be logged in') ||
+      errorMessage.includes('authentication failed') ||
+      errorMessage.includes('access denied')) {
+    showNotification('warning', 'Authentication Required', 'You must be logged in to add Solana wallet.\n\nPlease log in first, then try connecting your Solana wallet.')
+  } else if (errorMessage.includes('wallet already connected')) {
+    showNotification('warning', 'Wallet Already Connected', 'This wallet is already connected to your account.\n\nIf you want to connect a different wallet, please disconnect the current one first.')
+  } else if (errorMessage.includes('wallet already exists')) {
+    showNotification('warning', 'Wallet Exists', 'You already have a wallet connected.\n\nPlease disconnect your current wallet first, then connect the new one.')
+  } else if (errorMessage.includes('невірний підпис') || errorMessage.includes('invalid signature')) {
+    showNotification('warning', 'Signature Verification Failed', 'Signature verification failed. This can happen sometimes.\n\nPlease try connecting your wallet again - it should work on the second attempt.')
+  } else if (errorMessage.includes('wallet verification failed')) {
+    showNotification('warning', 'Wallet Verification Failed', 'Wallet verification failed. This can happen sometimes.\n\nPlease try connecting your wallet again - it should work on the second attempt.')
+  } else if (errorMessage.includes('неправильні дані') || errorMessage.includes('invalid wallet data')) {
+    showNotification('error', 'Invalid Wallet Data', 'Invalid wallet data. Please make sure your wallet is properly connected.')
+  } else if (errorMessage.includes('phantom wallet not found')) {
+    showNotification('error', 'Phantom Wallet Not Found', 'Phantom wallet not found. Please install Phantom wallet extension.')
+  } else if (errorMessage.includes('user rejected')) {
+    showNotification('warning', 'Connection Rejected', 'Connection was rejected. Please try again and approve the connection.')
+  } else if (errorMessage.includes('connection request already pending')) {
+    showNotification('warning', 'Connection Pending', 'Connection request is already pending. Please check your Phantom wallet.')
+  } else if (errorMessage.includes('wallet not connected')) {
+    showNotification('error', 'Connection Failed', 'Wallet connection failed. Please try again.')
+  } else if (errorMessage.includes('failed to get user id')) {
+    showNotification('error', 'Authentication Error', 'Authentication error. Please log in again and try connecting your wallet.')
+  } else if (errorMessage.includes('connection session expired') || errorMessage.includes('connection failed') ||
+             errorMessage.includes('failed to decrypt connection data') || errorMessage.includes('no wallet data received')) {
+    showNotification('warning', 'Connection Expired', 'Connection session expired. Please try connecting again.')
+  } else {
+    showNotification('error', 'Connection Failed', `Failed to connect Solana wallet: ${error}`)
+  }
+}
+
 // Function to format wallet address (first 4 + last 4 characters)
 const formatWalletAddress = (address) => {
   if (!address) return 'Connect wallet'
@@ -75,57 +111,53 @@ const formatWalletAddress = (address) => {
 // Check wallet status from user profile
 const checkWalletStatusFromProfile = () => {
   try {
-    // Skip sync if we're currently disconnecting
-    if (isDisconnecting.value) {
-      console.log('⏸️ Skipping wallet sync - disconnect in progress')
+    // Skip sync if we're currently disconnecting or connecting
+    if (isDisconnecting.value || isConnecting.value) {
+      console.log('⏸️ Skipping wallet sync - operation in progress')
       return
     }
 
     console.log('🔍 Checking wallet status from user profile...')
-    console.log('User profile:', app.user)
-
     const tonWallet = app.user?.ton_wallet
+
+    // Only update if there's a change
+    const currentWallet = app.solanaWallet.publicKey
+    if (tonWallet === currentWallet && app.solanaWallet.isConnected === !!tonWallet) {
+      return // No change needed
+    }
 
     if (tonWallet) {
       console.log('✅ Wallet found in user profile:', tonWallet)
-
-      // Update app store with wallet info from user profile
-      app.setSolanaWallet({
-        publicKey: tonWallet,
-        isConnected: true
-      })
-
-      // Update localStorage to match profile state
-      localStorage.setItem('solana_wallet_connected', 'true')
-      localStorage.setItem('solana_wallet_public_key', tonWallet)
-
-      console.log('✅ Wallet state synchronized from user profile')
+      updateWalletState(tonWallet, true)
     } else {
       console.log('ℹ️ No wallet found in user profile')
-
-      // If no wallet in profile, clear frontend state
-      app.setSolanaWallet({
-        publicKey: null,
-        isConnected: false
-      })
-
-      localStorage.removeItem('solana_wallet_connected')
-      localStorage.removeItem('solana_wallet_public_key')
-
-      console.log('🧹 Frontend wallet state cleared (no wallet in profile)')
+      updateWalletState(null, false)
     }
   } catch (error) {
     console.error('❌ Error checking wallet status from profile:', error)
+    updateWalletState(null, false)
+  }
+}
 
-    // Clear state on error
-    app.setSolanaWallet({
-      publicKey: null,
-      isConnected: false
-    })
+// Centralized function to update wallet state
+const updateWalletState = (publicKey, isConnected) => {
+  // Update app store
+  app.setSolanaWallet({ publicKey, isConnected })
 
+  // Update localStorage
+  if (publicKey && isConnected) {
+    localStorage.setItem('solana_wallet_connected', 'true')
+    localStorage.setItem('solana_wallet_public_key', publicKey)
+  } else {
     localStorage.removeItem('solana_wallet_connected')
     localStorage.removeItem('solana_wallet_public_key')
+    localStorage.removeItem('solana_wallet_type')
+    localStorage.removeItem('solana_wallet_session')
   }
+
+  // Update service state
+  solanaWalletService.publicKey = publicKey
+  solanaWalletService.isConnected = isConnected
 }
 
 // Periodic wallet state synchronization
@@ -137,16 +169,16 @@ const startWalletSync = () => {
     clearInterval(walletSyncInterval)
   }
 
-  // Check wallet status from user profile every 10 seconds
-  // (since user-profile is already being fetched periodically)
+  // Check wallet status from user profile every 30 seconds
+  // (reduced frequency since profile is fetched periodically and we have watchers)
   walletSyncInterval = setInterval(() => {
     // Only sync if user is authenticated and profile is loaded
-    // and we're not currently disconnecting
+    // and we're not currently in any wallet operation
     const authToken = localStorage.getItem('auth_token')
-    if (authToken && app.user && !isDisconnecting.value) {
+    if (authToken && app.user && !isDisconnecting.value && !isConnecting.value) {
       checkWalletStatusFromProfile()
     }
-  }, 10000) // 10 seconds
+  }, 30000) // 30 seconds - reduced frequency
 
   console.log('🔄 Started periodic wallet state synchronization from user profile')
 }
@@ -220,17 +252,8 @@ const handleWalletConnect = async () => {
 
       console.log('✅ Wallet connection successful, updating UI...')
 
-      // Update app store with wallet info
-      app.setSolanaWallet({
-        publicKey: result.publicKey,
-        isConnected: true
-      })
-
-      // Save wallet state to localStorage for persistence
-      localStorage.setItem('solana_wallet_connected', 'true')
-      localStorage.setItem('solana_wallet_public_key', result.publicKey)
-      console.log('💾 Wallet state saved to localStorage')
-
+      // Use centralized state update
+      updateWalletState(result.publicKey, true)
       console.log('✅ Solana wallet connected successfully:', result.publicKey)
 
       // Show success message to user
@@ -252,36 +275,8 @@ const handleWalletConnect = async () => {
         console.log('⚠️ NOT updating UI - verification failed')
       }
 
-      // Show user-friendly message for different types of errors
-      if (result.error.includes('User must be logged in') ||
-          result.error.includes('Authentication failed') ||
-          result.error.includes('Access denied')) {
-        showNotification('warning', 'Authentication Required', 'You must be logged in to add Solana wallet.\n\nPlease log in first, then try connecting your Solana wallet.')
-      } else if (result.error.includes('Wallet already connected to this account')) {
-        showNotification('warning', 'Wallet Already Connected', 'This wallet is already connected to your account.\n\nIf you want to connect a different wallet, please disconnect the current one first.')
-      } else if (result.error.includes('Wallet already exists')) {
-        showNotification('warning', 'Wallet Exists', 'You already have a wallet connected.\n\nPlease disconnect your current wallet first, then connect the new one.')
-      } else if (result.error.includes('Невірний підпис') || result.error.includes('Invalid signature') || result.error.includes('invalid signature')) {
-        showNotification('warning', 'Signature Verification Failed', 'Signature verification failed. This can happen sometimes.\n\nPlease try connecting your wallet again - it should work on the second attempt.')
-      } else if (result.error.includes('Wallet verification failed')) {
-        showNotification('warning', 'Wallet Verification Failed', 'Wallet verification failed. This can happen sometimes.\n\nPlease try connecting your wallet again - it should work on the second attempt.')
-      } else if (result.error.includes('Неправильні дані') || result.error.includes('Invalid wallet data')) {
-        showNotification('error', 'Invalid Wallet Data', 'Invalid wallet data. Please make sure your wallet is properly connected.')
-      } else if (result.error.includes('Phantom wallet not found')) {
-        showNotification('error', 'Phantom Wallet Not Found', 'Phantom wallet not found. Please install Phantom wallet extension.')
-      } else if (result.error.includes('User rejected')) {
-        showNotification('warning', 'Connection Rejected', 'Connection was rejected. Please try again and approve the connection.')
-      } else if (result.error.includes('Connection request already pending')) {
-        showNotification('warning', 'Connection Pending', 'Connection request is already pending. Please check your Phantom wallet.')
-      } else if (result.error.includes('Wallet not connected')) {
-        showNotification('error', 'Connection Failed', 'Wallet connection failed. Please try again.')
-      } else if (result.error.includes('Failed to get user ID')) {
-        showNotification('error', 'Authentication Error', 'Authentication error. Please log in again and try connecting your wallet.')
-      } else if (result.error.includes('Connection session expired') || result.error.includes('Connection failed') || result.error.includes('Failed to decrypt connection data') || result.error.includes('No wallet data received')) {
-        showNotification('warning', 'Connection Expired', 'Connection session expired. Please try connecting again.')
-      } else {
-        showNotification('error', 'Connection Failed', `Failed to connect Solana wallet: ${result.error}`)
-      }
+      // Show user-friendly error message
+      handleConnectionError(result.error)
     }
   } catch (err) {
     error.value = err.message
@@ -308,35 +303,31 @@ const handleMobileWalletSelected = async (result) => {
     if (result.publicKey) {
       console.log('📱 Mobile wallet connected with public key:', result.publicKey)
 
-      // First, update the wallet service state
-      solanaWalletService.publicKey = result.publicKey
-      solanaWalletService.isConnected = true
-
       // Now verify the wallet with the backend API
       console.log('📱 Verifying mobile wallet with backend...')
       try {
+        // Temporarily set state for verification
+        solanaWalletService.publicKey = result.publicKey
+        solanaWalletService.isConnected = true
+
         const verifyResult = await solanaWalletService.addWalletToAccount()
         if (verifyResult.success) {
           console.log('✅ Mobile wallet verified successfully with backend')
-
-          // Update app store with wallet info
-          app.setSolanaWallet({
-            publicKey: result.publicKey,
-            isConnected: true
-          })
-
-          // Save wallet state to localStorage for persistence
-          localStorage.setItem('solana_wallet_connected', 'true')
-          localStorage.setItem('solana_wallet_public_key', result.publicKey)
-          console.log('💾 Mobile wallet state saved to localStorage')
-
+          // Use centralized state update after successful verification
+          updateWalletState(result.publicKey, true)
           showNotification('success', 'Success', 'Mobile wallet connected and verified successfully!')
         } else {
           console.error('❌ Mobile wallet verification failed:', verifyResult.error)
+          // Reset state on verification failure
+          solanaWalletService.publicKey = null
+          solanaWalletService.isConnected = false
           showNotification('error', 'Verification Failed', `Wallet verification failed: ${verifyResult.error}`)
         }
       } catch (error) {
         console.error('❌ Error verifying mobile wallet:', error)
+        // Reset state on error
+        solanaWalletService.publicKey = null
+        solanaWalletService.isConnected = false
         showNotification('error', 'Verification Error', `Error verifying wallet: ${error.message}`)
       }
     } else {
@@ -370,21 +361,13 @@ const handleWalletDisconnect = async () => {
     const result = await solanaWalletService.disconnect()
 
     if (result.success) {
-      // Update app store with wallet info
-      app.setSolanaWallet({
-        publicKey: null,
-        isConnected: false
-      })
-
-      // Clear saved wallet state from localStorage
-      localStorage.removeItem('solana_wallet_connected')
-      localStorage.removeItem('solana_wallet_public_key')
-      localStorage.removeItem('solana_wallet_type')
-      localStorage.removeItem('solana_wallet_session')
-      console.log('🗑️ Wallet state cleared from localStorage')
-
+      // Use centralized state update
+      updateWalletState(null, false)
       console.log('✅ Solana wallet disconnected successfully')
-      showNotification('success', 'Success', 'Wallet disconnected successfully!')
+
+      // Show backend message if available, otherwise default message
+      const message = result.message || 'Wallet disconnected successfully!'
+      showNotification('success', 'Success', message)
 
       // Keep the disconnect flag for a bit longer to prevent immediate sync
       setTimeout(() => {
@@ -417,14 +400,7 @@ const handleWalletChange = () => {
     // Listen for disconnect events from Phantom wallet
     window.solana.on('disconnect', () => {
       console.log('🔌 Wallet disconnected by Phantom')
-      app.setSolanaWallet({
-        publicKey: null,
-        isConnected: false
-      })
-
-      // Clear saved state when wallet is disconnected externally
-      localStorage.removeItem('solana_wallet_connected')
-      localStorage.removeItem('solana_wallet_public_key')
+      updateWalletState(null, false)
       console.log('🗑️ Wallet state cleared due to external disconnect')
     })
 
@@ -433,30 +409,16 @@ const handleWalletChange = () => {
       console.log('🔄 Wallet account changed:', publicKey)
 
       // During connection process, only log the change but don't update state
-      if (isConnecting.value) {
-        console.log('⚠️ Account change detected during connection process - will be handled by connection flow')
+      if (isConnecting.value || isDisconnecting.value) {
+        console.log('⚠️ Account change detected during operation - will be handled by operation flow')
         return
       }
 
       if (publicKey) {
-        app.setSolanaWallet({
-          publicKey: publicKey.toString(),
-          isConnected: true
-        })
-
-        // Update saved state with new public key
-        localStorage.setItem('solana_wallet_connected', 'true')
-        localStorage.setItem('solana_wallet_public_key', publicKey.toString())
+        updateWalletState(publicKey.toString(), true)
         console.log('💾 Wallet state updated for new account')
       } else {
-        app.setSolanaWallet({
-          publicKey: null,
-          isConnected: false
-        })
-
-        // Clear saved state when no account is selected
-        localStorage.removeItem('solana_wallet_connected')
-        localStorage.removeItem('solana_wallet_public_key')
+        updateWalletState(null, false)
         console.log('🗑️ Wallet state cleared due to account change')
       }
     })
@@ -464,17 +426,11 @@ const handleWalletChange = () => {
     // Check if wallet is already connected on mount
     if (window.solana.isConnected && window.solana.publicKey) {
       console.log('🔌 Wallet already connected on mount:', window.solana.publicKey.toString())
-      app.setSolanaWallet({
-        publicKey: window.solana.publicKey.toString(),
-        isConnected: true
-      })
-
-      // Save state if not already saved
-      const savedPublicKey = localStorage.getItem('solana_wallet_public_key')
-      if (!savedPublicKey) {
-        localStorage.setItem('solana_wallet_connected', 'true')
-        localStorage.setItem('solana_wallet_public_key', window.solana.publicKey.toString())
-        console.log('💾 Wallet state saved for already connected wallet')
+      // Only update if different from current state
+      const currentWallet = app.solanaWallet.publicKey
+      if (currentWallet !== window.solana.publicKey.toString()) {
+        updateWalletState(window.solana.publicKey.toString(), true)
+        console.log('💾 Wallet state updated for already connected wallet')
       }
     }
   } else if (solanaWalletService.isMobile) {
@@ -498,23 +454,14 @@ const handleMobileWalletCallback = async () => {
       // Show processing notification
       showNotification('info', 'Verifying Wallet', 'Verifying your wallet with our servers...')
 
-      // Update the wallet service state
-      solanaWalletService.publicKey = mobileCallbackResult.publicKey
-      solanaWalletService.isConnected = true
+      // Use centralized state update
+      updateWalletState(mobileCallbackResult.publicKey, true)
 
-      // Update app store
-      app.setSolanaWallet({
-        publicKey: mobileCallbackResult.publicKey,
-        isConnected: true
-      })
-
-      // Save wallet state to localStorage for persistence
-      localStorage.setItem('solana_wallet_connected', 'true')
-      localStorage.setItem('solana_wallet_public_key', mobileCallbackResult.publicKey)
-      localStorage.setItem('solana_wallet_type', 'Phantom')
+      // Add session info if available
       if (mobileCallbackResult.session) {
         localStorage.setItem('solana_wallet_session', mobileCallbackResult.session)
       }
+      localStorage.setItem('solana_wallet_type', 'Phantom')
 
       // Show success notification
       showNotification('success', 'Wallet Connected!', mobileCallbackResult.message || 'Your Phantom wallet has been connected successfully!')

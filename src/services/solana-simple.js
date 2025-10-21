@@ -1326,47 +1326,46 @@ export class SolanaWalletService {
 
       // Try to disconnect from backend first
       let backendDisconnectSuccess = false
+      let backendResponseMessage = null
+
       if (this.publicKey) {
         try {
-          const baseURL = host.defaults.baseURL
-          console.log('Disconnecting from backend:', `${baseURL}delete-ton-wallet/`)
+          console.log('Disconnecting from backend: /api/delete-ton-wallet/')
 
-          const response = await fetch(`${baseURL}delete-ton-wallet/`, {
-            method: 'DELETE',
-            headers: {
-              'Content-Type': 'application/json',
-              'Authorization': `Bearer ${localStorage.getItem('auth_token')}`
-            }
-          })
+          // Use axios for better integration with existing error handling
+          const response = await host.delete('delete-ton-wallet/')
 
           console.log('Backend disconnect response status:', response.status)
+          console.log('Backend response:', response.data)
 
-          if (response.ok) {
-            console.log('✅ Wallet disconnected from backend successfully')
-            const responseData = await response.json()
-            console.log('Backend response:', responseData)
-            backendDisconnectSuccess = true
+          // Check if response has expected format
+          if (response.data && response.data.message) {
+            console.log('✅ Backend confirmed wallet removal:', response.data.message)
+            backendResponseMessage = response.data.message
           } else {
-            const errorData = await response.json()
-            console.error('❌ Backend disconnect failed:', errorData)
-
-            // Still try to disconnect locally even if backend fails
-            // This handles cases where wallet might not exist on backend
-            if (response.status === 404) {
-              console.log('⚠️ Wallet not found on backend (404) - will disconnect locally')
-              backendDisconnectSuccess = true
-            } else {
-              throw new Error(`Backend disconnect failed: ${response.status} - ${errorData.error || errorData.message || 'Unknown error'}`)
-            }
+            console.warn('⚠️ Unexpected response format, but status is OK')
           }
+
+          backendDisconnectSuccess = true
         } catch (error) {
           console.error('❌ Error disconnecting from backend:', error)
-          // For network errors, still allow local disconnect
-          if (error.name === 'TypeError' || error.message.includes('fetch')) {
+          console.error('Error response:', error.response?.data)
+          console.error('Error status:', error.response?.status)
+
+          // Handle different error scenarios
+          if (error.response?.status === 404) {
+            console.log('⚠️ Wallet not found on backend (404) - will disconnect locally')
+            backendDisconnectSuccess = true
+          } else if (error.code === 'NETWORK_ERROR' || error.message.includes('Network Error')) {
             console.log('⚠️ Network error - will disconnect locally')
             backendDisconnectSuccess = true
           } else {
-            throw error
+            // Re-throw the error with more context
+            const errorMessage = error.response?.data?.error ||
+                               error.response?.data?.message ||
+                               error.message ||
+                               'Unknown backend error'
+            throw new Error(`Backend disconnect failed: ${error.response?.status || 'Unknown'} - ${errorMessage}`)
           }
         }
       } else {
@@ -1402,7 +1401,13 @@ export class SolanaWalletService {
       localStorage.removeItem('solana_wallet_session')
 
       console.log('Wallet disconnected successfully')
-      return { success: true }
+
+      // Return success with backend message if available
+      const result = { success: true }
+      if (backendResponseMessage) {
+        result.message = backendResponseMessage
+      }
+      return result
     } catch (error) {
       console.error('Error disconnecting wallet:', error)
       return { success: false, error: error.message }
