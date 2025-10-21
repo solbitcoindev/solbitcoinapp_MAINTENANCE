@@ -288,11 +288,12 @@ export function usePhantomWallet() {
       const callbackUrl = `${location.origin}${redirectPath}`;
 
       // Create deeplink URL with encryption key according to Phantom documentation
+      // Following the official React Native example structure
       const params = new URLSearchParams({
-        app_url: location.origin,
         dapp_encryption_public_key: dappEncryptionKey,
+        cluster: 'mainnet-beta',
+        app_url: location.origin,
         redirect_link: callbackUrl,
-        cluster: 'mainnet-beta'
       });
 
       const deepLink = `https://phantom.app/ul/v1/connect?${params.toString()}`;
@@ -327,7 +328,24 @@ export function usePhantomWallet() {
       return;
     }
 
+    const url = new URL(window.location.href);
     const urlParams = new URLSearchParams(window.location.search);
+
+    console.log('🔍 Processing callback URL:', url.href);
+    console.log('🔍 Callback path:', url.pathname);
+
+    // Check for errors first (following official example pattern)
+    if (urlParams.get("errorCode")) {
+      const errorParams: Record<string, string> = {};
+      urlParams.forEach((value, key) => {
+        errorParams[key] = value;
+      });
+      console.error('❌ Phantom callback error:', errorParams);
+      const url = new URL(window.location.href);
+      urlParams.forEach((value, key) => url.searchParams.delete(key));
+      window.history.replaceState({}, document.title, url.pathname);
+      throw new Error(`Phantom error: ${urlParams.get("errorMessage") || urlParams.get("errorCode")}`);
+    }
 
     // Check for signing callback first (this means user returned from signing attempt, not connection)
     const isSigningCallback = urlParams.has('phantom_sign_callback');
@@ -343,10 +361,13 @@ export function usePhantomWallet() {
       return;
     }
 
-    const isCallback = urlParams.has('data') || urlParams.has('public_key') || urlParams.has('publicKey') ||
-                      urlParams.has('phantom_encryption_public_key');
+    // Following official example: check for connect callback
+    const isConnectCallback = urlParams.has('data') && urlParams.has('phantom_encryption_public_key') && urlParams.has('nonce');
 
-    if (!isCallback) return;
+    if (!isConnectCallback) {
+      console.log('⚠️ No connect callback parameters found');
+      return;
+    }
 
     try {
       // Prevent multiple processing of the same callback
@@ -370,7 +391,7 @@ export function usePhantomWallet() {
         console.error('❌ Phantom callback returned error:', { error, errorCode, errorMessage });
         // Clean up URL and throw error
         const url = new URL(window.location.href);
-        Object.keys(Object.fromEntries(urlParams.entries())).forEach(key => url.searchParams.delete(key));
+        urlParams.forEach((value, key) => url.searchParams.delete(key));
         window.history.replaceState({}, document.title, url.pathname);
         sessionStorage.removeItem('phantom_callback_processed');
         throw new Error(`Phantom connection failed: ${errorMessage || error}`);
@@ -389,24 +410,45 @@ export function usePhantomWallet() {
           secretKey: new Uint8Array(keypairData.secretKey)
         };
 
-        // Create shared secret and decrypt data
-        const sharedSecret = createSharedSecret(phantomEncryptionKey);
-        const decryptedData = decryptData(data, nonce, sharedSecret);
+        // Create shared secret following the official example pattern
+        const sharedSecretDapp = nacl.box.before(
+          new Uint8Array(bs58.decode(phantomEncryptionKey)),
+          encryptionKeyPair.value.secretKey
+        );
+
+        // Decrypt data using the official pattern
+        const decryptedBytes = nacl.box.open.after(
+          new Uint8Array(bs58.decode(data)),
+          new Uint8Array(bs58.decode(nonce)),
+          sharedSecretDapp
+        );
+
+        if (!decryptedBytes) {
+          throw new Error('Unable to decrypt data');
+        }
+
+        const decryptedData = JSON.parse(new TextDecoder().decode(decryptedBytes));
+        console.log('✅ Decrypted connect data:', decryptedData);
 
         if (decryptedData.public_key) {
           publicKey.value = decryptedData.public_key;
           connected.value = true;
 
-          // Save to localStorage including session if available
+          // Save shared secret and session following official example pattern
           localStorage.setItem('solana_wallet_connected', 'true');
           localStorage.setItem('solana_wallet_public_key', decryptedData.public_key);
+
+          // Store shared secret for future operations (as in official example)
+          if (sharedSecretDapp) {
+            localStorage.setItem('phantom_shared_secret', JSON.stringify(Array.from(sharedSecretDapp)));
+          }
+
           if (decryptedData.session) {
+            localStorage.setItem('phantom_session', decryptedData.session);
             localStorage.setItem('solana_wallet_session', decryptedData.session);
           }
 
-          // For mobile callback, we already have the connection established by Phantom
-          // Backend verification will happen when user tries to use wallet features
-          console.log('Mobile wallet connected successfully, skipping immediate verification');
+          console.log('✅ Mobile wallet connected successfully with session:', !!decryptedData.session);
 
           // Clean up URL parameters and mark as processed
           const url = new URL(window.location.href);
@@ -421,41 +463,12 @@ export function usePhantomWallet() {
           sessionStorage.removeItem('phantom_callback_processed');
           clearPending();
           return;
+        } else {
+          throw new Error("No public_key found in decrypted data");
         }
+      } else {
+        throw new Error("Missing encryption data or keypair");
       }
-
-      // Fallback: check for direct public key parameter
-      const directPublicKey = urlParams.get("public_key") || urlParams.get("publicKey");
-      if (directPublicKey) {
-        console.log('Processing direct public key callback...');
-
-        publicKey.value = directPublicKey;
-        connected.value = true;
-
-        // Save to localStorage
-        localStorage.setItem('solana_wallet_connected', 'true');
-        localStorage.setItem('solana_wallet_public_key', directPublicKey);
-
-        // For direct public key callback (fallback), also skip immediate verification
-        // Backend verification will happen when user tries to use wallet features
-        console.log('Wallet connected with direct public key, skipping immediate verification');
-
-        // Clean up URL and navigate
-        const url = new URL(window.location.href);
-        url.searchParams.delete('public_key');
-        url.searchParams.delete('publicKey');
-        url.searchParams.delete('data');
-        url.searchParams.delete('phantom_encryption_public_key');
-        url.searchParams.delete('nonce');
-        window.history.replaceState({}, document.title, url.pathname);
-
-        // Clean up session storage
-        sessionStorage.removeItem('phantom_callback_processed');
-        clearPending();
-        return;
-      }
-
-      throw new Error("No wallet data received from Phantom");
     } catch (err: any) {
       console.error('Callback processing error:', err);
       error.value = err.message || "Failed to process wallet connection";
@@ -550,14 +563,17 @@ export function usePhantomWallet() {
       publicKey.value = null;
       clearPending();
 
-      // Clear localStorage including session
+      // Clear localStorage including session and shared secret (following official pattern)
       localStorage.removeItem('solana_wallet_connected');
       localStorage.removeItem('solana_wallet_public_key');
       localStorage.removeItem('solana_wallet_session');
       localStorage.removeItem('solana_wallet_type');
+      localStorage.removeItem('phantom_session');
+      localStorage.removeItem('phantom_shared_secret');
 
       // Clear session storage
       sessionStorage.removeItem('phantom_encryption_keypair');
+      sessionStorage.removeItem('phantom_callback_processed');
       localStorage.removeItem('phantom_encryption_keypair');
     } catch (e: any) {
       error.value = e.message || String(e);
