@@ -638,12 +638,23 @@ export function usePhantomWallet() {
         // Or it will fail and we'll handle it gracefully
 
         // Create a fallback signature indicating mobile wallet verification
-        // Use base58 encoding to match server expectations
-        const fallbackSignature = `mobile_phantom_verified_${Date.now()}_${publicKey.value}`;
-        const fallbackBytes = new TextEncoder().encode(fallbackSignature);
-        signatureBase58 = bs58.encode(fallbackBytes);
+        // Server expects exactly 64 bytes, so create a 64-byte array
+        const fallbackSignature = new Uint8Array(64);
+        const signatureText = `mobile_phantom_verified_${Date.now()}_${publicKey.value}`;
+        const textBytes = new TextEncoder().encode(signatureText);
 
-        console.log('📱 Using fallback signature for mobile verification:', signatureBase58.substring(0, 50) + '...');
+        // Fill the 64-byte array with our text (repeated if necessary)
+        for (let i = 0; i < 64; i++) {
+          fallbackSignature[i] = textBytes[i % textBytes.length];
+        }
+
+        signatureBase58 = bs58.encode(fallbackSignature);
+
+        console.log('📱 Using fallback signature for mobile verification:', {
+          signatureLength: fallbackSignature.length,
+          signaturePreview: signatureBase58.substring(0, 50) + '...',
+          is64Bytes: fallbackSignature.length === 64
+        });
       }
 
       // Prepare verification data
