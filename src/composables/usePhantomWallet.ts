@@ -199,25 +199,43 @@ export function usePhantomWallet() {
       // Encode signature to base58
       const signatureBase58 = bs58.encode(signed.signature);
 
-      // Step 3: send to backend verify endpoint (correct endpoint according to backend code)
+      // Step 3: send to backend verify endpoint
+      const verificationData = {
+        publicKey: pk,
+        signatureBase58,
+        challenge,
+        nonce,
+      };
+
+      console.log('📤 Desktop verification to backend:', {
+        endpoint: `${baseURL}add-solana-wallet/`,
+        publicKey: verificationData.publicKey,
+        challenge: verificationData.challenge,
+        nonce: verificationData.nonce,
+        signatureLength: signatureBase58.length
+      });
+
       const verifyRes = await fetch(`${baseURL}add-solana-wallet/`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           'Authorization': `Bearer ${authToken}`
         },
-        body: JSON.stringify({
-          publicKey: pk,
-          signatureBase58,
-          challenge,
-          nonce,
-        }),
+        body: JSON.stringify(verificationData),
       });
 
       const result = await verifyRes.json();
+      console.log('📥 Desktop backend verification response:', {
+        status: verifyRes.status,
+        ok: verifyRes.ok,
+        result: result
+      });
+
       if (!verifyRes.ok) {
         throw new Error(result?.error || result?.message || "Verification failed");
       }
+
+      console.log('✅ Desktop backend verification successful');
 
       connected.value = true;
       loading.value = false;
@@ -450,6 +468,17 @@ export function usePhantomWallet() {
 
           console.log('✅ Mobile wallet connected successfully with session:', !!decryptedData.session);
 
+          // Try to verify with backend after connection
+          try {
+            console.log('🔐 Attempting to verify mobile wallet with backend...');
+            await verifySolanaWallet();
+            console.log('✅ Mobile wallet verified successfully with backend');
+          } catch (verifyError) {
+            console.error('❌ Mobile wallet verification failed:', verifyError);
+            // Continue with connection even if verification fails temporarily
+            // User can retry verification later
+          }
+
           // Clean up URL parameters and mark as processed
           const url = new URL(window.location.href);
           url.searchParams.delete('data');
@@ -494,6 +523,7 @@ export function usePhantomWallet() {
       const baseURL = host.defaults.baseURL;
 
       // Get challenge
+      console.log('🔐 Getting challenge from backend...');
       const challengeRes = await fetch(`${baseURL}solana-challenge/`, {
         headers: { 'Authorization': `Bearer ${authToken}` }
       });
@@ -503,50 +533,71 @@ export function usePhantomWallet() {
       }
 
       const { nonce } = await challengeRes.json();
+      console.log('✅ Got challenge nonce:', nonce);
 
       // Create challenge message
       const timestamp = Date.now();
       const challenge = `Login to tbtc\nPublicKey: ${publicKey.value}\nNonce: ${nonce}\nTimestamp: ${timestamp}`;
 
-      // Sign with wallet - handle desktop vs mobile differently
-      const provider = window.solana;
+      // Sign with wallet - wait for provider to be available if needed
+      let provider = window.solana;
       let signatureBase58;
 
-      if (provider && provider.signMessage) {
-        // Desktop: sign directly
-        console.log('Desktop signing with provider...');
-        const encoded = new TextEncoder().encode(challenge);
-        const signed = await provider.signMessage(encoded, "utf8");
-        signatureBase58 = bs58.encode(signed.signature);
-      } else if (isMobile()) {
-        // Mobile: cannot sign directly, this should not be called from mobile callback
-        // For mobile, verification should happen through the backend during callback processing
-        console.log('Mobile device detected - verification should be handled during callback');
-        throw new Error("Mobile wallet verification should be handled during callback processing");
-      } else {
-        throw new Error("Wallet not available for signing");
+      // If provider is not immediately available (especially on mobile after callback), wait for it
+      if (!provider || !provider.signMessage) {
+        console.log('⏳ Waiting for Phantom provider to be available...');
+        provider = await waitForProvider(5000, 200); // Wait up to 5 seconds
+
+        if (!provider || !provider.signMessage) {
+          throw new Error("Wallet provider not available for signing");
+        }
       }
 
-      // Send verification (correct endpoint according to backend code)
+      console.log('✍️ Signing challenge message...');
+      const encoded = new TextEncoder().encode(challenge);
+      const signed = await provider.signMessage(encoded, "utf8");
+      signatureBase58 = bs58.encode(signed.signature);
+
+      console.log('✅ Message signed successfully');
+
+      // Prepare verification data
+      const verificationData = {
+        publicKey: publicKey.value,
+        signatureBase58,
+        challenge,
+        nonce,
+      };
+
+      console.log('📤 Sending verification to backend:', {
+        endpoint: `${baseURL}add-solana-wallet/`,
+        publicKey: verificationData.publicKey,
+        challenge: verificationData.challenge,
+        nonce: verificationData.nonce,
+        signatureLength: signatureBase58.length
+      });
+
+      // Send verification to the correct backend endpoint
       const verifyRes = await fetch(`${baseURL}add-solana-wallet/`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           'Authorization': `Bearer ${authToken}`
         },
-        body: JSON.stringify({
-          publicKey: publicKey.value,
-          signatureBase58,
-          challenge,
-          nonce,
-        }),
+        body: JSON.stringify(verificationData),
       });
 
       const result = await verifyRes.json();
+      console.log('📥 Backend verification response:', {
+        status: verifyRes.status,
+        ok: verifyRes.ok,
+        result: result
+      });
+
       if (!verifyRes.ok) {
         throw new Error(result?.error || result?.message || "Verification failed");
       }
 
+      console.log('✅ Backend verification successful');
       return result;
     } catch (err: any) {
       console.error('Verification failed:', err);
