@@ -409,6 +409,8 @@ export function usePhantomWallet() {
           throw new Error('No shared secret available for decryption');
         }
 
+        console.log('📝 Using shared secret for decryption:', phantomSharedSecret.substring(0, 20) + '...');
+
         // Decrypt the signed message data
         const data = urlParams.get('data');
         const nonce = urlParams.get('nonce');
@@ -569,7 +571,8 @@ export function usePhantomWallet() {
 
           // Store shared secret for future operations (as in official example)
           if (sharedSecretDapp) {
-            localStorage.setItem('phantom_shared_secret', JSON.stringify(Array.from(sharedSecretDapp)));
+            // Store as base58 encoded string, not JSON
+            localStorage.setItem('phantom_shared_secret', bs58.encode(sharedSecretDapp));
           }
 
           if (decryptedData.session) {
@@ -702,8 +705,20 @@ export function usePhantomWallet() {
           const phantomSession = localStorage.getItem('phantom_session');
           const phantomSharedSecret = localStorage.getItem('phantom_shared_secret');
 
+          console.log('📱 Stored session:', phantomSession ? 'exists' : 'missing');
+          console.log('📱 Stored shared secret:', phantomSharedSecret ? 'exists' : 'missing');
+
           if (!phantomSession || !phantomSharedSecret) {
             throw new Error('No session or shared secret available for signing');
+          }
+
+          // Validate that shared secret is valid base58
+          try {
+            bs58.decode(phantomSharedSecret);
+            console.log('✅ Shared secret is valid base58');
+          } catch (base58Error) {
+            console.error('❌ Shared secret is not valid base58:', base58Error);
+            throw new Error('Invalid shared secret format');
           }
 
           // Create payload for signing
