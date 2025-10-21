@@ -410,9 +410,15 @@ const handleWalletDisconnect = async () => {
 
 // Listen for wallet events
 const handleWalletChange = () => {
-  // Only set up Phantom wallet listeners on desktop devices
+  // If using wallet-adapter, it handles events internally
+  if (USE_WALLET_ADAPTER) {
+    console.log('🔄 Using wallet-adapter - events handled internally')
+    return
+  }
+
+  // Only set up Phantom wallet listeners on desktop devices for legacy service
   if (!currentWalletService.isMobile && window.solana) {
-    console.log('🖥️ Setting up Phantom wallet listeners for desktop')
+    console.log('🖥️ Setting up Phantom wallet listeners for desktop (legacy)')
 
     // Listen for disconnect events from Phantom wallet
     window.solana.on('disconnect', () => {
@@ -602,8 +608,8 @@ watch(() => app.user?.ton_wallet, (newTonWallet, oldTonWallet) => {
 }, { immediate: false })
 
 onUnmounted(() => {
-  // Only remove Phantom listeners on desktop devices
-  if (!currentWalletService.isMobile && window.solana) {
+  // Only remove Phantom listeners on desktop devices for legacy service
+  if (!USE_WALLET_ADAPTER && !currentWalletService.isMobile && window.solana) {
     window.solana.removeAllListeners('disconnect')
     window.solana.removeAllListeners('accountChanged')
   }
