@@ -38,9 +38,14 @@
 <script setup>
 import { ref, onMounted, onUnmounted, watch } from 'vue'
 import { solanaWalletService } from '@/services/solana-simple'
+import { solanaWalletAdapterService } from '@/services/solana-wallet-adapter'
 import { useAppStore } from '@/stores/app'
 import ModalNew from '@/components/ModalNew.vue'
 import MobileWalletModal from '@/components/MobileWalletModal.vue'
+
+// Choose which service to use (set to true to use wallet-adapter)
+const USE_WALLET_ADAPTER = true
+const currentWalletService = USE_WALLET_ADAPTER ? solanaWalletAdapterService : solanaWalletService
 
 const app = useAppStore()
 
@@ -96,6 +101,11 @@ const handleConnectionError = (error) => {
   } else if (errorMessage.includes('connection session expired') || errorMessage.includes('connection failed') ||
              errorMessage.includes('failed to decrypt connection data') || errorMessage.includes('no wallet data received')) {
     showNotification('warning', 'Connection Expired', 'Connection session expired. Please try connecting again.')
+  } else if (errorMessage.includes('mobile signing failed') || errorMessage.includes('signing took too long') ||
+             errorMessage.includes('phantom returned unexpected error')) {
+    showNotification('warning', 'Mobile Signing Issue', 'There was an issue with mobile wallet signing.\n\nPlease try the connection process again. Make sure to:\n1. Approve the connection in Phantom app\n2. Return to this page after signing')
+  } else if (errorMessage.includes('timed out')) {
+    showNotification('warning', 'Request Timed Out', 'The wallet connection request timed out.\n\nPlease try connecting again.')
   } else {
     showNotification('error', 'Connection Failed', `Failed to connect Solana wallet: ${error}`)
   }
@@ -156,8 +166,8 @@ const updateWalletState = (publicKey, isConnected) => {
   }
 
   // Update service state
-  solanaWalletService.publicKey = publicKey
-  solanaWalletService.isConnected = isConnected
+  currentWalletService.publicKey = publicKey
+  currentWalletService.isConnected = isConnected
 }
 
 // Periodic wallet state synchronization
@@ -207,8 +217,8 @@ const handleWalletConnect = async () => {
   try {
     console.log('=== USER CLICKED CONNECT WALLET ===')
 
-    // Use the new universal connection function
-    const result = await solanaWalletService.connectPhantomWallet()
+    // Use the universal connection function (with wallet-adapter support)
+    const result = await currentWalletService.connectPhantomWallet()
 
     console.log('🔍 Connect result:', result)
     console.log('🔍 Result success:', result.success)
@@ -242,7 +252,7 @@ const handleWalletConnect = async () => {
 
       // Verify wallet with backend
       try {
-        const verifyResult = await solanaWalletService.verifySolanaWallet()
+        const verifyResult = await currentWalletService.verifySolanaWallet()
         if (verifyResult.success) {
           console.log('✅ Wallet verified successfully')
           showNotification('success', 'Success', verifyResult.message || 'Solana wallet connected and verified successfully!')
@@ -250,9 +260,9 @@ const handleWalletConnect = async () => {
           console.error('❌ Wallet verification failed:', verifyResult.error)
 
           // Disconnect wallet if verification failed
-          if (solanaWalletService.wallet && solanaWalletService.wallet.disconnect) {
+          if (currentWalletService.wallet && currentWalletService.wallet.disconnect) {
             try {
-              await solanaWalletService.wallet.disconnect()
+              await currentWalletService.wallet.disconnect()
             } catch (disconnectError) {
               console.warn('Could not disconnect wallet:', disconnectError)
             }
@@ -314,10 +324,10 @@ const handleMobileWalletSelected = async (result) => {
       console.log('📱 Verifying mobile wallet with backend...')
       try {
         // Temporarily set state for verification
-        solanaWalletService.publicKey = result.publicKey
-        solanaWalletService.isConnected = true
+        currentWalletService.publicKey = result.publicKey
+        currentWalletService.isConnected = true
 
-        const verifyResult = await solanaWalletService.addWalletToAccount()
+        const verifyResult = await currentWalletService.addWalletToAccount()
         if (verifyResult.success) {
           console.log('✅ Mobile wallet verified successfully with backend')
           // Use centralized state update after successful verification
@@ -326,15 +336,15 @@ const handleMobileWalletSelected = async (result) => {
         } else {
           console.error('❌ Mobile wallet verification failed:', verifyResult.error)
           // Reset state on verification failure
-          solanaWalletService.publicKey = null
-          solanaWalletService.isConnected = false
+          currentWalletService.publicKey = null
+          currentWalletService.isConnected = false
           showNotification('error', 'Verification Failed', `Wallet verification failed: ${verifyResult.error}`)
         }
       } catch (error) {
         console.error('❌ Error verifying mobile wallet:', error)
         // Reset state on error
-        solanaWalletService.publicKey = null
-        solanaWalletService.isConnected = false
+        currentWalletService.publicKey = null
+        currentWalletService.isConnected = false
         showNotification('error', 'Verification Error', `Error verifying wallet: ${error.message}`)
       }
     } else {
@@ -365,7 +375,7 @@ const handleWalletDisconnect = async () => {
 
   try {
     console.log('=== USER CLICKED DISCONNECT WALLET ===')
-    const result = await solanaWalletService.disconnect()
+    const result = await currentWalletService.disconnect()
 
     if (result.success) {
       // Use centralized state update
@@ -401,7 +411,7 @@ const handleWalletDisconnect = async () => {
 // Listen for wallet events
 const handleWalletChange = () => {
   // Only set up Phantom wallet listeners on desktop devices
-  if (!solanaWalletService.isMobile && window.solana) {
+  if (!currentWalletService.isMobile && window.solana) {
     console.log('🖥️ Setting up Phantom wallet listeners for desktop')
 
     // Listen for disconnect events from Phantom wallet
@@ -440,7 +450,7 @@ const handleWalletChange = () => {
         console.log('💾 Wallet state updated for already connected wallet')
       }
     }
-  } else if (solanaWalletService.isMobile) {
+  } else if (currentWalletService.isMobile) {
     console.log('📱 Mobile device detected - skipping Phantom wallet listeners')
   } else {
     console.log('⚠️ Phantom wallet not available')
@@ -453,7 +463,7 @@ const handleMobileWalletCallback = async () => {
   console.log('📱 Checking for mobile wallet callback...')
 
   try {
-    const mobileCallbackResult = await solanaWalletService.handleMobileWalletCallback()
+    const mobileCallbackResult = await currentWalletService.handleMobileWalletCallback()
 
     if (mobileCallbackResult.success) {
       console.log('📱 Mobile wallet callback successful:', mobileCallbackResult.publicKey)
@@ -462,12 +472,12 @@ const handleMobileWalletCallback = async () => {
       showNotification('info', 'Verifying Wallet', 'Verifying your wallet with our servers...')
 
       // Update service state temporarily for verification
-      solanaWalletService.publicKey = mobileCallbackResult.publicKey
-      solanaWalletService.isConnected = true
+      currentWalletService.publicKey = mobileCallbackResult.publicKey
+      currentWalletService.isConnected = true
 
       // Verify wallet with backend
       try {
-        const verifyResult = await solanaWalletService.verifySolanaWallet()
+        const verifyResult = await currentWalletService.verifySolanaWallet()
         if (verifyResult.success) {
           console.log('✅ Mobile wallet verified successfully')
 
@@ -525,6 +535,11 @@ const handleMobileWalletCallback = async () => {
 }
 
 onMounted(async () => {
+  // Initialize wallet adapter if using it
+  if (USE_WALLET_ADAPTER) {
+    await currentWalletService.initialize()
+  }
+
   // First, check for mobile wallet callback
   const callbackHandled = await handleMobileWalletCallback()
   if (callbackHandled) {
@@ -534,7 +549,7 @@ onMounted(async () => {
   // Check wallet status from user profile
   checkWalletStatusFromProfile()
 
-  const isAvailable = await solanaWalletService.checkWalletAvailability()
+  const isAvailable = await currentWalletService.checkWalletAvailability()
   if (!isAvailable) {
     console.warn('Wallet not available')
     return
@@ -588,7 +603,7 @@ watch(() => app.user?.ton_wallet, (newTonWallet, oldTonWallet) => {
 
 onUnmounted(() => {
   // Only remove Phantom listeners on desktop devices
-  if (!solanaWalletService.isMobile && window.solana) {
+  if (!currentWalletService.isMobile && window.solana) {
     window.solana.removeAllListeners('disconnect')
     window.solana.removeAllListeners('accountChanged')
   }

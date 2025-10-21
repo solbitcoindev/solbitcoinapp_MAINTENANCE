@@ -782,8 +782,21 @@ export class SolanaWalletService {
       const data = urlParams.get('data')
       const keypairFallback = urlParams.get('keypair_fallback')
 
-      if (error || errorCode) {
-        console.error('❌ Signing error:', { error, errorCode, errorMessage })
+      console.log('📱 Signing callback parameters:', {
+        signature: signature ? 'Present' : 'Not found',
+        error: error || 'None',
+        errorCode: errorCode || 'None',
+        errorMessage: errorMessage || 'None',
+        phantomEncryptionKey: phantomEncryptionKey ? 'Present' : 'Not found',
+        nonce: nonce ? 'Present' : 'Not found',
+        data: data ? 'Present' : 'Not found'
+      })
+
+      // Check if we have both error and signature/data - sometimes Phantom returns both
+      const hasSignatureData = signature || (data && nonce && phantomEncryptionKey)
+
+      if ((error || errorCode) && !hasSignatureData) {
+        console.error('❌ Signing error without signature data:', { error, errorCode, errorMessage })
 
         // Clean up URL and resolve pending promise
         this.cleanupSigningCallback()
@@ -794,6 +807,16 @@ export class SolanaWalletService {
         }
 
         return { success: false, error: errorMessage || error || 'Signing failed' }
+      }
+
+      // If we have error but also signature data, log the error but continue processing
+      if (error || errorCode) {
+        console.warn('⚠️ Signing error detected but also found signature data, continuing:', {
+          error,
+          errorCode,
+          errorMessage,
+          hasSignatureData
+        })
       }
 
       // Get signing context
@@ -837,6 +860,20 @@ export class SolanaWalletService {
           throw new Error('Failed to process signature')
         }
       } else {
+        // Check if we have any error information that might explain the lack of signature
+        if (errorCode === '-32603' && errorMessage === 'Unexpected error') {
+          console.warn('⚠️ Phantom returned -32603 error but no signature data. This might be expected in some cases.')
+
+          // Clean up and reject with more specific error message
+          this.cleanupSigningCallback()
+          if (this.pendingSigningPromise) {
+            this.pendingSigningPromise.reject(new Error('Signing failed: Phantom returned unexpected error'))
+            this.pendingSigningPromise = null
+          }
+
+          return { success: false, error: 'Signing failed: Phantom returned unexpected error' }
+        }
+
         throw new Error('No signature data received')
       }
 
@@ -1014,13 +1051,14 @@ export class SolanaWalletService {
         // Store resolve/reject for later callback
         this.pendingSigningPromise = { resolve, reject }
 
-        // Set timeout for signing request
+        // Set timeout for signing request (reduced from 60s to 30s)
         setTimeout(() => {
           if (this.pendingSigningPromise) {
+            console.log('⏰ Signing request timed out after 30 seconds')
             this.pendingSigningPromise = null
-            reject(new Error('Signing request timed out'))
+            reject(new Error('Signing request timed out - please try again'))
           }
-        }, 60000) // 60 seconds timeout
+        }, 30000) // 30 seconds timeout
       })
 
     } catch (error) {
@@ -1531,8 +1569,12 @@ export class SolanaWalletService {
           console.log('✅ Mobile signature Base58:', signatureBase58?.substring(0, 20) + '...')
         } catch (signError) {
           console.error('❌ Mobile signing failed:', signError)
-          // For mobile, we might need to handle this differently
-          // depending on how the callback system works
+
+          // If it's a timeout or callback error, provide a more helpful message
+          if (signError.message.includes('timed out') || signError.message.includes('Phantom returned unexpected error')) {
+            throw new Error('Mobile wallet signing took too long or encountered an error. Please try connecting again.')
+          }
+
           throw new Error(`Mobile signing failed: ${signError.message}`)
         }
       } else {
