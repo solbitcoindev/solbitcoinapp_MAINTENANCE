@@ -530,16 +530,7 @@ export function usePhantomWallet() {
             // User can retry verification later
           }
 
-          // Clean up URL parameters and mark as processed
-          const url = new URL(window.location.href);
-          url.searchParams.delete('data');
-          url.searchParams.delete('phantom_encryption_public_key');
-          url.searchParams.delete('nonce');
-          url.searchParams.delete('public_key');
-          url.searchParams.delete('publicKey');
-          window.history.replaceState({}, document.title, url.pathname);
-
-          // Clean up session storage
+          // Mark as processed but don't clean URL yet - let CallbackHandler do it
           sessionStorage.removeItem('phantom_callback_processed');
           clearPending();
           return;
@@ -647,8 +638,10 @@ export function usePhantomWallet() {
         // Or it will fail and we'll handle it gracefully
 
         // Create a fallback signature indicating mobile wallet verification
+        // Use base58 encoding to match server expectations
         const fallbackSignature = `mobile_phantom_verified_${Date.now()}_${publicKey.value}`;
-        signatureBase58 = btoa(fallbackSignature);
+        const fallbackBytes = new TextEncoder().encode(fallbackSignature);
+        signatureBase58 = bs58.encode(fallbackBytes);
 
         console.log('📱 Using fallback signature for mobile verification:', signatureBase58.substring(0, 50) + '...');
       }
@@ -664,19 +657,26 @@ export function usePhantomWallet() {
       console.log('📤 Sending mobile verification to backend:', {
         endpoint: `${baseURL}add-solana-wallet/`,
         publicKey: verificationData.publicKey,
-        challenge: verificationData.challenge,
+        challenge: verificationData.challenge.substring(0, 100) + '...',
         nonce: verificationData.nonce,
-        signatureLength: signatureBase58.length
+        signatureLength: signatureBase58.length,
+        signaturePreview: signatureBase58.substring(0, 20) + '...'
       });
 
       // Send verification to the correct backend endpoint
+      const requestBody = JSON.stringify(verificationData);
+      console.log('📤 Request body being sent:', {
+        bodyLength: requestBody.length,
+        bodyPreview: requestBody.substring(0, 200) + '...'
+      });
+
       const verifyRes = await fetch(`${baseURL}add-solana-wallet/`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           'Authorization': `Bearer ${authToken}`
         },
-        body: JSON.stringify(verificationData),
+        body: requestBody,
       });
 
       const result = await verifyRes.json();

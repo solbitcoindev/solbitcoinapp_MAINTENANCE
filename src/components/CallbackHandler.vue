@@ -52,6 +52,15 @@ onMounted(async () => {
     success.value = true
     loading.value = false
 
+    // Clean up URL parameters after successful processing
+    const url = new URL(window.location.href);
+    url.searchParams.delete('data');
+    url.searchParams.delete('phantom_encryption_public_key');
+    url.searchParams.delete('nonce');
+    url.searchParams.delete('public_key');
+    url.searchParams.delete('publicKey');
+    window.history.replaceState({}, document.title, url.pathname);
+
     // Auto redirect after a short delay
     setTimeout(() => {
       router.push('/')
