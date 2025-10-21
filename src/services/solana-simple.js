@@ -1322,71 +1322,86 @@ export class SolanaWalletService {
   // Disconnect wallet
   async disconnect() {
     try {
-      console.log('Disconnecting wallet...')
+      console.log('=== DISCONNECTING WALLET ===')
 
-      // Try to disconnect from backend first
-      let backendDisconnectSuccess = false
+      // First, try to disconnect from backend
+      let backendResult = { success: false }
       let backendResponseMessage = null
 
       if (this.publicKey) {
         try {
-          console.log('Disconnecting from backend: /api/delete-ton-wallet/')
+          console.log('=== DISCONNECTING WALLET FROM BACKEND ===')
 
-          // Use axios for better integration with existing error handling
-          const response = await host.delete('delete-ton-wallet/')
-
-          console.log('Backend disconnect response status:', response.status)
-          console.log('Backend response:', response.data)
-
-          // Check if response has expected format
-          if (response.data && response.data.message) {
-            console.log('✅ Backend confirmed wallet removal:', response.data.message)
-            backendResponseMessage = response.data.message
+          // Check authentication - user must be logged in
+          const authToken = localStorage.getItem('auth_token')
+          if (!authToken) {
+            console.log('⚠️ No auth token found - skipping backend disconnect')
+            backendResult = { success: false, error: 'User must be logged in to disconnect wallet' }
           } else {
-            console.warn('⚠️ Unexpected response format, but status is OK')
-          }
+            console.log('Sending disconnect request to /api/delete-ton-wallet/')
 
-          backendDisconnectSuccess = true
+            // Try POST method first (most common for delete operations in REST APIs)
+            let response
+            try {
+              response = await host.post('delete-ton-wallet/')
+            } catch (postError) {
+              // If POST fails, try DELETE method
+              if (postError.response?.status === 405) {
+                console.log('POST method not allowed, trying DELETE...')
+                response = await host.delete('delete-ton-wallet/')
+              } else {
+                throw postError
+              }
+            }
+
+            console.log('✅ Backend disconnect response:', response.data)
+
+            // Check if response has expected format
+            if (response.data && response.data.message) {
+              console.log('✅ Backend confirmed wallet removal:', response.data.message)
+              backendResponseMessage = response.data.message
+            }
+
+            backendResult = { success: true, data: response.data }
+          }
         } catch (error) {
-          console.error('❌ Error disconnecting from backend:', error)
-          console.error('Error response:', error.response?.data)
-          console.error('Error status:', error.response?.status)
+          console.error('❌ Error disconnecting wallet from backend:', error)
+          console.error('Response status:', error.response?.status)
+          console.error('Response data:', error.response?.data)
 
-          // Handle different error scenarios
+          // Handle specific error cases like in original solana.js
           if (error.response?.status === 404) {
-            console.log('⚠️ Wallet not found on backend (404) - will disconnect locally')
-            backendDisconnectSuccess = true
-          } else if (error.code === 'NETWORK_ERROR' || error.message.includes('Network Error')) {
-            console.log('⚠️ Network error - will disconnect locally')
-            backendDisconnectSuccess = true
+            backendResult = { success: false, error: 'Wallet not found on backend' }
+          } else if (error.response?.status === 401) {
+            backendResult = { success: false, error: 'Authentication failed. Please log in again.' }
+          } else if (error.response?.status === 403) {
+            backendResult = { success: false, error: 'Access denied. Please log in first.' }
+          } else if (error.response?.status === 405) {
+            backendResult = { success: false, error: 'Delete method not supported by this endpoint' }
           } else {
-            // Re-throw the error with more context
-            const errorMessage = error.response?.data?.error ||
-                               error.response?.data?.message ||
-                               error.message ||
-                               'Unknown backend error'
-            throw new Error(`Backend disconnect failed: ${error.response?.status || 'Unknown'} - ${errorMessage}`)
+            backendResult = { success: false, error: error.message || 'Failed to disconnect wallet from backend' }
           }
         }
-      } else {
-        // No public key, just disconnect locally
-        backendDisconnectSuccess = true
       }
 
-      // Only proceed with local disconnect if backend was successful or we have no choice
-      if (!backendDisconnectSuccess) {
-        throw new Error('Backend disconnect failed')
-      }
-
-      // Disconnect from Phantom wallet on desktop
-      if (!this.isMobile && this.wallet && this.isConnected) {
-        try {
-          console.log('Disconnecting from Phantom extension...')
-          await this.wallet.disconnect()
-          console.log('✅ Phantom wallet disconnected')
-        } catch (phantomError) {
-          console.warn('Could not disconnect from Phantom:', phantomError)
+      // Always continue with local disconnect regardless of backend result
+      if (!backendResult.success) {
+        // Check if it's a "wallet not found" error - this is normal if wallet wasn't connected
+        if (backendResult.error === 'Wallet not found on backend') {
+          console.log('ℹ️ Wallet not found on backend - this is normal if wallet wasn\'t connected')
+        } else {
+          console.log('⚠️ Backend disconnect failed:', backendResult.error)
         }
+        // Continue with local disconnect even if backend fails
+      } else {
+        console.log('✅ Backend disconnect successful')
+      }
+
+      // Disconnect from Phantom wallet on desktop (same logic as original solana.js)
+      if (this.wallet && this.isConnected) {
+        // Call Phantom's disconnect method
+        await this.wallet.disconnect()
+        console.log('✅ Wallet disconnected from Phantom')
       }
 
       // Clear local state
@@ -1394,22 +1409,28 @@ export class SolanaWalletService {
       this.publicKey = null
       this.isConnected = false
 
-      // Clear localStorage
+      // Clear localStorage (keeping our additional cleanup)
       localStorage.removeItem('solana_wallet_connected')
       localStorage.removeItem('solana_wallet_public_key')
       localStorage.removeItem('solana_wallet_type')
       localStorage.removeItem('solana_wallet_session')
 
-      console.log('Wallet disconnected successfully')
+      console.log('✅ Wallet state cleared')
 
-      // Return success with backend message if available
-      const result = { success: true }
+      // Return success with backend message if available (enhanced from original)
+      const result = { success: true, message: 'Wallet disconnected successfully' }
       if (backendResponseMessage) {
         result.message = backendResponseMessage
       }
       return result
     } catch (error) {
-      console.error('Error disconnecting wallet:', error)
+      console.error('❌ Error disconnecting wallet:', error)
+
+      // Even if disconnect fails, clear local state (same as original solana.js)
+      this.wallet = null
+      this.publicKey = null
+      this.isConnected = false
+
       return { success: false, error: error.message }
     }
   }
