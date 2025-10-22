@@ -209,6 +209,20 @@ onMounted(async () => {
 
   tg?.setHeaderColor('#000')
 
+  // Force restore navigation on mount
+  setTimeout(() => {
+    const menuElement = document.querySelector('.menu')
+    if (menuElement) {
+      // @ts-ignore
+      menuElement.style.display = 'flex'
+      // @ts-ignore
+      menuElement.style.visibility = 'visible'
+      // @ts-ignore
+      menuElement.style.opacity = '1'
+      console.log('App: Navigation force restored on mount')
+    }
+  }, 100)
+
   // Проверяем аутентификацию перед загрузкой данных
   const token = localStorage.getItem('auth_token')
   const refreshToken = localStorage.getItem('refresh_token')
@@ -289,6 +303,25 @@ watch(() => route.path, async (newPath, oldPath) => {
     } catch (error) {
       console.error('❌ Error loading background preloader data:', error)
     }
+  }
+})
+
+// Watch for route changes to restore navigation
+watch(() => route.path, (newPath) => {
+  // If we're not on callback pages, ensure navigation is visible
+  if (newPath !== '/callback' && newPath !== '/phantom-connect') {
+    setTimeout(() => {
+      const menuElement = document.querySelector('.menu')
+      if (menuElement) {
+        // @ts-ignore
+        menuElement.style.display = 'flex'
+        // @ts-ignore
+        menuElement.style.visibility = 'visible'
+        // @ts-ignore
+        menuElement.style.opacity = '1'
+        console.log('App: Navigation restored on route change to', newPath)
+      }
+    }, 100)
   }
 })
 
@@ -443,5 +476,12 @@ onUnmounted(() => {
       left: 100vw;
     }
   }
+}
+
+// Force show navigation globally
+:global(.menu) {
+  display: flex !important;
+  visibility: visible !important;
+  opacity: 1 !important;
 }
 </style>

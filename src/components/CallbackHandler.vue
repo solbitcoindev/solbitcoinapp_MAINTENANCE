@@ -151,23 +151,16 @@ const restoreNavigation = () => {
   if (mainNav) {
     // Remove all style attributes and force show
     mainNav.removeAttribute('style')
-    if ('style' in mainNav) {
-      // @ts-ignore
-      const navElement = mainNav
-      // @ts-ignore
-      navElement.style.display = ''
-      // @ts-ignore
-      navElement.style.visibility = ''
-      // @ts-ignore
-      navElement.style.opacity = ''
-      // @ts-ignore
-      navElement.style.setProperty('display', '', 'important')
-      // @ts-ignore
-      navElement.style.setProperty('visibility', '', 'important')
-      // @ts-ignore
-      navElement.style.setProperty('opacity', '', 'important')
-    }
-    console.log('Bottom navigation restored with force show')
+
+    // Force set visibility styles
+    // @ts-ignore
+    mainNav.style.display = 'flex'
+    // @ts-ignore
+    mainNav.style.visibility = 'visible'
+    // @ts-ignore
+    mainNav.style.opacity = '1'
+
+    console.log('Bottom navigation restored with force styles')
   } else {
     console.log('Bottom navigation not found for restoration')
   }

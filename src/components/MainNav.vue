@@ -1,5 +1,5 @@
 <script setup>
-import { defineAsyncComponent } from 'vue'
+import { defineAsyncComponent, onMounted, onUnmounted } from 'vue'
 import { RouterLink } from 'vue-router'
 import { useTabsStore } from '@/stores/tabs'
 import { useI18n } from 'vue-i18n'
@@ -67,9 +67,60 @@ function setNav(navig) {
   }
 }
 
-// onMounted(() => {
-//   setNav('home')
-// })
+// Force restore navigation visibility
+const forceRestoreVisibility = () => {
+  const menuElement = document.querySelector('.menu')
+  if (menuElement) {
+    // @ts-ignore
+    menuElement.style.display = 'flex'
+    // @ts-ignore
+    menuElement.style.visibility = 'visible'
+    // @ts-ignore
+    menuElement.style.opacity = '1'
+    // @ts-ignore
+    menuElement.style.cssText = ''
+    console.log('MainNav: Force restored visibility')
+  }
+}
+
+onMounted(() => {
+  // Force restore visibility on mount
+  forceRestoreVisibility()
+  
+  // Also restore after a delay to ensure it works
+  setTimeout(() => {
+    forceRestoreVisibility()
+  }, 100)
+  
+  // Check periodically if navigation is hidden
+  const checkInterval = setInterval(() => {
+    const menuElement = document.querySelector('.menu')
+    if (menuElement) {
+      // @ts-ignore
+      const computedStyle = window.getComputedStyle(menuElement)
+      // @ts-ignore
+      if (computedStyle.display === 'none' || computedStyle.visibility === 'hidden' || computedStyle.opacity === '0') {
+        console.log('MainNav: Navigation is hidden, restoring...')
+        forceRestoreVisibility()
+      }
+    }
+  }, 1000)
+  
+  // Store interval for cleanup
+  // @ts-ignore
+  window.mainNavCheckInterval = checkInterval
+})
+
+onUnmounted(() => {
+  // Clean up interval
+  // @ts-ignore
+  if (window.mainNavCheckInterval) {
+    // @ts-ignore
+    clearInterval(window.mainNavCheckInterval)
+    // @ts-ignore
+    window.mainNavCheckInterval = null
+  }
+})
 </script>
 
 <template>
@@ -120,7 +171,7 @@ function setNav(navig) {
   background: #10151b25;
   border-top: 1px solid #ffffff20;
   backdrop-filter: blur(10px);
-  display: flex;
+  display: flex !important;
   align-items: center;
   position: absolute;
   left: 0;
@@ -129,6 +180,8 @@ function setNav(navig) {
   height: 120px;
   font-size: 1.5rem;
   z-index: 150;
+  visibility: visible !important;
+  opacity: 1 !important;
 }
 
 .menu-button {
