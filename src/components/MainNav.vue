@@ -1,5 +1,5 @@
 <script setup>
-import { defineAsyncComponent, onMounted, onUnmounted } from 'vue'
+import { defineAsyncComponent, onMounted } from 'vue'
 import { RouterLink } from 'vue-router'
 import { useTabsStore } from '@/stores/tabs'
 import { useI18n } from 'vue-i18n'
@@ -67,8 +67,8 @@ function setNav(navig) {
   }
 }
 
-// Force restore navigation visibility
-const forceRestoreVisibility = () => {
+onMounted(() => {
+  // Ensure navigation is visible when component mounts
   const menuElement = document.querySelector('.menu')
   if (menuElement) {
     // @ts-ignore
@@ -77,48 +77,7 @@ const forceRestoreVisibility = () => {
     menuElement.style.visibility = 'visible'
     // @ts-ignore
     menuElement.style.opacity = '1'
-    // @ts-ignore
-    menuElement.style.cssText = ''
-    console.log('MainNav: Force restored visibility')
-  }
-}
-
-onMounted(() => {
-  // Force restore visibility on mount
-  forceRestoreVisibility()
-  
-  // Also restore after a delay to ensure it works
-  setTimeout(() => {
-    forceRestoreVisibility()
-  }, 100)
-  
-  // Check periodically if navigation is hidden
-  const checkInterval = setInterval(() => {
-    const menuElement = document.querySelector('.menu')
-    if (menuElement) {
-      // @ts-ignore
-      const computedStyle = window.getComputedStyle(menuElement)
-      // @ts-ignore
-      if (computedStyle.display === 'none' || computedStyle.visibility === 'hidden' || computedStyle.opacity === '0') {
-        console.log('MainNav: Navigation is hidden, restoring...')
-        forceRestoreVisibility()
-      }
-    }
-  }, 1000)
-  
-  // Store interval for cleanup
-  // @ts-ignore
-  window.mainNavCheckInterval = checkInterval
-})
-
-onUnmounted(() => {
-  // Clean up interval
-  // @ts-ignore
-  if (window.mainNavCheckInterval) {
-    // @ts-ignore
-    clearInterval(window.mainNavCheckInterval)
-    // @ts-ignore
-    window.mainNavCheckInterval = null
+    console.log('MainNav: Navigation restored on mount')
   }
 })
 </script>

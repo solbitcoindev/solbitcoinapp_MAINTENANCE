@@ -209,19 +209,6 @@ onMounted(async () => {
 
   tg?.setHeaderColor('#000')
 
-  // Force restore navigation on mount
-  setTimeout(() => {
-    const menuElement = document.querySelector('.menu')
-    if (menuElement) {
-      // @ts-ignore
-      menuElement.style.display = 'flex'
-      // @ts-ignore
-      menuElement.style.visibility = 'visible'
-      // @ts-ignore
-      menuElement.style.opacity = '1'
-      console.log('App: Navigation force restored on mount')
-    }
-  }, 100)
 
   // Проверяем аутентификацию перед загрузкой данных
   const token = localStorage.getItem('auth_token')
@@ -308,20 +295,18 @@ watch(() => route.path, async (newPath, oldPath) => {
 
 // Watch for route changes to restore navigation
 watch(() => route.path, (newPath) => {
-  // If we're not on callback pages, ensure navigation is visible
+  // If we're not on callback pages, restore navigation
   if (newPath !== '/callback' && newPath !== '/phantom-connect') {
-    setTimeout(() => {
-      const menuElement = document.querySelector('.menu')
-      if (menuElement) {
-        // @ts-ignore
-        menuElement.style.display = 'flex'
-        // @ts-ignore
-        menuElement.style.visibility = 'visible'
-        // @ts-ignore
-        menuElement.style.opacity = '1'
-        console.log('App: Navigation restored on route change to', newPath)
-      }
-    }, 100)
+    const menuElement = document.querySelector('.menu')
+    if (menuElement) {
+      // @ts-ignore
+      menuElement.style.display = 'flex'
+      // @ts-ignore
+      menuElement.style.visibility = 'visible'
+      // @ts-ignore
+      menuElement.style.opacity = '1'
+      console.log('App: Navigation restored on route change to', newPath)
+    }
   }
 })
 

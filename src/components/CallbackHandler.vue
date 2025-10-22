@@ -166,48 +166,14 @@ const restoreNavigation = () => {
   }
 }
 
-// Force restore navigation on home page
-const forceRestoreNavigation = () => {
-  // Wait a bit for the page to load
-  setTimeout(() => {
-    const mainNav = document.querySelector('.menu')
-    if (mainNav) {
-      // Force remove all hiding styles
-      mainNav.removeAttribute('style')
-      if ('style' in mainNav) {
-        // @ts-ignore
-        const navElement = mainNav
-        // @ts-ignore
-        navElement.style.cssText = ''
-        // @ts-ignore
-        navElement.style.display = 'flex'
-        // @ts-ignore
-        navElement.style.visibility = 'visible'
-        // @ts-ignore
-        navElement.style.opacity = '1'
-      }
-      console.log('Bottom navigation force restored on home page')
-    }
-  }, 500)
-}
 
 onMounted(async () => {
   // Hide bottom navigation
-  const hideNavigation = () => {
-    const mainNav = document.querySelector('.menu')
-    if (mainNav) {
-      mainNav.setAttribute('style', 'display: none !important; visibility: hidden !important; opacity: 0 !important;')
-      console.log('Bottom navigation hidden')
-    } else {
-      console.log('Bottom navigation not found, retrying...')
-      setTimeout(hideNavigation, 100)
-    }
+  const mainNav = document.querySelector('.menu')
+  if (mainNav) {
+    mainNav.setAttribute('style', 'display: none !important; visibility: hidden !important; opacity: 0 !important;')
+    console.log('Bottom navigation hidden')
   }
-
-  // Try multiple times to hide navigation
-  hideNavigation()
-  setTimeout(hideNavigation, 200)
-  setTimeout(hideNavigation, 500)
 
   // Debug background images
   console.log('Background images:', { bg1, bg2, bg3 })
@@ -258,7 +224,7 @@ onMounted(async () => {
       // Also restore after redirect with delay
       setTimeout(() => {
         restoreNavigation()
-        forceRestoreNavigation()
+        restoreNavigation()
       }, 100)
       stopIntervals()
       router.push('/')
@@ -289,7 +255,7 @@ watch(() => route.path, (newPath) => {
     }, 100)
     // Force restore on home page
     if (newPath === '/') {
-      forceRestoreNavigation()
+      restoreNavigation()
     }
   }
 })
