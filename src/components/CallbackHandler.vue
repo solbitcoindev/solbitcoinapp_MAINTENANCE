@@ -90,14 +90,11 @@ const currentBgIndex = ref(0)
 
 // Tips for gameplay
 const tips = [
-  'Mine Bitcoin with ASIC miners and earn real money!',
-  'Upgrade your miners to increase hash rate and profits.',
-  'Invest in new mining technologies for maximum efficiency.',
-  'Participate in staking and earn passive income from your investments.',
-  'Track Bitcoin price and optimize your mining strategy.',
+  'Upgrade your power plant to increase the amount of kW generated.',
+  'Purchase ASIC equipment in the ASICs Shop using SOL.',
   'Invite friends and get bonuses for referrals.',
   'Use boosters to temporarily increase miner performance.',
-  'Study the market and buy miners at the right time.'
+  'Participate in staking and earn passive income from your investments.'
 ]
 
 const currentTipIndex = ref(0)
