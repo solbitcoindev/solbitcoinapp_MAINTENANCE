@@ -53,13 +53,13 @@
           </button>
         </div>
       </div>
+    </div>
 
-      <!-- Tips section -->
-      <div class="tips-container">
-        <div class="tips-content">
-          <h3 class="tips-title">💡 Совет</h3>
-          <p class="tips-text">{{ currentTip }}</p>
-        </div>
+    <!-- Tips section - positioned at bottom -->
+    <div class="tips-container">
+      <div class="tips-content">
+        <h3 class="tips-title">💡 Совет</h3>
+        <p class="tips-text">{{ currentTip }}</p>
       </div>
     </div>
   </div>
@@ -243,11 +243,9 @@ onUnmounted(() => {
   width: 100%;
   height: 100%;
   display: flex;
-  flex-direction: column;
   justify-content: center;
   align-items: center;
   padding: 2rem;
-  gap: 2rem;
 }
 
 .modal-container {
@@ -374,9 +372,14 @@ onUnmounted(() => {
 }
 
 .tips-container {
+  position: fixed;
+  bottom: 2rem;
+  left: 50%;
+  transform: translateX(-50%);
   width: 100%;
   max-width: 400px;
-  margin-top: 1rem;
+  z-index: 3;
+  padding: 0 2rem;
 }
 
 .tips-content {
@@ -431,7 +434,6 @@ onUnmounted(() => {
 @media (max-width: 480px) {
   .content-container {
     padding: 1rem;
-    gap: 1.5rem;
   }
 
   .modal-container {
@@ -458,6 +460,11 @@ onUnmounted(() => {
       width: 40px;
       height: 40px;
     }
+  }
+
+  .tips-container {
+    bottom: 1rem;
+    padding: 0 1rem;
   }
 
   .tips-content {
