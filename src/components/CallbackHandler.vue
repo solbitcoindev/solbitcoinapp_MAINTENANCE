@@ -66,8 +66,8 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, computed, onUnmounted } from 'vue'
-import { useRouter } from 'vue-router'
+import { ref, onMounted, computed, onUnmounted, watch } from 'vue'
+import { useRouter, useRoute } from 'vue-router'
 import { usePhantomWallet } from '@/composables/usePhantomWallet'
 import { useI18n } from 'vue-i18n'
 // Background images - using public paths
@@ -76,6 +76,7 @@ const bg2 = '/assets/loading_2.webp'
 const bg3 = '/assets/loading_3.webp'
 
 const router = useRouter()
+const route = useRoute()
 const { handleReturnFromPhantom } = usePhantomWallet()
 const { t } = useI18n()
 
@@ -113,6 +114,8 @@ const currentMessage = computed(() => {
 })
 
 const goHome = () => {
+  // Restore navigation before redirect
+  restoreNavigation()
   router.push('/')
 }
 
@@ -139,6 +142,17 @@ const stopIntervals = () => {
   if (tipsInterval) {
     clearInterval(tipsInterval)
     tipsInterval = null
+  }
+}
+
+// Restore bottom navigation
+const restoreNavigation = () => {
+  const mainNav = document.querySelector('.menu')
+  if (mainNav) {
+    mainNav.removeAttribute('style')
+    console.log('Bottom navigation restored')
+  } else {
+    console.log('Bottom navigation not found for restoration')
   }
 }
 
@@ -204,6 +218,8 @@ onMounted(async () => {
 
     // Auto redirect after a short delay
     setTimeout(() => {
+      // Restore navigation before redirect
+      restoreNavigation()
       stopIntervals()
       router.push('/')
     }, 2000)
@@ -214,19 +230,25 @@ onMounted(async () => {
 
     // Redirect to home even on error after a delay
     setTimeout(() => {
+      // Restore navigation before redirect
+      restoreNavigation()
       stopIntervals()
       router.push('/')
     }, 3000)
   }
 })
 
+// Watch for route changes to restore navigation
+watch(() => route.path, (newPath) => {
+  if (newPath !== '/callback' && newPath !== '/phantom-connect') {
+    // We're leaving the callback page, restore navigation
+    restoreNavigation()
+  }
+})
+
 onUnmounted(() => {
   // Restore bottom navigation
-  const mainNav = document.querySelector('.menu')
-  if (mainNav) {
-    mainNav.removeAttribute('style')
-  }
-
+  restoreNavigation()
   stopIntervals()
 })
 </script>
