@@ -17,7 +17,7 @@
         <div class="grouping">
           <div class="col-grouping">
             <div class="modal-header">
-              <slot name="header">Подключение кошелька</slot>
+              <slot name="header">{{ t('wallet.connection.title') }}</slot>
             </div>
             <div class="modal-body">
               {{ currentMessage }}
@@ -49,7 +49,7 @@
 
         <div v-if="error" class="modal-actions">
           <button @click="goHome" class="retry-btn">
-            Вернуться на главную
+            {{ t('wallet.connection.return_home') }}
           </button>
         </div>
       </div>
@@ -58,7 +58,7 @@
     <!-- Tips section - positioned at bottom -->
     <div class="tips-container">
       <div class="tips-content">
-        <h3 class="tips-title">💡 Совет</h3>
+        <h3 class="tips-title">💡 {{ t('wallet.connection.tip_title') }}</h3>
         <p class="tips-text">{{ currentTip }}</p>
       </div>
     </div>
@@ -69,6 +69,7 @@
 import { ref, onMounted, computed, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { usePhantomWallet } from '@/composables/usePhantomWallet'
+import { useI18n } from 'vue-i18n'
 // Background images - using public paths
 const bg1 = '/assets/loading_1.webp'
 const bg2 = '/assets/loading_2.webp'
@@ -76,6 +77,7 @@ const bg3 = '/assets/loading_3.webp'
 
 const router = useRouter()
 const { handleReturnFromPhantom } = usePhantomWallet()
+const { t } = useI18n()
 
 const loading = ref(true)
 const error = ref(null)
@@ -87,14 +89,14 @@ const currentBgIndex = ref(0)
 
 // Tips for gameplay
 const tips = [
-  'Добывайте Bitcoin с помощью ASIC-майнеров и зарабатывайте реальные деньги!',
-  'Улучшайте свои майнеры для увеличения хешрейта и прибыли.',
-  'Инвестируйте в новые технологии майнинга для максимальной эффективности.',
-  'Участвуйте в стейкинге и получайте пассивный доход от ваших инвестиций.',
-  'Следите за курсом Bitcoin и оптимизируйте свою стратегию майнинга.',
-  'Приглашайте друзей и получайте бонусы за рефералов.',
-  'Используйте бустеры для временного увеличения производительности майнеров.',
-  'Изучайте рынок и покупайте майнеры в подходящий момент.'
+  'Mine Bitcoin with ASIC miners and earn real money!',
+  'Upgrade your miners to increase hash rate and profits.',
+  'Invest in new mining technologies for maximum efficiency.',
+  'Participate in staking and earn passive income from your investments.',
+  'Track Bitcoin price and optimize your mining strategy.',
+  'Invite friends and get bonuses for referrals.',
+  'Use boosters to temporarily increase miner performance.',
+  'Study the market and buy miners at the right time.'
 ]
 
 const currentTipIndex = ref(0)
@@ -104,10 +106,10 @@ let backgroundInterval = null
 let tipsInterval = null
 
 const currentMessage = computed(() => {
-  if (loading.value) return 'Обработка подключения кошелька...'
+  if (loading.value) return t('wallet.connection.processing')
   if (error.value) return error.value
-  if (success.value) return 'Кошелек успешно подключен!'
-  return 'Обработка подключения кошелька...'
+  if (success.value) return t('wallet.connection.success')
+  return t('wallet.connection.processing')
 })
 
 const goHome = () => {
@@ -142,10 +144,21 @@ const stopIntervals = () => {
 
 onMounted(async () => {
   // Hide bottom navigation
-  const mainNav = document.querySelector('.main-nav')
-  if (mainNav) {
-    mainNav.setAttribute('style', 'display: none !important')
+  const hideNavigation = () => {
+    const mainNav = document.querySelector('.menu')
+    if (mainNav) {
+      mainNav.setAttribute('style', 'display: none !important; visibility: hidden !important; opacity: 0 !important;')
+      console.log('Bottom navigation hidden')
+    } else {
+      console.log('Bottom navigation not found, retrying...')
+      setTimeout(hideNavigation, 100)
+    }
   }
+
+  // Try multiple times to hide navigation
+  hideNavigation()
+  setTimeout(hideNavigation, 200)
+  setTimeout(hideNavigation, 500)
 
   // Debug background images
   console.log('Background images:', { bg1, bg2, bg3 })
@@ -209,7 +222,7 @@ onMounted(async () => {
 
 onUnmounted(() => {
   // Restore bottom navigation
-  const mainNav = document.querySelector('.main-nav')
+  const mainNav = document.querySelector('.menu')
   if (mainNav) {
     mainNav.removeAttribute('style')
   }
@@ -227,6 +240,13 @@ onUnmounted(() => {
   height: 100%;
   overflow: hidden;
   z-index: 9999;
+}
+
+// Force hide bottom navigation
+:global(.menu) {
+  display: none !important;
+  visibility: hidden !important;
+  opacity: 0 !important;
 }
 
 .background-container {

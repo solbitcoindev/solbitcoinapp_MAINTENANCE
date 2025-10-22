@@ -628,7 +628,14 @@
     "topup_placeholder": "Enter amount",
     "topup_btn": "Top Up",
     "user_title": "User Wallet",
-    "spend_btn": "Spend"
+    "spend_btn": "Spend",
+    "connection": {
+      "title": "Wallet Connection",
+      "processing": "Processing wallet connection...",
+      "success": "Wallet connected successfully!",
+      "return_home": "Return to Home",
+      "tip_title": "Tip"
+    }
   },
   "boost": {
     "title": "Boosters",
