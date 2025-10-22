@@ -537,15 +537,15 @@ onUnmounted(() => {
 // Keyframes for border glow animation
 @keyframes borderGlow {
   0% {
-    border-color: #FF3B59;
+    border-color: #f81042;
     box-shadow: 0 0 8px rgba(255, 59, 89, 0.6);
   }
   50% {
-    border-color: #FF6B8A;
-    box-shadow: 0 0 15px rgba(255, 107, 138, 0.8);
+    border-color: #f81042;
+    box-shadow: 0 0 15px rgba(253, 9, 62, 0.93);
   }
   100% {
-    border-color: #FF3B59;
+    border-color: #f81042;
     box-shadow: 0 0 8px rgba(255, 59, 89, 0.6);
   }
 }
