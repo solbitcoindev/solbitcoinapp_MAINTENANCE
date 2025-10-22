@@ -531,16 +531,16 @@ onUnmounted(() => {
 // Keyframes for border glow animation
 @keyframes borderGlow {
   0% {
-    border-color: #14F195;
-    box-shadow: 0 0 5px rgba(20, 241, 149, 0.3);
+    border-color: #1b1436;
+    box-shadow: 0 0 8px rgba(27, 20, 54, 0.6);
   }
   50% {
-    border-color: #1b1436;
-    box-shadow: 0 0 10px rgba(27, 20, 54, 0.5);
+    border-color: #8B5CF6;
+    box-shadow: 0 0 15px rgba(139, 92, 246, 0.8);
   }
   100% {
-    border-color: #14F195;
-    box-shadow: 0 0 5px rgba(20, 241, 149, 0.3);
+    border-color: #1b1436;
+    box-shadow: 0 0 8px rgba(27, 20, 54, 0.6);
   }
 }
 </style>
