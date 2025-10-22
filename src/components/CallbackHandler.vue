@@ -1,6 +1,18 @@
 <template>
-  <div class="modal-mask">
-    <div class="modal-wrapper">
+  <div class="callback-page">
+    <!-- Background with rotating images -->
+    <div class="background-container">
+      <div
+        v-for="(bg, index) in backgroundImages"
+        :key="index"
+        :class="['background-image', { active: currentBgIndex === index }]"
+        :style="{ backgroundImage: `url(${bg})` }"
+      ></div>
+    </div>
+
+    <!-- Main content -->
+    <div class="content-container">
+      <!-- Modal -->
       <div class="modal-container">
         <div class="grouping">
           <div class="col-grouping">
@@ -41,21 +53,55 @@
           </button>
         </div>
       </div>
+
+      <!-- Tips section -->
+      <div class="tips-container">
+        <div class="tips-content">
+          <h3 class="tips-title">💡 Совет</h3>
+          <p class="tips-text">{{ currentTip }}</p>
+        </div>
+      </div>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, computed } from 'vue'
+import { ref, onMounted, computed, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { usePhantomWallet } from '@/composables/usePhantomWallet'
+// Background images
+const bg1 = '/src/assets/loading_1.webp'
+const bg2 = '/src/assets/loading_2.webp'
+const bg3 = '/src/assets/loading_3.webp'
 
 const router = useRouter()
 const { handleReturnFromPhantom } = usePhantomWallet()
 
 const loading = ref(true)
-const error = ref<string | null>(null)
+const error = ref(null)
 const success = ref(false)
+
+// Background images
+const backgroundImages = [bg1, bg2, bg3]
+const currentBgIndex = ref(0)
+
+// Tips for gameplay
+const tips = [
+  'Добывайте Bitcoin с помощью ASIC-майнеров и зарабатывайте реальные деньги!',
+  'Улучшайте свои майнеры для увеличения хешрейта и прибыли.',
+  'Инвестируйте в новые технологии майнинга для максимальной эффективности.',
+  'Участвуйте в стейкинге и получайте пассивный доход от ваших инвестиций.',
+  'Следите за курсом Bitcoin и оптимизируйте свою стратегию майнинга.',
+  'Приглашайте друзей и получайте бонусы за рефералов.',
+  'Используйте бустеры для временного увеличения производительности майнеров.',
+  'Изучайте рынок и покупайте майнеры в подходящий момент.'
+]
+
+const currentTipIndex = ref(0)
+const currentTip = computed(() => tips[currentTipIndex.value])
+
+let backgroundInterval = null
+let tipsInterval = null
 
 const currentMessage = computed(() => {
   if (loading.value) return 'Обработка подключения кошелька...'
@@ -68,7 +114,36 @@ const goHome = () => {
   router.push('/')
 }
 
+// Start background rotation
+const startBackgroundRotation = () => {
+  backgroundInterval = setInterval(() => {
+    currentBgIndex.value = (currentBgIndex.value + 1) % backgroundImages.length
+  }, 5000) // Change every 5 seconds
+}
+
+// Start tips rotation
+const startTipsRotation = () => {
+  tipsInterval = setInterval(() => {
+    currentTipIndex.value = (currentTipIndex.value + 1) % tips.length
+  }, 3000) // Change every 3 seconds
+}
+
+// Stop all intervals
+const stopIntervals = () => {
+  if (backgroundInterval) {
+    clearInterval(backgroundInterval)
+    backgroundInterval = null
+  }
+  if (tipsInterval) {
+    clearInterval(tipsInterval)
+    tipsInterval = null
+  }
+}
+
 onMounted(async () => {
+  // Start background and tips rotation
+  startBackgroundRotation()
+  startTipsRotation()
   try {
     console.log('CallbackHandler: Handling return from Phantom...')
 
@@ -103,37 +178,76 @@ onMounted(async () => {
 
     // Auto redirect after a short delay
     setTimeout(() => {
+      stopIntervals()
       router.push('/')
     }, 2000)
-  } catch (err: any) {
+  } catch (err) {
     console.error('CallbackHandler error:', err)
     error.value = err.message || 'Failed to process wallet connection'
     loading.value = false
 
     // Redirect to home even on error after a delay
     setTimeout(() => {
+      stopIntervals()
       router.push('/')
     }, 3000)
   }
 })
+
+onUnmounted(() => {
+  stopIntervals()
+})
 </script>
 
 <style lang="scss" scoped>
-.modal-mask {
+.callback-page {
   position: fixed;
-  z-index: 9999;
   top: 0;
   left: 0;
   width: 100%;
   height: 100%;
-  display: table;
-  background-color: #00000060;
-  transition: opacity 0.3s ease;
+  overflow: hidden;
+  z-index: 9999;
 }
 
-.modal-wrapper {
-  display: table-cell;
-  vertical-align: middle;
+.background-container {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+}
+
+.background-image {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  opacity: 0;
+  transition: opacity 2s ease-in-out;
+  filter: blur(8px) saturate(90%);
+
+  &.active {
+    opacity: 1;
+  }
+}
+
+.content-container {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  padding: 2rem;
+  gap: 2rem;
 }
 
 .modal-container {
@@ -143,25 +257,25 @@ onMounted(async () => {
   justify-content: center;
   align-items: center;
   text-align: center;
-  margin: 0px auto;
-  width: 90%;
+  width: 100%;
   max-width: 400px;
-  padding: 15px 0 10px;
-  background: #10151b;
-  transition: all 0.3s ease;
-  box-shadow: inset 0 0 0 1px #ffffff70;
-  font-family: Helvetica, Arial, sans-serif;
+  padding: 20px;
+  background: rgba(16, 21, 27, 0.95);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 1rem;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+  font-family: 'Inter', sans-serif;
 
   .close {
     position: absolute;
-    top: 0.5rem;
-    right: 0.5rem;
+    top: 0.75rem;
+    right: 0.75rem;
     background: none;
     border: none;
     cursor: pointer;
-    padding: 4px;
-    border-radius: 4px;
+    padding: 6px;
+    border-radius: 6px;
     transition: background-color 0.3s ease;
 
     &:hover {
@@ -170,10 +284,10 @@ onMounted(async () => {
   }
 
   .grouping {
-    width: 90%;
+    width: 100%;
     display: flex;
     align-items: start;
-    gap: 0.5rem;
+    gap: 0.75rem;
     margin-bottom: 1.5rem;
 
     .col-grouping {
@@ -182,7 +296,6 @@ onMounted(async () => {
       flex-direction: column;
       justify-content: center;
       align-items: start;
-      margin-left: 5px;
     }
   }
 }
@@ -190,7 +303,7 @@ onMounted(async () => {
 .modal-header {
   color: #fff;
   font-weight: 600;
-  font-size: 18px;
+  font-size: 20px;
   line-height: 1.3;
   font-family: 'Inter' !important;
   margin-bottom: 0.5rem;
@@ -201,14 +314,14 @@ onMounted(async () => {
   text-align: left;
   font-family: 'Inter' !important;
   font-weight: 400;
-  font-size: 11px;
+  font-size: 14px;
   color: #8b898b;
   margin: 0;
   line-height: 1.4;
 }
 
 .connection-content {
-  width: 90%;
+  width: 100%;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -217,8 +330,8 @@ onMounted(async () => {
 }
 
 .loading-spinner {
-  width: 48px;
-  height: 48px;
+  width: 56px;
+  height: 56px;
   border: 4px solid rgba(20, 241, 149, 0.3);
   border-top: 4px solid #14F195;
   border-radius: 50%;
@@ -233,19 +346,19 @@ onMounted(async () => {
 }
 
 .modal-actions {
-  width: 90%;
+  width: 100%;
   display: flex;
   justify-content: center;
 }
 
 .retry-btn {
-  padding: 12px 24px;
+  padding: 14px 28px;
   background: #14F195;
   border: 1px solid #14F195;
   border-radius: 8px;
   color: #000;
   font-family: 'Inter' !important;
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 500;
   cursor: pointer;
   transition: all 0.3s ease;
@@ -260,16 +373,69 @@ onMounted(async () => {
   }
 }
 
+.tips-container {
+  width: 100%;
+  max-width: 400px;
+  margin-top: 1rem;
+}
+
+.tips-content {
+  background: rgba(20, 241, 149, 0.1);
+  border: 1px solid rgba(20, 241, 149, 0.3);
+  border-radius: 12px;
+  padding: 1.5rem;
+  text-align: center;
+  backdrop-filter: blur(10px);
+  animation: fadeInUp 0.5s ease-out;
+}
+
+.tips-title {
+  color: #14F195;
+  font-size: 16px;
+  font-weight: 600;
+  margin: 0 0 0.75rem 0;
+  font-family: 'Inter' !important;
+}
+
+.tips-text {
+  color: #fff;
+  font-size: 14px;
+  line-height: 1.5;
+  margin: 0;
+  font-family: 'Inter' !important;
+  animation: fadeIn 0.3s ease-in-out;
+}
+
 @keyframes spin {
   0% { transform: rotate(0deg); }
   100% { transform: rotate(360deg); }
 }
 
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes fadeInUp {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 // Responsive adjustments
 @media (max-width: 480px) {
+  .content-container {
+    padding: 1rem;
+    gap: 1.5rem;
+  }
+
   .modal-container {
-    width: 95%;
-    padding: 12px 0 8px;
+    padding: 16px;
   }
 
   .grouping {
@@ -282,8 +448,8 @@ onMounted(async () => {
   }
 
   .loading-spinner {
-    width: 40px;
-    height: 40px;
+    width: 48px;
+    height: 48px;
   }
 
   .success-icon,
@@ -292,6 +458,18 @@ onMounted(async () => {
       width: 40px;
       height: 40px;
     }
+  }
+
+  .tips-content {
+    padding: 1rem;
+  }
+
+  .tips-title {
+    font-size: 14px;
+  }
+
+  .tips-text {
+    font-size: 13px;
   }
 }
 </style>
