@@ -535,8 +535,8 @@ onUnmounted(() => {
     box-shadow: 0 0 5px rgba(20, 241, 149, 0.3);
   }
   50% {
-    border-color: #00D4FF;
-    box-shadow: 0 0 10px rgba(0, 212, 255, 0.5);
+    border-color: #1b1436;
+    box-shadow: 0 0 10px rgba(27, 20, 54, 0.5);
   }
   100% {
     border-color: #14F195;
