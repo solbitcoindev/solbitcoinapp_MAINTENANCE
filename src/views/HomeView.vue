@@ -1,5 +1,5 @@
 <script setup>
-import { computed, defineAsyncComponent, onMounted, onUnmounted, ref } from 'vue'
+import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useTabsStore } from '@/stores/tabs'
 import { useAppStore } from '@/stores/app'
 import Investor from './InvestorView.vue'
@@ -35,6 +35,7 @@ const unlockedWallet = computed(() => {
   return { bool: true, time: new Date().toISOString() }
 })
 const openWalletSpeedUp = ref(false)
+const walletSpeedUpPrice = ref(0)
 const premiumActive = computed(() => new Date(app.user?.premium_sub_expires) >= new Date())
 
 const showTutorial = ref(false)
@@ -43,6 +44,29 @@ const offTutorial = () => {
   showTutorial.value = false
   localStorage.setItem('showTutorial', false)
   app.setShowTutorial(false)
+}
+
+const getWalletSpeedUpPrice = async () => {
+  try {
+    console.log('🔄 Loading wallet speed up price...')
+    const res = await host.get('user-wallet-info-price/')
+    console.log('📡 Response status:', res.status)
+    console.log('📡 Response data:', res.data)
+    if (res.status === 200) {
+      walletSpeedUpPrice.value = res.data?.tbtc_price || 0
+      console.log('✅ Wallet speed up price loaded:', walletSpeedUpPrice.value, 'tBTC')
+    } else {
+      console.log('❌ Unexpected status:', res.status)
+    }
+  } catch (error) {
+    console.log('❌ Error getting wallet speed up price:', error)
+    console.log('❌ Error response:', error.response?.data)
+  }
+}
+
+const openSpeedUpModal = async () => {
+  await getWalletSpeedUpPrice()
+  openWalletSpeedUp.value = true
 }
 
 function formatNumber(value) {
@@ -176,12 +200,22 @@ const getDashboardFrameInfo = (side) => {
   }
 };
 
+// Watch for wallet info changes to update price
+watch(() => app.wallet_info?.block_until, () => {
+  console.log('🔄 Wallet block time changed, updating price...')
+  if (!unlockedWallet.value.bool) {
+    getWalletSpeedUpPrice()
+  }
+}, { deep: true })
+
 onMounted(() => {
   if (app) {
     showTutorial.value = app.showTutorial
   }
   // Зафиксировать язык на английском
   locale.value = 'en'
+  // Get wallet speed up price
+  getWalletSpeedUpPrice()
 })
 
 onUnmounted(() => {
@@ -190,7 +224,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <SpeedUpModal v-if="openWalletSpeedUp" @close="openWalletSpeedUp = false" wallet />
+  <SpeedUpModal v-if="openWalletSpeedUp" @close="openWalletSpeedUp = false" wallet :tbtcPrice="walletSpeedUpPrice" />
   <TutorialCarousel v-if="showTutorial" @close="offTutorial" />
   <Dashboard v-if="tabs.openDashboard" :tab="tabs.category" @close="tabs.setDashboard(false)" />
   <div class="game-container">
@@ -220,10 +254,13 @@ onUnmounted(() => {
         </div> -->
 
         <!-- TON отключён -->
-        <div v-if="!unlockedWallet.bool" class="wallet-proc-btn" @click="openWalletSpeedUp = true">
+        <div v-if="!unlockedWallet.bool" class="wallet-proc-btn" @click="openSpeedUpModal">
           <div class="wallet-proc-btn-info">
             <span class="label">{{ t('common.connect') }}</span>
             <span class="time">{{ getTimeRemaining(unlockedWallet.time) }}</span>
+            <span class="price" v-if="walletSpeedUpPrice > 0">
+              {{ walletSpeedUpPrice.toFixed(2) }} <img src="@/assets/sBTC.webp" width="16px" height="16px" />
+            </span>
           </div>
           <Rocket class="proc-icon" />
         </div>
@@ -434,6 +471,15 @@ onUnmounted(() => {
 
     .time {
       opacity: 0.8;
+    }
+
+    .price {
+      font-size: 10px;
+      color: #fff;
+      font-weight: 500;
+      display: flex;
+      align-items: center;
+      gap: 2px;
     }
   }
 

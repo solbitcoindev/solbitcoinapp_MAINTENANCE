@@ -26,7 +26,9 @@
       "description_1": "You can speed up the connection process or start connecting another wallet. The connection will be completed in:",
       "description_2": "The connection of equipment purchased on the secondary market is in progress. This may take some time. You can skip this process by clicking the \"Speed up\" button.",
       "body":"You can skip this process by clicking the «Speed up» button.",
-      "change": "Change wallet"
+      "change": "Change wallet",
+      "cost": "Cost",
+      "confirmation_text": "{amount} tBTC will be deducted from your balance to speed up wallet connection."
     },
     "wallet_change_info": {
       "body": "You can skip this process, by clicking on the rocket icon."
@@ -59,7 +61,7 @@
       "gen_speed": "Generation Speed",
       "upd_station": "Update Station",
       "hire_eng": "Select an asset for purchase",
-      "hire_eng_desc": "Not enough kW to buy the right level of engineers? Use STARS and continue your development without limits!",
+      "hire_eng_desc": "Not enough kW to buy the right level of engineers? Use tBTC and continue your development without limits!",
       "eff": "Efficiency",
       "spec": "Speacial power plant"
     },
@@ -404,6 +406,8 @@
     "min_mint_bal": "To mint kW, your balance must be at least {bal} kW.",
     "min_mint_bal_wallet": "To mint kW, your balance connected to wallet {address} must be at least {bal} kW.",
     "building_speedup": "Construction accelerated!",
+    "wallet_speedup_success": "Wallet connection acceleration completed!",
+    "nft_speedup_success": "NFT unlock acceleration completed!",
     "storage_upd_2": "Your station's storage upgraded to level 2!",
     "storage_upd_max": "Your station's storage upgraded to maximum level!",
     "gen_upd_2": "Your station's generation upgraded to level 2!",
