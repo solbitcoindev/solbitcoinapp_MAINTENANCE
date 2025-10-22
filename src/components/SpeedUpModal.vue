@@ -4,12 +4,18 @@ import { useI18n } from 'vue-i18n'
 import { host } from '../../axios.config'
 import { useTelegram } from '@/services/telegram'
 import { useAppStore } from '@/stores/app'
-import { solanaWalletService } from '@/services/solana-simple'
+import { usePhantomWallet } from '@/composables/usePhantomWallet'
 
 const Exit = defineAsyncComponent(() => import('@/assets/upg-modal-close.svg'))
 const { t } = useI18n()
 const app = useAppStore()
 const { tg } = useTelegram()
+
+// Use Phantom wallet composable
+const {
+  disconnect: phantomDisconnect
+} = usePhantomWallet()
+
 // TON disabled
 const emit = defineEmits(['close'])
 
@@ -67,34 +73,24 @@ const getTimeRemaining = (futureISO) => {
 
 const btnAction = async () => {
   if (props.wallet) {
-    // Handle wallet change - disconnect current wallet
     try {
       console.log('=== USER CLICKED CHANGE WALLET ===')
-      const result = await solanaWalletService.disconnect()
 
-      if (result.success) {
-        console.log('✅ Wallet disconnected successfully for wallet change')
+      // Use Phantom wallet composable disconnect (same as SolanaWalletButton)
+      await phantomDisconnect()
 
-        // Update app store
-        app.setSolanaWallet({
-          publicKey: null,
-          isConnected: false
-        })
+      // Update app store (same as SolanaWalletButton)
+      app.setSolanaWallet({
+        publicKey: null,
+        isConnected: false
+      })
 
-        // Clear saved wallet state from localStorage
-        localStorage.removeItem('solana_wallet_connected')
-        localStorage.removeItem('solana_wallet_public_key')
-        console.log('🗑️ Wallet state cleared from localStorage')
+      console.log('✅ Wallet disconnected successfully for wallet change')
 
-        // Refresh user data to update wallet_info
-        await app.initUser()
+      // Refresh user data to update wallet_info
+      await app.initUser()
 
-        emitClose()
-      } else {
-        console.error('❌ Failed to disconnect wallet:', result.error)
-        // Still close modal even if disconnect failed
-        emitClose()
-      }
+      emitClose()
     } catch (err) {
       console.error('❌ Unexpected error during wallet disconnect:', err)
       // Still close modal even if error occurred
