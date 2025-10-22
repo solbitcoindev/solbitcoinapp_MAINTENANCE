@@ -69,10 +69,10 @@
 import { ref, onMounted, computed, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { usePhantomWallet } from '@/composables/usePhantomWallet'
-// Background images
-const bg1 = '/src/assets/loading_1.webp'
-const bg2 = '/src/assets/loading_2.webp'
-const bg3 = '/src/assets/loading_3.webp'
+// Background images - using public paths
+const bg1 = '/assets/loading_1.webp'
+const bg2 = '/assets/loading_2.webp'
+const bg3 = '/assets/loading_3.webp'
 
 const router = useRouter()
 const { handleReturnFromPhantom } = usePhantomWallet()
@@ -141,9 +141,22 @@ const stopIntervals = () => {
 }
 
 onMounted(async () => {
+  // Hide bottom navigation
+  const mainNav = document.querySelector('.main-nav')
+  if (mainNav) {
+    mainNav.setAttribute('style', 'display: none !important')
+  }
+
+  // Debug background images
+  console.log('Background images:', { bg1, bg2, bg3 })
+  console.log('Current background index:', currentBgIndex.value)
+
   // Start background and tips rotation
   startBackgroundRotation()
   startTipsRotation()
+
+  // Force show first background image
+  currentBgIndex.value = 0
   try {
     console.log('CallbackHandler: Handling return from Phantom...')
 
@@ -195,6 +208,12 @@ onMounted(async () => {
 })
 
 onUnmounted(() => {
+  // Restore bottom navigation
+  const mainNav = document.querySelector('.main-nav')
+  if (mainNav) {
+    mainNav.removeAttribute('style')
+  }
+
   stopIntervals()
 })
 </script>
@@ -231,6 +250,7 @@ onUnmounted(() => {
   opacity: 0;
   transition: opacity 2s ease-in-out;
   filter: blur(8px) saturate(90%);
+  z-index: 1;
 
   &.active {
     opacity: 1;
