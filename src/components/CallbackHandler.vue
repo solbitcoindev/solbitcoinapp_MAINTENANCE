@@ -1,24 +1,52 @@
 <template>
-  <div class="callback-handler">
-    <div v-if="loading" class="loading-container">
-      <div class="loading-spinner"></div>
-      <p>Processing wallet connection...</p>
-    </div>
+  <div class="modal-mask">
+    <div class="modal-wrapper">
+      <div class="modal-container">
+        <div class="grouping">
+          <div class="col-grouping">
+            <div class="modal-header">
+              <slot name="header">Подключение кошелька</slot>
+            </div>
+            <div class="modal-body">
+              {{ currentMessage }}
+            </div>
+          </div>
 
-    <div v-else-if="error" class="error-container">
-      <p class="error-message">{{ error }}</p>
-      <button @click="goHome" class="retry-btn">Return to Home</button>
-    </div>
+          <button v-if="!loading" class="close" @click="goHome">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <path d="M18 6L6 18M6 6L18 18" stroke="#fff" stroke-width="2" stroke-linecap="round"/>
+            </svg>
+          </button>
+        </div>
 
-    <div v-else-if="success" class="success-container">
-      <p class="success-message">Wallet connected successfully!</p>
-      <p class="redirect-message">Redirecting to home page...</p>
+        <div class="connection-content">
+          <div v-if="loading" class="loading-spinner"></div>
+
+          <div v-if="success" class="success-icon">
+            <svg width="48" height="48" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <path d="M9 12L11 14L15 10M21 12C21 16.9706 16.9706 21 12 21C7.02944 21 3 16.9706 3 12C3 7.02944 7.02944 3 12 3C16.9706 3 21 7.02944 21 12Z" stroke="#14F195" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+
+          <div v-if="error" class="error-icon">
+            <svg width="48" height="48" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <path d="M12 9V13M12 17H12.01M21 12C21 16.9706 16.9706 21 12 21C7.02944 21 3 16.9706 3 12C3 7.02944 7.02944 3 12 3C16.9706 3 21 7.02944 21 12Z" stroke="#ff3b59" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+        </div>
+
+        <div v-if="error" class="modal-actions">
+          <button @click="goHome" class="retry-btn">
+            Вернуться на главную
+          </button>
+        </div>
+      </div>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { ref, onMounted, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { usePhantomWallet } from '@/composables/usePhantomWallet'
 
@@ -28,6 +56,13 @@ const { handleReturnFromPhantom } = usePhantomWallet()
 const loading = ref(true)
 const error = ref<string | null>(null)
 const success = ref(false)
+
+const currentMessage = computed(() => {
+  if (loading.value) return 'Обработка подключения кошелька...'
+  if (error.value) return error.value
+  if (success.value) return 'Кошелек успешно подключен!'
+  return 'Обработка подключения кошелька...'
+})
 
 const goHome = () => {
   router.push('/')
@@ -84,36 +119,145 @@ onMounted(async () => {
 </script>
 
 <style lang="scss" scoped>
-.callback-handler {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  min-height: 100vh;
-  padding: 2rem;
-  background: linear-gradient(135deg, #0a0a0a 0%, #1a1a1a 100%);
-  color: #fff;
-  font-family: 'Inter', sans-serif;
+.modal-mask {
+  position: fixed;
+  z-index: 9999;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  display: table;
+  background-color: #00000060;
+  transition: opacity 0.3s ease;
 }
 
-.loading-container,
-.error-container,
-.success-container {
+.modal-wrapper {
+  display: table-cell;
+  vertical-align: middle;
+}
+
+.modal-container {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+  margin: 0px auto;
+  width: 90%;
+  max-width: 400px;
+  padding: 15px 0 10px;
+  background: #10151b;
+  transition: all 0.3s ease;
+  box-shadow: inset 0 0 0 1px #ffffff70;
+  font-family: Helvetica, Arial, sans-serif;
+  border-radius: 1rem;
+
+  .close {
+    position: absolute;
+    top: 0.5rem;
+    right: 0.5rem;
+    background: none;
+    border: none;
+    cursor: pointer;
+    padding: 4px;
+    border-radius: 4px;
+    transition: background-color 0.3s ease;
+
+    &:hover {
+      background-color: rgba(255, 255, 255, 0.1);
+    }
+  }
+
+  .grouping {
+    width: 90%;
+    display: flex;
+    align-items: start;
+    gap: 0.5rem;
+    margin-bottom: 1.5rem;
+
+    .col-grouping {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: start;
+      margin-left: 5px;
+    }
+  }
+}
+
+.modal-header {
+  color: #fff;
+  font-weight: 600;
+  font-size: 18px;
+  line-height: 1.3;
+  font-family: 'Inter' !important;
+  margin-bottom: 0.5rem;
+}
+
+.modal-body {
+  white-space: pre-wrap;
+  text-align: left;
+  font-family: 'Inter' !important;
+  font-weight: 400;
+  font-size: 11px;
+  color: #8b898b;
+  margin: 0;
+  line-height: 1.4;
+}
+
+.connection-content {
+  width: 90%;
   display: flex;
   flex-direction: column;
   align-items: center;
-  text-align: center;
-  max-width: 400px;
+  gap: 1.5rem;
+  margin-bottom: 1rem;
 }
 
 .loading-spinner {
-  width: 40px;
-  height: 40px;
-  border: 3px solid rgba(20, 241, 149, 0.2);
-  border-top: 3px solid #14F195;
+  width: 48px;
+  height: 48px;
+  border: 4px solid rgba(20, 241, 149, 0.3);
+  border-top: 4px solid #14F195;
   border-radius: 50%;
   animation: spin 1s linear infinite;
-  margin-bottom: 1rem;
+}
+
+.success-icon,
+.error-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.modal-actions {
+  width: 90%;
+  display: flex;
+  justify-content: center;
+}
+
+.retry-btn {
+  padding: 12px 24px;
+  background: #14F195;
+  border: 1px solid #14F195;
+  border-radius: 8px;
+  color: #000;
+  font-family: 'Inter' !important;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.3s ease;
+
+  &:hover {
+    background: #12d885;
+    border-color: #12d885;
+  }
+
+  &:active {
+    transform: translateY(1px);
+  }
 }
 
 @keyframes spin {
@@ -121,44 +265,33 @@ onMounted(async () => {
   100% { transform: rotate(360deg); }
 }
 
-.error-message {
-  color: #ff6b6b;
-  font-size: 16px;
-  margin-bottom: 1.5rem;
-  line-height: 1.5;
-}
-
-.success-message {
-  color: #14F195;
-  font-size: 18px;
-  font-weight: 600;
-  margin-bottom: 1rem;
-}
-
-.redirect-message {
-  color: #888;
-  font-size: 14px;
-}
-
-.retry-btn {
-  background: #14F195;
-  color: #000;
-  border: none;
-  border-radius: 25px;
-  padding: 0.75rem 2rem;
-  font-size: 14px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.3s ease;
-  font-family: 'Inter', sans-serif;
-
-  &:hover {
-    background: #12d885;
-    transform: translateY(-2px);
+// Responsive adjustments
+@media (max-width: 480px) {
+  .modal-container {
+    width: 95%;
+    padding: 12px 0 8px;
   }
-}
 
-p {
-  margin: 0 0 1rem 0;
+  .grouping {
+    margin-bottom: 1rem;
+  }
+
+  .connection-content {
+    gap: 1rem;
+    margin-bottom: 0.75rem;
+  }
+
+  .loading-spinner {
+    width: 40px;
+    height: 40px;
+  }
+
+  .success-icon,
+  .error-icon {
+    svg {
+      width: 40px;
+      height: 40px;
+    }
+  }
 }
 </style>
