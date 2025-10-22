@@ -580,6 +580,11 @@ const allowTapWithoutWallet = false
 const enableHaptics = false
 
 async function increment(event) {
+  // Предотвращаем масштабирование при быстрых тапах
+  if (event && event.preventDefault) {
+    event.preventDefault();
+  }
+
   // If temporary flag is disabled and wallet is not connected, block tapping (original behavior)
   if (!allowTapWithoutWallet && !app.solanaWallet.isConnected) {
     showMeModal('warning', t('notification.st_attention'), t('notification.unconnected'))
@@ -675,6 +680,13 @@ async function increment(event) {
 }
 
 // Обработчик кликов мыши для ПК версии
+function preventZoom(event) {
+  // Предотвращаем масштабирование при touchend
+  if (event && event.preventDefault) {
+    event.preventDefault();
+  }
+}
+
 function handleClick(event) {
   // Создаем объект события, похожий на touch событие
   const mockTouchEvent = {
@@ -1880,7 +1892,7 @@ onUnmounted(() => {
   <div class="mainarea">
     <div class="tapzone" :class="{ orbital: app.user?.has_orbital_station }">
       <div class="flex flex-col w-full items-center justify-center station-image">
-        <div @touchstart="increment" @click="handleClick" ref="img" style="position: relative">
+        <div @touchstart="increment" @touchend="preventZoom" @click="handleClick" ref="img" style="position: relative; touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;">
           <div
             v-if="isJarvis.active && (!app.user?.building_until || getTimeRemaining(app.user?.building_until).remain <= 0) && !hydroStation.lock && !orbitalStation.lock && unlockedWallet.bool"
             class="jarvis">
@@ -3418,6 +3430,10 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   align-items: center;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 
   &.orbital {
     background:
@@ -3616,6 +3632,13 @@ onUnmounted(() => {
   &:active {
     background: linear-gradient(to right, #d340ff50, #ff704750);
   }
+}
+
+.station-image {
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 
 @media screen and (max-height: 620px) {

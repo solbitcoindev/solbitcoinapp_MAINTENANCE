@@ -35,6 +35,13 @@
       "title": "Update available!",
       "body": "The application will be reloaded in 5 seconds."
     },
+    "wallet_disconnect": {
+      "title": "Disconnect wallet",
+      "message": "Are you sure you want to disconnect your wallet? This action can be undone by reconnecting your wallet.",
+      "cancel": "Cancel",
+      "disconnect": "Disconnect",
+      "disconnecting": "Disconnecting..."
+    },
     "upgrade": {
       "buy_station_title": "Purchase Power Station",
       "buy_station_desc": "To purchase the station, confirm the deduction of assets from your wallet.",

@@ -5,10 +5,10 @@
         <div class="grouping">
           <div class="col-grouping">
             <div class="modal-header">
-              <slot name="header">Отключить кошелек</slot>
+              <slot name="header">{{ t('modals.wallet_disconnect.title') }}</slot>
             </div>
             <div class="modal-body">
-              Вы уверены, что хотите отключить кошелек? Это действие можно будет отменить, подключив кошелек заново.
+              {{ t('modals.wallet_disconnect.message') }}
             </div>
           </div>
 
@@ -21,11 +21,11 @@
 
         <div class="modal-actions">
           <button class="cancel-btn" @click="closeModal">
-            Отмена
+            {{ t('modals.wallet_disconnect.cancel') }}
           </button>
           <button class="disconnect-btn" @click="confirmDisconnect" :disabled="loading">
             <div v-if="loading" class="loading-spinner-small"></div>
-            {{ loading ? 'Отключение...' : 'Отключить' }}
+            {{ loading ? t('modals.wallet_disconnect.disconnecting') : t('modals.wallet_disconnect.disconnect') }}
           </button>
         </div>
       </div>
@@ -35,6 +35,9 @@
 
 <script setup>
 import { ref } from 'vue'
+import { useI18n } from 'vue-i18n'
+
+const { t } = useI18n()
 
 const props = defineProps({
   isOpen: {

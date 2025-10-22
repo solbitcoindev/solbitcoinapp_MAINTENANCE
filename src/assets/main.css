@@ -49,6 +49,22 @@ div[data-phantom-connect="true"].phantom-connect-btn:hover {
   box-sizing: border-box;
 }
 
+/* Предотвращение масштабирования при быстрых тапах */
+html, body {
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Дополнительная защита для мобильных устройств */
+@media (max-width: 768px) {
+  * {
+    touch-action: manipulation;
+  }
+}
+
 html,
 body {
   margin: 0;
