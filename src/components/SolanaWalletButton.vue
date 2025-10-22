@@ -16,6 +16,31 @@
       @wallet-selected="handleMobileWalletSelected"
     />
 
+    <!-- Wallet selection modal -->
+    <WalletSelectionModal
+      :is-open="showWalletSelectionModal"
+      @close="showWalletSelectionModal = false"
+      @wallet-selected="handleWalletSelected"
+    />
+
+    <!-- Wallet connection modal (for mobile) -->
+    <WalletConnectionModal
+      :is-open="showWalletConnectionModal"
+      :title="connectionModalTitle"
+      :message="connectionModalMessage"
+      :show-instructions="showConnectionInstructions"
+      :show-retry="showConnectionRetry"
+      @close="showWalletConnectionModal = false"
+      @retry="handleConnectionRetry"
+    />
+
+    <!-- Wallet disconnect confirmation modal -->
+    <WalletDisconnectModal
+      :is-open="showDisconnectModal"
+      @close="showDisconnectModal = false"
+      @confirm="handleDisconnectConfirm"
+    />
+
     <!-- Wallet button -->
     <div
       class="solana-wallet-btn phantom-connect-btn"
@@ -41,6 +66,9 @@ import { useAppStore } from '@/stores/app'
 import { usePhantomWallet } from '@/composables/usePhantomWallet'
 import ModalNew from '@/components/ModalNew.vue'
 import MobileWalletModal from '@/components/MobileWalletModal.vue'
+import WalletSelectionModal from '@/components/WalletSelectionModal.vue'
+import WalletConnectionModal from '@/components/WalletConnectionModal.vue'
+import WalletDisconnectModal from '@/components/WalletDisconnectModal.vue'
 
 const app = useAppStore()
 const {
@@ -63,6 +91,19 @@ const modalBody = ref('')
 
 // Mobile wallet modal state
 const showMobileWalletModal = ref(false)
+
+// Wallet selection modal state
+const showWalletSelectionModal = ref(false)
+
+// Wallet connection modal state (for mobile)
+const showWalletConnectionModal = ref(false)
+const connectionModalTitle = ref('Подключение к Phantom')
+const connectionModalMessage = ref('Ожидание подтверждения...')
+const showConnectionInstructions = ref(false)
+const showConnectionRetry = ref(false)
+
+// Wallet disconnect modal state
+const showDisconnectModal = ref(false)
 
 // Function to show modal notification
 const showNotification = (status, title, body) => {
@@ -118,6 +159,12 @@ const updateWalletState = (publicKey, isConnected) => {
   // Update app store
   app.setSolanaWallet({ publicKey, isConnected })
 
+  // Close connection modal if wallet is successfully connected
+  if (isConnected && publicKey && showWalletConnectionModal.value) {
+    showWalletConnectionModal.value = false
+    showNotification('success', 'Кошелек подключен!', 'Ваш кошелек Phantom успешно подключен!')
+  }
+
   // localStorage is managed by usePhantomWallet composable
 }
 
@@ -156,17 +203,44 @@ const stopWalletSync = () => {
 const handleWalletConnect = async () => {
   if (isConnecting.value || loading.value) return
 
-  // If wallet is connected, disconnect it
+  // If wallet is connected, show disconnect confirmation
   if (app.solanaWallet.isConnected || connected.value) {
-    await handleWalletDisconnect()
+    showDisconnectModal.value = true
     return
   }
 
+  // Show wallet selection modal
+  showWalletSelectionModal.value = true
+}
+
+// Handle wallet selection from modal
+const handleWalletSelected = async (wallet) => {
+  console.log('Selected wallet:', wallet.name)
+
+  if (wallet.type === 'phantom') {
+    await connectPhantomWallet()
+  }
+}
+
+// Connect Phantom wallet with proper modal handling
+const connectPhantomWallet = async () => {
   isConnecting.value = true
   error.value = ''
 
   try {
     console.log('=== USER CLICKED CONNECT WALLET ===')
+
+    // Check if mobile device
+    const isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)
+
+    if (isMobile) {
+      // Show connection modal for mobile
+      showWalletConnectionModal.value = true
+      connectionModalTitle.value = 'Подключение к Phantom'
+      connectionModalMessage.value = 'Открытие приложения Phantom...'
+      showConnectionInstructions.value = true
+      showConnectionRetry.value = false
+    }
 
     // Use new Phantom wallet composable
     await connectPhantom()
@@ -174,26 +248,52 @@ const handleWalletConnect = async () => {
     // Update app state with new wallet data
     if (publicKey.value && connected.value) {
       updateWalletState(publicKey.value, true)
-      showNotification('success', 'Wallet Connected!', 'Your Phantom wallet has been connected successfully!')
+
+      // Close connection modal if open
+      showWalletConnectionModal.value = false
+
+      showNotification('success', 'Кошелек подключен!', 'Ваш кошелек Phantom успешно подключен!')
     }
 
   } catch (err) {
     error.value = err.message
     console.error('❌ Unexpected error:', err)
-    showNotification('error', 'Unexpected Error', err.message)
+
+    // Show retry option on mobile
+    const isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)
+    if (isMobile && showWalletConnectionModal.value) {
+      connectionModalMessage.value = 'Ошибка подключения: ' + err.message
+      showConnectionRetry.value = true
+    } else {
+      showNotification('error', 'Ошибка подключения', err.message)
+    }
   } finally {
     isConnecting.value = false
   }
 }
 
+// Handle connection retry
+const handleConnectionRetry = async () => {
+  showConnectionRetry.value = false
+  await connectPhantomWallet()
+}
+
 // Handle mobile wallet selection - disabled, using new composable
 const handleMobileWalletSelected = async (result) => {
   console.log('📱 Mobile wallet selection handled by new composable:', result)
+
+  // Show connection modal for mobile
+  showWalletConnectionModal.value = true
+  connectionModalTitle.value = 'Подключение к Phantom'
+  connectionModalMessage.value = 'Открытие приложения Phantom...'
+  showConnectionInstructions.value = true
+  showConnectionRetry.value = false
+
   // Mobile wallet handling is now done through usePhantomWallet composable
 }
 
-// Handle wallet disconnection
-const handleWalletDisconnect = async () => {
+// Handle wallet disconnection confirmation
+const handleDisconnectConfirm = async () => {
   if (isConnecting.value || isDisconnecting.value) return
 
   isConnecting.value = true
@@ -201,7 +301,7 @@ const handleWalletDisconnect = async () => {
   error.value = ''
 
   try {
-    console.log('=== USER CLICKED DISCONNECT WALLET ===')
+    console.log('=== USER CONFIRMED DISCONNECT WALLET ===')
 
     // Use new Phantom wallet composable disconnect
     await phantomDisconnect()
@@ -210,7 +310,10 @@ const handleWalletDisconnect = async () => {
     updateWalletState(null, false)
     console.log('✅ Solana wallet disconnected successfully')
 
-    showNotification('success', 'Success', 'Wallet disconnected successfully!')
+    // Close disconnect modal
+    showDisconnectModal.value = false
+
+    showNotification('success', 'Успешно', 'Кошелек успешно отключен!')
 
     // Keep the disconnect flag for a bit longer to prevent immediate sync
     setTimeout(() => {
@@ -221,12 +324,13 @@ const handleWalletDisconnect = async () => {
   } catch (err) {
     error.value = err.message
     console.error('❌ Unexpected error during disconnect:', err)
-    showNotification('error', 'Unexpected Error', err.message)
+    showNotification('error', 'Ошибка отключения', err.message)
     isDisconnecting.value = false // Reset flag on error
   } finally {
     isConnecting.value = false
   }
 }
+
 
 // Listen for wallet events - simplified for new composable
 const handleWalletChange = () => {
