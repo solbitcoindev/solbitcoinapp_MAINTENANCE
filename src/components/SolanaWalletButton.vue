@@ -428,6 +428,7 @@ onUnmounted(() => {
 
   // Animation for disconnected state
   &.disconnected {
+    border-color: #FF3B59 !important;
     animation: borderGlow 2s ease-in-out infinite alternate;
   }
 
@@ -435,6 +436,11 @@ onUnmounted(() => {
     background-color: #00000080 !important;
     border-color: #14F195 !important;
     transform: translateY(-1px);
+  }
+
+  // Hover state for disconnected wallet
+  &.disconnected:hover {
+    border-color: #FF6B8A !important;
   }
 
   &:active {
@@ -531,16 +537,16 @@ onUnmounted(() => {
 // Keyframes for border glow animation
 @keyframes borderGlow {
   0% {
-    border-color: #1b1436;
-    box-shadow: 0 0 8px rgba(27, 20, 54, 0.6);
+    border-color: #FF3B59;
+    box-shadow: 0 0 8px rgba(255, 59, 89, 0.6);
   }
   50% {
-    border-color: #8B5CF6;
-    box-shadow: 0 0 15px rgba(139, 92, 246, 0.8);
+    border-color: #FF6B8A;
+    box-shadow: 0 0 15px rgba(255, 107, 138, 0.8);
   }
   100% {
-    border-color: #1b1436;
-    box-shadow: 0 0 8px rgba(27, 20, 54, 0.6);
+    border-color: #FF3B59;
+    box-shadow: 0 0 8px rgba(255, 59, 89, 0.6);
   }
 }
 </style>
