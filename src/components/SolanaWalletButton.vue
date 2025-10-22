@@ -23,16 +23,6 @@
       @wallet-selected="handleWalletSelected"
     />
 
-    <!-- Wallet connection modal (for mobile) -->
-    <WalletConnectionModal
-      :is-open="showWalletConnectionModal"
-      :title="connectionModalTitle"
-      :message="connectionModalMessage"
-      :show-instructions="showConnectionInstructions"
-      :show-retry="showConnectionRetry"
-      @close="showWalletConnectionModal = false"
-      @retry="handleConnectionRetry"
-    />
 
     <!-- Wallet disconnect confirmation modal -->
     <WalletDisconnectModal
@@ -67,7 +57,6 @@ import { usePhantomWallet } from '@/composables/usePhantomWallet'
 import ModalNew from '@/components/ModalNew.vue'
 import MobileWalletModal from '@/components/MobileWalletModal.vue'
 import WalletSelectionModal from '@/components/WalletSelectionModal.vue'
-import WalletConnectionModal from '@/components/WalletConnectionModal.vue'
 import WalletDisconnectModal from '@/components/WalletDisconnectModal.vue'
 
 const app = useAppStore()
@@ -94,13 +83,6 @@ const showMobileWalletModal = ref(false)
 
 // Wallet selection modal state
 const showWalletSelectionModal = ref(false)
-
-// Wallet connection modal state (for mobile)
-const showWalletConnectionModal = ref(false)
-const connectionModalTitle = ref('Подключение к Phantom')
-const connectionModalMessage = ref('Ожидание подтверждения...')
-const showConnectionInstructions = ref(false)
-const showConnectionRetry = ref(false)
 
 // Wallet disconnect modal state
 const showDisconnectModal = ref(false)
@@ -159,12 +141,6 @@ const updateWalletState = (publicKey, isConnected) => {
   // Update app store
   app.setSolanaWallet({ publicKey, isConnected })
 
-  // Close connection modal if wallet is successfully connected
-  if (isConnected && publicKey && showWalletConnectionModal.value) {
-    showWalletConnectionModal.value = false
-    showNotification('success', 'Кошелек подключен!', 'Ваш кошелек Phantom успешно подключен!')
-  }
-
   // localStorage is managed by usePhantomWallet composable
 }
 
@@ -222,7 +198,7 @@ const handleWalletSelected = async (wallet) => {
   }
 }
 
-// Connect Phantom wallet with proper modal handling
+// Connect Phantom wallet
 const connectPhantomWallet = async () => {
   isConnecting.value = true
   error.value = ''
@@ -230,65 +206,27 @@ const connectPhantomWallet = async () => {
   try {
     console.log('=== USER CLICKED CONNECT WALLET ===')
 
-    // Check if mobile device
-    const isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)
-
-    if (isMobile) {
-      // Show connection modal for mobile
-      showWalletConnectionModal.value = true
-      connectionModalTitle.value = 'Подключение к Phantom'
-      connectionModalMessage.value = 'Открытие приложения Phantom...'
-      showConnectionInstructions.value = true
-      showConnectionRetry.value = false
-    }
-
     // Use new Phantom wallet composable
     await connectPhantom()
 
     // Update app state with new wallet data
     if (publicKey.value && connected.value) {
       updateWalletState(publicKey.value, true)
-
-      // Close connection modal if open
-      showWalletConnectionModal.value = false
-
       showNotification('success', 'Кошелек подключен!', 'Ваш кошелек Phantom успешно подключен!')
     }
 
   } catch (err) {
     error.value = err.message
     console.error('❌ Unexpected error:', err)
-
-    // Show retry option on mobile
-    const isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)
-    if (isMobile && showWalletConnectionModal.value) {
-      connectionModalMessage.value = 'Ошибка подключения: ' + err.message
-      showConnectionRetry.value = true
-    } else {
-      showNotification('error', 'Ошибка подключения', err.message)
-    }
+    showNotification('error', 'Ошибка подключения', err.message)
   } finally {
     isConnecting.value = false
   }
 }
 
-// Handle connection retry
-const handleConnectionRetry = async () => {
-  showConnectionRetry.value = false
-  await connectPhantomWallet()
-}
-
 // Handle mobile wallet selection - disabled, using new composable
 const handleMobileWalletSelected = async (result) => {
   console.log('📱 Mobile wallet selection handled by new composable:', result)
-
-  // Show connection modal for mobile
-  showWalletConnectionModal.value = true
-  connectionModalTitle.value = 'Подключение к Phantom'
-  connectionModalMessage.value = 'Открытие приложения Phantom...'
-  showConnectionInstructions.value = true
-  showConnectionRetry.value = false
-
   // Mobile wallet handling is now done through usePhantomWallet composable
 }
 
