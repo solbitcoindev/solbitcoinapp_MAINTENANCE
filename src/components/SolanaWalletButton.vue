@@ -34,6 +34,7 @@
     <!-- Wallet button -->
     <div
       class="solana-wallet-btn phantom-connect-btn"
+      :class="{ 'disconnected': !app.solanaWallet.isConnected && !isConnecting }"
       data-phantom-connect="true"
       @click="handleWalletConnect"
     >
@@ -425,6 +426,11 @@ onUnmounted(() => {
   margin: 0 !important;
   box-sizing: border-box !important;
 
+  // Animation for disconnected state
+  &.disconnected {
+    animation: borderGlow 2s ease-in-out infinite alternate;
+  }
+
   &:hover {
     background-color: #00000080 !important;
     border-color: #14F195 !important;
@@ -519,6 +525,22 @@ onUnmounted(() => {
     .wallet-label {
       font-size: 11px !important;
     }
+  }
+}
+
+// Keyframes for border glow animation
+@keyframes borderGlow {
+  0% {
+    border-color: #14F195;
+    box-shadow: 0 0 5px rgba(20, 241, 149, 0.3);
+  }
+  50% {
+    border-color: #00D4FF;
+    box-shadow: 0 0 10px rgba(0, 212, 255, 0.5);
+  }
+  100% {
+    border-color: #14F195;
+    box-shadow: 0 0 5px rgba(20, 241, 149, 0.3);
   }
 }
 </style>
