@@ -149,11 +149,53 @@ const stopIntervals = () => {
 const restoreNavigation = () => {
   const mainNav = document.querySelector('.menu')
   if (mainNav) {
+    // Remove all style attributes and force show
     mainNav.removeAttribute('style')
-    console.log('Bottom navigation restored')
+    if ('style' in mainNav) {
+      // @ts-ignore
+      const navElement = mainNav
+      // @ts-ignore
+      navElement.style.display = ''
+      // @ts-ignore
+      navElement.style.visibility = ''
+      // @ts-ignore
+      navElement.style.opacity = ''
+      // @ts-ignore
+      navElement.style.setProperty('display', '', 'important')
+      // @ts-ignore
+      navElement.style.setProperty('visibility', '', 'important')
+      // @ts-ignore
+      navElement.style.setProperty('opacity', '', 'important')
+    }
+    console.log('Bottom navigation restored with force show')
   } else {
     console.log('Bottom navigation not found for restoration')
   }
+}
+
+// Force restore navigation on home page
+const forceRestoreNavigation = () => {
+  // Wait a bit for the page to load
+  setTimeout(() => {
+    const mainNav = document.querySelector('.menu')
+    if (mainNav) {
+      // Force remove all hiding styles
+      mainNav.removeAttribute('style')
+      if ('style' in mainNav) {
+        // @ts-ignore
+        const navElement = mainNav
+        // @ts-ignore
+        navElement.style.cssText = ''
+        // @ts-ignore
+        navElement.style.display = 'flex'
+        // @ts-ignore
+        navElement.style.visibility = 'visible'
+        // @ts-ignore
+        navElement.style.opacity = '1'
+      }
+      console.log('Bottom navigation force restored on home page')
+    }
+  }, 500)
 }
 
 onMounted(async () => {
@@ -220,6 +262,11 @@ onMounted(async () => {
     setTimeout(() => {
       // Restore navigation before redirect
       restoreNavigation()
+      // Also restore after redirect with delay
+      setTimeout(() => {
+        restoreNavigation()
+        forceRestoreNavigation()
+      }, 100)
       stopIntervals()
       router.push('/')
     }, 2000)
@@ -243,6 +290,14 @@ watch(() => route.path, (newPath) => {
   if (newPath !== '/callback' && newPath !== '/phantom-connect') {
     // We're leaving the callback page, restore navigation
     restoreNavigation()
+    // Also restore with delay to ensure it works
+    setTimeout(() => {
+      restoreNavigation()
+    }, 100)
+    // Force restore on home page
+    if (newPath === '/') {
+      forceRestoreNavigation()
+    }
   }
 })
 
@@ -264,8 +319,8 @@ onUnmounted(() => {
   z-index: 9999;
 }
 
-// Force hide bottom navigation
-:global(.menu) {
+// Force hide bottom navigation only when callback page is active
+.callback-page :global(.menu) {
   display: none !important;
   visibility: hidden !important;
   opacity: 0 !important;
