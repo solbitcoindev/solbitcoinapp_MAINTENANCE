@@ -154,13 +154,23 @@ export class SolanaWalletService {
   detectMobile() {
     if (typeof window === 'undefined') return false
 
+    // Check if Phantom extension is available (desktop)
+    const hasPhantomExtension = window.phantom?.solana?.isPhantom || window.solana?.isPhantom
+
     console.log('Mobile detection:', {
       userAgent: navigator.userAgent,
       screenWidth: window.screen?.width,
       screenHeight: window.screen?.height,
       innerWidth: window.innerWidth,
-      innerHeight: window.innerHeight
+      innerHeight: window.innerHeight,
+      hasPhantomExtension
     })
+
+    // If Phantom extension is available, it's definitely desktop
+    if (hasPhantomExtension) {
+      console.log('Phantom extension detected - using desktop mode')
+      return false
+    }
 
     // Check if it's a mobile device based on user agent and screen size
     const userAgent = navigator.userAgent || navigator.vendor || window.opera
@@ -178,7 +188,8 @@ export class SolanaWalletService {
       isMobileUserAgent,
       isMobileScreen,
       isMobileViewport,
-      isMobile
+      isMobile,
+      hasPhantomExtension
     })
 
     return isMobile
@@ -881,7 +892,13 @@ export class SolanaWalletService {
       this.cleanupSigningCallback()
 
       if (this.pendingSigningPromise) {
-        this.pendingSigningPromise.resolve(signatureBase58)
+        // For transaction signing, we need to return the full transaction result
+        const transactionResult = {
+          success: true,
+          signature: signatureBase58,
+          message: 'Transaction signed successfully'
+        }
+        this.pendingSigningPromise.resolve(transactionResult)
         this.pendingSigningPromise = null
       }
 
@@ -1843,6 +1860,356 @@ export class SolanaWalletService {
     } catch (error) {
       console.error('Error checking wallet availability:', error)
       return { available: false, error: error.message }
+    }
+  }
+
+  // Send Solana transaction (universal method for both desktop and mobile)
+  async sendSolanaTransaction(recipientAddress, amount, asicData) {
+    try {
+      console.log('=== SENDING SOLANA TRANSACTION ===')
+      console.log('Recipient:', recipientAddress)
+      console.log('Amount:', amount, 'SOL')
+      console.log('ASIC Data:', asicData)
+      console.log('Is Mobile:', this.isMobile)
+      console.log('Wallet Connected:', this.isConnected)
+      console.log('Public Key:', this.publicKey)
+
+      // Проверяем подключение кошелька через реальное состояние Phantom
+      if (!window.solana || !window.solana.isConnected || !window.solana.publicKey) {
+        throw new Error('Wallet not connected. Please connect your wallet first.')
+      }
+
+      // Обновляем внутреннее состояние если нужно
+      if (!this.wallet || !this.isConnected) {
+        this.wallet = window.solana
+        this.publicKey = window.solana.publicKey.toString()
+        this.isConnected = true
+        console.log('Updated internal wallet state from Phantom')
+      }
+
+      // Validate inputs
+      if (!recipientAddress || !amount || amount <= 0) {
+        throw new Error('Invalid recipient address or amount')
+      }
+
+      // Convert amount to lamports (1 SOL = 1,000,000,000 lamports)
+      const lamports = Math.floor(amount * 1_000_000_000)
+      console.log('Amount in lamports:', lamports)
+
+      // Force desktop mode if Phantom extension is available
+      const hasPhantomExtension = window.phantom?.solana?.isPhantom || window.solana?.isPhantom
+      const useDesktop = hasPhantomExtension || !this.isMobile
+
+      if (useDesktop) {
+        console.log('🖥️ Using desktop mode (Phantom extension)')
+        // Desktop: Use Phantom extension
+        return await this.sendSolanaTransactionDesktop(recipientAddress, lamports, asicData)
+      } else {
+        console.log('📱 Using mobile mode (deep links)')
+        // Mobile: Use deep link signing
+        return await this.sendSolanaTransactionMobile(recipientAddress, lamports, asicData)
+      }
+    } catch (error) {
+      console.error('❌ Error in sendSolanaTransaction:', error)
+      return { success: false, error: error.message }
+    }
+  }
+
+  // Desktop Solana transaction using Phantom extension
+  async sendSolanaTransactionDesktop(recipientAddress, lamports, asicData) {
+    try {
+      console.log('🖥️ Sending Solana transaction via desktop Phantom...')
+
+      // Check if Solana Web3 is available
+      if (!window.solanaWeb3) {
+        throw new Error('Solana Web3 library not loaded')
+      }
+
+      // Create connection to devnet (for testing)
+      const connection = new solanaWeb3.Connection('https://api.devnet.solana.com')
+
+      // Get recent blockhash
+      const { blockhash } = await connection.getRecentBlockhash()
+
+      // Create transaction
+      console.log('Creating transaction with feePayer:', {
+        publicKey: window.solana.publicKey,
+        publicKeyType: typeof window.solana.publicKey,
+        publicKeyString: window.solana.publicKey?.toString()
+      })
+
+      // Convert Phantom publicKey to Solana Web3 PublicKey for feePayer
+      let feePayer
+      try {
+        feePayer = new solanaWeb3.PublicKey(window.solana.publicKey.toString())
+        console.log('✅ feePayer created successfully:', feePayer.toString())
+      } catch (error) {
+        console.error('❌ Error creating feePayer:', error)
+        throw new Error(`Failed to create feePayer: ${error.message}`)
+      }
+
+      const transaction = new solanaWeb3.Transaction({
+        recentBlockhash: blockhash,
+        feePayer: feePayer,
+      })
+
+      // Validate recipient address
+      try {
+        new solanaWeb3.PublicKey(recipientAddress)
+        console.log('✅ Recipient address is valid:', recipientAddress)
+      } catch (error) {
+        throw new Error(`Invalid recipient address: ${recipientAddress}`)
+      }
+
+      // Add transfer instruction
+      console.log('Creating transfer instruction:', {
+        fromPubkey: window.solana.publicKey,
+        fromPubkeyType: typeof window.solana.publicKey,
+        fromPubkeyString: window.solana.publicKey?.toString(),
+        toPubkey: recipientAddress,
+        lamports: lamports
+      })
+
+      // Convert Phantom publicKey to Solana Web3 PublicKey
+      let fromPubkey
+      try {
+        fromPubkey = new solanaWeb3.PublicKey(window.solana.publicKey.toString())
+        console.log('✅ fromPubkey created successfully:', fromPubkey.toString())
+      } catch (error) {
+        console.error('❌ Error creating fromPubkey:', error)
+        throw new Error(`Failed to create fromPubkey: ${error.message}`)
+      }
+
+      const transferInstruction = solanaWeb3.SystemProgram.transfer({
+        fromPubkey: fromPubkey,
+        toPubkey: new solanaWeb3.PublicKey(recipientAddress),
+        lamports: lamports,
+      })
+
+      transaction.add(transferInstruction)
+
+      // Note: Memo instruction removed to match working backup version
+      // The backup version didn't use memo instructions and worked fine
+
+      console.log('Transaction created, requesting signature...')
+
+      let signature
+
+      // Try different methods to send transaction
+      try {
+        // Method 1: signAndSendTransaction (newer Phantom versions)
+        signature = await window.solana.signAndSendTransaction(transaction)
+        console.log('Used signAndSendTransaction method')
+      } catch (method1Error) {
+        console.log('Method 1 failed, trying method 2:', method1Error.message)
+
+        try {
+          // Method 2: signTransaction + sendRawTransaction (older Phantom versions)
+          const signedTransaction = await window.solana.signTransaction(transaction)
+          signature = await connection.sendRawTransaction(signedTransaction.serialize())
+          console.log('Used signTransaction + sendRawTransaction method')
+        } catch (method2Error) {
+          console.log('Method 2 failed, trying method 3:', method2Error.message)
+
+          // Method 3: request method (some Phantom versions)
+          signature = await window.solana.request({
+            method: 'sol_signAndSendTransaction',
+            params: {
+              message: transaction.serialize().toString('base64'),
+            },
+          })
+          console.log('Used request method')
+        }
+      }
+
+      console.log('Transaction signature:', signature)
+      console.log('=== DESKTOP TRANSACTION SENT SUCCESSFULLY ===')
+
+      return {
+        success: true,
+        signature: signature,
+        transaction: transaction
+      }
+    } catch (error) {
+      console.error('❌ Error sending desktop Solana transaction:', error)
+
+      let errorMessage = error.message
+      if (error.code === 4001) {
+        errorMessage = 'User rejected the transaction'
+      } else if (error.code === -32002) {
+        errorMessage = 'Transaction request already pending'
+      }
+
+      return {
+        success: false,
+        error: errorMessage
+      }
+    }
+  }
+
+  // Mobile Solana transaction using deep link signing
+  async sendSolanaTransactionMobile(recipientAddress, lamports, asicData) {
+    try {
+      console.log('📱 Sending Solana transaction via mobile Phantom...')
+
+      // Check if we have encryption keypair available
+      if (!this.encryptionKeyPair) {
+        // Try to restore from storage
+        const storedKeypair = sessionStorage.getItem('phantom_encryption_keypair') ||
+                             localStorage.getItem('phantom_encryption_keypair')
+        if (storedKeypair) {
+          const keypairData = JSON.parse(storedKeypair)
+          this.encryptionKeyPair = {
+            publicKey: new Uint8Array(keypairData.publicKey),
+            secretKey: new Uint8Array(keypairData.secretKey)
+          }
+        } else {
+          throw new Error('No encryption keypair available for mobile transaction')
+        }
+      }
+
+      // Get recent blockhash
+      const connection = new solanaWeb3.Connection('https://api.devnet.solana.com')
+      const { blockhash } = await connection.getRecentBlockhash()
+
+      // Create transaction
+      const transaction = new solanaWeb3.Transaction({
+        recentBlockhash: blockhash,
+        feePayer: new solanaWeb3.PublicKey(this.publicKey)
+      })
+
+      // Add transfer instruction
+      const transferInstruction = solanaWeb3.SystemProgram.transfer({
+        fromPubkey: new solanaWeb3.PublicKey(this.publicKey),
+        toPubkey: new solanaWeb3.PublicKey(recipientAddress),
+        lamports: lamports
+      })
+
+      transaction.add(transferInstruction)
+
+      // Add memo instruction with ASIC data
+      const memoData = `ASIC Purchase: ${asicData.name} - ${asicData.hash_rate} Mh/s`
+      const memoInstruction = new solanaWeb3.TransactionInstruction({
+        keys: [],
+        programId: new solanaWeb3.PublicKey('MemoSq4gqABAXKb96qnH8TysKcWfC85B2q2'),
+        data: Buffer.from(memoData, 'utf8')
+      })
+      transaction.add(memoInstruction)
+
+      // Serialize transaction
+      const serializedTransaction = transaction.serialize({
+        requireAllSignatures: false,
+        verifySignatures: false
+      })
+      const transactionBase58 = bs58.encode(serializedTransaction)
+
+      console.log('Transaction serialized, creating mobile signing deep link...')
+
+      // Generate encryption key for signing request
+      const dappEncryptionKey = bs58.encode(this.encryptionKeyPair.publicKey)
+
+      // Create redirect URL for signing callback
+      const signingCallbackUrl = `${window.location.origin}${window.location.pathname}?phantom_sign_callback=true&keypair_fallback=${encodeURIComponent(btoa(JSON.stringify({
+        publicKey: Array.from(this.encryptionKeyPair.publicKey),
+        secretKey: Array.from(this.encryptionKeyPair.secretKey),
+        timestamp: Date.now()
+      })))}`
+
+      // Get session token from storage
+      const session = localStorage.getItem('solana_wallet_session') || ''
+
+      // Create signing deep link according to Phantom documentation
+      // Format: https://phantom.app/ul/v1/signTransaction
+      const signingParams = new URLSearchParams({
+        app_url: window.location.origin,
+        dapp_encryption_public_key: dappEncryptionKey,
+        redirect_link: signingCallbackUrl,
+        cluster: 'mainnet-beta'
+      })
+
+      // Create encrypted payload
+      const payload = {
+        transaction: transactionBase58,
+        session: session
+      }
+
+      // For mobile transactions, we need to use the existing shared secret from connection
+      // or create a new one if it doesn't exist
+      let sharedSecret = this.sharedSecret
+      if (!sharedSecret) {
+        // If no shared secret exists, we need to create one
+        // This is a simplified approach - in production, you'd want to handle this more securely
+        console.log('⚠️ No shared secret found, creating temporary one for transaction')
+        // For now, we'll use a fallback approach
+        throw new Error('Mobile transaction requires an active Phantom connection with shared secret. Please reconnect your wallet.')
+      }
+
+      // Encrypt payload
+      const nonce = nacl.randomBytes(24)
+      const payloadJson = JSON.stringify(payload)
+      const payloadBytes = new TextEncoder().encode(payloadJson)
+      const encryptedPayload = nacl.box.after(payloadBytes, nonce, sharedSecret)
+
+      const encryptedPayloadBase58 = bs58.encode(encryptedPayload)
+      const nonceBase58 = bs58.encode(nonce)
+
+      // Add encrypted payload to params
+      signingParams.set('payload', encryptedPayloadBase58)
+      signingParams.set('nonce', nonceBase58)
+
+      const signingDeepLink = `https://phantom.app/ul/v1/signTransaction?${signingParams.toString()}`
+
+      console.log('📱 Mobile signing deep link created:', signingDeepLink)
+
+      // Store signing context for callback handling
+      const signingContext = {
+        transaction: transactionBase58,
+        recipientAddress: recipientAddress,
+        lamports: lamports,
+        asicData: asicData,
+        timestamp: Date.now()
+      }
+      sessionStorage.setItem('phantom_signing_context', JSON.stringify(signingContext))
+      localStorage.setItem('phantom_signing_context', JSON.stringify(signingContext))
+
+      // Open signing deep link
+      console.log('🚀 Opening mobile signing deep link...')
+      try {
+        // Try window.open first
+        const signingWindow = window.open(signingDeepLink, '_blank')
+        if (signingWindow && !signingWindow.closed) {
+          console.log('✅ Signing window opened')
+          setTimeout(() => {
+            signingWindow.close()
+          }, 1000)
+        } else {
+          // Fallback to direct redirect
+          console.log('🔄 Fallback to direct redirect for signing...')
+          window.location.href = signingDeepLink
+        }
+      } catch (error) {
+        console.error('❌ Error opening signing deep link:', error)
+        window.location.href = signingDeepLink
+      }
+
+      // Wait for signing callback (this is handled by the visibility change listener)
+      return new Promise((resolve, reject) => {
+        // Store resolve/reject for later callback
+        this.pendingSigningPromise = { resolve, reject }
+
+        // Set timeout for signing request (30 seconds)
+        setTimeout(() => {
+          if (this.pendingSigningPromise) {
+            console.log('⏰ Mobile signing request timed out after 30 seconds')
+            this.pendingSigningPromise = null
+            reject(new Error('Mobile signing request timed out - please try again'))
+          }
+        }, 30000) // 30 seconds timeout
+      })
+
+    } catch (error) {
+      console.error('❌ Mobile transaction error:', error)
+      throw error
     }
   }
 }
