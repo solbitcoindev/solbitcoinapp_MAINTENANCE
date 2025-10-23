@@ -13,7 +13,7 @@ import { dataLoader } from '@/utils/dataLoader'
 const IconDone = defineAsyncComponent(() => import('@/assets/done.svg'))
 const IconWait = defineAsyncComponent(() => import('@/assets/wait.svg'))
 const IconComming = defineAsyncComponent(() => import('@/assets/comming.svg'))
-const Logo = defineAsyncComponent(() => import('@/assets/sBTC.svg'))
+const Logo = defineAsyncComponent(() => import('@/assets/sBTCmain.svg'))
 
 const props = defineProps({
   asBackdrop: { type: Boolean, default: false },
