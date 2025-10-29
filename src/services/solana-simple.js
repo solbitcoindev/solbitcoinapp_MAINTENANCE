@@ -48,6 +48,11 @@ export class SolanaWalletService {
     this.encryptionKeyPair = null
     this.sharedSecret = null
     this.pendingSigningPromise = null
+
+    // Load wallet state from localStorage on initialization (for mobile wallets)
+    if (typeof window !== 'undefined') {
+      this.loadWalletStateFromStorage()
+    }
   }
 
   // Generate x25519 keypair for encryption
@@ -1841,6 +1846,28 @@ export class SolanaWalletService {
     }
   }
 
+  // Load wallet state from localStorage (for mobile wallets)
+  loadWalletStateFromStorage() {
+    try {
+      const isConnected = localStorage.getItem('solana_wallet_connected') === 'true'
+      const publicKey = localStorage.getItem('solana_wallet_public_key')
+
+      if (isConnected && publicKey) {
+        this.publicKey = publicKey
+        this.isConnected = true
+        console.log('✅ Wallet state loaded from localStorage:', {
+          publicKey: publicKey,
+          isConnected: isConnected
+        })
+        return true
+      }
+      return false
+    } catch (error) {
+      console.error('❌ Error loading wallet state from storage:', error)
+      return false
+    }
+  }
+
   // Send Solana transaction (universal method for both desktop and mobile)
   async sendSolanaTransaction(recipientAddress, amount, asicData) {
     try {
@@ -1849,20 +1876,49 @@ export class SolanaWalletService {
       console.log('Amount:', amount, 'SOL')
       console.log('ASIC Data:', asicData)
       console.log('Is Mobile:', this.isMobile)
-      console.log('Wallet Connected:', this.isConnected)
-      console.log('Public Key:', this.publicKey)
 
-      // Проверяем подключение кошелька через реальное состояние Phantom
-      if (!window.solana || !window.solana.isConnected || !window.solana.publicKey) {
-        throw new Error('Wallet not connected. Please connect your wallet first.')
-      }
+      // Check if Phantom extension is available (desktop)
+      const hasPhantomExtension = window.phantom?.solana?.isPhantom || window.solana?.isPhantom
 
-      // Обновляем внутреннее состояние если нужно
-      if (!this.wallet || !this.isConnected) {
-        this.wallet = window.solana
-        this.publicKey = window.solana.publicKey.toString()
-        this.isConnected = true
-        console.log('Updated internal wallet state from Phantom')
+      if (hasPhantomExtension) {
+        // Desktop: Check connection via Phantom extension
+        console.log('🖥️ Desktop mode: Checking Phantom extension connection')
+        if (!window.solana || !window.solana.isConnected || !window.solana.publicKey) {
+          throw new Error('Wallet not connected. Please connect your wallet first.')
+        }
+
+        // Update internal state from Phantom extension
+        if (!this.wallet || !this.isConnected) {
+          this.wallet = window.solana
+          this.publicKey = window.solana.publicKey.toString()
+          this.isConnected = true
+          console.log('✅ Updated internal wallet state from Phantom extension')
+        }
+      } else {
+        // Mobile: Check connection via localStorage
+        console.log('📱 Mobile mode: Checking wallet connection from storage')
+
+        // Load state from localStorage if not already loaded
+        if (!this.isConnected || !this.publicKey) {
+          const loaded = this.loadWalletStateFromStorage()
+          if (!loaded) {
+            throw new Error('Wallet not connected. Please connect your wallet first.')
+          }
+        }
+
+        // Verify that we have all required data for mobile transaction
+        const phantomEncryptionPublicKey = localStorage.getItem('phantom_encryption_public_key')
+        const session = localStorage.getItem('solana_wallet_session')
+
+        if (!phantomEncryptionPublicKey) {
+          throw new Error('Phantom encryption key not found. Please reconnect your wallet.')
+        }
+
+        console.log('✅ Mobile wallet state verified:', {
+          publicKey: this.publicKey,
+          hasEncryptionKey: !!phantomEncryptionPublicKey,
+          hasSession: !!session
+        })
       }
 
       // Validate inputs
@@ -1874,8 +1930,7 @@ export class SolanaWalletService {
       const lamports = Math.floor(amount * 1_000_000_000)
       console.log('Amount in lamports:', lamports)
 
-      // Force desktop mode if Phantom extension is available
-      const hasPhantomExtension = window.phantom?.solana?.isPhantom || window.solana?.isPhantom
+      // Determine if we should use desktop or mobile mode
       const useDesktop = hasPhantomExtension || !this.isMobile
 
       if (useDesktop) {
