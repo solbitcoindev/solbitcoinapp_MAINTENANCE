@@ -733,6 +733,15 @@ export class SolanaWalletService {
         return { success: false, error: 'No public key provided' }
       }
 
+      // Check if Phantom encryption public key is in URL parameters
+      const urlParams = new URLSearchParams(window.location.search)
+      const phantomEncryptionKey = urlParams.get('phantom_encryption_public_key')
+      if (phantomEncryptionKey) {
+        // Save Phantom encryption public key for future transactions
+        localStorage.setItem('phantom_encryption_public_key', phantomEncryptionKey)
+        console.log('✅ Saved Phantom encryption public key from callback URL')
+      }
+
       // Update wallet state temporarily for verification
       this.publicKey = publicKey
       this.isConnected = true
@@ -751,6 +760,7 @@ export class SolanaWalletService {
           if (session) {
             localStorage.setItem('solana_wallet_session', session)
           }
+          // phantom_encryption_public_key already saved above if it exists
 
           // Clean up URL parameters
           const url = new URL(window.location)
@@ -758,6 +768,7 @@ export class SolanaWalletService {
           url.searchParams.delete('publicKey')
           url.searchParams.delete('signature')
           url.searchParams.delete('session')
+          url.searchParams.delete('phantom_encryption_public_key')
           url.searchParams.delete('errorCode')
           url.searchParams.delete('errorMessage')
           window.history.replaceState({}, document.title, url.toString())
@@ -1477,8 +1488,21 @@ export class SolanaWalletService {
       // Handle unencrypted callback
       console.log('📱 Handling unencrypted callback with public key:', publicKey)
 
+      // Check if Phantom encryption public key is in URL (even for unencrypted callbacks)
+      const phantomEncryptionKey = urlParams.get('phantom_encryption_public_key')
+      if (phantomEncryptionKey) {
+        // Save Phantom encryption public key for future transactions
+        localStorage.setItem('phantom_encryption_public_key', phantomEncryptionKey)
+        console.log('✅ Saved Phantom encryption public key from callback URL')
+      }
+
       this.publicKey = publicKey
       this.isConnected = true
+
+      // Save wallet state
+      localStorage.setItem('solana_wallet_connected', 'true')
+      localStorage.setItem('solana_wallet_public_key', this.publicKey)
+      localStorage.setItem('solana_wallet_type', 'Phantom')
 
       // Clean up URL parameters
       this.cleanupPhantomCallbackURL()
@@ -1808,6 +1832,9 @@ export class SolanaWalletService {
       localStorage.removeItem('solana_wallet_public_key')
       localStorage.removeItem('solana_wallet_type')
       localStorage.removeItem('solana_wallet_session')
+      localStorage.removeItem('dapp_encryption_public_key')
+      localStorage.removeItem('phantom_encryption_public_key')
+      localStorage.removeItem('phantom_encryption_keypair')
 
       console.log('✅ Wallet state cleared')
 
@@ -2114,23 +2141,56 @@ export class SolanaWalletService {
       }
 
       // Get dapp encryption public key from storage (our key used for connect)
-      const dappEncryptionPublicKey = localStorage.getItem('dapp_encryption_public_key')
+      let dappEncryptionPublicKey = localStorage.getItem('dapp_encryption_public_key')
+
+      // If not found, try to recover from stored keypair
       if (!dappEncryptionPublicKey) {
-        throw new Error('Wallet encryption key not found. Please reconnect your wallet.')
+        console.warn('⚠️ dapp_encryption_public_key not found, trying to recover from keypair...')
+        const storedKeypair = localStorage.getItem('phantom_encryption_keypair')
+        if (storedKeypair) {
+          try {
+            const keypairData = JSON.parse(storedKeypair)
+            const keypair = {
+              publicKey: new Uint8Array(keypairData.publicKey),
+              secretKey: new Uint8Array(keypairData.secretKey)
+            }
+            dappEncryptionPublicKey = bs58.encode(keypair.publicKey)
+            localStorage.setItem('dapp_encryption_public_key', dappEncryptionPublicKey)
+            console.log('✅ Recovered dapp_encryption_public_key from keypair')
+          } catch (error) {
+            console.error('❌ Failed to recover dapp key from keypair:', error)
+          }
+        }
+      }
+
+      if (!dappEncryptionPublicKey) {
+        console.error('❌ dapp_encryption_public_key not found in localStorage')
+        console.log('Available localStorage keys:', Object.keys(localStorage).filter(k => k.includes('phantom') || k.includes('solana')))
+        throw new Error('Wallet encryption key not found. Please disconnect and reconnect your wallet to establish a new encrypted connection.')
       }
 
       // We need Phantom's encryption public key for creating shared secret
-      // It comes in the callback URL when signing, so we'll get it there
-      // For now, we'll use the one from storage if available
+      // It should have been saved during connection callback
       const phantomEncryptionPublicKey = localStorage.getItem('phantom_encryption_public_key')
 
-      // Create shared secret if we have Phantom's public key
-      // Otherwise, we'll create it when we receive the callback
+      if (!phantomEncryptionPublicKey) {
+        console.error('❌ phantom_encryption_public_key not found in localStorage')
+        console.log('Available localStorage keys:', Object.keys(localStorage).filter(k => k.includes('phantom') || k.includes('solana')))
+        throw new Error('Phantom encryption key not found. Please disconnect and reconnect your wallet. The connection may not have been properly established with encryption.')
+      }
+
+      // Create shared secret from Phantom's public key
       let sharedSecret = this.sharedSecret
-      if (!sharedSecret && phantomEncryptionPublicKey) {
+      if (!sharedSecret) {
         console.log('🔑 Creating shared secret from stored Phantom public key...')
-        sharedSecret = this.createSharedSecret(phantomEncryptionPublicKey)
-        this.sharedSecret = sharedSecret
+        try {
+          sharedSecret = this.createSharedSecret(phantomEncryptionPublicKey)
+          this.sharedSecret = sharedSecret
+          console.log('✅ Shared secret created successfully')
+        } catch (error) {
+          console.error('❌ Failed to create shared secret:', error)
+          throw new Error('Failed to establish encryption. Please reconnect your wallet.')
+        }
       }
 
       // Get recent blockhash
