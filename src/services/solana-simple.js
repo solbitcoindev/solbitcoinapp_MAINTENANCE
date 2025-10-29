@@ -10,6 +10,7 @@ if (typeof window !== 'undefined') {
 }
 
 // Utility function to get user_id from auth token
+// eslint-disable-next-line no-unused-vars
 function getUserIdFromToken() {
   try {
     const token = localStorage.getItem('auth_token')
@@ -578,6 +579,8 @@ export class SolanaWalletService {
                   localStorage.setItem('solana_wallet_connected', 'true')
                   localStorage.setItem('solana_wallet_public_key', this.publicKey)
                   localStorage.setItem('solana_wallet_type', 'Phantom')
+                  // Save Phantom encryption public key for future transactions
+                  localStorage.setItem('phantom_encryption_public_key', phantomEncryptionKey)
                   if (decryptedData.session) {
                     localStorage.setItem('solana_wallet_session', decryptedData.session)
                   }
@@ -784,7 +787,6 @@ export class SolanaWalletService {
       console.log('URL params:', Object.fromEntries(urlParams.entries()))
 
       // Check for signing parameters
-      const signature = urlParams.get('signature')
       const error = urlParams.get('error')
       const errorCode = urlParams.get('errorCode')
       const errorMessage = urlParams.get('errorMessage')
@@ -794,7 +796,6 @@ export class SolanaWalletService {
       const keypairFallback = urlParams.get('keypair_fallback')
 
       console.log('📱 Signing callback parameters:', {
-        signature: signature ? 'Present' : 'Not found',
         error: error || 'None',
         errorCode: errorCode || 'None',
         errorMessage: errorMessage || 'None',
@@ -803,11 +804,9 @@ export class SolanaWalletService {
         data: data ? 'Present' : 'Not found'
       })
 
-      // Check if we have both error and signature/data - sometimes Phantom returns both
-      const hasSignatureData = signature || (data && nonce && phantomEncryptionKey)
-
-      if ((error || errorCode) && !hasSignatureData) {
-        console.error('❌ Signing error without signature data:', { error, errorCode, errorMessage })
+      // Handle errors first
+      if ((error || errorCode) && !data) {
+        console.error('❌ Signing error without transaction data:', { error, errorCode, errorMessage })
 
         // Clean up URL and resolve pending promise
         this.cleanupSigningCallback()
@@ -820,83 +819,59 @@ export class SolanaWalletService {
         return { success: false, error: errorMessage || error || 'Signing failed' }
       }
 
-      // If we have error but also signature data, log the error but continue processing
-      if (error || errorCode) {
-        console.warn('⚠️ Signing error detected but also found signature data, continuing:', {
-          error,
-          errorCode,
-          errorMessage,
-          hasSignatureData
-        })
-      }
-
       // Get signing context
       const signingContext = this.getSigningContext()
       if (!signingContext) {
         throw new Error('No signing context found')
       }
 
-      let signatureBase58
-
-      // Handle encrypted signature data
-      if (data && nonce && phantomEncryptionKey) {
-        try {
-          // Restore encryption keypair
-          this.restoreEncryptionKeypair(keypairFallback)
-
-          // Create shared secret and decrypt data
-          const sharedSecret = this.createSharedSecret(phantomEncryptionKey)
-          const decryptedData = this.decryptData(data, nonce)
-
-          console.log('📱 Decrypted signing data:', decryptedData)
-
-          if (decryptedData.signature) {
-            // Convert signature to base58
-            signatureBase58 = bs58.encode(new Uint8Array(decryptedData.signature))
-            console.log('📱 Signature converted to Base58:', signatureBase58)
-          } else {
-            throw new Error('No signature in decrypted data')
-          }
-        } catch (decryptError) {
-          console.error('❌ Error decrypting signing data:', decryptError)
-          throw new Error('Failed to decrypt signature data')
-        }
-      } else if (signature) {
-        // Handle unencrypted signature (fallback)
-        console.log('📱 Using unencrypted signature')
-        try {
-          signatureBase58 = signature
-        } catch (error) {
-          console.error('❌ Error processing unencrypted signature:', error)
-          throw new Error('Failed to process signature')
-        }
-      } else {
-        // Check if we have any error information that might explain the lack of signature
-        if (errorCode === '-32603' && errorMessage === 'Unexpected error') {
-          console.warn('⚠️ Phantom returned -32603 error but no signature data. This might be expected in some cases.')
-
-          // Clean up and reject with more specific error message
-          this.cleanupSigningCallback()
-          if (this.pendingSigningPromise) {
-            this.pendingSigningPromise.reject(new Error('Signing failed: Phantom returned unexpected error'))
-            this.pendingSigningPromise = null
-          }
-
-          return { success: false, error: 'Signing failed: Phantom returned unexpected error' }
-        }
-
-        throw new Error('No signature data received')
+      // Handle encrypted transaction data
+      if (!data || !nonce || !phantomEncryptionKey) {
+        throw new Error('Missing required signing parameters')
       }
+
+      // Restore encryption keypair
+      this.restoreEncryptionKeypair(keypairFallback)
+
+      // Create shared secret and decrypt data
+      this.createSharedSecret(phantomEncryptionKey)
+      const decryptedData = this.decryptData(data, nonce)
+
+      console.log('📱 Decrypted signing data:', decryptedData)
+
+      // According to Phantom documentation, signed transaction is in 'transaction' field
+      if (!decryptedData.transaction) {
+        throw new Error('No signed transaction in decrypted data')
+      }
+
+      // Get connection URL from context or default
+      const connectionUrl = sessionStorage.getItem('phantom_connection_url') || signingContext.connection || 'https://api.devnet.solana.com'
+      const connection = new solanaWeb3.Connection(connectionUrl)
+
+      // Send signed transaction to network
+      console.log('📤 Sending signed transaction to network...')
+      const signedTransactionBytes = bs58.decode(decryptedData.transaction)
+      const signature = await connection.sendRawTransaction(signedTransactionBytes, {
+        skipPreflight: false,
+        maxRetries: 3
+      })
+
+      console.log('✅ Transaction sent successfully, signature:', signature)
+
+      // Wait for confirmation (optional but recommended)
+      console.log('⏳ Waiting for transaction confirmation...')
+      await connection.confirmTransaction(signature, 'confirmed')
+
+      console.log('✅ Transaction confirmed')
 
       // Clean up and resolve pending promise
       this.cleanupSigningCallback()
 
       if (this.pendingSigningPromise) {
-        // For transaction signing, we need to return the full transaction result
         const transactionResult = {
           success: true,
-          signature: signatureBase58,
-          message: 'Transaction signed successfully'
+          signature: signature,
+          message: 'Transaction signed and sent successfully'
         }
         this.pendingSigningPromise.resolve(transactionResult)
         this.pendingSigningPromise = null
@@ -904,8 +879,8 @@ export class SolanaWalletService {
 
       return {
         success: true,
-        signatureBase58: signatureBase58,
-        message: 'Message signed successfully'
+        signature: signature,
+        message: 'Transaction signed and sent successfully'
       }
 
     } catch (error) {
@@ -1457,12 +1432,15 @@ export class SolanaWalletService {
             }
 
             // Create shared secret and decrypt data
-            const sharedSecret = this.createSharedSecret(phantomEncryptionKey)
+            this.createSharedSecret(phantomEncryptionKey)
             const decryptedData = this.decryptData(data, nonce)
 
             if (decryptedData.public_key) {
               this.publicKey = decryptedData.public_key
               this.isConnected = true
+
+              // Save Phantom encryption public key for future transactions
+              localStorage.setItem('phantom_encryption_public_key', phantomEncryptionKey)
 
               console.log('✅ Mobile wallet connected via encrypted callback:', this.publicKey)
 
@@ -1916,6 +1894,7 @@ export class SolanaWalletService {
   }
 
   // Desktop Solana transaction using Phantom extension
+  // eslint-disable-next-line no-unused-vars
   async sendSolanaTransactionDesktop(recipientAddress, lamports, asicData) {
     try {
       console.log('🖥️ Sending Solana transaction via desktop Phantom...')
@@ -1957,7 +1936,7 @@ export class SolanaWalletService {
       try {
         new solanaWeb3.PublicKey(recipientAddress)
         console.log('✅ Recipient address is valid:', recipientAddress)
-      } catch (error) {
+      } catch {
         throw new Error(`Invalid recipient address: ${recipientAddress}`)
       }
 
@@ -2068,6 +2047,20 @@ export class SolanaWalletService {
         }
       }
 
+      // Get Phantom encryption public key from storage (saved during connection)
+      const phantomEncryptionPublicKey = localStorage.getItem('phantom_encryption_public_key')
+      if (!phantomEncryptionPublicKey) {
+        throw new Error('Phantom encryption public key not found. Please reconnect your wallet.')
+      }
+
+      // Create shared secret using stored Phantom public key
+      let sharedSecret = this.sharedSecret
+      if (!sharedSecret) {
+        console.log('🔑 Creating shared secret from stored Phantom public key...')
+        sharedSecret = this.createSharedSecret(phantomEncryptionPublicKey)
+        this.sharedSecret = sharedSecret
+      }
+
       // Get recent blockhash
       const connection = new solanaWeb3.Connection('https://api.devnet.solana.com')
       const { blockhash } = await connection.getRecentBlockhash()
@@ -2087,16 +2080,7 @@ export class SolanaWalletService {
 
       transaction.add(transferInstruction)
 
-      // Add memo instruction with ASIC data
-      const memoData = `ASIC Purchase: ${asicData.name} - ${asicData.hash_rate} Mh/s`
-      const memoInstruction = new solanaWeb3.TransactionInstruction({
-        keys: [],
-        programId: new solanaWeb3.PublicKey('MemoSq4gqABAXKb96qnH8TysKcWfC85B2q2'),
-        data: Buffer.from(memoData, 'utf8')
-      })
-      transaction.add(memoInstruction)
-
-      // Serialize transaction
+      // Serialize transaction (without signatures)
       const serializedTransaction = transaction.serialize({
         requireAllSignatures: false,
         verifySignatures: false
@@ -2118,33 +2102,14 @@ export class SolanaWalletService {
       // Get session token from storage
       const session = localStorage.getItem('solana_wallet_session') || ''
 
-      // Create signing deep link according to Phantom documentation
-      // Format: https://phantom.app/ul/v1/signTransaction
-      const signingParams = new URLSearchParams({
-        app_url: window.location.origin,
-        dapp_encryption_public_key: dappEncryptionKey,
-        redirect_link: signingCallbackUrl,
-        cluster: 'mainnet-beta'
-      })
-
-      // Create encrypted payload
+      // Create encrypted payload according to Phantom documentation
+      // Payload format: { transaction: "...", session: "..." }
       const payload = {
         transaction: transactionBase58,
         session: session
       }
 
-      // For mobile transactions, we need to use the existing shared secret from connection
-      // or create a new one if it doesn't exist
-      let sharedSecret = this.sharedSecret
-      if (!sharedSecret) {
-        // If no shared secret exists, we need to create one
-        // This is a simplified approach - in production, you'd want to handle this more securely
-        console.log('⚠️ No shared secret found, creating temporary one for transaction')
-        // For now, we'll use a fallback approach
-        throw new Error('Mobile transaction requires an active Phantom connection with shared secret. Please reconnect your wallet.')
-      }
-
-      // Encrypt payload
+      // Encrypt payload using shared secret
       const nonce = nacl.randomBytes(24)
       const payloadJson = JSON.stringify(payload)
       const payloadBytes = new TextEncoder().encode(payloadJson)
@@ -2153,9 +2118,14 @@ export class SolanaWalletService {
       const encryptedPayloadBase58 = bs58.encode(encryptedPayload)
       const nonceBase58 = bs58.encode(nonce)
 
-      // Add encrypted payload to params
-      signingParams.set('payload', encryptedPayloadBase58)
-      signingParams.set('nonce', nonceBase58)
+      // Create signing deep link according to Phantom documentation
+      // Format: https://phantom.app/ul/v1/signTransaction
+      const signingParams = new URLSearchParams({
+        dapp_encryption_public_key: dappEncryptionKey,
+        nonce: nonceBase58,
+        redirect_link: encodeURIComponent(signingCallbackUrl),
+        payload: encryptedPayloadBase58
+      })
 
       const signingDeepLink = `https://phantom.app/ul/v1/signTransaction?${signingParams.toString()}`
 
@@ -2163,48 +2133,37 @@ export class SolanaWalletService {
 
       // Store signing context for callback handling
       const signingContext = {
-        transaction: transactionBase58,
         recipientAddress: recipientAddress,
         lamports: lamports,
         asicData: asicData,
+        originalTransaction: transactionBase58,
+        connection: 'https://api.devnet.solana.com',
         timestamp: Date.now()
       }
       sessionStorage.setItem('phantom_signing_context', JSON.stringify(signingContext))
       localStorage.setItem('phantom_signing_context', JSON.stringify(signingContext))
 
-      // Open signing deep link
-      console.log('🚀 Opening mobile signing deep link...')
-      try {
-        // Try window.open first
-        const signingWindow = window.open(signingDeepLink, '_blank')
-        if (signingWindow && !signingWindow.closed) {
-          console.log('✅ Signing window opened')
-          setTimeout(() => {
-            signingWindow.close()
-          }, 1000)
-        } else {
-          // Fallback to direct redirect
-          console.log('🔄 Fallback to direct redirect for signing...')
-          window.location.href = signingDeepLink
-        }
-      } catch (error) {
-        console.error('❌ Error opening signing deep link:', error)
-        window.location.href = signingDeepLink
-      }
+      // Store connection for later use in callback
+      sessionStorage.setItem('phantom_connection_url', 'https://api.devnet.solana.com')
 
-      // Wait for signing callback (this is handled by the visibility change listener)
+      // Open signing deep link using window.location.href (not window.open to avoid instant redirect)
+      console.log('🚀 Opening mobile signing deep link...')
+      console.log('⚠️ User will be redirected to Phantom. Please sign the transaction and return.')
+      window.location.href = signingDeepLink
+
+      // Return promise that will be resolved by callback handler
       return new Promise((resolve, reject) => {
         // Store resolve/reject for later callback
         this.pendingSigningPromise = { resolve, reject }
 
-        // Set timeout for signing request (30 seconds)
+        // Set timeout for signing request (60 seconds - more time for mobile)
         setTimeout(() => {
           if (this.pendingSigningPromise) {
-            console.log('⏰ Mobile signing request timed out after 30 seconds')
+            console.log('⏰ Mobile signing request timed out after 60 seconds')
             this.pendingSigningPromise = null
             reject(new Error('Mobile signing request timed out - please try again'))
           }
-        }, 30000) // 30 seconds timeout
+        }, 60000) // 60 seconds timeout
       })
 
     } catch (error) {
