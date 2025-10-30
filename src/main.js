@@ -11,6 +11,7 @@ import router from './router'
 import i18n from './utils/i18n'
 import { startTokenAutoRefresh } from './services/auth'
 import { setupMobileErrorHandling } from './utils/mobileErrorHandler'
+import { solanaWalletService } from './services/solana-simple'
 
 const app = createApp(App)
 app.use(createPinia())
@@ -26,3 +27,22 @@ startTokenAutoRefresh()
 
 // Настраиваем обработку ошибок для мобильных устройств
 setupMobileErrorHandling()
+
+// Handle Phantom mobile callbacks after returning to the page
+const tryHandlePhantomCallback = async () => {
+  try {
+    await solanaWalletService.handleMobileWalletCallback()
+  } catch (e) {
+    console.error('Phantom mobile callback handling error:', e)
+  }
+}
+
+// On initial load (in case Phantom redirected back to a fresh page)
+setTimeout(tryHandlePhantomCallback, 0)
+
+// When page becomes visible after returning from Phantom
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') {
+    tryHandlePhantomCallback()
+  }
+})
