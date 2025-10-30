@@ -995,7 +995,7 @@ export class SolanaWalletService {
             })()
           })
 
-          const backoffs = [1500, 3000, 5000]
+          const backoffs = [3000, 6000, 10000]
           let lastErr
           for (const to of backoffs) {
             try {
