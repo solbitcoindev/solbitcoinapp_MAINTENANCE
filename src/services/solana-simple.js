@@ -83,6 +83,40 @@ export class SolanaWalletService {
     }
   }
 
+  // Build a connection with fallback endpoints for better mobile reliability (CORS/availability)
+  async getReliableConnection(cluster) {
+    const candidates = []
+    const primary = this.getClusterEndpoint(cluster)
+    candidates.push(primary)
+    // Add alternates
+    if (cluster === 'devnet') {
+      candidates.push('https://api.devnet.solana.com')
+      candidates.push('https://solana-devnet.g.alchemy.com/v2/demo') // public demo; replace when set
+    } else {
+      candidates.push('https://api.mainnet-beta.solana.com')
+    }
+
+    let lastError = null
+    for (const url of candidates) {
+      try {
+        const conn = new solanaWeb3.Connection(url)
+        // quick ping: getLatestBlockhash with small timeout via Promise.race
+        const res = await Promise.race([
+          conn.getLatestBlockhash(),
+          new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 4000))
+        ])
+        if (res && res.blockhash) {
+          console.log('✅ Using RPC endpoint:', url)
+          return { connection: conn, blockhashResult: res, endpoint: url }
+        }
+      } catch (e) {
+        lastError = e
+        console.warn('⚠️ RPC candidate failed:', url, e)
+      }
+    }
+    throw lastError || new Error('No RPC endpoints available')
+  }
+
   // Generate x25519 keypair for encryption
   generateEncryptionKeyPair() {
     try {
@@ -2306,11 +2340,10 @@ export class SolanaWalletService {
         }
       }
 
-      // Get recent blockhash on selected cluster
+      // Get recent blockhash on selected cluster (with robust fallback endpoints)
       const cluster = this.getCluster()
-      const rpcUrl = this.getClusterEndpoint(cluster)
-      const connection = new solanaWeb3.Connection(rpcUrl)
-      const { blockhash } = await connection.getLatestBlockhash()
+      const { connection, blockhashResult, endpoint: rpcUrl } = await this.getReliableConnection(cluster)
+      const { blockhash } = blockhashResult
 
       // Create transaction
       const transaction = new solanaWeb3.Transaction({
