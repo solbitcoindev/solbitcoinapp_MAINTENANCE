@@ -732,6 +732,19 @@ onMounted(() => {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') tryConsumePhantomResultFromStorage()
   })
+
+  // Открыть ASIC shop по query-параметру после возврата из Phantom
+  try {
+    const params = new URLSearchParams(window.location.search)
+    if (params.get('openAsicShop') === '1') {
+      openAsics(true)
+      // очистим URL от служебных параметров
+      const url = new URL(window.location.href)
+      url.searchParams.delete('openAsicShop')
+      url.searchParams.delete('phantom_sign_callback')
+      window.history.replaceState({}, document.title, url.pathname)
+    }
+  } catch {}
 })
 
 async function startInfoUpdate() {
