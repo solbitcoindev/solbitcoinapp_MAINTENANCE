@@ -89,6 +89,14 @@ export function usePhantomWallet() {
       const keypair = nacl.box.keyPair();
       encryptionKeyPair.value = keypair;
       console.log('✅ Encryption keypair generated');
+
+      // Persist our dapp encryption public key for later mobile signing (required by signTransaction deeplink)
+      try {
+        const dappEncryptionPublicKey = bs58.encode(keypair.publicKey);
+        localStorage.setItem('dapp_encryption_public_key', dappEncryptionPublicKey);
+      } catch (persistErr) {
+        console.warn('⚠️ Could not persist dapp_encryption_public_key:', persistErr);
+      }
       return keypair;
     } catch (error) {
       console.error('❌ Error generating encryption keypair:', error);
@@ -287,8 +295,13 @@ export function usePhantomWallet() {
       // Generate encryption keypair for mobile connection
       generateEncryptionKeyPair();
 
-      // Convert public key to base58 for Phantom
+      // Convert public key to base58 for Phantom and persist for later signTransaction calls
       const dappEncryptionKey = bs58.encode(encryptionKeyPair.value!.publicKey);
+      try {
+        localStorage.setItem('dapp_encryption_public_key', dappEncryptionKey);
+      } catch (e) {
+        console.warn('⚠️ Failed saving dapp_encryption_public_key:', e);
+      }
 
       // Prepare keypair data for storage
       const keypairData = {
@@ -442,6 +455,15 @@ export function usePhantomWallet() {
         connected.value = true;
         localStorage.setItem('solana_wallet_connected', 'true');
         localStorage.setItem('solana_wallet_public_key', publicKeyParam);
+        // Persist Phantom encryption public key if provided even in unencrypted callback
+        const phantomEncryptionKeyParam = urlParams.get('phantom_encryption_public_key');
+        if (phantomEncryptionKeyParam) {
+          try {
+            localStorage.setItem('phantom_encryption_public_key', phantomEncryptionKeyParam);
+          } catch (e) {
+            console.warn('⚠️ Could not persist phantom_encryption_public_key (unencrypted path):', e);
+          }
+        }
         clearPending();
 
         // Clean up URL
@@ -543,6 +565,15 @@ export function usePhantomWallet() {
           if (decryptedData.session) {
             localStorage.setItem('phantom_session', decryptedData.session);
             localStorage.setItem('solana_wallet_session', decryptedData.session);
+          }
+
+          // Persist Phantom's encryption public key for future signTransaction (required to build shared secret)
+          try {
+            if (phantomEncryptionKey) {
+              localStorage.setItem('phantom_encryption_public_key', phantomEncryptionKey);
+            }
+          } catch (persistErr) {
+            console.warn('⚠️ Could not persist phantom_encryption_public_key:', persistErr);
           }
 
           console.log('✅ Mobile wallet connected successfully with session:', !!decryptedData.session);

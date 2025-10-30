@@ -1918,6 +1918,16 @@ export class SolanaWalletService {
         // Desktop: Check connection via Phantom extension
         console.log('🖥️ Desktop mode: Checking Phantom extension connection')
         if (!window.solana || !window.solana.isConnected || !window.solana.publicKey) {
+          // Try silent connect if user previously trusted the site
+          try {
+            if (window.solana?.connect) {
+              await window.solana.connect({ onlyIfTrusted: true })
+            }
+          } catch (e) {
+            // ignore; we will still enforce explicit connect below
+          }
+        }
+        if (!window.solana || !window.solana.isConnected || !window.solana.publicKey) {
           throw new Error('Wallet not connected. Please connect your wallet first.')
         }
 
