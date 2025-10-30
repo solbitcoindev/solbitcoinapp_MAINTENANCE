@@ -967,7 +967,7 @@ export class SolanaWalletService {
         const base64 = toBase64(signedTransactionBytes)
         try {
           // Try server-side relay first to avoid mobile CORS issues
-          const relayResp = await fetch('/api/solana/broadcast', {
+          const relayResp = await fetch('/api/solana-broadcast', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ encodedTransaction: base64, cluster: this.getCluster() })
