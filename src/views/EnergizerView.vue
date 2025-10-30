@@ -351,6 +351,60 @@ function showModal(val) {
   }
 }
 
+// === Phantom mobile payment result handling (mirror desktop UX) ===
+async function handlePhantomTxResult(e) {
+  try {
+    const { success, signature, asicData } = (e && e.detail) ? e.detail : {}
+    if (!asicData) return // not ASIC purchase flow
+    if (success) {
+      try {
+        const purchaseData = {
+          asic_name: asicData.name,
+          asic_price: asicData.price || asicData?.price_sol || 0,
+          transaction_signature: signature,
+          asic_index: (typeof asicsSheet !== 'undefined' && Array.isArray(asicsSheet))
+            ? asicsSheet.findIndex((el) => el.name === asicData.name)
+            : undefined,
+          asic_data: {
+            hash_rate: asicData.hash_rate,
+            consumption: asicData.consumption,
+            speed: asicData.speed,
+            rarity: asicData.rarity
+          }
+        }
+        const backendResponse = await host.post('asic-purchase-success/', purchaseData)
+        if (backendResponse.status === 200) {
+          showMeModal('success', t('notification.st_success'),
+            `ASIC ${asicData.name} успешно куплен! Транзакция: ${String(signature).substring(0, 8)}...`)
+          await app.initUser?.()
+        } else {
+          showMeModal('warning', t('notification.st_attention'),
+            'Платеж прошел, но возникла проблема с обработкой на сервере. Обратитесь в поддержку.')
+        }
+      } catch (backendError) {
+        console.error('Mobile backend purchase submit failed (EnergizerView):', backendError)
+        showMeModal('warning', t('notification.st_attention'),
+          'Платеж прошел, но возникла проблема с обработкой на сервере. Обратитесь в поддержку.')
+      }
+    } else {
+      showMeModal('error', t('notification.st_error'), 'Ошибка платежа при подписи в Phantom')
+    }
+  } catch (err) {
+    console.error('Energizer phantom-tx-result handler error:', err)
+  }
+}
+
+function tryConsumePhantomResultFromStorage() {
+  try {
+    const raw = localStorage.getItem('phantom_tx_result')
+    if (!raw) return
+    localStorage.removeItem('phantom_tx_result')
+    const parsed = JSON.parse(raw)
+    if (!parsed) return
+    handlePhantomTxResult({ detail: parsed })
+  } catch {}
+}
+
 const responseAfterHeat = (res) => {
   openAfterHeat.value = false
   if (res?.showSwitch) {
@@ -874,6 +928,11 @@ onMounted(() => {
   document.body.style.background = asicsIsOpen.background
   tg?.setHeaderColor(asicsIsOpen.background)
   startInfoUpdate()
+  try { window.addEventListener('phantom-tx-result', handlePhantomTxResult) } catch {}
+  tryConsumePhantomResultFromStorage()
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') tryConsumePhantomResultFromStorage()
+  })
 })
 
 watch(
@@ -926,6 +985,7 @@ onUnmounted(() => {
     clearInterval(timeRemainingInterval)
   }
   stopAnimation()
+  try { window.removeEventListener('phantom-tx-result', handlePhantomTxResult) } catch {}
 })
 </script>
 
