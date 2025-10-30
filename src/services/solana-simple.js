@@ -889,8 +889,15 @@ export class SolanaWalletService {
         const connectionUrl = sessionStorage.getItem('phantom_connection_url') || signingContext.connection || 'https://api.devnet.solana.com'
         const connection = new solanaWeb3.Connection(connectionUrl)
         console.log('⏳ Confirming transaction...')
-        await connection.confirmTransaction(signature, 'confirmed')
-        console.log('✅ Transaction confirmed')
+        try {
+          const { blockhash, lastValidBlockHeight } = await connection.getLatestBlockhash()
+          await connection.confirmTransaction({ signature, blockhash, lastValidBlockHeight }, 'confirmed')
+          console.log('✅ Transaction confirmed')
+        } catch (confirmErr) {
+          console.warn('⚠️ confirmTransaction fallback by signature only due to error:', confirmErr)
+          await connection.confirmTransaction(signature, 'confirmed')
+          console.log('✅ Transaction confirmed (fallback)')
+        }
       } else if (decryptedData.transaction) {
         // signTransaction path: submit raw tx
         const connectionUrl = sessionStorage.getItem('phantom_connection_url') || signingContext.connection || 'https://api.devnet.solana.com'
@@ -903,11 +910,26 @@ export class SolanaWalletService {
         })
         console.log('✅ Transaction sent successfully, signature:', signature)
         console.log('⏳ Waiting for transaction confirmation...')
-        await connection.confirmTransaction(signature, 'confirmed')
-        console.log('✅ Transaction confirmed')
+        try {
+          const { blockhash, lastValidBlockHeight } = await connection.getLatestBlockhash()
+          await connection.confirmTransaction({ signature, blockhash, lastValidBlockHeight }, 'confirmed')
+          console.log('✅ Transaction confirmed')
+        } catch (confirmErr) {
+          console.warn('⚠️ confirmTransaction fallback by signature only due to error:', confirmErr)
+          await connection.confirmTransaction(signature, 'confirmed')
+          console.log('✅ Transaction confirmed (fallback)')
+        }
       } else {
         throw new Error('No signature or signed transaction in decrypted data')
       }
+
+      // Persist result for UI and dispatch event
+      try {
+        localStorage.setItem('phantom_tx_result', JSON.stringify({ success: true, signature, ts: Date.now() }))
+      } catch { /* ignore persist error */ }
+      try {
+        window.dispatchEvent(new CustomEvent('phantom-tx-result', { detail: { success: true, signature } }))
+      } catch { /* ignore dispatch error */ }
 
       // Clean up and resolve pending promise
       this.cleanupSigningCallback()
@@ -930,6 +952,14 @@ export class SolanaWalletService {
 
     } catch (error) {
       console.error('❌ Error handling signing callback:', error)
+
+      // Persist error for UI and dispatch event
+      try {
+        localStorage.setItem('phantom_tx_result', JSON.stringify({ success: false, error: String(error?.message || error), ts: Date.now() }))
+      } catch { /* ignore persist error */ }
+      try {
+        window.dispatchEvent(new CustomEvent('phantom-tx-result', { detail: { success: false, error: String(error?.message || error) } }))
+      } catch { /* ignore dispatch error */ }
 
       // Clean up and reject pending promise
       this.cleanupSigningCallback()
