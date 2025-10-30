@@ -2366,8 +2366,8 @@ export class SolanaWalletService {
         payload: encryptedPayloadBase58
       })
 
-      const methodPath = (this.getCluster() === 'devnet') ? 'signAndSendTransaction' : 'signTransaction'
-      const signingDeepLink = `https://phantom.app/ul/v1/${methodPath}?${signingParams.toString()}`
+      // Always request explicit signing UI per Phantom docs
+      const signingDeepLink = `https://phantom.app/ul/v1/signTransaction?${signingParams.toString()}`
 
       console.log('📱 Mobile signing deep link created:', signingDeepLink)
 
