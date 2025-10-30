@@ -78,12 +78,25 @@ export function setupMobileErrorHandling() {
 
   // Обработка глобальных ошибок на мобильных устройствах
   window.addEventListener('error', (event) => {
-    console.error('📱 Global error on mobile:', event.error)
+    try {
+      // Игнорируем пустые ошибки (часто от webkit после deeplink редиректа)
+      if (!event || event.error == null) return
+      // Игнорируем служебные редиректы Phantom
+      const href = (window && window.location && window.location.href) || ''
+      if (href.includes('phantom_sign_callback') || href.includes('phantom_callback')) return
+      console.error('📱 Global error on mobile:', event.error)
+    } catch {}
   })
 
   // Обработка необработанных промисов на мобильных устройствах
   window.addEventListener('unhandledrejection', (event) => {
-    console.error('📱 Unhandled promise rejection on mobile:', event.reason)
+    try {
+      // Игнорируем пустые причины
+      if (!event || event.reason == null) return
+      const href = (window && window.location && window.location.href) || ''
+      if (href.includes('phantom_sign_callback') || href.includes('phantom_callback')) return
+      console.error('📱 Unhandled promise rejection on mobile:', event.reason)
+    } catch {}
   })
 
   console.log('📱 Mobile error handling setup complete')
