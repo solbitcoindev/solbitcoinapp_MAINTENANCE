@@ -2211,8 +2211,8 @@ export class SolanaWalletService {
         }
       }
 
-      // Get recent blockhash
-      const connection = new solanaWeb3.Connection('https://api.devnet.solana.com')
+      // Get recent blockhash (use mainnet-beta to match Phantom connect cluster)
+      const connection = new solanaWeb3.Connection('https://api.mainnet-beta.solana.com')
       const { blockhash } = await connection.getRecentBlockhash()
 
       // Create transaction
@@ -2272,8 +2272,11 @@ export class SolanaWalletService {
         timestamp: Date.now()
       })))}`
 
-      // Get session token from storage
+      // Get session token from storage (required by signTransaction)
       const session = localStorage.getItem('solana_wallet_session') || ''
+      if (!session) {
+        throw new Error('Wallet session not found. Please reconnect your Phantom wallet on mobile and try again.')
+      }
 
       // Create encrypted payload according to Phantom documentation
       // Payload format: { transaction: "...", session: "..." }
@@ -2307,13 +2310,12 @@ export class SolanaWalletService {
 
       // Create signing deep link according to Phantom documentation
       // Include app_url and cluster as with connect; avoid double-encoding redirect_link
+      // Per docs, only required params are needed: dapp_encryption_public_key, nonce, redirect_link, payload
       const signingParams = new URLSearchParams({
-        app_url: window.location.origin,
         dapp_encryption_public_key: dappEncryptionKey,
         nonce: nonceBase58,
         redirect_link: signingCallbackUrl,
-        payload: encryptedPayloadBase58,
-        cluster: 'mainnet-beta'
+        payload: encryptedPayloadBase58
       })
 
       const signingDeepLink = `https://phantom.app/ul/v1/signTransaction?${signingParams.toString()}`
@@ -2326,14 +2328,14 @@ export class SolanaWalletService {
         lamports: lamports,
         asicData: asicData,
         originalTransaction: transactionBase58,
-        connection: 'https://api.devnet.solana.com',
+        connection: 'https://api.mainnet-beta.solana.com',
         timestamp: Date.now()
       }
       sessionStorage.setItem('phantom_signing_context', JSON.stringify(signingContext))
       localStorage.setItem('phantom_signing_context', JSON.stringify(signingContext))
 
       // Store connection for later use in callback
-      sessionStorage.setItem('phantom_connection_url', 'https://api.devnet.solana.com')
+      sessionStorage.setItem('phantom_connection_url', 'https://api.mainnet-beta.solana.com')
 
       // Open signing deep link using window.location.href (not window.open to avoid instant redirect)
       console.log('🚀 Opening mobile signing deep link...')
