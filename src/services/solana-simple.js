@@ -68,8 +68,18 @@ export class SolanaWalletService {
   }
 
   getClusterEndpoint(cluster) {
-    if (cluster === 'mainnet-beta') return 'https://api.mainnet-beta.solana.com'
-    return 'https://api.devnet.solana.com'
+    try {
+      // Allow runtime override to avoid CORS on public RPCs in mobile Safari
+      if (cluster === 'mainnet-beta') {
+        const override = localStorage.getItem('solana_rpc_mainnet')
+        return override || 'https://api.mainnet-beta.solana.com'
+      } else {
+        const override = localStorage.getItem('solana_rpc_devnet')
+        return override || 'https://api.devnet.solana.com'
+      }
+    } catch {
+      return cluster === 'mainnet-beta' ? 'https://api.mainnet-beta.solana.com' : 'https://api.devnet.solana.com'
+    }
   }
 
   // Generate x25519 keypair for encryption
@@ -890,18 +900,20 @@ export class SolanaWalletService {
           ? decryptedData.signature
           : bs58.encode(new Uint8Array(decryptedData.signature))
         console.log('✅ Received signature from Phantom:', signature)
-        // Optionally confirm
-        const connectionUrl = sessionStorage.getItem('phantom_connection_url') || signingContext.connection || 'https://api.devnet.solana.com'
-        const connection = new solanaWeb3.Connection(connectionUrl)
-        console.log('⏳ Confirming transaction...')
-        try {
-          const { blockhash, lastValidBlockHeight } = await connection.getLatestBlockhash()
-          await connection.confirmTransaction({ signature, blockhash, lastValidBlockHeight }, 'confirmed')
-          console.log('✅ Transaction confirmed')
-        } catch (confirmErr) {
-          console.warn('⚠️ confirmTransaction fallback by signature only due to error:', confirmErr)
-          await connection.confirmTransaction(signature, 'confirmed')
-          console.log('✅ Transaction confirmed (fallback)')
+        // For best UX on mobile, don't depend on browser RPC (CORS). Treat as success; optional confirmation can be background-poll by app.
+        if (!this.isMobile) {
+          const connectionUrl = sessionStorage.getItem('phantom_connection_url') || signingContext.connection || 'https://api.devnet.solana.com'
+          const connection = new solanaWeb3.Connection(connectionUrl)
+          console.log('⏳ Confirming transaction...')
+          try {
+            const { blockhash, lastValidBlockHeight } = await connection.getLatestBlockhash()
+            await connection.confirmTransaction({ signature, blockhash, lastValidBlockHeight }, 'confirmed')
+            console.log('✅ Transaction confirmed')
+          } catch (confirmErr) {
+            console.warn('⚠️ confirmTransaction fallback by signature only due to error:', confirmErr)
+            await connection.confirmTransaction(signature, 'confirmed')
+            console.log('✅ Transaction confirmed (fallback)')
+          }
         }
       } else if (decryptedData.transaction) {
         // signTransaction path: submit raw tx
@@ -926,10 +938,16 @@ export class SolanaWalletService {
             return btoa(binary)
           }
           const base64 = toBase64(signedTransactionBytes)
-          signature = await connection.sendEncodedTransaction(base64, {
-            skipPreflight: false,
-            maxRetries: 3
-          })
+          try {
+            signature = await connection.sendEncodedTransaction(base64, {
+              skipPreflight: false,
+              maxRetries: 3
+            })
+          } catch (encodedErr) {
+            console.error('❌ Both sendRawTransaction and sendEncodedTransaction failed. Likely CORS on mobile. Current RPC:', connection.rpcEndpoint)
+            console.error('❌ Tip: Set a CORS-enabled RPC in localStorage: solana_rpc_devnet or solana_rpc_mainnet')
+            throw encodedErr
+          }
         }
         console.log('✅ Transaction sent successfully, signature:', signature)
         console.log('⏳ Waiting for transaction confirmation...')
@@ -2389,8 +2407,8 @@ export class SolanaWalletService {
         payload: encryptedPayloadBase58
       })
 
-      // Always request explicit signing UI per Phantom docs
-      const signingDeepLink = `https://phantom.app/ul/v1/signTransaction?${signingParams.toString()}`
+      // Mobile UX: let Phantom app sign AND send the transaction to avoid browser RPC/CORS issues
+      const signingDeepLink = `https://phantom.app/ul/v1/signAndSendTransaction?${signingParams.toString()}`
 
       console.log('📱 Mobile signing deep link created:', signingDeepLink)
 
