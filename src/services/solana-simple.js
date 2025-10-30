@@ -75,10 +75,11 @@ export class SolanaWalletService {
         return override || 'https://api.mainnet-beta.solana.com'
       } else {
         const override = localStorage.getItem('solana_rpc_devnet')
-        return override || 'https://api.devnet.solana.com'
+        // Default to Ankr devnet endpoint to reduce CORS/TypeError issues on mobile
+        return override || 'https://rpc.ankr.com/solana_devnet'
       }
     } catch {
-      return cluster === 'mainnet-beta' ? 'https://api.mainnet-beta.solana.com' : 'https://api.devnet.solana.com'
+      return cluster === 'mainnet-beta' ? 'https://api.mainnet-beta.solana.com' : 'https://rpc.ankr.com/solana_devnet'
     }
   }
 
@@ -2407,8 +2408,8 @@ export class SolanaWalletService {
         payload: encryptedPayloadBase58
       })
 
-      // Mobile UX: let Phantom app sign AND send the transaction to avoid browser RPC/CORS issues
-      const signingDeepLink = `https://phantom.app/ul/v1/signAndSendTransaction?${signingParams.toString()}`
+      // Use signTransaction per official docs (signAndSendTransaction is deprecated and may be rejected)
+      const signingDeepLink = `https://phantom.app/ul/v1/signTransaction?${signingParams.toString()}`
 
       console.log('📱 Mobile signing deep link created:', signingDeepLink)
 
