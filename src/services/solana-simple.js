@@ -909,10 +909,28 @@ export class SolanaWalletService {
         const connection = new solanaWeb3.Connection(connectionUrl)
         console.log('📤 Sending signed transaction to network...')
         const signedTransactionBytes = bs58.decode(decryptedData.transaction)
-        signature = await connection.sendRawTransaction(signedTransactionBytes, {
-          skipPreflight: false,
-          maxRetries: 3
-        })
+        try {
+          signature = await connection.sendRawTransaction(signedTransactionBytes, {
+            skipPreflight: false,
+            maxRetries: 3
+          })
+        } catch (sendErr) {
+          console.warn('⚠️ sendRawTransaction failed, trying sendEncodedTransaction. Error:', sendErr)
+          // Fallback: use sendEncodedTransaction with base64
+          const toBase64 = (u8) => {
+            let binary = ''
+            const chunk = 0x8000
+            for (let i = 0; i < u8.length; i += chunk) {
+              binary += String.fromCharCode.apply(null, u8.subarray(i, i + chunk))
+            }
+            return btoa(binary)
+          }
+          const base64 = toBase64(signedTransactionBytes)
+          signature = await connection.sendEncodedTransaction(base64, {
+            skipPreflight: false,
+            maxRetries: 3
+          })
+        }
         console.log('✅ Transaction sent successfully, signature:', signature)
         console.log('⏳ Waiting for transaction confirmation...')
         try {
