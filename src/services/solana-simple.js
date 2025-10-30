@@ -966,19 +966,52 @@ export class SolanaWalletService {
         }
         const base64 = toBase64(signedTransactionBytes)
         try {
-          // Try server-side relay first to avoid mobile CORS issues
-          const relayResp = await fetch('/api/solana-broadcast', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ encodedTransaction: base64, cluster: this.getCluster() })
+          // Try server-side relay first (absolute URL + retries) to avoid mobile CORS issues
+          const base = (typeof window !== 'undefined' && window.location && window.location.origin)
+            ? window.location.origin
+            : 'https://solbitcoinapptest.vercel.app'
+          const url = `${base}/api/solana-broadcast`
+
+          const tryOnce = (timeoutMs) => new Promise((resolve, reject) => {
+            (async () => {
+              try {
+                const controller = new AbortController()
+                const t = setTimeout(() => controller.abort(), timeoutMs)
+                const resp = await fetch(url, {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ encodedTransaction: base64, cluster: this.getCluster() }),
+                  mode: 'cors',
+                  credentials: 'omit',
+                  signal: controller.signal
+                })
+                clearTimeout(t)
+                if (!resp.ok) return reject(new Error(await resp.text()))
+                const json = await resp.json()
+                return resolve(json)
+              } catch (e) {
+                return reject(e)
+              }
+            })()
           })
-          if (relayResp.ok) {
-            const relayJson = await relayResp.json()
-            signature = relayJson.signature
-            console.log('✅ Broadcasted via server relay, signature:', signature)
-          } else {
-            throw new Error('Relay rejected: ' + (await relayResp.text()))
+
+          const backoffs = [1500, 3000, 5000]
+          let lastErr
+          for (const to of backoffs) {
+            try {
+              const res = await tryOnce(to)
+              if (res && res.signature) {
+                signature = res.signature
+                console.log('✅ Broadcasted via server relay, signature:', signature)
+                lastErr = null
+                break
+              }
+            } catch (e) {
+              console.warn('⚠️ Relay attempt failed:', e)
+              lastErr = e
+            }
           }
+          if (!signature && lastErr) throw lastErr
         } catch (relayErr) {
           console.warn('⚠️ Server relay failed, falling back to direct RPC:', relayErr)
           // Fallback to browser RPC
