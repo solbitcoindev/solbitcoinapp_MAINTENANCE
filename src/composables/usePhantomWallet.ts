@@ -321,9 +321,10 @@ export function usePhantomWallet() {
 
       // Create deeplink URL with encryption key according to Phantom documentation
       // Following the official React Native example structure
+      const selectedCluster = (localStorage.getItem('solana_cluster') === 'devnet') ? 'devnet' : 'mainnet-beta';
       const params = new URLSearchParams({
         dapp_encryption_public_key: dappEncryptionKey,
-        cluster: 'mainnet-beta',
+        cluster: selectedCluster,
         app_url: location.origin,
         redirect_link: callbackUrl,
       });

@@ -2156,9 +2156,8 @@ export class SolanaWalletService {
     try {
       console.log('📱 Sending Solana transaction via mobile Phantom...')
 
-      // Check if we have encryption keypair available
-      if (!this.encryptionKeyPair) {
-        // Try to restore from storage
+      // Always restore encryption keypair from storage to ensure it matches connect session
+      {
         const storedKeypair = sessionStorage.getItem('phantom_encryption_keypair') ||
                              localStorage.getItem('phantom_encryption_keypair')
         if (storedKeypair) {
@@ -2167,7 +2166,7 @@ export class SolanaWalletService {
             publicKey: new Uint8Array(keypairData.publicKey),
             secretKey: new Uint8Array(keypairData.secretKey)
           }
-        } else {
+        } else if (!this.encryptionKeyPair) {
           throw new Error('No encryption keypair available for mobile transaction')
         }
       }
@@ -2201,18 +2200,14 @@ export class SolanaWalletService {
         throw new Error('Wallet encryption key not found. Please disconnect and reconnect your wallet to establish a new encrypted connection.')
       }
 
-      // Ensure that the in-memory keypair matches stored dapp key (must be the same as used during Connect)
+      // Verify dapp key consistency; log if mismatch but rely on stored values
       try {
         const currentDappKey = bs58.encode(this.encryptionKeyPair.publicKey)
         if (dappEncryptionPublicKey && currentDappKey !== dappEncryptionPublicKey) {
-          console.warn('⚠️ Mismatch between active dapp keypair and stored dapp_encryption_public_key')
-          // Prefer the stored dapp key; but if keypair mismatch exists, this session is invalid for signing
-          // Force user to reconnect to re-establish a consistent session
-          throw new Error('Session mismatch detected. Please disconnect and reconnect your Phantom wallet on mobile.')
+          console.warn('⚠️ Dapp keypair mismatch detected. Proceeding with stored connect key.')
         }
-      } catch (mismatchErr) {
-        console.error('❌ Dapp key/session mismatch:', mismatchErr)
-        throw mismatchErr
+      } catch {
+        // ignore
       }
 
       // We need Phantom's encryption public key for creating shared secret
