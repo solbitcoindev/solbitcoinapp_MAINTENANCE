@@ -956,32 +956,43 @@ export class SolanaWalletService {
         const connection = new solanaWeb3.Connection(connectionUrl)
         console.log('📤 Sending signed transaction to network...')
         const signedTransactionBytes = bs58.decode(decryptedData.transaction)
-        try {
-          signature = await connection.sendRawTransaction(signedTransactionBytes, {
-            skipPreflight: false,
-            maxRetries: 3
-          })
-        } catch (sendErr) {
-          console.warn('⚠️ sendRawTransaction failed, trying sendEncodedTransaction. Error:', sendErr)
-          // Fallback: use sendEncodedTransaction with base64
-          const toBase64 = (u8) => {
-            let binary = ''
-            const chunk = 0x8000
-            for (let i = 0; i < u8.length; i += chunk) {
-              binary += String.fromCharCode.apply(null, u8.subarray(i, i + chunk))
-            }
-            return btoa(binary)
+        const toBase64 = (u8) => {
+          let binary = ''
+          const chunk = 0x8000
+          for (let i = 0; i < u8.length; i += chunk) {
+            binary += String.fromCharCode.apply(null, u8.subarray(i, i + chunk))
           }
-          const base64 = toBase64(signedTransactionBytes)
+          return btoa(binary)
+        }
+        const base64 = toBase64(signedTransactionBytes)
+        try {
+          // Try server-side relay first to avoid mobile CORS issues
+          const relayResp = await fetch('/api/solana/broadcast', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ encodedTransaction: base64, cluster: this.getCluster() })
+          })
+          if (relayResp.ok) {
+            const relayJson = await relayResp.json()
+            signature = relayJson.signature
+            console.log('✅ Broadcasted via server relay, signature:', signature)
+          } else {
+            throw new Error('Relay rejected: ' + (await relayResp.text()))
+          }
+        } catch (relayErr) {
+          console.warn('⚠️ Server relay failed, falling back to direct RPC:', relayErr)
+          // Fallback to browser RPC
           try {
+            signature = await connection.sendRawTransaction(signedTransactionBytes, {
+              skipPreflight: false,
+              maxRetries: 3
+            })
+          } catch (sendErr) {
+            console.warn('⚠️ sendRawTransaction failed, trying sendEncodedTransaction. Error:', sendErr)
             signature = await connection.sendEncodedTransaction(base64, {
               skipPreflight: false,
               maxRetries: 3
             })
-          } catch (encodedErr) {
-            console.error('❌ Both sendRawTransaction and sendEncodedTransaction failed. Likely CORS on mobile. Current RPC:', connection.rpcEndpoint)
-            console.error('❌ Tip: Set a CORS-enabled RPC in localStorage: solana_rpc_devnet or solana_rpc_mainnet')
-            throw encodedErr
           }
         }
         console.log('✅ Transaction sent successfully, signature:', signature)
@@ -2342,7 +2353,7 @@ export class SolanaWalletService {
 
       // Get recent blockhash on selected cluster (with robust fallback endpoints)
       const cluster = this.getCluster()
-      const { connection, blockhashResult, endpoint: rpcUrl } = await this.getReliableConnection(cluster)
+      const { blockhashResult, endpoint: rpcUrl } = await this.getReliableConnection(cluster)
       const { blockhash } = blockhashResult
 
       // Create transaction
