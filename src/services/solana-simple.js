@@ -55,6 +55,23 @@ export class SolanaWalletService {
     }
   }
 
+  // Resolve cluster and endpoint for mobile operations
+  getCluster() {
+    try {
+      const stored = localStorage.getItem('solana_cluster')
+      if (stored === 'mainnet-beta' || stored === 'devnet') return stored
+    } catch {
+      // ignore: localStorage might be unavailable in some contexts
+    }
+    // Default to devnet for test mode unless explicitly overridden
+    return 'devnet'
+  }
+
+  getClusterEndpoint(cluster) {
+    if (cluster === 'mainnet-beta') return 'https://api.mainnet-beta.solana.com'
+    return 'https://api.devnet.solana.com'
+  }
+
   // Generate x25519 keypair for encryption
   generateEncryptionKeyPair() {
     try {
@@ -2211,8 +2228,10 @@ export class SolanaWalletService {
         }
       }
 
-      // Get recent blockhash (use mainnet-beta to match Phantom connect cluster)
-      const connection = new solanaWeb3.Connection('https://api.mainnet-beta.solana.com')
+      // Get recent blockhash on selected cluster
+      const cluster = this.getCluster()
+      const rpcUrl = this.getClusterEndpoint(cluster)
+      const connection = new solanaWeb3.Connection(rpcUrl)
       const { blockhash } = await connection.getRecentBlockhash()
 
       // Create transaction
@@ -2328,14 +2347,14 @@ export class SolanaWalletService {
         lamports: lamports,
         asicData: asicData,
         originalTransaction: transactionBase58,
-        connection: 'https://api.mainnet-beta.solana.com',
+        connection: rpcUrl,
         timestamp: Date.now()
       }
       sessionStorage.setItem('phantom_signing_context', JSON.stringify(signingContext))
       localStorage.setItem('phantom_signing_context', JSON.stringify(signingContext))
 
       // Store connection for later use in callback
-      sessionStorage.setItem('phantom_connection_url', 'https://api.mainnet-beta.solana.com')
+      sessionStorage.setItem('phantom_connection_url', rpcUrl)
 
       // Open signing deep link using window.location.href (not window.open to avoid instant redirect)
       console.log('🚀 Opening mobile signing deep link...')
