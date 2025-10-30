@@ -1031,12 +1031,8 @@ export class SolanaWalletService {
       // Generate encryption key for signing request
       const dappEncryptionKey = bs58.encode(this.encryptionKeyPair.publicKey)
 
-      // Create redirect URL for signing callback
-      const signingCallbackUrl = `${window.location.origin}${window.location.pathname}?phantom_sign_callback=true&keypair_fallback=${encodeURIComponent(btoa(JSON.stringify({
-        publicKey: Array.from(this.encryptionKeyPair.publicKey),
-        secretKey: Array.from(this.encryptionKeyPair.secretKey),
-        timestamp: Date.now()
-      })))}`
+      // Create redirect URL for signing callback (minimal, as in official examples)
+      const signingCallbackUrl = `${window.location.origin}${window.location.pathname}?phantom_sign_callback=true`
 
       // Create signing deep link according to Phantom documentation
       // Format: https://phantom.app/ul/v1/signMessage
@@ -2298,25 +2294,19 @@ export class SolanaWalletService {
         // This can happen if keypair was regenerated, use the stored dapp key
       }
 
-      // Create redirect URL for signing callback
-      const signingCallbackUrl = `${window.location.origin}${window.location.pathname}?phantom_sign_callback=true&keypair_fallback=${encodeURIComponent(btoa(JSON.stringify({
-        publicKey: Array.from(this.encryptionKeyPair.publicKey),
-        secretKey: Array.from(this.encryptionKeyPair.secretKey),
-        timestamp: Date.now()
-      })))}`
+      // Create redirect URL for signing callback (minimal, as in official examples)
+      const signingCallbackUrl = `${window.location.origin}${window.location.pathname}?phantom_sign_callback=true`
 
-      // Get session token from storage (required by signTransaction)
+      // Get session token from storage
       const session = localStorage.getItem('solana_wallet_session') || ''
-      if (!session) {
-        throw new Error('Wallet session not found. Please reconnect your Phantom wallet on mobile and try again.')
-      }
 
       // Create encrypted payload according to Phantom documentation
-      // Payload format: { transaction: "...", session: "..." }
-      const payload = {
-        transaction: transactionBase58,
-        session: session
-      }
+      // Prepare payload and deeplink method depending on session availability
+      // Prefer signTransaction; if no session, fall back to deprecated signAndSendTransaction to still show prompt
+      const hasSession = !!session
+      const payload = hasSession
+        ? { transaction: transactionBase58, session }
+        : { transaction: transactionBase58 }
 
       // Encrypt payload using shared secret
       // If shared secret doesn't exist yet, create it from stored Phantom public key
@@ -2342,7 +2332,6 @@ export class SolanaWalletService {
       const nonceBase58 = bs58.encode(nonce)
 
       // Create signing deep link according to Phantom documentation
-      // Include app_url and cluster as with connect; avoid double-encoding redirect_link
       // Per docs, only required params are needed: dapp_encryption_public_key, nonce, redirect_link, payload
       const signingParams = new URLSearchParams({
         dapp_encryption_public_key: dappEncryptionKey,
@@ -2351,7 +2340,8 @@ export class SolanaWalletService {
         payload: encryptedPayloadBase58
       })
 
-      const signingDeepLink = `https://phantom.app/ul/v1/signTransaction?${signingParams.toString()}`
+      const methodPath = hasSession ? 'signTransaction' : 'signAndSendTransaction'
+      const signingDeepLink = `https://phantom.app/ul/v1/${methodPath}?${signingParams.toString()}`
 
       console.log('📱 Mobile signing deep link created:', signingDeepLink)
 
