@@ -665,6 +665,12 @@ let timeoutId = null
 
 // Handle mobile Phantom result → mirror desktop success/error and send purchase info to backend
 async function handlePhantomTxResult(e) {
+  // Skip showing modal on mobile devices (handled on other views after redirect)
+  try {
+    const ua = navigator.userAgent || navigator.vendor || ''
+    const isMobile = /android|iphone|ipad|ipod|mobile/i.test(ua)
+    if (isMobile) return
+  } catch {}
   try {
     const { success, signature, asicData } = (e && e.detail) ? e.detail : {}
     if (!asicData) return
