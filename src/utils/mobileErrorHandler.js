@@ -81,6 +81,8 @@ export function setupMobileErrorHandling() {
     try {
       // Игнорируем пустые ошибки (часто от webkit после deeplink редиректа)
       if (!event || event.error == null) return
+      // Игнорируем сетевые ошибки Safari вида TypeError: Load failed
+      if (event.error && event.error.name === 'TypeError') return
       // Игнорируем служебные редиректы Phantom
       const href = (window && window.location && window.location.href) || ''
       if (href.includes('phantom_sign_callback') || href.includes('phantom_callback')) return
@@ -93,6 +95,8 @@ export function setupMobileErrorHandling() {
     try {
       // Игнорируем пустые причины
       if (!event || event.reason == null) return
+      // Игнорируем сетевые ошибки Safari вида TypeError: Load failed
+      if (event.reason && event.reason.name === 'TypeError') return
       const href = (window && window.location && window.location.href) || ''
       if (href.includes('phantom_sign_callback') || href.includes('phantom_callback')) return
       console.error('📱 Unhandled promise rejection on mobile:', event.reason)

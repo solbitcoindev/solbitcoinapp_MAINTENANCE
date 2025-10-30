@@ -704,6 +704,18 @@ async function handlePhantomTxResult(e) {
   }
 }
 
+function tryConsumePhantomResultFromStorage() {
+  try {
+    const raw = localStorage.getItem('phantom_tx_result')
+    if (!raw) return
+    localStorage.removeItem('phantom_tx_result')
+    const parsed = JSON.parse(raw)
+    if (!parsed) return
+    // эмулируем detail
+    handlePhantomTxResult({ detail: parsed })
+  } catch {}
+}
+
 onMounted(() => {
   asicsIsOpen.setBackground('#0B150F')
   document.body.style.background = asicsIsOpen.background
@@ -714,6 +726,12 @@ onMounted(() => {
     startTimer()
   }
   try { window.addEventListener('phantom-tx-result', handlePhantomTxResult) } catch {}
+  // резервное чтение, если событие пришло до подписки
+  tryConsumePhantomResultFromStorage()
+  // и при возврате на страницу
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') tryConsumePhantomResultFromStorage()
+  })
 })
 
 async function startInfoUpdate() {
