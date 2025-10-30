@@ -827,7 +827,8 @@ export class SolanaWalletService {
       const error = urlParams.get('error')
       const errorCode = urlParams.get('errorCode')
       const errorMessage = urlParams.get('errorMessage')
-      const phantomEncryptionKey = urlParams.get('phantom_encryption_public_key')
+      // Phantom often omits phantom_encryption_public_key in sign callbacks; fallback to stored value from connect
+      const phantomEncryptionKey = urlParams.get('phantom_encryption_public_key') || localStorage.getItem('phantom_encryption_public_key')
       const nonce = urlParams.get('nonce')
       const data = urlParams.get('data')
       const keypairFallback = urlParams.get('keypair_fallback')
@@ -863,15 +864,19 @@ export class SolanaWalletService {
       }
 
       // Handle encrypted transaction data
-      if (!data || !nonce || !phantomEncryptionKey) {
+      if (!data || !nonce) {
         throw new Error('Missing required signing parameters')
       }
 
       // Restore encryption keypair
       this.restoreEncryptionKeypair(keypairFallback)
 
-      // Create shared secret and decrypt data
-      this.createSharedSecret(phantomEncryptionKey)
+      // Create shared secret (from URL param or stored Phantom key) if not already available
+      if (phantomEncryptionKey) {
+        this.createSharedSecret(phantomEncryptionKey)
+      } else if (!this.sharedSecret) {
+        throw new Error('Phantom encryption key not available to derive shared secret')
+      }
       const decryptedData = this.decryptData(data, nonce)
 
       console.log('📱 Decrypted signing data:', decryptedData)
