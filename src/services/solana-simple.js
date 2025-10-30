@@ -1187,10 +1187,8 @@ export class SolanaWalletService {
 
       // Create redirect URL for signing callback: возвращаем пользователя в экран майнинга/магазина ASIC
       // Если текущий путь не указывает на страницу майнинга, явно укажем '/miner'
-      const preferredPath = (window.location.pathname && window.location.pathname.includes('miner'))
-        ? window.location.pathname
-        : '/miner'
-      const signingCallbackUrl = `${window.location.origin}${preferredPath}?phantom_sign_callback=true&openAsicShop=1`
+      // Наш роут для MinerView — это '/', поэтому возвращаемся на корень с флагом открыть ASIC shop
+      const signingCallbackUrl = `${window.location.origin}/?phantom_sign_callback=true&openAsicShop=1`
 
       // Create signing deep link according to Phantom documentation
       // Format: https://phantom.app/ul/v1/signMessage
