@@ -859,30 +859,38 @@ export class SolanaWalletService {
 
       console.log('📱 Decrypted signing data:', decryptedData)
 
-      // According to Phantom documentation, signed transaction is in 'transaction' field
-      if (!decryptedData.transaction) {
-        throw new Error('No signed transaction in decrypted data')
+      let signature
+      // Support both flows:
+      // 1) signTransaction: returns 'transaction' (signed bytes)
+      // 2) signAndSendTransaction: returns 'signature'
+      if (decryptedData.signature) {
+        signature = typeof decryptedData.signature === 'string'
+          ? decryptedData.signature
+          : bs58.encode(new Uint8Array(decryptedData.signature))
+        console.log('✅ Received signature from Phantom:', signature)
+        // Optionally confirm
+        const connectionUrl = sessionStorage.getItem('phantom_connection_url') || signingContext.connection || 'https://api.devnet.solana.com'
+        const connection = new solanaWeb3.Connection(connectionUrl)
+        console.log('⏳ Confirming transaction...')
+        await connection.confirmTransaction(signature, 'confirmed')
+        console.log('✅ Transaction confirmed')
+      } else if (decryptedData.transaction) {
+        // signTransaction path: submit raw tx
+        const connectionUrl = sessionStorage.getItem('phantom_connection_url') || signingContext.connection || 'https://api.devnet.solana.com'
+        const connection = new solanaWeb3.Connection(connectionUrl)
+        console.log('📤 Sending signed transaction to network...')
+        const signedTransactionBytes = bs58.decode(decryptedData.transaction)
+        signature = await connection.sendRawTransaction(signedTransactionBytes, {
+          skipPreflight: false,
+          maxRetries: 3
+        })
+        console.log('✅ Transaction sent successfully, signature:', signature)
+        console.log('⏳ Waiting for transaction confirmation...')
+        await connection.confirmTransaction(signature, 'confirmed')
+        console.log('✅ Transaction confirmed')
+      } else {
+        throw new Error('No signature or signed transaction in decrypted data')
       }
-
-      // Get connection URL from context or default
-      const connectionUrl = sessionStorage.getItem('phantom_connection_url') || signingContext.connection || 'https://api.devnet.solana.com'
-      const connection = new solanaWeb3.Connection(connectionUrl)
-
-      // Send signed transaction to network
-      console.log('📤 Sending signed transaction to network...')
-      const signedTransactionBytes = bs58.decode(decryptedData.transaction)
-      const signature = await connection.sendRawTransaction(signedTransactionBytes, {
-        skipPreflight: false,
-        maxRetries: 3
-      })
-
-      console.log('✅ Transaction sent successfully, signature:', signature)
-
-      // Wait for confirmation (optional but recommended)
-      console.log('⏳ Waiting for transaction confirmation...')
-      await connection.confirmTransaction(signature, 'confirmed')
-
-      console.log('✅ Transaction confirmed')
 
       // Clean up and resolve pending promise
       this.cleanupSigningCallback()
@@ -1923,7 +1931,7 @@ export class SolanaWalletService {
             if (window.solana?.connect) {
               await window.solana.connect({ onlyIfTrusted: true })
             }
-          } catch (e) {
+          } catch {
             // ignore; we will still enforce explicit connect below
           }
         }
@@ -2298,12 +2306,14 @@ export class SolanaWalletService {
       const nonceBase58 = bs58.encode(nonce)
 
       // Create signing deep link according to Phantom documentation
-      // Format: https://phantom.app/ul/v1/signTransaction
+      // Include app_url and cluster as with connect; avoid double-encoding redirect_link
       const signingParams = new URLSearchParams({
+        app_url: window.location.origin,
         dapp_encryption_public_key: dappEncryptionKey,
         nonce: nonceBase58,
-        redirect_link: encodeURIComponent(signingCallbackUrl),
-        payload: encryptedPayloadBase58
+        redirect_link: signingCallbackUrl,
+        payload: encryptedPayloadBase58,
+        cluster: 'mainnet-beta'
       })
 
       const signingDeepLink = `https://phantom.app/ul/v1/signTransaction?${signingParams.toString()}`
