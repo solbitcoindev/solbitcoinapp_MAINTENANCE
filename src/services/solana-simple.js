@@ -280,7 +280,7 @@ export class SolanaWalletService {
           app_url: window.location.origin,
           dapp_encryption_public_key: dappEncryptionKey,
           redirect_link: redirectUrl,
-          cluster: 'mainnet-beta'
+          cluster: this.getCluster()
         })
         deepLinkUrl = `https://phantom.app/ul/v1/connect?${params.toString()}`
 
@@ -288,14 +288,14 @@ export class SolanaWalletService {
         console.log('  - app_url:', window.location.origin)
         console.log('  - dapp_encryption_public_key:', dappEncryptionKey.substring(0, 20) + '...')
         console.log('  - redirect_link:', redirectUrl)
-        console.log('  - cluster:', 'mainnet-beta')
+        console.log('  - cluster:', this.getCluster())
 
         console.log('Using official Phantom deep link:', deepLinkUrl)
         console.log('Deep link parameters:', {
           app_url: window.location.origin,
           dapp_encryption_public_key: dappEncryptionKey.substring(0, 20) + '...',
           redirect_link: redirectUrl,
-          cluster: 'mainnet-beta'
+          cluster: this.getCluster()
         })
 
         // Store encryption keypair in both sessionStorage and localStorage for callback handling
@@ -1041,7 +1041,7 @@ export class SolanaWalletService {
         dapp_encryption_public_key: dappEncryptionKey,
         redirect_link: signingCallbackUrl,
         message: challenge, // Send challenge as message to sign
-        cluster: 'mainnet-beta'
+        cluster: this.getCluster()
       })
 
       const signingDeepLink = `https://phantom.app/ul/v1/signMessage?${signingParams.toString()}`
@@ -1376,10 +1376,11 @@ export class SolanaWalletService {
 
       // Create deeplink URL according to Phantom documentation
       // https://phantom.app/ul/v1/connect?app_url=...&redirect_link=...
+      const selectedCluster = this.getCluster()
       const params = new URLSearchParams({
         app_url: window.location.origin,
         redirect_link: redirectUrl,
-        cluster: 'mainnet-beta'
+        cluster: selectedCluster
       })
 
       // Add encryption key if available (for encrypted communication)
