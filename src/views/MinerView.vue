@@ -663,6 +663,47 @@ const copyInvite = () => {
 let isPaused = ref(false)
 let timeoutId = null
 
+// Handle mobile Phantom result → mirror desktop success/error and send purchase info to backend
+async function handlePhantomTxResult(e) {
+  try {
+    const { success, signature, asicData } = (e && e.detail) ? e.detail : {}
+    if (!asicData) return
+    if (success) {
+      try {
+        const purchaseData = {
+          asic_name: asicData.name,
+          asic_price: asicData.price || asicData?.price_sol || 0,
+          transaction_signature: signature,
+          asic_index: asicsSheet.findIndex((el) => el.name === asicData.name),
+          asic_data: {
+            hash_rate: asicData.hash_rate,
+            consumption: asicData.consumption,
+            speed: asicData.speed,
+            rarity: asicData.rarity
+          }
+        }
+        const backendResponse = await host.post('asic-purchase-success/', purchaseData)
+        if (backendResponse.status === 200) {
+          showModal('success', t('notification.st_success'),
+            `ASIC ${asicData.name} успешно куплен! Транзакция: ${String(signature).substring(0, 8)}...`)
+          await app.initUser()
+        } else {
+          showModal('warning', t('notification.st_attention'),
+            'Платеж прошел, но возникла проблема с обработкой на сервере. Обратитесь в поддержку.')
+        }
+      } catch (backendError) {
+        console.error('Mobile backend purchase submit failed:', backendError)
+        showModal('warning', t('notification.st_attention'),
+          'Платеж прошел, но возникла проблема с обработкой на сервере. Обратитесь в поддержку.')
+      }
+    } else {
+      showModal('error', t('notification.st_error'), 'Ошибка платежа при подписи в Phantom')
+    }
+  } catch (err) {
+    console.error('Mobile phantom-tx-result handler error:', err)
+  }
+}
+
 onMounted(() => {
   asicsIsOpen.setBackground('#0B150F')
   document.body.style.background = asicsIsOpen.background
@@ -672,6 +713,7 @@ onMounted(() => {
   if (app.isMining) {
     startTimer()
   }
+  try { window.addEventListener('phantom-tx-result', handlePhantomTxResult) } catch {}
 })
 
 async function startInfoUpdate() {
@@ -755,6 +797,10 @@ onUnmounted(() => {
     clearTimeout(timeoutId) // Clear the setTimeout
     timeoutId = null
   }
+  // Remove mobile Phantom result listener
+  try {
+    window.removeEventListener('phantom-tx-result', handlePhantomTxResult)
+  } catch {}
 })
 </script>
 

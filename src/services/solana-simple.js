@@ -1045,10 +1045,14 @@ export class SolanaWalletService {
 
       // Persist result for UI and dispatch event
       try {
-        localStorage.setItem('phantom_tx_result', JSON.stringify({ success: true, signature, ts: Date.now() }))
+        const sc = this.getSigningContext ? this.getSigningContext() : null
+        const asicData = sc && sc.asicData ? sc.asicData : undefined
+        localStorage.setItem('phantom_tx_result', JSON.stringify({ success: true, signature, asicData, publicKey: this.publicKey, ts: Date.now() }))
       } catch { /* ignore persist error */ }
       try {
-        window.dispatchEvent(new CustomEvent('phantom-tx-result', { detail: { success: true, signature } }))
+        const sc = this.getSigningContext ? this.getSigningContext() : null
+        const asicData = sc && sc.asicData ? sc.asicData : undefined
+        window.dispatchEvent(new CustomEvent('phantom-tx-result', { detail: { success: true, signature, asicData, publicKey: this.publicKey } }))
       } catch { /* ignore dispatch error */ }
 
       // Clean up and resolve pending promise
