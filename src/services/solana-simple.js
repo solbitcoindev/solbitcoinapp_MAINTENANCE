@@ -2204,6 +2204,20 @@ export class SolanaWalletService {
         throw new Error('Wallet encryption key not found. Please disconnect and reconnect your wallet to establish a new encrypted connection.')
       }
 
+      // Ensure that the in-memory keypair matches stored dapp key (must be the same as used during Connect)
+      try {
+        const currentDappKey = bs58.encode(this.encryptionKeyPair.publicKey)
+        if (dappEncryptionPublicKey && currentDappKey !== dappEncryptionPublicKey) {
+          console.warn('⚠️ Mismatch between active dapp keypair and stored dapp_encryption_public_key')
+          // Prefer the stored dapp key; but if keypair mismatch exists, this session is invalid for signing
+          // Force user to reconnect to re-establish a consistent session
+          throw new Error('Session mismatch detected. Please disconnect and reconnect your Phantom wallet on mobile.')
+        }
+      } catch (mismatchErr) {
+        console.error('❌ Dapp key/session mismatch:', mismatchErr)
+        throw mismatchErr
+      }
+
       // We need Phantom's encryption public key for creating shared secret
       // It should have been saved during connection callback
       const phantomEncryptionPublicKey = localStorage.getItem('phantom_encryption_public_key')
@@ -2232,7 +2246,7 @@ export class SolanaWalletService {
       const cluster = this.getCluster()
       const rpcUrl = this.getClusterEndpoint(cluster)
       const connection = new solanaWeb3.Connection(rpcUrl)
-      const { blockhash } = await connection.getRecentBlockhash()
+      const { blockhash } = await connection.getLatestBlockhash()
 
       // Create transaction
       const transaction = new solanaWeb3.Transaction({
