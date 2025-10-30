@@ -843,7 +843,7 @@ export class SolanaWalletService {
 
       // Handle errors first
       if ((error || errorCode) && !data) {
-        console.error('❌ Signing error without transaction data:', { error, errorCode, errorMessage })
+        console.error('❌ Signing error without transaction data:', { error, errorCode, errorMessage, allParams: Object.fromEntries(urlParams.entries()) })
 
         // Clean up URL and resolve pending promise
         this.cleanupSigningCallback()
@@ -2297,16 +2297,16 @@ export class SolanaWalletService {
       // Create redirect URL for signing callback (minimal, as in official examples)
       const signingCallbackUrl = `${window.location.origin}${window.location.pathname}?phantom_sign_callback=true`
 
-      // Get session token from storage
-      const session = localStorage.getItem('solana_wallet_session') || ''
+      // Get session token from storage (support both keys from different connect flows)
+      const session = localStorage.getItem('solana_wallet_session') || localStorage.getItem('phantom_session') || ''
 
       // Create encrypted payload according to Phantom documentation
-      // Prepare payload and deeplink method depending on session availability
-      // Prefer signTransaction; if no session, fall back to deprecated signAndSendTransaction to still show prompt
-      const hasSession = !!session
-      const payload = hasSession
-        ? { transaction: transactionBase58, session }
-        : { transaction: transactionBase58 }
+      // Per docs, session is required for signTransaction
+      if (!session) {
+        throw new Error('Wallet session not found. Please reconnect Phantom on mobile (Connect flow must provide session).')
+      }
+
+      const payload = { transaction: transactionBase58, session }
 
       // Encrypt payload using shared secret
       // If shared secret doesn't exist yet, create it from stored Phantom public key
@@ -2340,8 +2340,7 @@ export class SolanaWalletService {
         payload: encryptedPayloadBase58
       })
 
-      const methodPath = hasSession ? 'signTransaction' : 'signAndSendTransaction'
-      const signingDeepLink = `https://phantom.app/ul/v1/${methodPath}?${signingParams.toString()}`
+      const signingDeepLink = `https://phantom.app/ul/v1/signTransaction?${signingParams.toString()}`
 
       console.log('📱 Mobile signing deep link created:', signingDeepLink)
 
