@@ -466,13 +466,22 @@ const buyAsics = async (item, price, link, sale, shop = true) => {
 
     if (transactionResult.success) {
       console.log('✅ Solana транзакция успешна:', transactionResult.signature)
+      console.log('Transaction signature type:', typeof transactionResult.signature)
+      console.log('Transaction signature value:', transactionResult.signature)
 
       // Отправляем информацию о покупке на бэкенд
       try {
+        // Ensure signature is a string
+        let signature = transactionResult.signature
+        if (typeof signature !== 'string') {
+          signature = signature.signature || signature.toString()
+          console.log('Converted signature to string:', signature)
+        }
+        
         const purchaseData = {
           asic_name: asicData.name,
           asic_price: price,
-          transaction_signature: transactionResult.signature,
+          transaction_signature: signature,
           asic_index: item,
           asic_data: {
             hash_rate: asicData.hash_rate,
@@ -482,11 +491,13 @@ const buyAsics = async (item, price, link, sale, shop = true) => {
           }
         }
 
+        console.log('Sending purchase data to backend:', purchaseData)
         const backendResponse = await host.post('asic-purchase-success/', purchaseData)
 
         if (backendResponse.status === 200) {
+          const sigStr = typeof signature === 'string' ? signature : signature.signature || 'unknown'
           showModal('success', t('notification.st_success'),
-            `ASIC ${asicData.name} успешно куплен! Транзакция: ${transactionResult.signature.substring(0, 8)}...`)
+            `ASIC ${asicData.name} успешно куплен! Транзакция: ${sigStr.substring(0, 8)}...`)
 
           // Обновляем данные пользователя
           await app.initUser()
@@ -676,10 +687,16 @@ async function handlePhantomTxResult(e) {
     if (!asicData) return
     if (success) {
       try {
+        // Ensure signature is a string
+        let sigStr = signature
+        if (typeof sigStr !== 'string') {
+          sigStr = sigStr.signature || sigStr.toString()
+        }
+        
         const purchaseData = {
           asic_name: asicData.name,
           asic_price: asicData.price || asicData?.price_sol || 0,
-          transaction_signature: signature,
+          transaction_signature: sigStr,
           asic_index: asicsSheet.findIndex((el) => el.name === asicData.name),
           asic_data: {
             hash_rate: asicData.hash_rate,
@@ -688,6 +705,7 @@ async function handlePhantomTxResult(e) {
             rarity: asicData.rarity
           }
         }
+        console.log('Mobile purchase data:', purchaseData)
         const backendResponse = await host.post('asic-purchase-success/', purchaseData)
         if (backendResponse.status === 200) {
           showModal('success', t('notification.st_success'),

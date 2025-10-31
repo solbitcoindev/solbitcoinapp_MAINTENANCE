@@ -1,0 +1,78 @@
+from django.utils import timezone
+import threading
+import time
+from .models import ChartData
+from django.db import transaction
+from django.db.models import Sum, F
+
+def add_chart_kw(value: float):
+    today = timezone.now().date()
+    with transaction.atomic():
+        if ChartData.objects.filter(date=today, chart_type="kw_mined").first():
+            ChartData.objects.filter(date=today, chart_type="kw_mined").update(value=F("value") + value)
+        else:
+            ChartData.objects.create(date=today, chart_type="kw_mined", value=value)
+            
+
+import base58
+import nacl.signing
+import nacl.exceptions
+
+def verify_signature(public_key: str, signature: str, message: str) -> bool:
+    try:
+        public_key_bytes = base58.b58decode(public_key)
+        signature_bytes = base58.b58decode(signature)
+        message_bytes = message.encode("utf-8")
+
+        verify_key = nacl.signing.VerifyKey(public_key_bytes)
+        verify_key.verify(message_bytes, signature_bytes)
+        return True
+    except nacl.exceptions.BadSignatureError:
+        return False
+
+
+# МИГРАЦИЯ NFT → SOLANA ASSETS
+# RPC-клиент для проверки Solana транзакций
+import requests
+from django.conf import settings
+
+
+def get_solana_client():
+    """Получить RPC клиент для Solana"""
+    return settings.SOLANA_RPC_URL
+
+
+def is_signature_confirmed(signature: str) -> bool:
+    """Проверка подтверждения транзакции в Solana"""
+    try:
+        rpc_url = get_solana_client()
+        payload = {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "getSignatureStatuses",
+            "params": [[signature]]
+        }
+        
+        response = requests.post(rpc_url, json=payload, timeout=10)
+        
+        if response.status_code != 200:
+            return False
+            
+        result = response.json()
+        value = result.get("result", {}).get("value", [])
+        status = value[0] if value else None
+        
+        if not status:
+            return False
+            
+        # Проверяем, что транзакция подтверждена и без ошибок
+        confirmation_status = status.get("confirmationStatus")
+        err = status.get("err")
+        
+        return (
+            confirmation_status in {"confirmed", "finalized"} 
+            and not err
+        )
+    except Exception as e:
+        print(f"Error checking Solana signature: {e}")
+        return False

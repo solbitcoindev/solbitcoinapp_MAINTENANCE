@@ -2258,7 +2258,9 @@ export class SolanaWalletService {
       // Try different methods to send transaction
       try {
         // Method 1: signAndSendTransaction (newer Phantom versions)
-        signature = await window.solana.signAndSendTransaction(transaction)
+        const result = await window.solana.signAndSendTransaction(transaction)
+        // Phantom returns object with signature property
+        signature = result.signature || result
         console.log('Used signAndSendTransaction method')
       } catch (method1Error) {
         console.log('Method 1 failed, trying method 2:', method1Error.message)
@@ -2272,14 +2274,21 @@ export class SolanaWalletService {
           console.log('Method 2 failed, trying method 3:', method2Error.message)
 
           // Method 3: request method (some Phantom versions)
-          signature = await window.solana.request({
+          const result = await window.solana.request({
             method: 'sol_signAndSendTransaction',
             params: {
               message: transaction.serialize().toString('base64'),
             },
           })
+          // Request may also return object
+          signature = result.signature || result
           console.log('Used request method')
         }
+      }
+
+      // Ensure signature is a string
+      if (typeof signature !== 'string') {
+        signature = signature.signature || JSON.stringify(signature)
       }
 
       console.log('Transaction signature:', signature)

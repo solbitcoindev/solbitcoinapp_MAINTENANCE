@@ -49,7 +49,7 @@ const asicsSheet = [
     name: 'ASIC S9+',
     hash_rate: 2500,
     measurement: 1,
-    consumption: 23,
+    consumption: 20,
     speed: 6.25,
     price: 0.016, // Минимальная цена в SOL
     // new_price: 24,
