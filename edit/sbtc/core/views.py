@@ -2086,10 +2086,30 @@ class AsicPurchaseSuccessView(APIView):
             mining_speed_value = asic_info.get("mining_speed_tbtc", 0)
             consumption = asic_info.get("consumption_kw", 0)
         
+        # Создаем запись в NFTDatabase для совместимости с фронтендом
+        from .models import NFTDatabase
+        nft_db, created = NFTDatabase.objects.get_or_create(
+            nft=asset_hash,
+            defaults={
+                'wallet': user_profile.ton_wallet if hasattr(user_profile, 'ton_wallet') else "",
+                'hashrate': data.get("asic_data", {}).get("hash_rate", 0),
+                'collection': 'solana_asic',
+                'name': asic_name,
+                'mining_speed_tbtc': mining_speed_value,
+                'consumption_kw': consumption,
+            }
+        )
+        
+        # Добавляем хэш ассета в nft_string для фронтенда
+        if user_profile.nft_string:
+            user_profile.nft_string += ";" + asset_hash
+        else:
+            user_profile.nft_string = asset_hash
+        
         # Обновляем профиль пользователя с новыми значениями
         user_profile.total_mining_speed += mining_speed_value
         user_profile.total_farm_consumption += consumption
-        user_profile.save(update_fields=['total_mining_speed', 'total_farm_consumption'])
+        user_profile.save(update_fields=['nft_string', 'total_mining_speed', 'total_farm_consumption'])
         
         action_logger.info(
             f"user {user_profile.user_id} | purchased ASIC {data['asic_name']} via Solana | "

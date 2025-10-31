@@ -267,7 +267,7 @@ IS_PRODUCTION = os.getenv("IS_PRODUCTION", "False") == "True"
 
 # SOLANA CONFIGURATION - МИГРАЦИЯ NFT → SOLANA ASSETS
 SOLANA_CLUSTER = os.getenv("SOLANA_CLUSTER", "devnet")  # devnet или mainnet-beta
-DEFAULT_DEVNET = "https://rpc.ankr.com/solana_devnet"
+DEFAULT_DEVNET = "https://api.devnet.solana.com"  # Official Solana devnet RPC
 DEFAULT_MAINNET = "https://api.mainnet-beta.solana.com"
 SOLANA_RPC_URL = os.getenv(
     "SOLANA_RPC_URL",

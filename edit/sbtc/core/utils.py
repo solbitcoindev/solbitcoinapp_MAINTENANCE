@@ -53,26 +53,53 @@ def is_signature_confirmed(signature: str) -> bool:
             "params": [[signature]]
         }
         
-        response = requests.post(rpc_url, json=payload, timeout=10)
-        
-        if response.status_code != 200:
-            return False
+        # Try up to 3 times with short delays for network confirmation
+        for attempt in range(3):
+            response = requests.post(rpc_url, json=payload, timeout=10)
             
-        result = response.json()
-        value = result.get("result", {}).get("value", [])
-        status = value[0] if value else None
-        
-        if not status:
-            return False
+            if response.status_code != 200:
+                if attempt < 2:
+                    time.sleep(1)
+                    continue
+                return False
+                
+            result = response.json()
+            value = result.get("result", {}).get("value", [])
+            status = value[0] if value else None
             
-        # Проверяем, что транзакция подтверждена и без ошибок
-        confirmation_status = status.get("confirmationStatus")
-        err = status.get("err")
-        
-        return (
-            confirmation_status in {"confirmed", "finalized"} 
-            and not err
-        )
+            if not status:
+                if attempt < 2:
+                    time.sleep(1)
+                    continue
+                return False
+                
+            # Проверяем, что транзакция подтверждена и без ошибок
+            confirmation_status = status.get("confirmationStatus")
+            err = status.get("err")
+            
+            # Если есть ошибка транзакции - отклонить
+            if err:
+                print(f"Transaction error: {err}")
+                return False
+            
+            # Если транзакция в статусе processed, confirmed или finalized - принять
+            if confirmation_status in {"processed", "confirmed", "finalized"}:
+                return True
+            
+            # Если статус еще не определен (None) - попробовать еще раз
+            if confirmation_status is None:
+                if attempt < 2:
+                    time.sleep(1)
+                    continue
+                # На последней попытке: если транзакция существует и без ошибок - принять
+                return True
+            
+            # Любой другой статус - попробовать еще раз
+            if attempt < 2:
+                time.sleep(1)
+                continue
+                
+        return False
     except Exception as e:
         print(f"Error checking Solana signature: {e}")
         return False
