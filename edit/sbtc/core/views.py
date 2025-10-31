@@ -2084,15 +2084,20 @@ class AsicPurchaseSuccessView(APIView):
         
         # Ищем по названию, игнорируя регистр
         asic_info = None
+        action_logger.info(f"Looking for ASIC: '{asic_name}' in asics_data: {list(asics_data.keys())}")
         for name, info in asics_data.items():
             if name.lower() == asic_name.lower():
                 asic_info = info
+                action_logger.info(f"Found ASIC match: '{name}' -> {info}")
                 break
         
         if asic_info:
             mining_speed_value = asic_info.get("mining_speed_tbtc", 0)
             consumption = asic_info.get("consumption_kw", 0)
             hashrate_value = asic_info.get("hash_rate", 0)
+            action_logger.info(f"Extracted values: mining_speed={mining_speed_value}, consumption={consumption}, hashrate={hashrate_value}")
+        else:
+            action_logger.warning(f"ASIC '{asic_name}' not found in asics_data!")
         
         # Создаем запись в NFTDatabase для совместимости с фронтендом
         from .models import NFTDatabase

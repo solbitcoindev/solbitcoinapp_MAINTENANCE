@@ -995,6 +995,7 @@ class UserAssetAdmin(admin.ModelAdmin):
     search_fields = ("user__user_id", "user__username", "asset_hash", "asset_name")
     readonly_fields = ("asset_hash", "purchase_time")
     autocomplete_fields = ["user", "payment"]
+    actions = ['recalculate_user_stats']
     
     def asset_hash_short(self, obj):
         return f"{obj.asset_hash[:16]}..." if obj.asset_hash else "-"
@@ -1005,3 +1006,39 @@ class UserAssetAdmin(admin.ModelAdmin):
             return f"Payment #{obj.payment.id}"
         return "-"
     payment_link.short_description = "Related Payment"
+    
+    def recalculate_user_stats(self, request, queryset):
+        """Пересчитать характеристики пользователей для выбранных ассетов"""
+        from core.models import NFTDatabase, UserAsset
+        users_updated = set()
+        
+        for asset in queryset:
+            user = asset.user
+            if user.user_id in users_updated:
+                continue
+            
+            # Пересчитываем от всех активных ассетов
+            all_assets = UserAsset.objects.filter(user=user, status='success')
+            total_mining_speed = 0
+            total_farm_consumption = 0
+            total_mining_farm_speed = 0
+            
+            for a in all_assets:
+                asset_nft = NFTDatabase.objects.filter(nft=a.asset_hash).first()
+                if asset_nft:
+                    total_mining_speed += asset_nft.mining_speed_tbtc
+                    total_farm_consumption += asset_nft.consumption_kw
+                    total_mining_farm_speed += asset_nft.hashrate / 1000
+            
+            # Также пересчитываем nft_string
+            nft_hashes = [a.asset_hash for a in all_assets]
+            user.nft_string = ";".join(nft_hashes) if nft_hashes else ""
+            
+            user.total_mining_speed = total_mining_speed
+            user.total_farm_consumption = total_farm_consumption
+            user.mining_farm_speed = total_mining_farm_speed
+            user.save(update_fields=['nft_string', 'total_mining_speed', 'total_farm_consumption', 'mining_farm_speed'])
+            users_updated.add(user.user_id)
+        
+        self.message_user(request, f"Пересчитаны характеристики для {len(users_updated)} пользователей")
+    recalculate_user_stats.short_description = "Пересчитать характеристики пользователей"
