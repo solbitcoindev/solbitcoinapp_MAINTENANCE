@@ -2,7 +2,7 @@ from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
 from . import views
-from .views import AccelerateRentBlockView, RefreshTokenView, SwitchOrbitalView, TimedUserNFTView, UserBurnedTBTCView  # Import the new view
+from .views import AccelerateRentBlockView, RefreshTokenView, SwitchOrbitalView, TimedUserNFTView, UserBurnedTBTCView, UserAssetsView  # Import the new view
 from .views import AddTonWalletView  # Import the new view
 from .views import AvailableNFTRentalsView  # Import the new view
 from .views import BufferTransactionView  # Import the new view
@@ -246,6 +246,7 @@ urlpatterns = [
     path("solana-challenge/", views.ChallengeView.as_view(), name="challenge"),
     path('add-solana-wallet/', views.AddSolanaWalletView.as_view(), name='add_solana_wallet'),  # New endpoint
     path('asic-purchase-success/', views.AsicPurchaseSuccessView.as_view(), name='asic_purchase_success'),  # МИГРАЦИЯ NFT → SOLANA
+    path('user-assets/', views.UserAssetsView.as_view(), name='user_assets'),  # МИГРАЦИЯ NFT → SOLANA
     # path("prometheus/", include("django_prometheus.urls")),
     path("auth/register/", views.RegisterView.as_view()),
     path("auth/confirm-email/", views.ConfirmEmailView.as_view()),

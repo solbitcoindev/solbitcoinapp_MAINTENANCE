@@ -778,8 +778,29 @@ async function startInfoUpdate() {
   }
   try {
     await app.initUser()
-    // Убрана интеграция с Tonapi
-    app.setNfts([])
+    // Загружаем Solana ассеты из nft_string
+    if (app.user?.nft_string) {
+      try {
+        controller = new AbortController()
+        const response = await host.post("user-assets/", 
+          { nft_string: app.user.nft_string },
+          { signal: controller.signal }
+        )
+        console.log('user-assets response:', response.data)
+        if (response.status === 200 && response.data) {
+          app.setNfts(response.data)
+        } else {
+          app.setNfts([])
+        }
+        controller = null
+      } catch (e) {
+        console.error('Error loading Solana assets:', e)
+        console.error('Error details:', e.response?.data)
+        app.setNfts([])
+      }
+    } else {
+      app.setNfts([])
+    }
     if (!Object.keys(app?.availableNftRentals).length) {
       controller = new AbortController()
       await host.get("available-nft-rentals/", { signal: controller.signal }).then((res) => {
@@ -1016,10 +1037,11 @@ onUnmounted(() => {
           <div v-if="cachedAsicNfts && cachedAsicNfts.length > 0" class="owned-list">
             <div class="item owned-item" v-for="(item, idx) in cachedAsicNfts" :key="item">
               <div class="picture">
-                <img :src="imagePath((item?.metadata?.attributes?.some(attr => attr.value?.toString()?.trim() == 'SBT') && item?.metadata?.attributes?.some(attr => attr.value.includes('class'))) ?
-                  `${item?.metadata?.name}-${item?.metadata?.attributes.find(attr => attr.value.includes('class'))?.value?.split(' ')[0]}` :
-                  (item?.metadata?.attributes?.some(attr => attr.value?.toString()?.trim() !== 'SBT') && item?.metadata?.attributes?.some(attr => attr.value.includes('class'))) ?
+                <img :src="imagePath((item?.metadata?.attributes?.some(attr => attr.value?.toString()?.trim() == 'SBT') && item?.metadata?.attributes?.some(attr => typeof attr.value == 'string' && attr.value.includes('class'))) ?
+                  `${item?.metadata?.name}-${item?.metadata?.attributes.find(attr => typeof attr.value == 'string' && attr.value.includes('class'))?.value?.split(' ')[0]}` :
+                  (item?.metadata?.attributes?.some(attr => attr.value?.toString()?.trim() !== 'SBT') && item?.metadata?.attributes?.some(attr => typeof attr.value == 'string' && attr.value.includes('class'))) ?
                     `${item?.metadata?.name?.toUpperCase()}` :
+                    item?.metadata?.name ? `${item?.metadata?.name?.toUpperCase()}` :
                     `${item.nft ? getAsicData(item.nft, all_asics, asicsSheet, 'name') : getAsicData(item.address, all_asics, asicsSheet, 'name')}`).value"
                   :style="'min-width: 115px'" />
               </div>
@@ -1061,10 +1083,11 @@ onUnmounted(() => {
             {{ t('miner.slot') }} {{ idx + 1 }}</div>
           <div class="pic-wrapper" :class="{ connect: getTimedNftData(item) }">
             <img
-              :src="imagePath((item?.metadata?.attributes?.some(attr => attr.value?.toString()?.trim() == 'SBT') && item?.metadata?.attributes?.some(attr => attr.value.includes('class'))) ?
-                `${item?.metadata?.name}-${item?.metadata?.attributes.find(attr => attr.value.includes('class'))?.value?.split(' ')[0]}` :
-                (item?.metadata?.attributes?.some(attr => attr.value?.toString()?.trim() !== 'SBT') && item?.metadata?.attributes?.some(attr => attr.value.includes('class'))) ?
+              :src="imagePath((item?.metadata?.attributes?.some(attr => attr.value?.toString()?.trim() == 'SBT') && item?.metadata?.attributes?.some(attr => typeof attr.value == 'string' && attr.value.includes('class'))) ?
+                `${item?.metadata?.name}-${item?.metadata?.attributes.find(attr => typeof attr.value == 'string' && attr.value.includes('class'))?.value?.split(' ')[0]}` :
+                (item?.metadata?.attributes?.some(attr => attr.value?.toString()?.trim() !== 'SBT') && item?.metadata?.attributes?.some(attr => typeof attr.value == 'string' && attr.value.includes('class'))) ?
                   `${item?.metadata?.name?.toUpperCase()}` :
+                  item?.metadata?.name ? `${item?.metadata?.name?.toUpperCase()}` :
                   `${item.nft ? getAsicData(item.nft, all_asics, asicsSheet, 'name') : getAsicData(item.address, all_asics, asicsSheet, 'name')}`).value"
               class="pic" />
             <InfoIcon v-if="getTimedNftData(item) && new Date(getTimedNftData(item).block_until) > new Date()"

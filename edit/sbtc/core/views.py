@@ -2080,11 +2080,19 @@ class AsicPurchaseSuccessView(APIView):
         from .models import asics_data
         mining_speed_value = 0
         consumption = 0
+        hashrate_value = 0
         
-        if asic_name in asics_data:
-            asic_info = asics_data[asic_name]
+        # Ищем по названию, игнорируя регистр
+        asic_info = None
+        for name, info in asics_data.items():
+            if name.lower() == asic_name.lower():
+                asic_info = info
+                break
+        
+        if asic_info:
             mining_speed_value = asic_info.get("mining_speed_tbtc", 0)
             consumption = asic_info.get("consumption_kw", 0)
+            hashrate_value = asic_info.get("hash_rate", 0)
         
         # Создаем запись в NFTDatabase для совместимости с фронтендом
         from .models import NFTDatabase
@@ -2092,7 +2100,7 @@ class AsicPurchaseSuccessView(APIView):
             nft=asset_hash,
             defaults={
                 'wallet': user_profile.ton_wallet if hasattr(user_profile, 'ton_wallet') else "",
-                'hashrate': data.get("asic_data", {}).get("hash_rate", 0),
+                'hashrate': hashrate_value,
                 'collection': 'solana_asic',
                 'name': asic_name,
                 'mining_speed_tbtc': mining_speed_value,
@@ -2107,9 +2115,12 @@ class AsicPurchaseSuccessView(APIView):
             user_profile.nft_string = asset_hash
         
         # Обновляем профиль пользователя с новыми значениями
+        # hashrate в Mh/s, для mining_farm_speed нужны Gh/s (делим на 1000)
+        mining_farm_speed_value = hashrate_value / 1000
         user_profile.total_mining_speed += mining_speed_value
         user_profile.total_farm_consumption += consumption
-        user_profile.save(update_fields=['nft_string', 'total_mining_speed', 'total_farm_consumption'])
+        user_profile.mining_farm_speed += mining_farm_speed_value
+        user_profile.save(update_fields=['nft_string', 'total_mining_speed', 'total_farm_consumption', 'mining_farm_speed'])
         
         action_logger.info(
             f"user {user_profile.user_id} | purchased ASIC {data['asic_name']} via Solana | "
@@ -2125,6 +2136,58 @@ class AsicPurchaseSuccessView(APIView):
             "mining_speed": mining_speed_value,
             "consumption": consumption
         }, status=200)
+
+
+class UserAssetsView(APIView):
+    """Возвращает ассеты пользователя в формате NFT для фронтенда"""
+    
+    @swagger_auto_schema(
+        tags=["asic"],
+        operation_description="Получить ассеты пользователя в формате NFT",
+        request_body=openapi.Schema(
+            type=openapi.TYPE_OBJECT,
+            required=["nft_string"],
+            properties={
+                "nft_string": openapi.Schema(type=openapi.TYPE_STRING),
+            },
+        ),
+        responses={
+            200: openapi.Response(description="Список ассетов"),
+        },
+    )
+    @require_auth
+    def post(self, request):
+        user_profile: UserProfile = request.user_profile
+        nft_string = request.data.get("nft_string", "")
+        
+        if not nft_string:
+            return Response([], status=200)
+        
+        # Разбиваем nft_string на хэши
+        nft_hashes = [h.strip() for h in nft_string.split(";") if h.strip()]
+        
+        if not nft_hashes:
+            return Response([], status=200)
+        
+        # Получаем записи из NFTDatabase для этих хэшей
+        nfts = NFTDatabase.objects.filter(nft__in=nft_hashes)
+        
+        # Преобразуем в формат фронтенда
+        result = []
+        for nft in nfts:
+            result.append({
+                "address": nft.nft,
+                "metadata": {
+                    "name": nft.name,
+                    "attributes": [
+                        {"trait_type": "hashrate", "value": str(nft.hashrate)},
+                        {"trait_type": "mining_speed", "value": str(nft.mining_speed_tbtc)},
+                        {"trait_type": "consumption", "value": str(nft.consumption_kw)},
+                    ]
+                }
+            })
+        
+        return Response(result, status=200)
 
 
 class AddTonWalletView(APIView):
