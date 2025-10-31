@@ -267,8 +267,11 @@ IS_PRODUCTION = os.getenv("IS_PRODUCTION", "False") == "True"
 
 # SOLANA CONFIGURATION - МИГРАЦИЯ NFT → SOLANA ASSETS
 SOLANA_CLUSTER = os.getenv("SOLANA_CLUSTER", "devnet")  # devnet или mainnet-beta
-DEFAULT_DEVNET = "https://api.devnet.solana.com"  # Official Solana devnet RPC
-DEFAULT_MAINNET = "https://api.mainnet-beta.solana.com"
+# Solana RPC endpoints
+# Для продакшена используй платные RPC (Helius, QuickNode, Ankr)
+HELIUS_API_KEY = os.getenv("HELIUS_API_KEY", "")  # Получить ключ: https://www.helius.dev/
+DEFAULT_DEVNET = f"https://devnet.helius-rpc.com/?api-key={HELIUS_API_KEY}" if HELIUS_API_KEY else "https://api.devnet.solana.com"
+DEFAULT_MAINNET = f"https://mainnet.helius-rpc.com/?api-key={HELIUS_API_KEY}" if HELIUS_API_KEY else "https://api.mainnet-beta.solana.com"
 SOLANA_RPC_URL = os.getenv(
     "SOLANA_RPC_URL",
     DEFAULT_DEVNET if SOLANA_CLUSTER != "mainnet-beta" else DEFAULT_MAINNET,

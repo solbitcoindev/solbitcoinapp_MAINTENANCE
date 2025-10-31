@@ -20,7 +20,7 @@ from django.core.cache import cache
 from django.shortcuts import render
 from rest_framework.viewsets import ReadOnlyModelViewSet
 
-from core.utils import add_chart_kw, verify_signature, is_signature_confirmed, get_solana_client
+from core.utils import add_chart_kw, verify_signature, is_signature_confirmed, get_solana_client, verify_transaction_amount
 from tasks.models import Booster
 from tasks.serializers import UserStakingSerializer
 
@@ -2029,6 +2029,8 @@ class AsicPurchaseSuccessView(APIView):
         action_logger.info(f"ASIC purchase validated: {data}")
         
         signature = data["transaction_signature"]
+        asic_name = data["asic_name"]
+        asic_price = float(data["asic_price"])
         
         # Идемпотентность - проверяем, не обработана ли уже эта транзакция
         payment = SolanaPayment.objects.filter(signature=signature).first()
@@ -2044,6 +2046,33 @@ class AsicPurchaseSuccessView(APIView):
         if not is_signature_confirmed(signature):
             return Response(
                 {"error": "Transaction not confirmed or failed"},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        # БЕЗОПАСНОСТЬ: Проверяем, что ASIC существует в базе данных
+        from .models import asics_data
+        asic_info = None
+        for name, info in asics_data.items():
+            if name.lower() == asic_name.lower():
+                asic_info = info
+                break
+        
+        if not asic_info:
+            action_logger.error(f"Security: Invalid ASIC name '{asic_name}' from user {user_profile.user_id}")
+            return Response(
+                {"error": "Invalid ASIC name"},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        # БЕЗОПАСНОСТЬ: Проверяем сумму транзакции в блокчейне
+        expected_recipient = settings.SOL_RECEIVER
+        if not verify_transaction_amount(signature, asic_price, expected_recipient):
+            action_logger.error(
+                f"Security: Transaction amount mismatch for user {user_profile.user_id}. "
+                f"Expected: {asic_price} SOL to {expected_recipient}"
+            )
+            return Response(
+                {"error": "Transaction amount mismatch"},
                 status=status.HTTP_400_BAD_REQUEST
             )
         
@@ -2073,31 +2102,21 @@ class AsicPurchaseSuccessView(APIView):
             metadata=data.get("asic_data"),
         )
         
-        # Пересчитываем total_mining_speed и total_farm_consumption на основе всех ассетов
-        asic_name = data["asic_name"]
+        # Извлекаем характеристики ASIC из уже проверенного asic_info
+        mining_speed_value = asic_info.get("mining_speed_tbtc", 0)
+        consumption = asic_info.get("consumption_kw", 0)
+        hashrate_value = asic_info.get("hash_rate", 0)
+        action_logger.info(f"Extracted values: mining_speed={mining_speed_value}, consumption={consumption}, hashrate={hashrate_value}")
         
-        # Ищем характеристики ASIC из таблицы asics_data
-        from .models import asics_data
-        mining_speed_value = 0
-        consumption = 0
-        hashrate_value = 0
-        
-        # Ищем по названию, игнорируя регистр
-        asic_info = None
-        action_logger.info(f"Looking for ASIC: '{asic_name}' in asics_data: {list(asics_data.keys())}")
-        for name, info in asics_data.items():
-            if name.lower() == asic_name.lower():
-                asic_info = info
-                action_logger.info(f"Found ASIC match: '{name}' -> {info}")
-                break
-        
-        if asic_info:
-            mining_speed_value = asic_info.get("mining_speed_tbtc", 0)
-            consumption = asic_info.get("consumption_kw", 0)
-            hashrate_value = asic_info.get("hash_rate", 0)
-            action_logger.info(f"Extracted values: mining_speed={mining_speed_value}, consumption={consumption}, hashrate={hashrate_value}")
-        else:
-            action_logger.warning(f"ASIC '{asic_name}' not found in asics_data!")
+        # БЕЗОПАСНОСТЬ: Перезаписываем metadata только проверенными значениями с бэкенда
+        safe_metadata = {
+            "mining_speed_tbtc": mining_speed_value,
+            "consumption_kw": consumption,
+            "hash_rate": hashrate_value,
+            "rarity": asic_info.get("rarity", "Common"),
+        }
+        user_asset.metadata = safe_metadata
+        user_asset.save(update_fields=['metadata'])
         
         # Создаем запись в NFTDatabase для совместимости с фронтендом
         from .models import NFTDatabase
