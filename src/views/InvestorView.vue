@@ -9,6 +9,9 @@ import { useI18n } from 'vue-i18n'
 const { t } = useI18n()
 const currInvestorScreen = ref(null) // 'staking', 'rent', 'craft'
 
+// Investor access control
+const investorAccessEnabled = ref(true)
+
 // Modal state
 const openModal = ref(false)
 const modalStatus = ref('')
@@ -23,11 +26,27 @@ const showModal = (status, title, body) => {
 }
 
 const handleStakingClick = () => {
-  showModal('warning', t('notification.st_attention'), 'This functionality is under development, stay tuned for updates.')
+  if (investorAccessEnabled.value) {
+    currInvestorScreen.value = 'staking'
+  } else {
+    showModal('warning', t('notification.st_attention'), 'This functionality is under development, stay tuned for updates.')
+  }
 }
 
 const handleRentClick = () => {
-  showModal('warning', t('notification.st_attention'), 'This functionality is under development, stay tuned for updates.')
+  if (investorAccessEnabled.value) {
+    currInvestorScreen.value = 'rent'
+  } else {
+    showModal('warning', t('notification.st_attention'), 'This functionality is under development, stay tuned for updates.')
+  }
+}
+
+const handleCraftClick = () => {
+  if (investorAccessEnabled.value) {
+    currInvestorScreen.value = 'craft'
+  } else {
+    showModal('warning', t('notification.st_attention'), 'This functionality is under development, stay tuned for updates.')
+  }
 }
 </script>
 
@@ -35,16 +54,15 @@ const handleRentClick = () => {
   <div class="screen-box">
     <div class="investor">
       <div v-if="!currInvestorScreen" class="select-pannel">
-        <div class="staking-pan disabled" @click="handleStakingClick">
+        <div class="staking-pan" :class="{ disabled: !investorAccessEnabled }" @click="handleStakingClick">
           <h1>{{ t('investor.staking_tab') }}</h1>
         </div>
-        <div class="rent-pan disabled" @click="handleRentClick">
+        <div class="rent-pan" :class="{ disabled: !investorAccessEnabled }" @click="handleRentClick">
           <h1>{{ t('investor.rental_tab') }}</h1>
         </div>
-        <!-- @click="currInvestorScreen = 'craft'" -->
-        <div class="unk-pan spoiler">
+        <div class="unk-pan spoiler" :class="{ disabled: !investorAccessEnabled }" @click="handleCraftClick">
           <div class="spoiler"></div>
-          <h1>{{ true ? "UNKNOWN" : t('investor.craft_tab') }}</h1>
+          <h1>{{ !investorAccessEnabled ? "UNKNOWN" : t('investor.craft_tab') }}</h1>
         </div>
       </div>
       <StakingScreen v-if="currInvestorScreen == 'staking'" @back="currInvestorScreen = null" />
