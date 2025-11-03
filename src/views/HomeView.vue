@@ -196,7 +196,7 @@ const getDashboardFrameInfo = (side) => {
   }
   if (side == 'investor') {
     const latest = computed(() => app?.dashboard_info?.total_investor_wallet_balance || 0)
-    return `${formatNumber(latest.value)} fBTC`
+    return `${formatNumber(latest.value)} sBTC`
   }
 };
 
