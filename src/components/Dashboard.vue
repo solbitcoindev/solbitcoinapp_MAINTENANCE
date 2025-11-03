@@ -492,7 +492,7 @@ watch(currFilter, async () => {
                 t('common.per_month') : t('common.per_all') }}</span>
             <h1 class="row-data-item-value">{{ +(app?.dashboard?.tbtc_mined?.[app?.dashboard?.tbtc_mined?.length -
               1]?.value)?.toFixed(4) || 0
-            }} fBTC</h1>
+            }} sBTC</h1>
           </div>
           <!-- <div class="row-data-item">
             <span class="row-data-item-title">Количество kW на 1 fBTC</span>
@@ -509,13 +509,13 @@ watch(currFilter, async () => {
             <h1 class="row-data-item-value">{{ +(app?.dashboard?.tbtc_remaining?.[app?.dashboard?.tbtc_remaining?.length
               -
               1]?.value)?.toFixed(4) || 0
-              }} fBTC</h1>
+              }} sBTC</h1>
           </div>
           <div class="row-data-item">
             <span class="row-data-item-title">{{ t('dashboard.fbtc_staking') }}</span>
             <h1 class="row-data-item-value">{{ +(app?.dashboard?.tbtc_staked?.[app?.dashboard?.tbtc_staked?.length -
               1]?.value)?.toFixed(4) || 0
-            }} fBTC</h1>
+            }} sBTC</h1>
           </div>
         </div>
       </div>
