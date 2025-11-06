@@ -46,6 +46,7 @@ from .models import (
     UserStaking,
     WalletTopup,
     WalletTopupExchangeRate,
+    SolanaNetworkSettings,
     WheelStats,
     WithdrawalRequest,
 )
@@ -1011,6 +1012,40 @@ class WalletTopupAdmin(admin.ModelAdmin):
     def signature_short(self, obj):
         return f"{obj.signature[:16]}..." if obj.signature else "-"
     signature_short.short_description = "Signature"
+
+
+@admin.register(SolanaNetworkSettings)
+class SolanaNetworkSettingsAdmin(admin.ModelAdmin):
+    """Админ-панель для настройки сети Solana"""
+    list_display = ("devnet_status", "mainnet_status", "updated_at", "created_at")
+    readonly_fields = ("created_at", "updated_at")
+    
+    fieldsets = (
+        ("Network Configuration", {
+            "fields": ("devnet_enabled", "mainnet_enabled"),
+            "description": "Enable/disable transaction processing for each Solana network. You can enable both networks simultaneously."
+        }),
+        ("Timestamps", {
+            "fields": ("created_at", "updated_at"),
+            "classes": ("collapse",)
+        }),
+    )
+    
+    def devnet_status(self, obj):
+        return "✓ Enabled" if obj.devnet_enabled else "✗ Disabled"
+    devnet_status.short_description = "Devnet"
+    
+    def mainnet_status(self, obj):
+        return "✓ Enabled" if obj.mainnet_enabled else "✗ Disabled"
+    mainnet_status.short_description = "Mainnet"
+    
+    def has_add_permission(self, request):
+        # Разрешаем создание только если записи еще нет
+        return not SolanaNetworkSettings.objects.exists()
+    
+    def has_delete_permission(self, request, obj=None):
+        # Не разрешаем удаление, так как это singleton
+        return False
 
 
 @admin.register(UserAsset)

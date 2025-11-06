@@ -16,7 +16,8 @@ let controller = null
 // Константы для токенов
 const SBTC_MINT_ADDRESS = '6A7dtp5EvGrNVPP6NaVhVDEo2Q4FwBjbNVewPsWZSF3n'
 const KW_MINT_ADDRESS_PLACEHOLDER = 'KW_MINT_ADDRESS_PLACEHOLDER' // Будет заменен на реальный адрес
-const RECIPIENT_ADDRESS = '68g7XUihoLLyToRbwnkAwawicRZNSNfYfNXsbUBPvkvq' // Адрес для приема платежей
+const SOL_RECEIVER_ADDRESS = '8F2aYsinzm7hkcR6LBf8Tx5dQStc9h37cFPY8y69Fd4v' // Адрес для приема SOL платежей (пополнения и покупка ASIC)
+const SPL_TOKEN_RECEIVER_ADDRESS = '4nw36sLhKp4FVTr6zDip24H2XsEysrxHu5FaUgikDPjK' // Адрес для приема SPL токенов (sBTC и kW)
 
 // Состояние формы
 const isChecked = ref('kw')
@@ -163,7 +164,7 @@ async function topupWithSPL() {
     // Отправка SPL токена
     const result = await solanaWalletService.sendSPLTokenTransaction(
       mintAddress,
-      RECIPIENT_ADDRESS,
+      SPL_TOKEN_RECEIVER_ADDRESS,
       amount,
       decimals,
       isChecked.value
@@ -238,7 +239,7 @@ async function topupWithSOL() {
   try {
     // Отправка SOL (используем существующую логику из asicshop)
     const result = await solanaWalletService.sendSolanaTransaction(
-      RECIPIENT_ADDRESS,
+      SOL_RECEIVER_ADDRESS,
       solAmount,
       { type: 'topup', tokenType: isChecked.value, amount: parseFloat(topUpAmount.value) }
     )

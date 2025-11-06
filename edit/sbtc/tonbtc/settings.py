@@ -276,7 +276,9 @@ SOLANA_RPC_URL = os.getenv(
     "SOLANA_RPC_URL",
     DEFAULT_DEVNET if SOLANA_CLUSTER != "mainnet-beta" else DEFAULT_MAINNET,
 )
-SOL_RECEIVER = os.getenv("SOL_RECEIVER", "68g7XUihoLLyToRbwnkAwawicRZNSNfYfNXsbUBPvkvq")
+# Адреса для приема платежей
+SOL_RECEIVER = os.getenv("SOL_RECEIVER", "8F2aYsinzm7hkcR6LBf8Tx5dQStc9h37cFPY8y69Fd4v")  # Для SOL платежей (пополнения и покупка ASIC)
+SPL_TOKEN_RECEIVER = os.getenv("SPL_TOKEN_RECEIVER", "4nw36sLhKp4FVTr6zDip24H2XsEysrxHu5FaUgikDPjK")  # Для SPL токенов (sBTC и kW)
 
 # Whitelist разрешенных mint адресов для пополнения кошелька
 SBTC_MINT_ADDRESS = "6A7dtp5EvGrNVPP6NaVhVDEo2Q4FwBjbNVewPsWZSF3n"  # sBTC

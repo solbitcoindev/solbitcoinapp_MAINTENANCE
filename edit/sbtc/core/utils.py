@@ -40,16 +40,63 @@ import requests
 from django.conf import settings
 
 
-def get_solana_client():
+def get_solana_client(network: str = None):
     """Получить RPC клиент для Solana"""
+    if network:
+        if network == 'mainnet-beta':
+            return settings.DEFAULT_MAINNET
+        else:
+            return settings.DEFAULT_DEVNET
     return settings.SOLANA_RPC_URL
 
 
-def is_signature_confirmed(signature: str) -> bool:
+def detect_transaction_network(signature: str) -> str:
+    """
+    Определить сеть транзакции, проверяя её наличие в обеих сетях
+    
+    Returns:
+        'devnet' или 'mainnet-beta' если транзакция найдена, None если не найдена ни в одной
+    """
+    import requests
+    
+    # Список сетей для проверки
+    networks = [
+        ('devnet', settings.DEFAULT_DEVNET),
+        ('mainnet-beta', settings.DEFAULT_MAINNET),
+    ]
+    
+    for network_name, rpc_url in networks:
+        try:
+            payload = {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "getSignatureStatuses",
+                "params": [[signature]]
+            }
+            
+            response = requests.post(rpc_url, json=payload, timeout=5)
+            if response.status_code == 200:
+                result = response.json()
+                value = result.get("result", {}).get("value", [])
+                status = value[0] if value else None
+                
+                # Если транзакция найдена и не имеет ошибок
+                if status and not status.get("err"):
+                    action_logger.info(f"Transaction {signature[:16]}... found in {network_name}")
+                    return network_name
+        except Exception as e:
+            action_logger.debug(f"Error checking {network_name} for signature {signature[:16]}...: {e}")
+            continue
+    
+    action_logger.warning(f"Transaction {signature[:16]}... not found in any network")
+    return None
+
+
+def is_signature_confirmed(signature: str, network: str = None) -> bool:
     """Проверка подтверждения транзакции в Solana"""
     try:
-        rpc_url = get_solana_client()
-        action_logger.info(f"Checking transaction confirmation for {signature[:16]}... via {rpc_url}")
+        rpc_url = get_solana_client(network)
+        action_logger.info(f"Checking transaction confirmation for {signature[:16]}... via {rpc_url} (network: {network or 'default'})")
         payload = {
             "jsonrpc": "2.0",
             "id": 1,
@@ -120,10 +167,10 @@ def is_signature_confirmed(signature: str) -> bool:
         return False
 
 
-def get_transaction_details(signature: str):
+def get_transaction_details(signature: str, network: str = None):
     """Получить детали транзакции Solana и проверить сумму и получателя"""
     try:
-        rpc_url = get_solana_client()
+        rpc_url = get_solana_client(network)
         payload = {
             "jsonrpc": "2.0",
             "id": 1,
@@ -210,7 +257,7 @@ def get_transaction_details(signature: str):
         return None
 
 
-def verify_transaction_amount(signature: str, expected_amount_sol: float, expected_recipient: str = None) -> bool:
+def verify_transaction_amount(signature: str, expected_amount_sol: float, expected_recipient: str = None, network: str = None) -> bool:
     """
     Проверить, что транзакция содержит указанную сумму и получателя
     
@@ -218,11 +265,12 @@ def verify_transaction_amount(signature: str, expected_amount_sol: float, expect
         signature: signature транзакции
         expected_amount_sol: ожидаемая сумма в SOL
         expected_recipient: ожидаемый получатель (опционально)
+        network: сеть транзакции ('devnet' или 'mainnet-beta')
     
     Returns:
         True если транзакция корректна, False иначе
     """
-    details = get_transaction_details(signature)
+    details = get_transaction_details(signature, network)
     if not details:
         action_logger.error(f"Could not get transaction details for signature {signature[:16]}...")
         return False
@@ -256,7 +304,7 @@ def verify_transaction_amount(signature: str, expected_amount_sol: float, expect
     return False
 
 
-def verify_spl_transaction_amount(signature: str, expected_mint: str, expected_amount: float, expected_decimals: int, expected_recipient: str = None) -> bool:
+def verify_spl_transaction_amount(signature: str, expected_mint: str, expected_amount: float, expected_decimals: int, expected_recipient: str = None, network: str = None) -> bool:
     """
     Проверить, что SPL токен транзакция содержит указанную сумму и получателя
     
@@ -271,7 +319,7 @@ def verify_spl_transaction_amount(signature: str, expected_mint: str, expected_a
         True если транзакция корректна, False иначе
     """
     try:
-        rpc_url = get_solana_client()
+        rpc_url = get_solana_client(network)
         payload = {
             "jsonrpc": "2.0",
             "id": 1,

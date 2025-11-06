@@ -20,7 +20,7 @@ from django.core.cache import cache
 from django.shortcuts import render
 from rest_framework.viewsets import ReadOnlyModelViewSet
 
-from core.utils import add_chart_kw, verify_signature, is_signature_confirmed, get_solana_client, verify_transaction_amount, verify_spl_transaction_amount
+from core.utils import add_chart_kw, verify_signature, is_signature_confirmed, get_solana_client, verify_transaction_amount, verify_spl_transaction_amount, detect_transaction_network
 from tasks.models import Booster
 from tasks.serializers import UserStakingSerializer
 
@@ -55,6 +55,7 @@ from .models import (  # Import the Notification model
     UserAsset,  # МИГРАЦИЯ NFT → SOLANA ASSETS
     WalletTopupExchangeRate,  # Пополнение кошелька
     WalletTopup,  # Пополнение кошелька
+    SolanaNetworkSettings,  # Настройки сети Solana
 )
 from .serializers import (
     GradationConfigSerializer,
@@ -2035,6 +2036,32 @@ class AsicPurchaseSuccessView(APIView):
         asic_name = data["asic_name"]
         asic_price = float(data["asic_price"])
         
+        # Проверка настройки сети Solana
+        network_settings = SolanaNetworkSettings.objects.first()
+        if not network_settings:
+            # Если настройки нет, создаем дефолтную
+            network_settings = SolanaNetworkSettings.objects.create(devnet_enabled=True, mainnet_enabled=False)
+        
+        # Определяем сеть транзакции
+        transaction_network = detect_transaction_network(signature)
+        if not transaction_network:
+            action_logger.error(f"Transaction {signature[:16]}... not found in any network")
+            return Response(
+                {"error": "Transaction not found in any Solana network"},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        # Проверяем, разрешена ли обработка для этой сети
+        if not network_settings.is_network_enabled(transaction_network):
+            action_logger.warning(
+                f"Transaction processing for {transaction_network} is disabled in admin panel. "
+                f"Transaction {signature[:16]}... rejected"
+            )
+            return Response(
+                {"error": f"Transaction processing for {transaction_network} is currently disabled"},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE
+            )
+        
         # Идемпотентность - проверяем, не обработана ли уже эта транзакция
         payment = SolanaPayment.objects.filter(signature=signature).first()
         if payment:
@@ -2046,7 +2073,7 @@ class AsicPurchaseSuccessView(APIView):
             }, status=200)
         
         # Проверка подтверждения транзакции в сети Solana
-        if not is_signature_confirmed(signature):
+        if not is_signature_confirmed(signature, transaction_network):
             return Response(
                 {"error": "Transaction not confirmed or failed"},
                 status=status.HTTP_400_BAD_REQUEST
@@ -2069,7 +2096,7 @@ class AsicPurchaseSuccessView(APIView):
         
         # БЕЗОПАСНОСТЬ: Проверяем сумму транзакции в блокчейне
         expected_recipient = settings.SOL_RECEIVER
-        if not verify_transaction_amount(signature, asic_price, expected_recipient):
+        if not verify_transaction_amount(signature, asic_price, expected_recipient, transaction_network):
             action_logger.error(
                 f"Security: Transaction amount mismatch for user {user_profile.user_id}. "
                 f"Expected: {asic_price} SOL to {expected_recipient}"
@@ -2087,7 +2114,7 @@ class AsicPurchaseSuccessView(APIView):
             asic_index=data.get("asic_index"),
             asic_price=data["asic_price"],
             asic_data=data.get("asic_data"),
-            network=settings.SOLANA_CLUSTER,
+            network=transaction_network,
         )
         
         # Генерируем уникальный хэш для ассета
@@ -2291,6 +2318,32 @@ class WalletTopupSuccessView(APIView):
                 status=status.HTTP_400_BAD_REQUEST
             )
         
+        # Проверка настройки сети Solana
+        network_settings = SolanaNetworkSettings.objects.first()
+        if not network_settings:
+            # Если настройки нет, создаем дефолтную
+            network_settings = SolanaNetworkSettings.objects.create(devnet_enabled=True, mainnet_enabled=False)
+        
+        # Определяем сеть транзакции
+        transaction_network = detect_transaction_network(signature)
+        if not transaction_network:
+            action_logger.error(f"Transaction {signature[:16]}... not found in any network")
+            return Response(
+                {"error": "Transaction not found in any Solana network"},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        # Проверяем, разрешена ли обработка для этой сети
+        if not network_settings.is_network_enabled(transaction_network):
+            action_logger.warning(
+                f"Transaction processing for {transaction_network} is disabled in admin panel. "
+                f"Transaction {signature[:16]}... rejected"
+            )
+            return Response(
+                {"error": f"Transaction processing for {transaction_network} is currently disabled"},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE
+            )
+        
         # Идемпотентность - проверяем, не обработана ли уже эта транзакция
         topup = WalletTopup.objects.filter(signature=signature).first()
         if topup:
@@ -2303,7 +2356,7 @@ class WalletTopupSuccessView(APIView):
             }, status=200)
         
         # Проверка подтверждения транзакции в сети Solana
-        if not is_signature_confirmed(signature):
+        if not is_signature_confirmed(signature, transaction_network):
             action_logger.error(f"Transaction not confirmed: {signature[:16]}...")
             return Response(
                 {"error": "Transaction not confirmed or failed"},
@@ -2311,9 +2364,9 @@ class WalletTopupSuccessView(APIView):
             )
         
         # Проверка транзакции on-chain в зависимости от метода оплаты
-        expected_recipient = settings.SOL_RECEIVER
-        
+        # Для SOL платежей используем SOL_RECEIVER, для SPL токенов - SPL_TOKEN_RECEIVER
         if payment_method == 'sol':
+            expected_recipient = settings.SOL_RECEIVER
             # Проверка SOL платежа
             # БЕЗОПАСНОСТЬ: Получаем sol_amount из транзакции, а не от клиента
             # Сначала проверяем транзакцию, чтобы получить реальный sol_amount
@@ -2325,7 +2378,7 @@ class WalletTopupSuccessView(APIView):
                 )
             
             # Проверяем транзакцию и получаем реальный sol_amount из блокчейна
-            if not verify_transaction_amount(signature, sol_amount_from_client, expected_recipient):
+            if not verify_transaction_amount(signature, sol_amount_from_client, expected_recipient, transaction_network):
                 action_logger.error(
                     f"Security: SOL transaction amount mismatch for user {user_profile.user_id}. "
                     f"Expected: {sol_amount_from_client} SOL to {expected_recipient}"
@@ -2401,6 +2454,9 @@ class WalletTopupSuccessView(APIView):
                     status=status.HTTP_400_BAD_REQUEST
                 )
             
+            # Для SPL токенов используем отдельный адрес
+            expected_recipient = settings.SPL_TOKEN_RECEIVER
+            
             # Проверка SPL токена
             # Получаем decimals из настроек или используем дефолтные
             # Для sBTC и kW используем 9 decimals (стандарт)
@@ -2408,7 +2464,7 @@ class WalletTopupSuccessView(APIView):
             # Для SPL токенов expected_recipient - это основной адрес, но проверка ищет ATA
             # Пока передаем None для expected_recipient, так как проверка ATA сложнее
             # В будущем можно добавить вычисление ATA
-            if not verify_spl_transaction_amount(signature, mint_address, amount, decimals, None):
+            if not verify_spl_transaction_amount(signature, mint_address, amount, decimals, None, transaction_network):
                 action_logger.error(
                     f"Security: SPL transaction amount mismatch for user {user_profile.user_id}. "
                     f"Expected: {amount} tokens (mint: {mint_address}) to {expected_recipient}"
@@ -2452,7 +2508,7 @@ class WalletTopupSuccessView(APIView):
             mint_address=request.data.get("mint_address"),
             sol_amount=request.data.get("sol_amount"),
             exchange_rate=request.data.get("exchange_rate"),
-            network=settings.SOLANA_CLUSTER,
+            network=transaction_network,
         )
         
         # Начисляем токены на внутренний кошелек пользователя

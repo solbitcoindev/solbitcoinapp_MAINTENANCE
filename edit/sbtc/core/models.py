@@ -1993,3 +1993,50 @@ class WalletTopup(models.Model):
 
     def __str__(self):
         return f"Topup {self.signature[:8]}... by {self.user.username} - {self.amount} {self.token_type}"
+
+
+class SolanaNetworkSettings(models.Model):
+    """Настройки сети Solana для обработки транзакций"""
+    
+    devnet_enabled = models.BooleanField(
+        default=True,
+        verbose_name="Enable Devnet Processing",
+        help_text="Включить обработку транзакций из Devnet"
+    )
+    mainnet_enabled = models.BooleanField(
+        default=False,
+        verbose_name="Enable Mainnet Processing",
+        help_text="Включить обработку транзакций из Mainnet"
+    )
+    updated_at = models.DateTimeField(auto_now=True, verbose_name="Updated At")
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="Created At")
+
+    class Meta:
+        verbose_name = "Solana Network Settings"
+        verbose_name_plural = "Solana Network Settings"
+
+    def save(self, *args, **kwargs):
+        # Singleton pattern - всегда сохраняем с id=1
+        self.pk = 1
+        super().save(*args, **kwargs)
+    
+    def delete(self, *args, **kwargs):
+        # Не разрешаем удаление
+        pass
+
+    def is_network_enabled(self, network: str) -> bool:
+        """Проверить, включена ли обработка для указанной сети"""
+        if network == 'devnet':
+            return self.devnet_enabled
+        elif network == 'mainnet-beta':
+            return self.mainnet_enabled
+        return False
+
+    def __str__(self):
+        networks = []
+        if self.devnet_enabled:
+            networks.append("Devnet")
+        if self.mainnet_enabled:
+            networks.append("Mainnet")
+        status = ", ".join(networks) if networks else "All disabled"
+        return f"Solana Networks: {status}"

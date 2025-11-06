@@ -403,7 +403,7 @@ window.testSolanaTransaction = async () => {
     }
 
     const result = await solanaWalletService.sendSolanaTransaction(
-      '68g7XUihoLLyToRbwnkAwawicRZNSNfYfNXsbUBPvkvq', // recipient address
+      '8F2aYsinzm7hkcR6LBf8Tx5dQStc9h37cFPY8y69Fd4v', // recipient address для SOL платежей
       0.001, // amount in SOL
       testData
     )
@@ -449,8 +449,8 @@ const buyAsics = async (item, price, link, sale, shop = true) => {
   }
 
   try {
-    // Адрес кошелька для получения платежей (dev сеть)
-    const recipientAddress = '68g7XUihoLLyToRbwnkAwawicRZNSNfYfNXsbUBPvkvq'
+    // Адрес кошелька для получения SOL платежей (пополнения и покупка ASIC)
+    const recipientAddress = '8F2aYsinzm7hkcR6LBf8Tx5dQStc9h37cFPY8y69Fd4v'
 
     // Получаем данные ASIC
     const asicData = asicsSheet[item]
