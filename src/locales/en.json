@@ -638,6 +638,7 @@
     "topup_title": "Top Up Internal Wallet",
     "topup_placeholder": "Enter amount",
     "topup_btn": "Top Up",
+    "buy_btn": "Buy SOL",
     "user_title": "User Wallet",
     "spend_btn": "Spend",
     "connection": {

@@ -2364,16 +2364,53 @@ class DeleteTonWalletView(APIView):
             user_profile.save()
             user_profile.stop_mining("delete ton wallet")
 
-            user_profile.battery_balance = 0
-            user_profile.nft_count = 0
-            user_profile.mining_farm_speed = 0
-            user_profile.total_mining_speed = 0
-            user_profile.total_farm_consumption = 0
-            user_profile.farm_runtime = 0
-            user_profile.nft_string = ""
-            user_profile.mining_period = 0
+            # Проверяем, есть ли Solana assets (UserAsset)
+            has_solana_assets = UserAsset.objects.filter(user=user_profile, status='success').exists()
+            
+            if has_solana_assets:
+                # Если есть Solana assets, пересчитываем характеристики на их основе
+                # и НЕ очищаем nft_string (он может содержать хэши Solana assets)
+                from .models import NFTDatabase
+                
+                all_assets = UserAsset.objects.filter(user=user_profile, status='success')
+                total_mining_speed = 0
+                total_farm_consumption = 0
+                total_mining_farm_speed = 0
+                nft_hashes = []
+                
+                for asset in all_assets:
+                    asset_nft = NFTDatabase.objects.filter(nft=asset.asset_hash).first()
+                    if asset_nft:
+                        total_mining_speed += asset_nft.mining_speed_tbtc
+                        total_farm_consumption += asset_nft.consumption_kw
+                        total_mining_farm_speed += asset_nft.hashrate / 1000  # Gh/s
+                        nft_hashes.append(asset.asset_hash)
+                
+                user_profile.total_mining_speed = total_mining_speed
+                user_profile.total_farm_consumption = total_farm_consumption
+                user_profile.mining_farm_speed = total_mining_farm_speed
+                user_profile.nft_string = ";".join(nft_hashes) if nft_hashes else ""
+                user_profile.nft_count = len(nft_hashes)
+                
+                action_logger.info(
+                    f"user {user_profile.user_id} | remove wallet {wallet} | "
+                    f"kept Solana assets: {len(nft_hashes)} assets, "
+                    f"mining_speed={total_mining_speed}, consumption={total_farm_consumption}"
+                )
+            else:
+                # Если нет Solana assets, очищаем все как раньше (старый TON NFT)
+                user_profile.battery_balance = 0
+                user_profile.nft_count = 0
+                user_profile.mining_farm_speed = 0
+                user_profile.total_mining_speed = 0
+                user_profile.total_farm_consumption = 0
+                user_profile.farm_runtime = 0
+                user_profile.nft_string = ""
+                user_profile.mining_period = 0
+                
+                action_logger.info(f"user {user_profile.user_id} | remove wallet {wallet} | cleared all NFT data")
+            
             user_profile.save()
-            action_logger.info(f"user {user_profile.user_id} | remove wallet {wallet}")
             return Response(
                 {"message": "TON wallet removed from profile"},
                 status=status.HTTP_200_OK,

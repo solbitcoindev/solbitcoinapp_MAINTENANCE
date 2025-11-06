@@ -1,7 +1,7 @@
 <script setup>
 import { useAppStore } from '@/stores/app'
 // TON SDK удалён
-import { onMounted, onUnmounted, ref, watch, nextTick } from 'vue'
+import { onMounted, onUnmounted, ref, watch, nextTick, computed } from 'vue'
 import { host } from '../../axios.config'
 // import { Address, beginCell, toNano } from '@ton/core'
 // Telegram and TON SDK removed
@@ -21,6 +21,16 @@ let controller = null
 
 const isChecked = ref('kw')
 const topUpAmount = ref(null)
+
+// Расчет количества SOL для покупки (будет получаться из админки)
+const calculatedSolAmount = ref(0.0031) // Временное значение, будет заменено на расчет из админки
+
+// Computed для отображения количества SOL в кнопке
+const buySolText = computed(() => {
+  // TODO: Здесь будет расчет на основе topUpAmount и курса из админки
+  // Пока возвращаем статическое значение
+  return `Buy ${calculatedSolAmount.value} SOL`
+})
 
 const modalStatus = ref('')
 const modalTitle = ref('')
@@ -208,7 +218,10 @@ onUnmounted(() => {
       <div class="topup-form">
         <input v-model="topUpAmount" type="text" inputmode="decimal" :placeholder="t('wallet.topup_placeholder')"
           id="topup-amount" @focus="handleTopUpFocus" />
+      </div>
+      <div class="topup-buttons">
         <button class="topup-btn" @click="topup(isChecked)">{{ t('wallet.topup_btn') }}</button>
+        <button class="buy-btn" @click="topup(isChecked)">{{ buySolText }}</button>
       </div>
     </div>
     <div class="user-wallet">
@@ -397,11 +410,10 @@ onUnmounted(() => {
     display: flex;
     width: 100%;
     justify-content: center;
-    gap: 0.5rem;
     font-family: 'Inter' !important;
 
     input {
-      width: 95%;
+      width: 100%;
       background: #15140850;
       color: #fff;
       border-radius: 5px;
@@ -424,20 +436,64 @@ onUnmounted(() => {
         font-weight: 400;
       }
     }
+  }
 
-    button {
+  .topup-buttons {
+    display: flex;
+    width: 100%;
+    gap: 0.5rem;
+    font-family: 'Inter' !important;
+
+    .topup-btn,
+    .buy-btn {
+      flex: 1;
       font-size: 16px;
       font-weight: 600;
       height: 40px;
-      padding: 0 15px;
+      padding: 0;
       border-radius: 5px;
       text-wrap: nowrap;
+      min-width: 0;
+    }
+
+    .topup-btn {
       background: radial-gradient(ellipse 100% 30% at bottom center, #ffffff70, transparent),
         linear-gradient(to bottom, #fcd909, #fea400);
+      color: #212121;
 
       &:active {
         background: radial-gradient(ellipse 100% 30% at bottom center, #ffffff70, transparent),
           linear-gradient(to bottom, #fcd90990, #fea40090);
+      }
+    }
+
+    .buy-btn {
+      color: #fff;
+      background: linear-gradient(270deg, rgba(231, 87, 236, 1) 0%, rgba(152, 81, 236, 1) 50%, rgba(94, 124, 234, 1) 100%);
+      border: none;
+      position: relative;
+      isolation: isolate;
+
+      &::after {
+        content: '';
+        position: absolute;
+        inset: -1px;
+        border-radius: 5px;
+        background: linear-gradient(270deg, rgba(188, 9, 195, 1) 0%, rgba(18, 60, 210, 1) 100%);
+        z-index: -1;
+        mask: 
+          linear-gradient(#fff 0 0) content-box, 
+          linear-gradient(#fff 0 0);
+        mask-composite: exclude;
+        -webkit-mask: 
+          linear-gradient(#fff 0 0) content-box, 
+          linear-gradient(#fff 0 0);
+        -webkit-mask-composite: destination-out;
+        padding: 1px;
+      }
+
+      &:active {
+        opacity: 0.9;
       }
     }
   }
