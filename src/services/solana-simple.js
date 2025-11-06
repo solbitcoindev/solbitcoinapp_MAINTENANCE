@@ -348,7 +348,9 @@ export class SolanaWalletService {
         localStorage.setItem('phantom_encryption_keypair', JSON.stringify(keypairData))
 
         // Save dapp encryption public key for future signTransaction calls
+        // Сохраняем в оба хранилища для iOS Safari
         localStorage.setItem('dapp_encryption_public_key', dappEncryptionKey)
+        sessionStorage.setItem('dapp_encryption_public_key', dappEncryptionKey)
 
         console.log('🔑 Storing keypair in both storages:', {
           publicKeyLength: keypairData.publicKey.length,
@@ -651,9 +653,17 @@ export class SolanaWalletService {
                   localStorage.setItem('solana_wallet_public_key', this.publicKey)
                   localStorage.setItem('solana_wallet_type', 'Phantom')
                   // Save Phantom encryption public key for future transactions
+                  // Сохраняем в оба хранилища для iOS Safari
                   localStorage.setItem('phantom_encryption_public_key', phantomEncryptionKey)
+                  sessionStorage.setItem('phantom_encryption_public_key', phantomEncryptionKey)
                   if (decryptedData.session) {
+                    // Сохраняем session в оба хранилища для iOS Safari (может очищать localStorage)
                     localStorage.setItem('solana_wallet_session', decryptedData.session)
+                    sessionStorage.setItem('solana_wallet_session', decryptedData.session)
+                    // Также сохраняем под ключом phantom_session для совместимости
+                    localStorage.setItem('phantom_session', decryptedData.session)
+                    sessionStorage.setItem('phantom_session', decryptedData.session)
+                    console.log('✅ Session saved to both localStorage and sessionStorage')
                   }
 
                   // Clean up URL parameters and sessionStorage
@@ -800,8 +810,10 @@ export class SolanaWalletService {
       const phantomEncryptionKey = urlParams.get('phantom_encryption_public_key')
       if (phantomEncryptionKey) {
         // Save Phantom encryption public key for future transactions
+        // Сохраняем в оба хранилища для iOS Safari
         localStorage.setItem('phantom_encryption_public_key', phantomEncryptionKey)
-        console.log('✅ Saved Phantom encryption public key from callback URL')
+        sessionStorage.setItem('phantom_encryption_public_key', phantomEncryptionKey)
+        console.log('✅ Saved Phantom encryption public key from callback URL (both storages)')
       }
 
       // Update wallet state temporarily for verification
@@ -820,7 +832,13 @@ export class SolanaWalletService {
           localStorage.setItem('solana_wallet_public_key', this.publicKey)
           localStorage.setItem('solana_wallet_type', 'Phantom')
           if (session) {
+            // Сохраняем session в оба хранилища для iOS Safari (может очищать localStorage)
             localStorage.setItem('solana_wallet_session', session)
+            sessionStorage.setItem('solana_wallet_session', session)
+            // Также сохраняем под ключом phantom_session для совместимости
+            localStorage.setItem('phantom_session', session)
+            sessionStorage.setItem('phantom_session', session)
+            console.log('✅ Session saved to both localStorage and sessionStorage (unencrypted callback)')
           }
           // phantom_encryption_public_key already saved above if it exists
 
@@ -1581,7 +1599,9 @@ export class SolanaWalletService {
         localStorage.setItem('phantom_encryption_keypair', JSON.stringify(keypairData))
 
         // Save dapp encryption public key for future signTransaction calls
+        // Сохраняем в оба хранилища для iOS Safari
         localStorage.setItem('dapp_encryption_public_key', dappEncryptionKey)
+        sessionStorage.setItem('dapp_encryption_public_key', dappEncryptionKey)
       }
 
       // Try to open the deeplink
@@ -1662,7 +1682,9 @@ export class SolanaWalletService {
               this.isConnected = true
 
               // Save Phantom encryption public key for future transactions
+              // Сохраняем в оба хранилища для iOS Safari
               localStorage.setItem('phantom_encryption_public_key', phantomEncryptionKey)
+              sessionStorage.setItem('phantom_encryption_public_key', phantomEncryptionKey)
 
               console.log('✅ Mobile wallet connected via encrypted callback:', this.publicKey)
 
@@ -1691,8 +1713,10 @@ export class SolanaWalletService {
       const phantomEncryptionKey = urlParams.get('phantom_encryption_public_key')
       if (phantomEncryptionKey) {
         // Save Phantom encryption public key for future transactions
+        // Сохраняем в оба хранилища для iOS Safari
         localStorage.setItem('phantom_encryption_public_key', phantomEncryptionKey)
-        console.log('✅ Saved Phantom encryption public key from callback URL')
+        sessionStorage.setItem('phantom_encryption_public_key', phantomEncryptionKey)
+        console.log('✅ Saved Phantom encryption public key from callback URL (both storages)')
       }
 
       this.publicKey = publicKey
@@ -2343,27 +2367,46 @@ export class SolanaWalletService {
       console.log('📱 Sending Solana transaction via mobile Phantom...')
 
       // Always restore encryption keypair from storage to ensure it matches connect session
+      // iOS Safari может очищать localStorage, поэтому проверяем оба хранилища
       {
         const storedKeypair = sessionStorage.getItem('phantom_encryption_keypair') ||
                              localStorage.getItem('phantom_encryption_keypair')
         if (storedKeypair) {
-          const keypairData = JSON.parse(storedKeypair)
-          this.encryptionKeyPair = {
-            publicKey: new Uint8Array(keypairData.publicKey),
-            secretKey: new Uint8Array(keypairData.secretKey)
+          try {
+            const keypairData = JSON.parse(storedKeypair)
+            this.encryptionKeyPair = {
+              publicKey: new Uint8Array(keypairData.publicKey),
+              secretKey: new Uint8Array(keypairData.secretKey)
+            }
+            console.log('✅ Encryption keypair restored from storage:', {
+              publicKeyLength: this.encryptionKeyPair.publicKey.length,
+              secretKeyLength: this.encryptionKeyPair.secretKey.length,
+              source: sessionStorage.getItem('phantom_encryption_keypair') ? 'sessionStorage' : 'localStorage'
+            })
+          } catch (error) {
+            console.error('❌ Failed to parse encryption keypair from storage:', error)
+            throw new Error('Failed to restore encryption keypair. Please reconnect your wallet.')
           }
         } else if (!this.encryptionKeyPair) {
-          throw new Error('No encryption keypair available for mobile transaction')
+          console.error('❌ No encryption keypair found in storage')
+          console.error('Available localStorage keys:', Object.keys(localStorage).filter(k => k.includes('phantom') || k.includes('solana')))
+          console.error('Available sessionStorage keys:', Object.keys(sessionStorage).filter(k => k.includes('phantom') || k.includes('solana')))
+          throw new Error('No encryption keypair available for mobile transaction. Please reconnect your wallet.')
+        } else {
+          console.log('✅ Using existing encryption keypair from memory')
         }
       }
 
       // Get dapp encryption public key from storage (our key used for connect)
-      let dappEncryptionPublicKey = localStorage.getItem('dapp_encryption_public_key')
+      // iOS Safari может очищать localStorage, поэтому проверяем оба хранилища
+      let dappEncryptionPublicKey = localStorage.getItem('dapp_encryption_public_key') ||
+                                   sessionStorage.getItem('dapp_encryption_public_key')
 
       // If not found, try to recover from stored keypair
       if (!dappEncryptionPublicKey) {
         console.warn('⚠️ dapp_encryption_public_key not found, trying to recover from keypair...')
-        const storedKeypair = localStorage.getItem('phantom_encryption_keypair')
+        const storedKeypair = sessionStorage.getItem('phantom_encryption_keypair') ||
+                             localStorage.getItem('phantom_encryption_keypair')
         if (storedKeypair) {
           try {
             const keypairData = JSON.parse(storedKeypair)
@@ -2372,12 +2415,19 @@ export class SolanaWalletService {
               secretKey: new Uint8Array(keypairData.secretKey)
             }
             dappEncryptionPublicKey = bs58.encode(keypair.publicKey)
+            // Сохраняем в оба хранилища для надежности
             localStorage.setItem('dapp_encryption_public_key', dappEncryptionPublicKey)
+            sessionStorage.setItem('dapp_encryption_public_key', dappEncryptionPublicKey)
             console.log('✅ Recovered dapp_encryption_public_key from keypair')
           } catch (error) {
             console.error('❌ Failed to recover dapp key from keypair:', error)
           }
         }
+      } else {
+        console.log('✅ dapp_encryption_public_key found:', {
+          keyPreview: dappEncryptionPublicKey.substring(0, 20) + '...',
+          source: localStorage.getItem('dapp_encryption_public_key') ? 'localStorage' : 'sessionStorage'
+        })
       }
 
       if (!dappEncryptionPublicKey) {
@@ -2398,12 +2448,20 @@ export class SolanaWalletService {
 
       // We need Phantom's encryption public key for creating shared secret
       // It should have been saved during connection callback
-      const phantomEncryptionPublicKey = localStorage.getItem('phantom_encryption_public_key')
+      // iOS Safari может очищать localStorage, поэтому проверяем оба хранилища
+      const phantomEncryptionPublicKey = localStorage.getItem('phantom_encryption_public_key') ||
+                                        sessionStorage.getItem('phantom_encryption_public_key')
 
       if (!phantomEncryptionPublicKey) {
-        console.error('❌ phantom_encryption_public_key not found in localStorage')
+        console.error('❌ phantom_encryption_public_key not found in any storage')
         console.log('Available localStorage keys:', Object.keys(localStorage).filter(k => k.includes('phantom') || k.includes('solana')))
+        console.log('Available sessionStorage keys:', Object.keys(sessionStorage).filter(k => k.includes('phantom') || k.includes('solana')))
         throw new Error('Phantom encryption key not found. Please disconnect and reconnect your wallet. The connection may not have been properly established with encryption.')
+      } else {
+        console.log('✅ phantom_encryption_public_key found:', {
+          keyPreview: phantomEncryptionPublicKey.substring(0, 20) + '...',
+          source: localStorage.getItem('phantom_encryption_public_key') ? 'localStorage' : 'sessionStorage'
+        })
       }
 
       // Create shared secret from Phantom's public key
@@ -2422,13 +2480,38 @@ export class SolanaWalletService {
 
       // Get recent blockhash on selected cluster (with robust fallback endpoints)
       const cluster = this.getCluster()
+      console.log('📱 Getting blockhash for cluster:', cluster)
+      
+      // Используем getLatestBlockhash вместо getRecentBlockhash (deprecated)
       const { blockhashResult, endpoint: rpcUrl } = await this.getReliableConnection(cluster)
-      const { blockhash } = blockhashResult
+      const { blockhash, lastValidBlockHeight } = blockhashResult
+      
+      console.log('📱 Blockhash obtained:', {
+        blockhash: blockhash?.substring(0, 20) + '...',
+        lastValidBlockHeight,
+        rpcUrl
+      })
+      
+      if (!blockhash) {
+        throw new Error('Failed to get blockhash. Please check your network connection.')
+      }
 
       // Create transaction
-      const transaction = new solanaWeb3.Transaction({
-        recentBlockhash: blockhash,
-        feePayer: new solanaWeb3.PublicKey(this.publicKey)
+      // Используем новый формат с lastValidBlockHeight вместо deprecated recentBlockhash
+      const transaction = new solanaWeb3.Transaction()
+      transaction.feePayer = new solanaWeb3.PublicKey(this.publicKey)
+      transaction.recentBlockhash = blockhash
+      
+      // Устанавливаем lastValidBlockHeight для валидности транзакции
+      if (lastValidBlockHeight) {
+        // Transaction не имеет прямого поля lastValidBlockHeight, но оно используется при подтверждении
+        // Для мобильной подписи достаточно blockhash
+      }
+      
+      console.log('📱 Transaction created:', {
+        feePayer: this.publicKey,
+        blockhash: blockhash?.substring(0, 20) + '...',
+        hasLastValidBlockHeight: !!lastValidBlockHeight
       })
 
       // Add transfer instruction
@@ -2479,15 +2562,47 @@ export class SolanaWalletService {
       const signingCallbackUrl = `${window.location.origin}${window.location.pathname}?phantom_sign_callback=true`
 
       // Get session token from storage (support both keys from different connect flows)
-      const session = localStorage.getItem('solana_wallet_session') || localStorage.getItem('phantom_session') || ''
+      // iOS Safari может очищать localStorage при переходе между приложениями, поэтому проверяем sessionStorage тоже
+      const session = localStorage.getItem('solana_wallet_session') || 
+                     localStorage.getItem('phantom_session') || 
+                     sessionStorage.getItem('solana_wallet_session') ||
+                     sessionStorage.getItem('phantom_session') ||
+                     ''
+
+      console.log('📱 Session token check:', {
+        hasLocalStorageSession: !!localStorage.getItem('solana_wallet_session'),
+        hasLocalStoragePhantomSession: !!localStorage.getItem('phantom_session'),
+        hasSessionStorageSession: !!sessionStorage.getItem('solana_wallet_session'),
+        hasSessionStoragePhantomSession: !!sessionStorage.getItem('phantom_session'),
+        sessionLength: session ? session.length : 0,
+        sessionPreview: session ? session.substring(0, 20) + '...' : 'none'
+      })
 
       // Create encrypted payload according to Phantom documentation
       // Per docs, session is required for signTransaction
       if (!session) {
-        throw new Error('Wallet session not found. Please reconnect Phantom on mobile (Connect flow must provide session).')
+        console.error('❌ No session token found in any storage')
+        console.error('Available localStorage keys:', Object.keys(localStorage).filter(k => k.includes('phantom') || k.includes('solana')))
+        console.error('Available sessionStorage keys:', Object.keys(sessionStorage).filter(k => k.includes('phantom') || k.includes('solana')))
+        throw new Error('Wallet session not found. Please disconnect and reconnect your wallet to establish a new session.')
+      }
+
+      // Проверяем валидность транзакции перед шифрованием
+      if (!transactionBase58 || transactionBase58.length < 100) {
+        console.error('❌ Invalid transaction data:', {
+          transactionBase58Length: transactionBase58?.length,
+          transactionBase58Preview: transactionBase58?.substring(0, 50)
+        })
+        throw new Error('Invalid transaction data. Please try again.')
       }
 
       const payload = { transaction: transactionBase58, session }
+      
+      console.log('📱 Payload before encryption:', {
+        transactionLength: transactionBase58.length,
+        sessionLength: session.length,
+        payloadKeys: Object.keys(payload)
+      })
 
       // Encrypt payload using shared secret
       // If shared secret doesn't exist yet, create it from stored Phantom public key
@@ -2507,10 +2622,38 @@ export class SolanaWalletService {
       const nonce = nacl.randomBytes(24)
       const payloadJson = JSON.stringify(payload)
       const payloadBytes = new TextEncoder().encode(payloadJson)
+      
+      console.log('📱 Encryption details:', {
+        payloadJsonLength: payloadJson.length,
+        payloadBytesLength: payloadBytes.length,
+        nonceLength: nonce.length,
+        sharedSecretLength: sharedSecret?.length,
+        hasSharedSecret: !!sharedSecret
+      })
+      
+      if (!sharedSecret || sharedSecret.length !== 32) {
+        console.error('❌ Invalid shared secret:', {
+          hasSharedSecret: !!sharedSecret,
+          sharedSecretLength: sharedSecret?.length
+        })
+        throw new Error('Invalid shared secret. Please reconnect your wallet.')
+      }
+      
       const encryptedPayload = nacl.box.after(payloadBytes, nonce, sharedSecret)
+
+      if (!encryptedPayload || encryptedPayload.length === 0) {
+        console.error('❌ Encryption failed - empty encrypted payload')
+        throw new Error('Failed to encrypt transaction payload. Please reconnect your wallet.')
+      }
 
       const encryptedPayloadBase58 = bs58.encode(encryptedPayload)
       const nonceBase58 = bs58.encode(nonce)
+      
+      console.log('📱 Encryption successful:', {
+        encryptedPayloadLength: encryptedPayload.length,
+        encryptedPayloadBase58Length: encryptedPayloadBase58.length,
+        nonceBase58Length: nonceBase58.length
+      })
 
       // Create signing deep link according to Phantom documentation
       // Per docs, required params: dapp_encryption_public_key, nonce, redirect_link, payload
@@ -2527,9 +2670,29 @@ export class SolanaWalletService {
       // Use signTransaction per official docs (signAndSendTransaction is deprecated and may be rejected)
       const signingDeepLink = `https://phantom.app/ul/v1/signTransaction?${signingParams.toString()}`
 
-      console.log('📱 Mobile signing deep link created:', signingDeepLink)
+      console.log('📱 Mobile signing deep link created')
       console.log('📱 Cluster for signing:', cluster)
-      console.log('📱 Signing params:', Object.fromEntries(signingParams.entries()))
+      console.log('📱 Signing params:', {
+        dapp_encryption_public_key: dappEncryptionKey?.substring(0, 20) + '...',
+        nonce: nonceBase58?.substring(0, 20) + '...',
+        redirect_link: signingCallbackUrl,
+        payload: encryptedPayloadBase58?.substring(0, 50) + '...',
+        cluster: cluster,
+        payloadLength: encryptedPayloadBase58?.length,
+        nonceLength: nonceBase58?.length
+      })
+      console.log('📱 Full deep link (first 200 chars):', signingDeepLink.substring(0, 200) + '...')
+      
+      // Проверяем, что все обязательные параметры присутствуют
+      if (!dappEncryptionKey || !nonceBase58 || !encryptedPayloadBase58 || !cluster) {
+        console.error('❌ Missing required parameters for signing deep link:', {
+          hasDappKey: !!dappEncryptionKey,
+          hasNonce: !!nonceBase58,
+          hasPayload: !!encryptedPayloadBase58,
+          hasCluster: !!cluster
+        })
+        throw new Error('Missing required parameters for transaction signing')
+      }
 
       // Store signing context for callback handling
       const signingContext = {
