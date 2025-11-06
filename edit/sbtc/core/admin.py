@@ -18,6 +18,7 @@ from .models import (
     AsicsCoefs,
     AutoWithdrawalRequest,
     BoosterRefund,
+    EmailSubscription,
     EngineerConfig,
     GenPowerStationConfig,
     GlobalSpendStats,
@@ -1042,3 +1043,20 @@ class UserAssetAdmin(admin.ModelAdmin):
         
         self.message_user(request, f"Пересчитаны характеристики для {len(users_updated)} пользователей")
     recalculate_user_stats.short_description = "Пересчитать характеристики пользователей"
+
+
+@admin.register(EmailSubscription)
+class EmailSubscriptionAdmin(admin.ModelAdmin):
+    list_display = ("email", "created_at")
+    list_filter = ("created_at",)
+    search_fields = ("email",)
+    readonly_fields = ("created_at",)
+    ordering = ("-created_at",)
+    date_hierarchy = "created_at"
+    
+    def has_add_permission(self, request):
+        # Разрешаем добавление через API
+        return True
+    
+    def has_delete_permission(self, request, obj=None):
+        return True

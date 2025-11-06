@@ -1938,3 +1938,17 @@ class UserAsset(models.Model):
         user.mining_farm_speed = total_mining_farm_speed
         user.save(update_fields=['nft_string', 'total_mining_speed', 'total_farm_consumption', 'mining_farm_speed'])
         logging.info(f"Recalculated user {user.user_id} stats after delete: mining_speed={total_mining_speed}, consumption={total_farm_consumption}")
+
+
+class EmailSubscription(models.Model):
+    """Модель для хранения email подписок на рассылку"""
+    email = models.EmailField(unique=True, null=False, blank=False, verbose_name="Email")
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="Created At")
+
+    class Meta:
+        verbose_name = "Email Subscription"
+        verbose_name_plural = "Email Subscriptions"
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return self.email

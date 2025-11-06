@@ -27,6 +27,7 @@ from tasks.serializers import UserStakingSerializer
 from .models import (  # Import the Notification model
     AutoWithdrawalRequest,
     ChartData,
+    EmailSubscription,  # Email subscriptions model
     EngineerConfig,
     GlobalSpendStats,
     HashrateInfo,
@@ -5246,3 +5247,109 @@ class RefreshTokenView(APIView):
             return Response({"access": str(new_access)}, status=status.HTTP_200_OK)
         except Exception:
             return Response({"error": "Invalid or expired refresh token"}, status=status.HTTP_401_UNAUTHORIZED)
+
+
+# Разрешённые домены для email подписок
+ALLOWED_EMAIL_DOMAINS = {
+    "gmail.com", "yahoo.com", "yahoo.co.uk", "outlook.com",
+    "hotmail.com", "live.com", "msn.com", "icloud.com",
+    "me.com", "gmx.com", "proton.me", "protonmail.com",
+    "yandex.ru", "ya.ru", "mail.ru", "bk.ru", "inbox.ru",
+    "list.ru", "rambler.ru",
+}
+
+
+def _levenshtein_distance(a: str, b: str) -> int:
+    """Вычисляет расстояние Левенштейна между двумя строками"""
+    if a == b:
+        return 0
+    if not a:
+        return len(b)
+    if not b:
+        return len(a)
+    prev_row = list(range(len(b) + 1))
+    for i, ca in enumerate(a, start=1):
+        curr_row = [i]
+        for j, cb in enumerate(b, start=1):
+            insert_cost = curr_row[j - 1] + 1
+            delete_cost = prev_row[j] + 1
+            replace_cost = prev_row[j - 1] + (0 if ca == cb else 1)
+            curr_row.append(min(insert_cost, delete_cost, replace_cost))
+        prev_row = curr_row
+    return prev_row[-1]
+
+
+class SubscribeEmailView(APIView):
+    """View для подписки на email рассылку"""
+    
+    class SubscribeSerializer(serializers.Serializer):
+        email = serializers.EmailField()
+    
+    @swagger_auto_schema(
+        request_body=SubscribeSerializer,
+        responses={
+            200: openapi.Response(
+                description="Email saved successfully",
+                schema=openapi.Schema(
+                    type=openapi.TYPE_OBJECT,
+                    properties={
+                        "message": openapi.Schema(type=openapi.TYPE_STRING),
+                    }
+                )
+            ),
+            400: "Invalid email or validation error",
+            409: "Email already subscribed",
+        },
+        tags=["subscriptions"],
+    )
+    def post(self, request):
+        data = request.data
+        if not data or "email" not in data:
+            return Response({"error": "No data provided"}, status=status.HTTP_400_BAD_REQUEST)
+        
+        email = data.get("email", "").strip().lower()
+        if not email or '@' not in email:
+            return Response({"error": "Invalid email"}, status=status.HTTP_400_BAD_REQUEST)
+        
+        # Запрет кириллицы
+        try:
+            email.encode('ascii')
+        except UnicodeEncodeError:
+            return Response({"error": "Invalid email: Cyrillic characters are not allowed"}, 
+                          status=status.HTTP_400_BAD_REQUEST)
+        
+        # Парсинг email
+        try:
+            local_part, domain_part = email.rsplit('@', 1)
+        except ValueError:
+            return Response({"error": "Invalid email"}, status=status.HTTP_400_BAD_REQUEST)
+        
+        domain_part_lower = domain_part.lower()
+        
+        # Проверка домена
+        if '.' not in domain_part_lower or domain_part_lower.startswith('.') or domain_part_lower.endswith('.'):
+            return Response({"error": "Invalid email domain"}, status=status.HTTP_400_BAD_REQUEST)
+        if '..' in domain_part_lower:
+            return Response({"error": "Invalid email domain"}, status=status.HTTP_400_BAD_REQUEST)
+        
+        # Проверка разрешенных доменов
+        if domain_part_lower not in ALLOWED_EMAIL_DOMAINS:
+            closest_domain = min(ALLOWED_EMAIL_DOMAINS, key=lambda d: _levenshtein_distance(domain_part_lower, d))
+            dist = _levenshtein_distance(domain_part_lower, closest_domain)
+            if dist <= 2:
+                suggested_email = f"{local_part}@{closest_domain}"
+                return Response({
+                    "error": "Invalid email domain. Possible typo detected",
+                    "suggestion": suggested_email
+                }, status=status.HTTP_400_BAD_REQUEST)
+            return Response({"error": "Unsupported email domain"}, status=status.HTTP_400_BAD_REQUEST)
+        
+        # Сохранение в БД
+        try:
+            subscription, created = EmailSubscription.objects.get_or_create(email=email)
+            if not created:
+                return Response({"error": "Email already subscribed"}, status=status.HTTP_409_CONFLICT)
+            
+            return Response({"message": "Email saved successfully"}, status=status.HTTP_200_OK)
+        except Exception as e:
+            return Response({"error": str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)

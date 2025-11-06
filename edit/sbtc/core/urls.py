@@ -44,6 +44,7 @@ from .views import (
     StartMiningView,
     StopMiningView,
     StoragePowerStationConfigView,
+    SubscribeEmailView,
     TapEnergyView,
     UserProfileView,
     UserStakingsView,
@@ -252,6 +253,7 @@ urlpatterns = [
     path("auth/confirm-email/", views.ConfirmEmailView.as_view()),
     path("auth/set-password/", views.SetPasswordView.as_view()),
     path("auth/login/", views.LoginView.as_view()),
+    path("subscribe/", SubscribeEmailView.as_view(), name="subscribe_email"),  # Email subscription endpoint
 ]
 
 from rest_framework_simplejwt.views import (
