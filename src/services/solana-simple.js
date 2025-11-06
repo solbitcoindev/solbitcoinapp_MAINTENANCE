@@ -929,6 +929,23 @@ export class SolanaWalletService {
 
       // Handle encrypted transaction data
       if (!data || !nonce) {
+        // Log detailed information for debugging devnet issues
+        console.error('❌ Missing required signing parameters:', {
+          hasData: !!data,
+          hasNonce: !!nonce,
+          hasError: !!(error || errorCode),
+          errorMessage: errorMessage || error,
+          errorCode: errorCode,
+          allParams: Object.fromEntries(urlParams.entries()),
+          cluster: this.getCluster()
+        })
+
+        // If we're on devnet and there's no error, this might be a routing issue
+        if (this.getCluster() === 'devnet' && !error && !errorCode) {
+          console.error('❌ Devnet: Phantom redirected without signing and without error. This may indicate a cluster routing issue.')
+          console.error('❌ Devnet: Check that cluster parameter is correctly set in both connect and signTransaction calls.')
+        }
+
         throw new Error('Missing required signing parameters')
       }
 
@@ -2521,6 +2538,7 @@ export class SolanaWalletService {
 
       // Create signing deep link according to Phantom documentation
       // Per docs, only required params are needed: dapp_encryption_public_key, nonce, redirect_link, payload
+      // For devnet, cluster may need to be in URL params to properly route the transaction
       const signingParams = new URLSearchParams({
         dapp_encryption_public_key: dappEncryptionKey,
         nonce: nonceBase58,
@@ -2528,10 +2546,21 @@ export class SolanaWalletService {
         payload: encryptedPayloadBase58
       })
 
+      // Add cluster parameter for devnet (Phantom may require this in URL for devnet transactions)
+      if (cluster === 'devnet') {
+        signingParams.set('cluster', 'devnet')
+      }
+
       // Use signTransaction per official docs (signAndSendTransaction is deprecated and may be rejected)
       const signingDeepLink = `https://phantom.app/ul/v1/signTransaction?${signingParams.toString()}`
 
       console.log('📱 Mobile signing deep link created:', signingDeepLink)
+      console.log('📱 Signing params:', {
+        cluster: cluster,
+        hasClusterInPayload: payload.cluster === 'devnet',
+        hasClusterInUrl: signingParams.has('cluster'),
+        signingParams: Object.fromEntries(signingParams.entries())
+      })
 
       // Store signing context for callback handling
       const signingContext = {
