@@ -457,20 +457,25 @@ async function handlePhantomTopupResult(e) {
           }
           
           // Сохраняем состояние кошелька перед обновлением пользователя
+          // Сохраняем из нескольких источников для надежности
           const savedWalletState = {
-            publicKey: app.solanaWallet.publicKey,
-            isConnected: app.solanaWallet.isConnected
+            publicKey: app.solanaWallet.publicKey || localStorage.getItem('solana_wallet_public_key'),
+            isConnected: app.solanaWallet.isConnected || localStorage.getItem('solana_wallet_connected') === 'true'
           }
           
           await app.initUser()
           
           // Восстанавливаем состояние кошелька после обновления пользователя
-          if (savedWalletState.publicKey && savedWalletState.isConnected) {
-            app.setSolanaWallet({
-              publicKey: savedWalletState.publicKey,
-              isConnected: savedWalletState.isConnected
-            })
-          }
+          // Используем небольшую задержку, чтобы watcher в SolanaWalletButton успел отработать
+          setTimeout(() => {
+            if (savedWalletState.publicKey && savedWalletState.isConnected) {
+              app.setSolanaWallet({
+                publicKey: savedWalletState.publicKey,
+                isConnected: savedWalletState.isConnected
+              })
+              console.log('✅ Wallet state restored after topup:', savedWalletState.publicKey)
+            }
+          }, 100)
           
           topUpAmount.value = ''
         } else {
@@ -499,20 +504,25 @@ async function handlePhantomTopupResult(e) {
             `Пополнение успешно! Начислено ${asicData.amount} ${asicData.tokenType === 'kw' ? 'kW' : 'sBTC'}. Транзакция: ${sigStr.substring(0, 8)}...`)
           
           // Сохраняем состояние кошелька перед обновлением пользователя
+          // Сохраняем из нескольких источников для надежности
           const savedWalletState = {
-            publicKey: app.solanaWallet.publicKey,
-            isConnected: app.solanaWallet.isConnected
+            publicKey: app.solanaWallet.publicKey || localStorage.getItem('solana_wallet_public_key'),
+            isConnected: app.solanaWallet.isConnected || localStorage.getItem('solana_wallet_connected') === 'true'
           }
           
           await app.initUser()
           
           // Восстанавливаем состояние кошелька после обновления пользователя
-          if (savedWalletState.publicKey && savedWalletState.isConnected) {
-            app.setSolanaWallet({
-              publicKey: savedWalletState.publicKey,
-              isConnected: savedWalletState.isConnected
-            })
-          }
+          // Используем небольшую задержку, чтобы watcher в SolanaWalletButton успел отработать
+          setTimeout(() => {
+            if (savedWalletState.publicKey && savedWalletState.isConnected) {
+              app.setSolanaWallet({
+                publicKey: savedWalletState.publicKey,
+                isConnected: savedWalletState.isConnected
+              })
+              console.log('✅ Wallet state restored after topup (idempotent):', savedWalletState.publicKey)
+            }
+          }, 100)
           
           topUpAmount.value = ''
         } else {
