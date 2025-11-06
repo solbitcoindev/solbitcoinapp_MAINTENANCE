@@ -415,22 +415,20 @@ const handleTopUpFocus = async () => {
   })
 }
 
-// Обработка результата мобильной транзакции пополнения (аналогично MinerView)
+// Обработка результата мобильной транзакции пополнения (ТОЧНО КАК В MinerView)
 async function handlePhantomTopupResult(e) {
   // Skip showing modal on mobile devices (handled on other views after redirect)
-  // Но обрабатываем результат для отправки на бекенд
-  try {
-    const ua = navigator.userAgent || navigator.vendor || ''
-    const isMobile = /android|iphone|ipad|ipod|mobile/i.test(ua)
-    // На мобильных результат обрабатывается через tryConsumePhantomTopupResultFromStorage
-    if (isMobile) return
-  } catch {}
-  
+  // НО обрабатываем результат для отправки на бекенд на всех устройствах
+  console.log('🔍 WalletView: handlePhantomTopupResult called with:', e)
   try {
     const { success, signature, asicData } = (e && e.detail) ? e.detail : {}
+    console.log('🔍 WalletView: Extracted data:', { success, signature, asicData })
     
     // Проверяем, что это транзакция пополнения (type: 'topup')
-    if (!asicData || asicData.type !== 'topup') return
+    if (!asicData || asicData.type !== 'topup') {
+      console.log('🔍 WalletView: Not a topup transaction, returning. asicData:', asicData)
+      return
+    }
     
     if (success) {
       try {
@@ -449,7 +447,7 @@ async function handlePhantomTopupResult(e) {
           exchange_rate: asicData.exchangeRate,
         }
         
-        console.log('Mobile topup data:', topupData)
+        console.log('Topup data (mobile/desktop):', topupData)
         const backendResponse = await host.post('wallet-topup-success/', topupData)
         
         if (backendResponse.status === 200) {
@@ -457,28 +455,48 @@ async function handlePhantomTopupResult(e) {
           
           // Проверяем, не была ли транзакция уже обработана (идемпотентность)
           if (responseData.idempotent) {
-            showModal('warning', t('notification.st_attention'),
-              'Эта транзакция уже была обработана ранее.')
+            const ua = navigator.userAgent || navigator.vendor || ''
+            const isMobile = /android|iphone|ipad|ipod|mobile/i.test(ua)
+            if (!isMobile) {
+              showModal('warning', t('notification.st_attention'),
+                'Эта транзакция уже была обработана ранее.')
+            }
             await app.initUser()
             topUpAmount.value = ''
             return
           }
           
-          showModal('success', t('notification.st_success'),
-            `Пополнение успешно! Начислено ${topupData.amount} ${topupData.token_type === 'kw' ? 'kW' : 'sBTC'}. Транзакция: ${sigStr.substring(0, 8)}...`)
+          const ua = navigator.userAgent || navigator.vendor || ''
+          const isMobile = /android|iphone|ipad|ipod|mobile/i.test(ua)
+          if (!isMobile) {
+            showModal('success', t('notification.st_success'),
+              `Пополнение успешно! Начислено ${topupData.amount} ${topupData.token_type === 'kw' ? 'kW' : 'sBTC'}. Транзакция: ${sigStr.substring(0, 8)}...`)
+          }
           await app.initUser()
           topUpAmount.value = ''
         } else {
+          const ua = navigator.userAgent || navigator.vendor || ''
+          const isMobile = /android|iphone|ipad|ipod|mobile/i.test(ua)
+          if (!isMobile) {
+            showModal('warning', t('notification.st_attention'),
+              'Платеж прошел, но возникла проблема с обработкой на сервере. Обратитесь в поддержку.')
+          }
+        }
+      } catch (backendError) {
+        console.error('Backend topup submit failed:', backendError)
+        const ua = navigator.userAgent || navigator.vendor || ''
+        const isMobile = /android|iphone|ipad|ipod|mobile/i.test(ua)
+        if (!isMobile) {
           showModal('warning', t('notification.st_attention'),
             'Платеж прошел, но возникла проблема с обработкой на сервере. Обратитесь в поддержку.')
         }
-      } catch (backendError) {
-        console.error('Mobile backend topup submit failed:', backendError)
-        showModal('warning', t('notification.st_attention'),
-          'Платеж прошел, но возникла проблема с обработкой на сервере. Обратитесь в поддержку.')
       }
     } else {
-      showModal('error', t('notification.st_error'), 'Ошибка платежа при подписи в Phantom')
+      const ua = navigator.userAgent || navigator.vendor || ''
+      const isMobile = /android|iphone|ipad|ipod|mobile/i.test(ua)
+      if (!isMobile) {
+        showModal('error', t('notification.st_error'), 'Ошибка платежа при подписи в Phantom')
+      }
     }
   } catch (err) {
     console.error('Error handling Phantom topup result:', err)
@@ -486,72 +504,35 @@ async function handlePhantomTopupResult(e) {
 }
 
 // Резервное чтение результата из localStorage (если событие пришло до подписки)
-async function tryConsumePhantomTopupResultFromStorage() {
+// ТОЧНО КАК В MinerView - просто вызываем handlePhantomTopupResult
+function tryConsumePhantomTopupResultFromStorage() {
   try {
     const raw = localStorage.getItem('phantom_tx_result')
-    if (!raw) return
+    if (!raw) {
+      console.log('🔍 WalletView: No phantom_tx_result in localStorage')
+      return
+    }
+    console.log('🔍 WalletView: Found phantom_tx_result in localStorage:', raw)
+    localStorage.removeItem('phantom_tx_result')
     const parsed = JSON.parse(raw)
-    if (!parsed) return
+    if (!parsed) {
+      console.log('🔍 WalletView: Failed to parse phantom_tx_result')
+      return
+    }
+    console.log('🔍 WalletView: Parsed result:', parsed)
+    console.log('🔍 WalletView: asicData:', parsed.asicData)
     
     // Проверяем, что это транзакция пополнения
     if (parsed.asicData && parsed.asicData.type === 'topup') {
-      localStorage.removeItem('phantom_tx_result')
-      
-      // На мобильных обрабатываем результат напрямую
-      const ua = navigator.userAgent || navigator.vendor || ''
-      const isMobile = /android|iphone|ipad|ipod|mobile/i.test(ua)
-      
-      if (isMobile && parsed.success) {
-        try {
-          // Ensure signature is a string
-          let sigStr = parsed.signature
-          if (typeof sigStr !== 'string') {
-            sigStr = sigStr.signature || sigStr.toString()
-          }
-          
-          const topupData = {
-            token_type: parsed.asicData.tokenType,
-            amount: parsed.asicData.amount,
-            payment_method: 'sol',
-            transaction_signature: sigStr,
-            sol_amount: parsed.asicData.solAmount,
-            exchange_rate: parsed.asicData.exchangeRate,
-          }
-          
-          console.log('Mobile topup data from storage:', topupData)
-          const backendResponse = await host.post('wallet-topup-success/', topupData)
-          
-          if (backendResponse.status === 200) {
-            const responseData = backendResponse.data
-            
-            // Проверяем, не была ли транзакция уже обработана (идемпотентность)
-            if (responseData.idempotent) {
-              showModal('warning', t('notification.st_attention'),
-                'Эта транзакция уже была обработана ранее.')
-              await app.initUser()
-              topUpAmount.value = ''
-              return
-            }
-            
-            showModal('success', t('notification.st_success'),
-              `Пополнение успешно! Начислено ${topupData.amount} ${topupData.token_type === 'kw' ? 'kW' : 'sBTC'}. Транзакция: ${sigStr.substring(0, 8)}...`)
-            await app.initUser()
-            topUpAmount.value = ''
-          } else {
-            showModal('warning', t('notification.st_attention'),
-              'Платеж прошел, но возникла проблема с обработкой на сервере. Обратитесь в поддержку.')
-          }
-        } catch (backendError) {
-          console.error('Mobile backend topup submit failed:', backendError)
-          showModal('warning', t('notification.st_attention'),
-            'Платеж прошел, но возникла проблема с обработкой на сервере. Обратитесь в поддержку.')
-        }
-      } else {
-        // Для десктопа эмулируем detail
-        handlePhantomTopupResult({ detail: parsed })
-      }
+      console.log('🔍 WalletView: This is a topup transaction, calling handlePhantomTopupResult')
+      // Эмулируем detail - точно как в MinerView
+      handlePhantomTopupResult({ detail: parsed })
+    } else {
+      console.log('🔍 WalletView: Not a topup transaction, skipping. asicData.type:', parsed.asicData?.type)
     }
-  } catch {}
+  } catch (err) {
+    console.error('🔍 WalletView: Error in tryConsumePhantomTopupResultFromStorage:', err)
+  }
 }
 
 // Загрузка курса при монтировании и изменении типа токена
@@ -569,18 +550,12 @@ onMounted(async () => {
   } catch {}
   
   // Резервное чтение, если событие пришло до подписки
-  // Небольшая задержка для надежности на мобильных устройствах
-  setTimeout(() => {
-    tryConsumePhantomTopupResultFromStorage()
-  }, 500)
+  tryConsumePhantomTopupResultFromStorage()
   
   // И при возврате на страницу
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') {
-      // Небольшая задержка для надежности на мобильных устройствах
-      setTimeout(() => {
-        tryConsumePhantomTopupResultFromStorage()
-      }, 500)
+      tryConsumePhantomTopupResultFromStorage()
     }
   })
 })
