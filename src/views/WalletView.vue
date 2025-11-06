@@ -139,19 +139,10 @@ async function topupWithSPL() {
     return
   }
 
-  // Проверка подключения кошелька (как в MinerView для покупки ASIC)
-  const hasPhantomExtension = window.phantom?.solana?.isPhantom || window.solana?.isPhantom
-  if (hasPhantomExtension) {
-    if (!window.solana || !window.solana.isConnected || !window.solana.publicKey) {
-      showModal('warning', t('notification.st_attention'), t('notification.unconnected'))
-      return
-    }
-  } else {
-    // Для мобильных устройств проверяем через store
-    if (!app.solanaWallet.isConnected) {
-      showModal('warning', t('notification.st_attention'), t('notification.unconnected'))
-      return
-    }
+  // Проверка подключения кошелька (ТОЧНО КАК В MinerView)
+  if (!app.solanaWallet.isConnected) {
+    showModal('warning', t('notification.st_attention'), t('notification.unconnected'))
+    return
   }
 
   isProcessing.value = true
@@ -208,19 +199,10 @@ async function topupWithSOL() {
     return
   }
 
-  // Проверка подключения кошелька (как в MinerView для покупки ASIC)
-  const hasPhantomExtension = window.phantom?.solana?.isPhantom || window.solana?.isPhantom
-  if (hasPhantomExtension) {
-    if (!window.solana || !window.solana.isConnected || !window.solana.publicKey) {
-      showModal('warning', t('notification.st_attention'), t('notification.unconnected'))
-      return
-    }
-  } else {
-    // Для мобильных устройств проверяем через store
-    if (!app.solanaWallet.isConnected) {
-      showModal('warning', t('notification.st_attention'), t('notification.unconnected'))
-      return
-    }
+  // Проверка подключения кошелька (ТОЧНО КАК В MinerView)
+  if (!app.solanaWallet.isConnected) {
+    showModal('warning', t('notification.st_attention'), t('notification.unconnected'))
+    return
   }
 
   // Проверка курса
