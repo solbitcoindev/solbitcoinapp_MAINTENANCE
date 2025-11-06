@@ -348,9 +348,7 @@ export class SolanaWalletService {
         localStorage.setItem('phantom_encryption_keypair', JSON.stringify(keypairData))
 
         // Save dapp encryption public key for future signTransaction calls
-        // Сохраняем в оба хранилища для iOS Safari
         localStorage.setItem('dapp_encryption_public_key', dappEncryptionKey)
-        sessionStorage.setItem('dapp_encryption_public_key', dappEncryptionKey)
 
         console.log('🔑 Storing keypair in both storages:', {
           publicKeyLength: keypairData.publicKey.length,
@@ -929,23 +927,6 @@ export class SolanaWalletService {
 
       // Handle encrypted transaction data
       if (!data || !nonce) {
-        // Log detailed information for debugging devnet issues
-        console.error('❌ Missing required signing parameters:', {
-          hasData: !!data,
-          hasNonce: !!nonce,
-          hasError: !!(error || errorCode),
-          errorMessage: errorMessage || error,
-          errorCode: errorCode,
-          allParams: Object.fromEntries(urlParams.entries()),
-          cluster: this.getCluster()
-        })
-
-        // If we're on devnet and there's no error, this might be a routing issue
-        if (this.getCluster() === 'devnet' && !error && !errorCode) {
-          console.error('❌ Devnet: Phantom redirected without signing and without error. This may indicate a cluster routing issue.')
-          console.error('❌ Devnet: Check that cluster parameter is correctly set in both connect and signTransaction calls.')
-        }
-
         throw new Error('Missing required signing parameters')
       }
 
@@ -1596,9 +1577,7 @@ export class SolanaWalletService {
         localStorage.setItem('phantom_encryption_keypair', JSON.stringify(keypairData))
 
         // Save dapp encryption public key for future signTransaction calls
-        // Сохраняем в оба хранилища для iOS Safari
         localStorage.setItem('dapp_encryption_public_key', dappEncryptionKey)
-        sessionStorage.setItem('dapp_encryption_public_key', dappEncryptionKey)
       }
 
       // Try to open the deeplink
