@@ -219,7 +219,7 @@ const handleImageError = (event, wallet) => {
   display: flex;
   align-items: center;
   padding: 14px 18px;
-  background: rgba(255, 255, 255, 0.05);
+  background: #08150a;
   border-radius: 8px;
   cursor: pointer;
   transition: all 0.3s ease;
@@ -228,7 +228,7 @@ const handleImageError = (event, wallet) => {
   transform: translateY(20px);
   overflow: hidden;
 
-  // Анимированная фиолетовая обводка
+  // Анимированная переливающаяся фиолетовая обводка
   &::before {
     content: '';
     position: absolute;
@@ -250,36 +250,14 @@ const handleImageError = (event, wallet) => {
     animation: borderGlow 3s linear infinite;
   }
 
-  // Внутренняя обводка для эффекта "змейки"
-  &::after {
-    content: '';
-    position: absolute;
-    top: 0;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    background: 
-      linear-gradient(90deg, transparent, rgba(129, 67, 252, 0.3), transparent),
-      linear-gradient(180deg, transparent, rgba(178, 143, 248, 0.3), transparent);
-    background-size: 200% 200%;
-    border-radius: 8px;
-    opacity: 0.6;
-    animation: snakeGlow 4s ease-in-out infinite;
-    pointer-events: none;
-  }
-
   &:nth-child(1) { animation-delay: 0.1s; }
 
   &:hover {
-    background: rgba(129, 67, 252, 0.15);
+    background: #08150a;
     transform: translateY(-1px);
     
     &::before {
       animation-duration: 1.5s;
-    }
-    
-    &::after {
-      opacity: 0.9;
     }
   }
 
@@ -350,21 +328,6 @@ const handleImageError = (event, wallet) => {
   }
   100% {
     background-position: 200% 50%;
-  }
-}
-
-@keyframes snakeGlow {
-  0%, 100% {
-    background-position: 0% 0%;
-  }
-  25% {
-    background-position: 100% 0%;
-  }
-  50% {
-    background-position: 100% 100%;
-  }
-  75% {
-    background-position: 0% 100%;
   }
 }
 
