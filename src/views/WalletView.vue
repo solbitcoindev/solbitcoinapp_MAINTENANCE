@@ -333,7 +333,8 @@ async function sendTopUpToBackend(data) {
 
 // Главная функция topup (для кнопки "Top Up" - оплата SPL токенами)
 async function topup(currency) {
-  await topupWithSPL()
+  // Показываем модальное окно, что пополнение токенами недоступно
+  showModal('warning', t('notification.st_attention'), t('wallet.topup_spl_unavailable'))
 }
 
 async function withdrawTBTC() {
@@ -508,8 +509,8 @@ onUnmounted(() => {
           id="topup-amount" @focus="handleTopUpFocus" />
       </div>
       <div class="topup-buttons">
-        <button class="topup-btn" @click="topup(isChecked)" :disabled="isProcessing || !isAmountValid">
-          {{ isProcessing ? 'Processing...' : t('wallet.topup_btn') }}
+        <button class="topup-btn disabled" @click="topup(isChecked)">
+          {{ t('wallet.topup_btn') }}
         </button>
         <button class="buy-btn" @click="topupWithSOL" :disabled="isProcessing || !isAmountValid || calculateSolAmount <= 0">
           {{ buySolText }}
@@ -763,6 +764,11 @@ onUnmounted(() => {
       &:active {
         background: radial-gradient(ellipse 100% 30% at bottom center, #ffffff70, transparent),
           linear-gradient(to bottom, #fcd90990, #fea40090);
+      }
+
+      &.disabled {
+        opacity: 0.5;
+        cursor: pointer;
       }
     }
 

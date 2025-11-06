@@ -639,6 +639,7 @@
     "topup_placeholder": "Enter amount",
     "topup_btn": "Top Up",
     "buy_btn": "Buy SOL",
+    "topup_spl_unavailable": "Top-up with your own tokens is currently unavailable",
     "user_title": "User Wallet",
     "spend_btn": "Spend",
     "connection": {

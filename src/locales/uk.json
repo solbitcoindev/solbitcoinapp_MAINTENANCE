@@ -624,6 +624,7 @@
     "topup_placeholder": "Введіть кількість",
     "topup_btn": "Поповнити",
     "buy_btn": "Купити SOL",
+    "topup_spl_unavailable": "Поповнення власними токенами поки недоступно",
     "user_title": "Внутрішній гаманець",
     "spend_btn": "Витратити"
   },
