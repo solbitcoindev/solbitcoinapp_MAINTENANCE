@@ -248,6 +248,8 @@ urlpatterns = [
     path('add-solana-wallet/', views.AddSolanaWalletView.as_view(), name='add_solana_wallet'),  # New endpoint
     path('asic-purchase-success/', views.AsicPurchaseSuccessView.as_view(), name='asic_purchase_success'),  # МИГРАЦИЯ NFT → SOLANA
     path('user-assets/', views.UserAssetsView.as_view(), name='user_assets'),  # МИГРАЦИЯ NFT → SOLANA
+    path('wallet-topup-exchange-rate/', views.WalletTopupExchangeRateView.as_view(), name='wallet_topup_exchange_rate'),  # Курс обмена для пополнения
+    path('wallet-topup-success/', views.WalletTopupSuccessView.as_view(), name='wallet_topup_success'),  # Обработка пополнения кошелька
     # path("prometheus/", include("django_prometheus.urls")),
     path("auth/register/", views.RegisterView.as_view()),
     path("auth/confirm-email/", views.ConfirmEmailView.as_view()),

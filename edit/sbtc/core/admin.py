@@ -44,6 +44,8 @@ from .models import (
     UserProfile,
     UserProfileWheelProxy,
     UserStaking,
+    WalletTopup,
+    WalletTopupExchangeRate,
     WheelStats,
     WithdrawalRequest,
 )
@@ -974,6 +976,35 @@ class SolanaPaymentAdmin(admin.ModelAdmin):
     )
     list_filter = ("network", "created_at", "asic_name")
     search_fields = ("user__user_id", "user__username", "signature", "asic_name")
+    readonly_fields = ("signature", "created_at")
+    autocomplete_fields = ["user"]
+    
+    def signature_short(self, obj):
+        return f"{obj.signature[:16]}..." if obj.signature else "-"
+    signature_short.short_description = "Signature"
+
+
+@admin.register(WalletTopupExchangeRate)
+class WalletTopupExchangeRateAdmin(admin.ModelAdmin):
+    list_display = ("token_type", "rate", "min_amount", "max_amount", "is_active", "updated_at")
+    list_filter = ("token_type", "is_active")
+    search_fields = ("token_type",)
+    readonly_fields = ("created_at", "updated_at")
+
+
+@admin.register(WalletTopup)
+class WalletTopupAdmin(admin.ModelAdmin):
+    list_display = (
+        "user",
+        "token_type",
+        "amount",
+        "payment_method",
+        "signature_short",
+        "network",
+        "created_at",
+    )
+    list_filter = ("token_type", "payment_method", "network", "created_at")
+    search_fields = ("user__user_id", "user__username", "signature", "mint_address")
     readonly_fields = ("signature", "created_at")
     autocomplete_fields = ["user"]
     

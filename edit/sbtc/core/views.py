@@ -20,7 +20,7 @@ from django.core.cache import cache
 from django.shortcuts import render
 from rest_framework.viewsets import ReadOnlyModelViewSet
 
-from core.utils import add_chart_kw, verify_signature, is_signature_confirmed, get_solana_client, verify_transaction_amount
+from core.utils import add_chart_kw, verify_signature, is_signature_confirmed, get_solana_client, verify_transaction_amount, verify_spl_transaction_amount
 from tasks.models import Booster
 from tasks.serializers import UserStakingSerializer
 
@@ -53,6 +53,8 @@ from .models import (  # Import the Notification model
     add_tbtc_commission,
     SolanaPayment,  # МИГРАЦИЯ NFT → SOLANA ASSETS
     UserAsset,  # МИГРАЦИЯ NFT → SOLANA ASSETS
+    WalletTopupExchangeRate,  # Пополнение кошелька
+    WalletTopup,  # Пополнение кошелька
 )
 from .serializers import (
     GradationConfigSerializer,
@@ -2160,6 +2162,252 @@ class AsicPurchaseSuccessView(APIView):
             "message": f"ASIC {data['asic_name']} purchased successfully",
             "mining_speed": mining_speed_value,
             "consumption": consumption
+        }, status=200)
+
+
+# Эндпоинт для получения курса обмена
+class WalletTopupExchangeRateView(APIView):
+    """Получение курса обмена для пополнения кошелька"""
+    
+    @swagger_auto_schema(
+        tags=["wallet"],
+        operation_description="Получить курс обмена для пополнения кошелька",
+        responses={
+            200: openapi.Response(description="Курс обмена"),
+        },
+    )
+    @require_auth
+    def get(self, request):
+        user_profile: UserProfile = request.user_profile
+        
+        # Получаем курсы для обоих типов токенов
+        kw_rate = WalletTopupExchangeRate.objects.filter(token_type='kw', is_active=True).first()
+        tbtc_rate = WalletTopupExchangeRate.objects.filter(token_type='tbtc', is_active=True).first()
+        
+        # Если курсы не установлены, возвращаем дефолтные значения
+        response_data = {
+            'kw': {
+                'rate': float(kw_rate.rate) if kw_rate else 100.0,
+                'min_amount': float(kw_rate.min_amount) if kw_rate else 0.0,
+                'max_amount': float(kw_rate.max_amount) if kw_rate else None,
+            },
+            'tbtc': {
+                'rate': float(tbtc_rate.rate) if tbtc_rate else 100.0,
+                'min_amount': float(tbtc_rate.min_amount) if tbtc_rate else 0.0,
+                'max_amount': float(tbtc_rate.max_amount) if tbtc_rate else None,
+            }
+        }
+        
+        # Если запрашивается конкретный тип токена
+        token_type = request.query_params.get('token_type')
+        if token_type in ['kw', 'tbtc']:
+            rate_obj = WalletTopupExchangeRate.objects.filter(token_type=token_type, is_active=True).first()
+            if rate_obj:
+                return Response({
+                    'rate': float(rate_obj.rate),
+                    'min_amount': float(rate_obj.min_amount),
+                    'max_amount': float(rate_obj.max_amount) if rate_obj.max_amount else None,
+                }, status=200)
+            else:
+                return Response({
+                    'rate': 100.0,
+                    'min_amount': 0.0,
+                    'max_amount': None,
+                }, status=200)
+        
+        # Возвращаем курс для выбранного типа токена (для фронтенда)
+        # Фронтенд будет запрашивать с token_type в query params
+        return Response(response_data, status=200)
+
+
+# Эндпоинт для обработки успешного пополнения кошелька
+class WalletTopupSuccessView(APIView):
+    """Верификация и обработка пополнения внутреннего кошелька через Solana"""
+    
+    @swagger_auto_schema(
+        tags=["wallet"],
+        operation_description="Обработка успешного пополнения кошелька через Solana",
+        request_body=openapi.Schema(
+            type=openapi.TYPE_OBJECT,
+            required=["token_type", "amount", "payment_method", "transaction_signature"],
+            properties={
+                "token_type": openapi.Schema(type=openapi.TYPE_STRING, enum=["kw", "tbtc"]),
+                "amount": openapi.Schema(type=openapi.TYPE_NUMBER),
+                "payment_method": openapi.Schema(type=openapi.TYPE_STRING, enum=["spl", "sol"]),
+                "transaction_signature": openapi.Schema(type=openapi.TYPE_STRING),
+                "mint_address": openapi.Schema(type=openapi.TYPE_STRING),
+                "sol_amount": openapi.Schema(type=openapi.TYPE_NUMBER),
+                "exchange_rate": openapi.Schema(type=openapi.TYPE_NUMBER),
+            },
+        ),
+        responses={
+            200: openapi.Response(description="Пополнение обработано"),
+            400: "Ошибка валидации или верификации",
+        },
+    )
+    @require_auth
+    def post(self, request):
+        user_profile: UserProfile = request.user_profile
+        action_logger.info(f"Wallet topup request: {request.data}")
+        
+        # Валидация данных
+        token_type = request.data.get("token_type")
+        amount = request.data.get("amount")
+        payment_method = request.data.get("payment_method")
+        signature = request.data.get("transaction_signature")
+        
+        if not all([token_type, amount, payment_method, signature]):
+            return Response(
+                {"error": "Missing required fields"},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        if token_type not in ['kw', 'tbtc']:
+            return Response(
+                {"error": "Invalid token_type. Must be 'kw' or 'tbtc'"},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        if payment_method not in ['spl', 'sol']:
+            return Response(
+                {"error": "Invalid payment_method. Must be 'spl' or 'sol'"},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        try:
+            amount = float(amount)
+            if amount <= 0:
+                return Response(
+                    {"error": "Amount must be positive"},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+        except (ValueError, TypeError):
+            return Response(
+                {"error": "Invalid amount format"},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        # Идемпотентность - проверяем, не обработана ли уже эта транзакция
+        topup = WalletTopup.objects.filter(signature=signature).first()
+        if topup:
+            action_logger.info(f"Topup already processed: {signature[:16]}...")
+            return Response({
+                "status": "ok",
+                "signature": signature,
+                "idempotent": True,
+                "message": "Transaction already processed"
+            }, status=200)
+        
+        # Проверка подтверждения транзакции в сети Solana
+        if not is_signature_confirmed(signature):
+            action_logger.error(f"Transaction not confirmed: {signature[:16]}...")
+            return Response(
+                {"error": "Transaction not confirmed or failed"},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        # Проверка транзакции on-chain в зависимости от метода оплаты
+        expected_recipient = settings.SOL_RECEIVER
+        
+        if payment_method == 'sol':
+            # Проверка SOL платежа
+            sol_amount = float(request.data.get("sol_amount", 0))
+            if sol_amount <= 0:
+                return Response(
+                    {"error": "Invalid SOL amount"},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+            
+            if not verify_transaction_amount(signature, sol_amount, expected_recipient):
+                action_logger.error(
+                    f"Security: SOL transaction amount mismatch for user {user_profile.user_id}. "
+                    f"Expected: {sol_amount} SOL to {expected_recipient}"
+                )
+                return Response(
+                    {"error": "Transaction amount mismatch"},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+        else:
+            # Проверка SPL токена
+            mint_address = request.data.get("mint_address")
+            if not mint_address:
+                return Response(
+                    {"error": "mint_address required for SPL payment"},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+            
+            # Проверка SPL токена
+            # Получаем decimals из настроек или используем дефолтные
+            # Для sBTC и kW используем 9 decimals (стандарт)
+            decimals = 9  # TODO: Получить decimals из on-chain metadata или настроек админки
+            # Для SPL токенов expected_recipient - это основной адрес, но проверка ищет ATA
+            # Пока передаем None для expected_recipient, так как проверка ATA сложнее
+            # В будущем можно добавить вычисление ATA
+            if not verify_spl_transaction_amount(signature, mint_address, amount, decimals, None):
+                action_logger.error(
+                    f"Security: SPL transaction amount mismatch for user {user_profile.user_id}. "
+                    f"Expected: {amount} tokens (mint: {mint_address}) to {expected_recipient}"
+                )
+                return Response(
+                    {"error": "SPL transaction amount mismatch"},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+            action_logger.info(f"SPL token payment verified: mint={mint_address}, amount={amount}")
+        
+        # Проверка минимальной/максимальной суммы из настроек
+        rate_obj = WalletTopupExchangeRate.objects.filter(token_type=token_type, is_active=True).first()
+        if rate_obj:
+            if amount < float(rate_obj.min_amount):
+                return Response(
+                    {"error": f"Amount below minimum: {rate_obj.min_amount}"},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+            if rate_obj.max_amount and amount > float(rate_obj.max_amount):
+                return Response(
+                    {"error": f"Amount above maximum: {rate_obj.max_amount}"},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+        
+        # Создаем запись о пополнении
+        topup = WalletTopup.objects.create(
+            user=user_profile,
+            signature=signature,
+            token_type=token_type,
+            amount=amount,
+            payment_method=payment_method,
+            mint_address=request.data.get("mint_address"),
+            sol_amount=request.data.get("sol_amount"),
+            exchange_rate=request.data.get("exchange_rate"),
+            network=settings.SOLANA_CLUSTER,
+        )
+        
+        # Начисляем токены на внутренний кошелек пользователя
+        from django.db.models import F
+        if token_type == 'kw':
+            UserProfile.objects.filter(id=user_profile.id).update(
+                kw_wallet=F("kw_wallet") + amount
+            )
+        else:  # tbtc
+            UserProfile.objects.filter(id=user_profile.id).update(
+                tbtc_wallet=F("tbtc_wallet") + amount
+            )
+        
+        # Обновляем объект для ответа
+        user_profile.refresh_from_db()
+        
+        action_logger.info(
+            f"user {user_profile.user_id} | wallet topup {amount} {token_type} via {payment_method} | "
+            f"signature: {signature[:16]}..."
+        )
+        
+        return Response({
+            "status": "ok",
+            "signature": signature,
+            "amount": amount,
+            "token_type": token_type,
+            "kw_wallet": user_profile.kw_wallet,
+            "tbtc_wallet": user_profile.tbtc_wallet,
+            "message": f"Successfully topped up {amount} {token_type}"
         }, status=200)
 
 

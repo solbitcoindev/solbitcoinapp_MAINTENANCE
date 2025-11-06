@@ -2545,6 +2545,190 @@ export class SolanaWalletService {
       throw error
     }
   }
+
+  // Send SPL token transfer transaction
+  async sendSPLTokenTransaction(mintAddress, recipientAddress, amount, decimals, tokenType = 'SPL') {
+    try {
+      console.log('=== SENDING SPL TOKEN TRANSACTION ===')
+      console.log('Mint:', mintAddress)
+      console.log('Recipient:', recipientAddress)
+      console.log('Amount:', amount, tokenType)
+      console.log('Decimals:', decimals)
+
+      // Check wallet connection
+      const hasPhantomExtension = window.phantom?.solana?.isPhantom || window.solana?.isPhantom
+
+      if (hasPhantomExtension) {
+        if (!window.solana || !window.solana.isConnected || !window.solana.publicKey) {
+          try {
+            if (window.solana?.connect) {
+              await window.solana.connect({ onlyIfTrusted: true })
+            }
+          } catch {
+            // ignore
+          }
+        }
+        if (!window.solana || !window.solana.isConnected || !window.solana.publicKey) {
+          throw new Error('Wallet not connected. Please connect your wallet first.')
+        }
+
+        if (!this.wallet || !this.isConnected) {
+          this.wallet = window.solana
+          this.publicKey = window.solana.publicKey.toString()
+          this.isConnected = true
+        }
+      } else {
+        if (!this.isConnected || !this.publicKey) {
+          const loaded = this.loadWalletStateFromStorage()
+          if (!loaded) {
+            throw new Error('Wallet not connected. Please connect your wallet first.')
+          }
+        }
+      }
+
+      if (!window.solanaWeb3) {
+        throw new Error('Solana Web3 library not loaded')
+      }
+
+      const solanaWeb3 = window.solanaWeb3
+      const connection = new solanaWeb3.Connection('https://api.devnet.solana.com')
+
+      // Convert amount to token units (considering decimals)
+      const amountInTokenUnits = Math.floor(amount * Math.pow(10, decimals))
+      console.log('Amount in token units:', amountInTokenUnits)
+
+      const mintPubkey = new solanaWeb3.PublicKey(mintAddress)
+      const recipientPubkey = new solanaWeb3.PublicKey(recipientAddress)
+      const senderPubkey = new solanaWeb3.PublicKey(this.publicKey || window.solana.publicKey.toString())
+
+      // Get or create Associated Token Accounts
+      const senderATA = await this.getAssociatedTokenAddress(mintPubkey, senderPubkey)
+      const recipientATA = await this.getAssociatedTokenAddress(mintPubkey, recipientPubkey)
+
+      console.log('Sender ATA:', senderATA.toString())
+      console.log('Recipient ATA:', recipientATA.toString())
+
+      // Check if recipient ATA exists, create if not
+      const recipientATAInfo = await connection.getAccountInfo(recipientATA)
+      if (!recipientATAInfo) {
+        // Create ATA instruction
+        const createATAInstruction = this.createAssociatedTokenAccountInstruction(
+          senderPubkey,
+          recipientATA,
+          recipientPubkey,
+          mintPubkey
+        )
+
+        // Get recent blockhash
+        const { blockhash } = await connection.getLatestBlockhash('finalized')
+        const transaction = new solanaWeb3.Transaction({
+          recentBlockhash: blockhash,
+          feePayer: senderPubkey,
+        })
+
+        transaction.add(createATAInstruction)
+
+        // Create transfer instruction
+        const transferInstruction = this.createSPLTransferInstruction(
+          senderATA,
+          recipientATA,
+          senderPubkey,
+          amountInTokenUnits
+        )
+        transaction.add(transferInstruction)
+
+        // Sign and send
+        const useDesktop = hasPhantomExtension || !this.isMobile
+        if (useDesktop) {
+          const signature = await window.solana.signAndSendTransaction(transaction)
+          return { success: true, signature: signature.signature || signature }
+        } else {
+          return await this.sendSolanaTransactionMobile(recipientAddress, 0, { type: 'spl', transaction })
+        }
+      } else {
+        // ATA exists, just transfer
+        const { blockhash } = await connection.getLatestBlockhash('finalized')
+        const transaction = new solanaWeb3.Transaction({
+          recentBlockhash: blockhash,
+          feePayer: senderPubkey,
+        })
+
+        const transferInstruction = this.createSPLTransferInstruction(
+          senderATA,
+          recipientATA,
+          senderPubkey,
+          amountInTokenUnits
+        )
+        transaction.add(transferInstruction)
+
+        const useDesktop = hasPhantomExtension || !this.isMobile
+        if (useDesktop) {
+          const signature = await window.solana.signAndSendTransaction(transaction)
+          return { success: true, signature: signature.signature || signature }
+        } else {
+          return await this.sendSolanaTransactionMobile(recipientAddress, 0, { type: 'spl', transaction })
+        }
+      }
+    } catch (error) {
+      console.error('❌ Error sending SPL token transaction:', error)
+      return { success: false, error: error.message }
+    }
+  }
+
+  // Get Associated Token Account address
+  async getAssociatedTokenAddress(mint, owner) {
+    const solanaWeb3 = window.solanaWeb3
+    const TOKEN_PROGRAM_ID = new solanaWeb3.PublicKey('TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA')
+    const ASSOCIATED_TOKEN_PROGRAM_ID = new solanaWeb3.PublicKey('ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL')
+
+    const [address] = solanaWeb3.PublicKey.findProgramAddressSync(
+      [owner.toBuffer(), TOKEN_PROGRAM_ID.toBuffer(), mint.toBuffer()],
+      ASSOCIATED_TOKEN_PROGRAM_ID
+    )
+
+    return address
+  }
+
+  // Create Associated Token Account instruction
+  createAssociatedTokenAccountInstruction(payer, ata, owner, mint) {
+    const solanaWeb3 = window.solanaWeb3
+    const TOKEN_PROGRAM_ID = new solanaWeb3.PublicKey('TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA')
+    const ASSOCIATED_TOKEN_PROGRAM_ID = new solanaWeb3.PublicKey('ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL')
+
+    return new solanaWeb3.TransactionInstruction({
+      keys: [
+        { pubkey: payer, isSigner: true, isWritable: true },
+        { pubkey: ata, isSigner: false, isWritable: true },
+        { pubkey: owner, isSigner: false, isWritable: false },
+        { pubkey: mint, isSigner: false, isWritable: false },
+        { pubkey: solanaWeb3.SystemProgram.programId, isSigner: false, isWritable: false },
+        { pubkey: TOKEN_PROGRAM_ID, isSigner: false, isWritable: false },
+      ],
+      programId: ASSOCIATED_TOKEN_PROGRAM_ID,
+    })
+  }
+
+  // Create SPL token transfer instruction
+  createSPLTransferInstruction(source, destination, owner, amount) {
+    const solanaWeb3 = window.solanaWeb3
+    const TOKEN_PROGRAM_ID = new solanaWeb3.PublicKey('TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA')
+
+    const keys = [
+      { pubkey: source, isSigner: false, isWritable: true },
+      { pubkey: destination, isSigner: false, isWritable: true },
+      { pubkey: owner, isSigner: true, isWritable: false },
+    ]
+
+    const data = Buffer.allocUnsafe(9)
+    data.writeUInt8(3, 0) // Transfer instruction
+    data.writeBigUInt64LE(BigInt(amount), 1)
+
+    return new solanaWeb3.TransactionInstruction({
+      keys,
+      programId: TOKEN_PROGRAM_ID,
+      data,
+    })
+  }
 }
 
 // Export the service instance

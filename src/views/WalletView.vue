@@ -1,41 +1,39 @@
 <script setup>
 import { useAppStore } from '@/stores/app'
-// TON SDK удалён
-import { onMounted, onUnmounted, ref, watch, nextTick, computed } from 'vue'
+import { onMounted, onUnmounted, ref, watch, computed } from 'vue'
 import { host } from '../../axios.config'
-// import { Address, beginCell, toNano } from '@ton/core'
-// Telegram and TON SDK removed
 import ModalNew from '@/components/ModalNew.vue'
 import WithdrawModal from '@/components/WithdrawModal.vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
+import { solanaWalletService } from '@/services/solana-simple'
 
 const app = useAppStore()
-const connectedAddressString = ref(null)
 const { t } = useI18n()
-const networkFee = null
-const userAddress = null
-
 const router = useRouter()
 let controller = null
 
+// Константы для токенов
+const SBTC_MINT_ADDRESS = '6A7dtp5EvGrNVPP6NaVhVDEo2Q4FwBjbNVewPsWZSF3n'
+const KW_MINT_ADDRESS_PLACEHOLDER = 'KW_MINT_ADDRESS_PLACEHOLDER' // Будет заменен на реальный адрес
+const RECIPIENT_ADDRESS = '68g7XUihoLLyToRbwnkAwawicRZNSNfYfNXsbUBPvkvq' // Адрес для приема платежей
+
+// Состояние формы
 const isChecked = ref('kw')
-const topUpAmount = ref(null)
+const topUpAmount = ref('')
+const isProcessing = ref(false)
 
-// Расчет количества SOL для покупки (будет получаться из админки)
-const calculatedSolAmount = ref(0.0031) // Временное значение, будет заменено на расчет из админки
+// Курсы и расчеты
+const exchangeRate = ref(null) // Курс из админки (количество токенов за 1 SOL)
+const calculatedSolAmount = ref(0)
+const networkFeeEstimate = ref(0.000005) // Примерная комиссия сети
 
-// Computed для отображения количества SOL в кнопке
-const buySolText = computed(() => {
-  // TODO: Здесь будет расчет на основе topUpAmount и курса из админки
-  // Пока возвращаем статическое значение
-  return `Buy ${calculatedSolAmount.value} SOL`
-})
-
+// Модальные окна
 const modalStatus = ref('')
 const modalTitle = ref('')
 const modalBody = ref('')
 const openModal = ref(false)
+const openWithdraw = ref(false)
 
 const showModal = (status, title, body) => {
   modalStatus.value = status
@@ -44,13 +42,276 @@ const showModal = (status, title, body) => {
   openModal.value = true
 }
 
-const openWithdraw = ref(false)
+// Получение курса из админки
+async function fetchExchangeRate() {
+  try {
+    const tokenType = isChecked.value === 'kw' ? 'kw' : 'tbtc'
+    const response = await host.get(`wallet-topup-exchange-rate/?token_type=${tokenType}`)
+    if (response.data && response.data.rate) {
+      exchangeRate.value = response.data.rate
+      return response.data.rate
+    }
+  } catch (error) {
+    console.error('Ошибка получения курса:', error)
+    // Используем дефолтный курс если API недоступен
+    exchangeRate.value = 100 // Пример: 100 токенов за 1 SOL
+  }
+  return exchangeRate.value
+}
 
-async function getJettonWalletAddress(contract) { return null }
+// Расчет количества SOL на основе введенной суммы
+const calculateSolAmount = computed(() => {
+  if (!topUpAmount.value || !exchangeRate.value) {
+    calculatedSolAmount.value = 0
+    return 0
+  }
 
+  const amount = parseFloat(topUpAmount.value)
+  if (isNaN(amount) || amount <= 0) {
+    calculatedSolAmount.value = 0
+    return 0
+  }
+
+  // Расчет: количество токенов / курс = количество SOL
+  const solAmount = amount / exchangeRate.value
+  calculatedSolAmount.value = solAmount
+  return solAmount
+})
+
+// Обновление текста кнопки Buy SOL
+const buySolText = computed(() => {
+  const solAmount = calculateSolAmount.value
+  if (solAmount > 0) {
+    return `Buy ${solAmount.toFixed(6)} SOL`
+  }
+  return 'Buy SOL'
+})
+
+// Валидация суммы
+function validateAmount(amount, tokenType) {
+  if (!amount || amount === '') {
+    return { valid: false, error: t('wallet.topup_placeholder') || 'Введите количество' }
+  }
+
+  const numAmount = parseFloat(amount)
+  if (isNaN(numAmount) || numAmount <= 0) {
+    return { valid: false, error: 'Сумма должна быть положительным числом' }
+  }
+
+  // TODO: Добавить проверку минимальной/максимальной суммы из настроек админки
+  // const minAmount = tokenType === 'kw' ? minKw : minSbtc
+  // const maxAmount = tokenType === 'kw' ? maxKw : maxSbtc
+
+  return { valid: true, error: null }
+}
+
+// Оплата своими SPL токенами
+async function topupWithSPL() {
+  if (isProcessing.value) return
+
+  // Валидация
+  const validation = validateAmount(topUpAmount.value, isChecked.value)
+  if (!validation.valid) {
+    showModal('error', t('notification.st_error'), validation.error)
+    return
+  }
+
+  // Проверка подключения кошелька (как в MinerView для покупки ASIC)
+  const hasPhantomExtension = window.phantom?.solana?.isPhantom || window.solana?.isPhantom
+  if (hasPhantomExtension) {
+    if (!window.solana || !window.solana.isConnected || !window.solana.publicKey) {
+      showModal('warning', t('notification.st_attention'), t('notification.unconnected'))
+      return
+    }
+  } else {
+    // Для мобильных устройств проверяем через store
+    if (!app.solanaWallet.isConnected) {
+      showModal('warning', t('notification.st_attention'), t('notification.unconnected'))
+      return
+    }
+  }
+
+  isProcessing.value = true
+
+  try {
+    const amount = parseFloat(topUpAmount.value)
+    const mintAddress = isChecked.value === 'kw' ? KW_MINT_ADDRESS_PLACEHOLDER : SBTC_MINT_ADDRESS
+    const decimals = isChecked.value === 'kw' ? 9 : 9 // TODO: Получить decimals из on-chain metadata
+
+    // Отправка SPL токена
+    const result = await solanaWalletService.sendSPLTokenTransaction(
+      mintAddress,
+      RECIPIENT_ADDRESS,
+      amount,
+      decimals,
+      isChecked.value
+    )
+
+    if (result.success) {
+      // Ensure signature is a string
+      let signature = result.signature
+      if (typeof signature !== 'string') {
+        signature = signature.signature || signature.toString()
+        console.log('Converted SPL signature to string:', signature)
+      }
+
+      // Отправка на бекенд для проверки и начисления
+      await sendTopUpToBackend({
+        token_type: isChecked.value,
+        amount: amount,
+        payment_method: 'spl',
+        transaction_signature: signature,
+        mint_address: mintAddress,
+      })
+    } else {
+      showModal('error', t('notification.st_error'), result.error || 'Ошибка при отправке транзакции')
+    }
+  } catch (error) {
+    console.error('Ошибка при оплате SPL токенами:', error)
+    showModal('error', t('notification.st_error'), error.message || 'Произошла ошибка')
+  } finally {
+    isProcessing.value = false
+  }
+}
+
+// Оплата в SOL
+async function topupWithSOL() {
+  if (isProcessing.value) return
+
+  // Валидация
+  const validation = validateAmount(topUpAmount.value, isChecked.value)
+  if (!validation.valid) {
+    showModal('error', t('notification.st_error'), validation.error)
+    return
+  }
+
+  // Проверка подключения кошелька (как в MinerView для покупки ASIC)
+  const hasPhantomExtension = window.phantom?.solana?.isPhantom || window.solana?.isPhantom
+  if (hasPhantomExtension) {
+    if (!window.solana || !window.solana.isConnected || !window.solana.publicKey) {
+      showModal('warning', t('notification.st_attention'), t('notification.unconnected'))
+      return
+    }
+  } else {
+    // Для мобильных устройств проверяем через store
+    if (!app.solanaWallet.isConnected) {
+      showModal('warning', t('notification.st_attention'), t('notification.unconnected'))
+      return
+    }
+  }
+
+  // Проверка курса
+  if (!exchangeRate.value) {
+    await fetchExchangeRate()
+  }
+
+  const solAmount = calculateSolAmount.value
+  if (solAmount <= 0) {
+    showModal('error', t('notification.st_error'), 'Неверная сумма для расчета')
+    return
+  }
+
+  isProcessing.value = true
+
+  try {
+    // Отправка SOL (используем существующую логику из asicshop)
+    const result = await solanaWalletService.sendSolanaTransaction(
+      RECIPIENT_ADDRESS,
+      solAmount,
+      { type: 'topup', tokenType: isChecked.value, amount: parseFloat(topUpAmount.value) }
+    )
+
+    if (result.success) {
+      // Ensure signature is a string
+      let signature = result.signature
+      if (typeof signature !== 'string') {
+        signature = signature.signature || signature.toString()
+        console.log('Converted SOL signature to string:', signature)
+      }
+
+      // Отправка на бекенд для проверки и начисления
+      await sendTopUpToBackend({
+        token_type: isChecked.value,
+        amount: parseFloat(topUpAmount.value),
+        payment_method: 'sol',
+        transaction_signature: signature,
+        sol_amount: solAmount,
+        exchange_rate: exchangeRate.value,
+      })
+    } else {
+      showModal('error', t('notification.st_error'), result.error || 'Ошибка при отправке транзакции')
+    }
+  } catch (error) {
+    console.error('Ошибка при оплате SOL:', error)
+    showModal('error', t('notification.st_error'), error.message || 'Произошла ошибка')
+  } finally {
+    isProcessing.value = false
+  }
+}
+
+// Отправка данных на бекенд для проверки транзакции и начисления
+async function sendTopUpToBackend(data) {
+  try {
+    console.log('Sending topup data to backend:', data)
+    const response = await host.post('wallet-topup-success/', data)
+
+    if (response.status === 200) {
+      const responseData = response.data
+      
+      // Проверяем, не была ли транзакция уже обработана (идемпотентность)
+      if (responseData.idempotent) {
+        showModal('warning', t('notification.st_attention'),
+          'Эта транзакция уже была обработана ранее.')
+        await app.initUser()
+        topUpAmount.value = ''
+        return
+      }
+
+      // Успешное пополнение
+      const sigStr = typeof data.transaction_signature === 'string' 
+        ? data.transaction_signature 
+        : data.transaction_signature?.signature || String(data.transaction_signature)
+      
+      showModal('success', t('notification.st_success'),
+        `Пополнение успешно! Начислено ${data.amount} ${isChecked.value === 'kw' ? 'kW' : 'sBTC'}. Транзакция: ${sigStr.substring(0, 8)}...`)
+
+      // Обновляем данные пользователя
+      await app.initUser()
+      topUpAmount.value = ''
+    } else {
+      const errorMsg = response.data?.error || 'Неизвестная ошибка'
+      showModal('error', t('notification.st_error'), errorMsg)
+    }
+  } catch (error) {
+    console.error('Ошибка при отправке на бекенд:', error)
+    
+    // Обработка ошибок от axios
+    let errorMessage = 'Транзакция отправлена, но возникла проблема с обработкой на сервере. Обратитесь в поддержку.'
+    
+    if (error.response) {
+      // Сервер ответил с кодом ошибки
+      const errorData = error.response.data
+      if (errorData?.error) {
+        errorMessage = errorData.error
+      } else if (error.response.status === 400) {
+        errorMessage = 'Ошибка валидации данных. Проверьте введенные данные.'
+      } else if (error.response.status === 401) {
+        errorMessage = 'Ошибка авторизации. Пожалуйста, войдите заново.'
+      } else if (error.response.status >= 500) {
+        errorMessage = 'Ошибка на сервере. Попробуйте позже или обратитесь в поддержку.'
+      }
+    } else if (error.request) {
+      // Запрос был отправлен, но ответа не получено
+      errorMessage = 'Не удалось получить ответ от сервера. Проверьте подключение к интернету.'
+    }
+    
+    showModal('error', t('notification.st_error'), errorMessage)
+  }
+}
+
+// Главная функция topup (для кнопки "Top Up" - оплата SPL токенами)
 async function topup(currency) {
-  showModal('warning', t('notification.st_attention'), 'Функционал TON отключен')
-  return
+  await topupWithSPL()
 }
 
 async function withdrawTBTC() {
@@ -78,7 +339,6 @@ const getWithdrawResponse = (val) => {
 }
 
 const isPaused = ref(false)
-const isProcessing = ref(false)
 const wasStopped = ref(false)
 
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -124,8 +384,14 @@ const handleTopUpFocus = async () => {
   })
 }
 
-onMounted(() => {
+// Загрузка курса при монтировании и изменении типа токена
+watch(isChecked, async () => {
+  await fetchExchangeRate()
+})
+
+onMounted(async () => {
   startInfoUpdate()
+  await fetchExchangeRate()
 })
 
 onUnmounted(() => {
@@ -220,8 +486,12 @@ onUnmounted(() => {
           id="topup-amount" @focus="handleTopUpFocus" />
       </div>
       <div class="topup-buttons">
-        <button class="topup-btn" @click="topup(isChecked)">{{ t('wallet.topup_btn') }}</button>
-        <button class="buy-btn" @click="topup(isChecked)">{{ buySolText }}</button>
+        <button class="topup-btn" @click="topup(isChecked)" :disabled="isProcessing">
+          {{ isProcessing ? 'Processing...' : t('wallet.topup_btn') }}
+        </button>
+        <button class="buy-btn" @click="topupWithSOL" :disabled="isProcessing || !topUpAmount || calculateSolAmount <= 0">
+          {{ buySolText }}
+        </button>
       </div>
     </div>
     <div class="user-wallet">
@@ -454,6 +724,13 @@ onUnmounted(() => {
       border-radius: 5px;
       text-wrap: nowrap;
       min-width: 0;
+      cursor: pointer;
+      transition: opacity 0.2s;
+
+      &:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+      }
     }
 
     .topup-btn {

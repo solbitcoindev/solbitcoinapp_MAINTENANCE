@@ -1952,3 +1952,44 @@ class EmailSubscription(models.Model):
 
     def __str__(self):
         return self.email
+
+
+class WalletTopupExchangeRate(models.Model):
+    """Модель для хранения курсов обмена для пополнения кошелька"""
+    token_type = models.CharField(max_length=10, choices=[('kw', 'kW'), ('tbtc', 'sBTC')], unique=True, verbose_name="Token Type")
+    rate = models.DecimalField(max_digits=20, decimal_places=9, verbose_name="Exchange Rate (tokens per 1 SOL)")
+    min_amount = models.DecimalField(max_digits=20, decimal_places=9, default=0, verbose_name="Minimum Amount")
+    max_amount = models.DecimalField(max_digits=20, decimal_places=9, null=True, blank=True, verbose_name="Maximum Amount")
+    is_active = models.BooleanField(default=True, verbose_name="Is Active")
+    updated_at = models.DateTimeField(auto_now=True, verbose_name="Updated At")
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="Created At")
+
+    class Meta:
+        verbose_name = "Wallet Topup Exchange Rate"
+        verbose_name_plural = "Wallet Topup Exchange Rates"
+        ordering = ['token_type']
+
+    def __str__(self):
+        return f"{self.token_type}: {self.rate} tokens per 1 SOL"
+
+
+class WalletTopup(models.Model):
+    """Модель для хранения пополнений внутреннего кошелька через Solana"""
+    user = models.ForeignKey(UserProfile, on_delete=models.CASCADE, related_name='wallet_topups')
+    signature = models.CharField(max_length=128, unique=True, verbose_name="Transaction Signature")
+    token_type = models.CharField(max_length=10, choices=[('kw', 'kW'), ('tbtc', 'sBTC')], verbose_name="Token Type")
+    amount = models.DecimalField(max_digits=20, decimal_places=9, verbose_name="Token Amount")
+    payment_method = models.CharField(max_length=10, choices=[('spl', 'SPL Token'), ('sol', 'SOL')], verbose_name="Payment Method")
+    mint_address = models.CharField(max_length=128, null=True, blank=True, verbose_name="SPL Mint Address")
+    sol_amount = models.DecimalField(max_digits=20, decimal_places=9, null=True, blank=True, verbose_name="SOL Amount")
+    exchange_rate = models.DecimalField(max_digits=20, decimal_places=9, null=True, blank=True, verbose_name="Exchange Rate")
+    network = models.CharField(max_length=16, default="devnet", verbose_name="Network")
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="Created At")
+
+    class Meta:
+        verbose_name = "Wallet Topup"
+        verbose_name_plural = "Wallet Topups"
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"Topup {self.signature[:8]}... by {self.user.username} - {self.amount} {self.token_type}"
