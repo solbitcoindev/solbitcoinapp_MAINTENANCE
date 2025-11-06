@@ -146,8 +146,7 @@ const handleImageError = (event, wallet) => {
   margin: 0px auto;
   width: 90%;
   max-width: 450px;
-  padding: 30px 0 25px;
-  min-height: 280px;
+  padding: 25px 0 20px;
   background: rgba(16, 21, 27, 0.75);
   transition: all 0.3s ease;
   box-shadow: inset 0 0 0 1px #8143FC;
