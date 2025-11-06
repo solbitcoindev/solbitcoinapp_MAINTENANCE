@@ -149,7 +149,7 @@ const handleImageError = (event, wallet) => {
   padding: 25px 0 20px;
   background: #10151b;
   transition: all 0.3s ease;
-  box-shadow: inset 0 0 0 1px #fff;
+  box-shadow: inset 0 0 0 1px #8143FC;
   font-family: Helvetica, Arial, sans-serif;
   border-radius: 1rem;
 
@@ -272,19 +272,17 @@ const handleImageError = (event, wallet) => {
     margin-right: 14px;
     border-radius: 8px;
     overflow: visible;
-    background: linear-gradient(135deg, #8143FC, #B28FF8);
+    background: transparent;
     display: flex;
     align-items: center;
     justify-content: center;
-    box-shadow: 0 0 10px rgba(129, 67, 252, 0.5);
     z-index: 1;
     flex-shrink: 0;
 
     img {
       width: 100%;
       height: 100%;
-      object-fit: cover;
-      border-radius: 6px;
+      object-fit: contain;
       display: block;
     }
   }
