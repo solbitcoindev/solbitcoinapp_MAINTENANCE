@@ -902,6 +902,27 @@ export class SolanaWalletService {
         return { success: false, error: errorMessage || error || 'Signing failed' }
       }
 
+      // Если нет данных и нет ошибки - возможно, Phantom сразу редиректил без подписи
+      // Это может произойти, если не указан cluster или транзакция невалидна
+      if (!data && !nonce && !error && !errorCode) {
+        console.error('❌ No signing data received from Phantom. Possible causes:')
+        console.error('  1. Cluster parameter missing in deep link (should be devnet/mainnet-beta)')
+        console.error('  2. Transaction is invalid')
+        console.error('  3. Phantom app version is outdated')
+        console.error('  4. User cancelled signing')
+        console.error('URL params:', Object.fromEntries(urlParams.entries()))
+
+        // Clean up URL and resolve pending promise
+        this.cleanupSigningCallback()
+
+        if (this.pendingSigningPromise) {
+          this.pendingSigningPromise.reject(new Error('No signing data received from Phantom. Please check that cluster parameter is set correctly and try again.'))
+          this.pendingSigningPromise = null
+        }
+
+        return { success: false, error: 'No signing data received from Phantom. Please check your network settings and try again.' }
+      }
+
       // Get signing context
       const signingContext = this.getSigningContext()
       if (!signingContext) {
@@ -2492,18 +2513,23 @@ export class SolanaWalletService {
       const nonceBase58 = bs58.encode(nonce)
 
       // Create signing deep link according to Phantom documentation
-      // Per docs, only required params are needed: dapp_encryption_public_key, nonce, redirect_link, payload
+      // Per docs, required params: dapp_encryption_public_key, nonce, redirect_link, payload
+      // CRITICAL: cluster parameter is required for mobile to know which network to use
+      const cluster = this.getCluster()
       const signingParams = new URLSearchParams({
         dapp_encryption_public_key: dappEncryptionKey,
         nonce: nonceBase58,
         redirect_link: signingCallbackUrl,
-        payload: encryptedPayloadBase58
+        payload: encryptedPayloadBase58,
+        cluster: cluster  // Указываем сеть (devnet/mainnet-beta) для правильной подписи транзакции
       })
 
       // Use signTransaction per official docs (signAndSendTransaction is deprecated and may be rejected)
       const signingDeepLink = `https://phantom.app/ul/v1/signTransaction?${signingParams.toString()}`
 
       console.log('📱 Mobile signing deep link created:', signingDeepLink)
+      console.log('📱 Cluster for signing:', cluster)
+      console.log('📱 Signing params:', Object.fromEntries(signingParams.entries()))
 
       // Store signing context for callback handling
       const signingContext = {
