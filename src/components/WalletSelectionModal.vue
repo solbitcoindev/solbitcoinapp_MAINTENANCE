@@ -147,11 +147,12 @@ const handleImageError = (event, wallet) => {
   width: 90%;
   max-width: 450px;
   padding: 25px 0 20px;
-  background: #10151b;
+  background: rgba(16, 21, 27, 0.95);
   transition: all 0.3s ease;
   box-shadow: inset 0 0 0 1px #8143FC;
   font-family: Helvetica, Arial, sans-serif;
   border-radius: 1rem;
+  backdrop-filter: blur(10px);
 
   .close {
     position: absolute;
@@ -226,9 +227,9 @@ const handleImageError = (event, wallet) => {
   animation: slideInUp 0.3s ease forwards;
   opacity: 0;
   transform: translateY(20px);
-  overflow: hidden;
+  isolation: isolate;
 
-  // Анимированная переливающаяся фиолетовая обводка
+  // Анимированная переливающаяся фиолетовая обводка - только stroke
   &::before {
     content: '';
     position: absolute;
@@ -250,6 +251,19 @@ const handleImageError = (event, wallet) => {
     animation: borderGlow 3s linear infinite;
   }
 
+  // Внутренний элемент, который скрывает центр, оставляя только обводку
+  &::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: #08150a;
+    border-radius: 6px;
+    z-index: -1;
+  }
+
   &:nth-child(1) { animation-delay: 0.1s; }
 
   &:hover {
@@ -258,6 +272,10 @@ const handleImageError = (event, wallet) => {
     
     &::before {
       animation-duration: 1.5s;
+    }
+
+    &::after {
+      background: #08150a;
     }
   }
 
