@@ -64,7 +64,7 @@ const { t } = useI18n()
 // Импорт иконки Phantom
 const phantomIcon = new URL('/src/assets/phantom_icon.svg', import.meta.url).href
 
-const props = defineProps({
+defineProps({
   isOpen: {
     type: Boolean,
     default: false
@@ -146,8 +146,9 @@ const handleImageError = (event, wallet) => {
   margin: 0px auto;
   width: 90%;
   max-width: 450px;
-  padding: 25px 0 20px;
-  background: rgba(16, 21, 27, 0.95);
+  padding: 30px 0 25px;
+  min-height: 280px;
+  background: rgba(16, 21, 27, 0.75);
   transition: all 0.3s ease;
   box-shadow: inset 0 0 0 1px #8143FC;
   font-family: Helvetica, Arial, sans-serif;
@@ -221,7 +222,7 @@ const handleImageError = (event, wallet) => {
   align-items: center;
   padding: 14px 18px;
   background: #08150a;
-  border-radius: 8px;
+  border-radius: 20px;
   cursor: pointer;
   transition: all 0.3s ease;
   animation: slideInUp 0.3s ease forwards;
@@ -246,7 +247,7 @@ const handleImageError = (event, wallet) => {
       #8143FC 100%
     );
     background-size: 200% 100%;
-    border-radius: 8px;
+    border-radius: 20px;
     z-index: -1;
     animation: borderGlow 3s linear infinite;
   }
@@ -260,7 +261,7 @@ const handleImageError = (event, wallet) => {
     right: 0;
     bottom: 0;
     background: #08150a;
-    border-radius: 6px;
+    border-radius: 18px;
     z-index: -1;
   }
 
@@ -269,7 +270,7 @@ const handleImageError = (event, wallet) => {
   &:hover {
     background: #08150a;
     transform: translateY(-1px);
-    
+
     &::before {
       animation-duration: 1.5s;
     }
