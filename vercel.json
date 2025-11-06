@@ -21,12 +21,8 @@
           "value": "nosniff"
         },
         {
-          "key": "X-Frame-Options",
-          "value": "SAMEORIGIN"
-        },
-        {
           "key": "Content-Security-Policy",
-          "value": "frame-ancestors 'self' https://sbtc.mn https://*.sbtc.mn https://solbitcoinapptest.vercel.app;"
+          "value": "frame-ancestors 'self' https://sbtc.mn https://*.sbtc.mn http://localhost https://localhost http://127.0.0.1 https://127.0.0.1 https://solbitcoinapptest.vercel.app https://*.vercel.app;"
         },
         {
           "key": "X-XSS-Protection",
