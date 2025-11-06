@@ -453,50 +453,73 @@ async function handlePhantomTopupResult(e) {
         if (backendResponse.status === 200) {
           const responseData = backendResponse.data
           
-          // Проверяем, не была ли транзакция уже обработана (идемпотентность)
-          if (responseData.idempotent) {
-            const ua = navigator.userAgent || navigator.vendor || ''
-            const isMobile = /android|iphone|ipad|ipod|mobile/i.test(ua)
-            if (!isMobile) {
-              showModal('warning', t('notification.st_attention'),
-                'Эта транзакция уже была обработана ранее.')
-            }
-            await app.initUser()
-            topUpAmount.value = ''
-            return
-          }
+          // Удаляем результат из localStorage после успешной обработки, чтобы избежать повторной обработки
+          try {
+            localStorage.removeItem('phantom_tx_result')
+          } catch {}
           
+          // Проверяем, не была ли транзакция уже обработана (идемпотентность)
+          // Если уже обработана - это нормально, просто показываем успех
           const ua = navigator.userAgent || navigator.vendor || ''
           const isMobile = /android|iphone|ipad|ipod|mobile/i.test(ua)
-          if (!isMobile) {
+          
+          // Показываем модалку успеха на всех устройствах
+          if (responseData.idempotent) {
+            // Транзакция уже была обработана ранее - это нормально, показываем успех
+            showModal('success', t('notification.st_success'),
+              `Пополнение успешно! Начислено ${topupData.amount} ${topupData.token_type === 'kw' ? 'kW' : 'sBTC'}. Транзакция: ${sigStr.substring(0, 8)}...`)
+          } else {
+            // Новая транзакция - показываем успех
             showModal('success', t('notification.st_success'),
               `Пополнение успешно! Начислено ${topupData.amount} ${topupData.token_type === 'kw' ? 'kW' : 'sBTC'}. Транзакция: ${sigStr.substring(0, 8)}...`)
           }
+          
           await app.initUser()
           topUpAmount.value = ''
         } else {
+          // Удаляем результат из localStorage даже при ошибке, чтобы не обрабатывать повторно
+          try {
+            localStorage.removeItem('phantom_tx_result')
+          } catch {}
+          
           const ua = navigator.userAgent || navigator.vendor || ''
           const isMobile = /android|iphone|ipad|ipod|mobile/i.test(ua)
-          if (!isMobile) {
-            showModal('warning', t('notification.st_attention'),
-              'Платеж прошел, но возникла проблема с обработкой на сервере. Обратитесь в поддержку.')
-          }
-        }
-      } catch (backendError) {
-        console.error('Backend topup submit failed:', backendError)
-        const ua = navigator.userAgent || navigator.vendor || ''
-        const isMobile = /android|iphone|ipad|ipod|mobile/i.test(ua)
-        if (!isMobile) {
           showModal('warning', t('notification.st_attention'),
             'Платеж прошел, но возникла проблема с обработкой на сервере. Обратитесь в поддержку.')
         }
+      } catch (backendError) {
+        console.error('Backend topup submit failed:', backendError)
+        
+        // Проверяем, может быть транзакция уже была обработана (идемпотентность)
+        // Если это идемпотентная транзакция, показываем успех
+        if (backendError.response && backendError.response.data && backendError.response.data.idempotent) {
+          // Транзакция уже обработана - это нормально, показываем успех
+          let sigStr = signature
+          if (typeof sigStr !== 'string') {
+            sigStr = sigStr.signature || sigStr.toString()
+          }
+          showModal('success', t('notification.st_success'),
+            `Пополнение успешно! Начислено ${asicData.amount} ${asicData.tokenType === 'kw' ? 'kW' : 'sBTC'}. Транзакция: ${sigStr.substring(0, 8)}...`)
+          await app.initUser()
+          topUpAmount.value = ''
+        } else {
+          // Реальная ошибка
+          showModal('warning', t('notification.st_attention'),
+            'Платеж прошел, но возникла проблема с обработкой на сервере. Обратитесь в поддержку.')
+        }
+        
+        // Удаляем результат из localStorage после обработки (успех или ошибка)
+        try {
+          localStorage.removeItem('phantom_tx_result')
+        } catch {}
       }
     } else {
-      const ua = navigator.userAgent || navigator.vendor || ''
-      const isMobile = /android|iphone|ipad|ipod|mobile/i.test(ua)
-      if (!isMobile) {
-        showModal('error', t('notification.st_error'), 'Ошибка платежа при подписи в Phantom')
-      }
+      // Удаляем результат из localStorage при ошибке подписи
+      try {
+        localStorage.removeItem('phantom_tx_result')
+      } catch {}
+      
+      showModal('error', t('notification.st_error'), 'Ошибка платежа при подписи в Phantom')
     }
   } catch (err) {
     console.error('Error handling Phantom topup result:', err)
