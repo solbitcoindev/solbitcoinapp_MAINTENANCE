@@ -920,26 +920,6 @@ export class SolanaWalletService {
         return { success: false, error: errorMessage || error || 'Signing failed' }
       }
 
-      // Если нет данных и нет ошибки - возможно, Phantom сразу редиректил без подписи
-      // Это может произойти, если не указан cluster или транзакция невалидна
-      if (!data && !nonce && !error && !errorCode) {
-        console.error('❌ No signing data received from Phantom. Possible causes:')
-        console.error('  1. Cluster parameter missing in deep link (should be devnet/mainnet-beta)')
-        console.error('  2. Transaction is invalid')
-        console.error('  3. Phantom app version is outdated')
-        console.error('  4. User cancelled signing')
-        console.error('URL params:', Object.fromEntries(urlParams.entries()))
-
-        // Clean up URL and resolve pending promise
-        this.cleanupSigningCallback()
-
-        if (this.pendingSigningPromise) {
-          this.pendingSigningPromise.reject(new Error('No signing data received from Phantom. Please check that cluster parameter is set correctly and try again.'))
-          this.pendingSigningPromise = null
-        }
-
-        return { success: false, error: 'No signing data received from Phantom. Please check your network settings and try again.' }
-      }
 
       // Get signing context
       const signingContext = this.getSigningContext()
@@ -2480,38 +2460,13 @@ export class SolanaWalletService {
 
       // Get recent blockhash on selected cluster (with robust fallback endpoints)
       const cluster = this.getCluster()
-      console.log('📱 Getting blockhash for cluster:', cluster)
-      
-      // Используем getLatestBlockhash вместо getRecentBlockhash (deprecated)
       const { blockhashResult, endpoint: rpcUrl } = await this.getReliableConnection(cluster)
-      const { blockhash, lastValidBlockHeight } = blockhashResult
-      
-      console.log('📱 Blockhash obtained:', {
-        blockhash: blockhash?.substring(0, 20) + '...',
-        lastValidBlockHeight,
-        rpcUrl
-      })
-      
-      if (!blockhash) {
-        throw new Error('Failed to get blockhash. Please check your network connection.')
-      }
+      const { blockhash } = blockhashResult
 
       // Create transaction
-      // Используем новый формат с lastValidBlockHeight вместо deprecated recentBlockhash
-      const transaction = new solanaWeb3.Transaction()
-      transaction.feePayer = new solanaWeb3.PublicKey(this.publicKey)
-      transaction.recentBlockhash = blockhash
-      
-      // Устанавливаем lastValidBlockHeight для валидности транзакции
-      if (lastValidBlockHeight) {
-        // Transaction не имеет прямого поля lastValidBlockHeight, но оно используется при подтверждении
-        // Для мобильной подписи достаточно blockhash
-      }
-      
-      console.log('📱 Transaction created:', {
-        feePayer: this.publicKey,
-        blockhash: blockhash?.substring(0, 20) + '...',
-        hasLastValidBlockHeight: !!lastValidBlockHeight
+      const transaction = new solanaWeb3.Transaction({
+        recentBlockhash: blockhash,
+        feePayer: new solanaWeb3.PublicKey(this.publicKey)
       })
 
       // Add transfer instruction
@@ -2563,8 +2518,8 @@ export class SolanaWalletService {
 
       // Get session token from storage (support both keys from different connect flows)
       // iOS Safari может очищать localStorage при переходе между приложениями, поэтому проверяем sessionStorage тоже
-      const session = localStorage.getItem('solana_wallet_session') || 
-                     localStorage.getItem('phantom_session') || 
+      const session = localStorage.getItem('solana_wallet_session') ||
+                     localStorage.getItem('phantom_session') ||
                      sessionStorage.getItem('solana_wallet_session') ||
                      sessionStorage.getItem('phantom_session') ||
                      ''
@@ -2597,7 +2552,7 @@ export class SolanaWalletService {
       }
 
       const payload = { transaction: transactionBase58, session }
-      
+
       console.log('📱 Payload before encryption:', {
         transactionLength: transactionBase58.length,
         sessionLength: session.length,
@@ -2622,7 +2577,7 @@ export class SolanaWalletService {
       const nonce = nacl.randomBytes(24)
       const payloadJson = JSON.stringify(payload)
       const payloadBytes = new TextEncoder().encode(payloadJson)
-      
+
       console.log('📱 Encryption details:', {
         payloadJsonLength: payloadJson.length,
         payloadBytesLength: payloadBytes.length,
@@ -2630,7 +2585,7 @@ export class SolanaWalletService {
         sharedSecretLength: sharedSecret?.length,
         hasSharedSecret: !!sharedSecret
       })
-      
+
       if (!sharedSecret || sharedSecret.length !== 32) {
         console.error('❌ Invalid shared secret:', {
           hasSharedSecret: !!sharedSecret,
@@ -2638,7 +2593,7 @@ export class SolanaWalletService {
         })
         throw new Error('Invalid shared secret. Please reconnect your wallet.')
       }
-      
+
       const encryptedPayload = nacl.box.after(payloadBytes, nonce, sharedSecret)
 
       if (!encryptedPayload || encryptedPayload.length === 0) {
@@ -2648,7 +2603,7 @@ export class SolanaWalletService {
 
       const encryptedPayloadBase58 = bs58.encode(encryptedPayload)
       const nonceBase58 = bs58.encode(nonce)
-      
+
       console.log('📱 Encryption successful:', {
         encryptedPayloadLength: encryptedPayload.length,
         encryptedPayloadBase58Length: encryptedPayloadBase58.length,
@@ -2656,43 +2611,18 @@ export class SolanaWalletService {
       })
 
       // Create signing deep link according to Phantom documentation
-      // Per docs, required params: dapp_encryption_public_key, nonce, redirect_link, payload
-      // CRITICAL: cluster parameter is required for mobile to know which network to use
-      // Note: cluster variable is already declared above (line 2424) when getting blockhash
+      // Per docs, only required params are needed: dapp_encryption_public_key, nonce, redirect_link, payload
       const signingParams = new URLSearchParams({
         dapp_encryption_public_key: dappEncryptionKey,
         nonce: nonceBase58,
         redirect_link: signingCallbackUrl,
-        payload: encryptedPayloadBase58,
-        cluster: cluster  // Указываем сеть (devnet/mainnet-beta) для правильной подписи транзакции
+        payload: encryptedPayloadBase58
       })
 
       // Use signTransaction per official docs (signAndSendTransaction is deprecated and may be rejected)
       const signingDeepLink = `https://phantom.app/ul/v1/signTransaction?${signingParams.toString()}`
 
-      console.log('📱 Mobile signing deep link created')
-      console.log('📱 Cluster for signing:', cluster)
-      console.log('📱 Signing params:', {
-        dapp_encryption_public_key: dappEncryptionKey?.substring(0, 20) + '...',
-        nonce: nonceBase58?.substring(0, 20) + '...',
-        redirect_link: signingCallbackUrl,
-        payload: encryptedPayloadBase58?.substring(0, 50) + '...',
-        cluster: cluster,
-        payloadLength: encryptedPayloadBase58?.length,
-        nonceLength: nonceBase58?.length
-      })
-      console.log('📱 Full deep link (first 200 chars):', signingDeepLink.substring(0, 200) + '...')
-      
-      // Проверяем, что все обязательные параметры присутствуют
-      if (!dappEncryptionKey || !nonceBase58 || !encryptedPayloadBase58 || !cluster) {
-        console.error('❌ Missing required parameters for signing deep link:', {
-          hasDappKey: !!dappEncryptionKey,
-          hasNonce: !!nonceBase58,
-          hasPayload: !!encryptedPayloadBase58,
-          hasCluster: !!cluster
-        })
-        throw new Error('Missing required parameters for transaction signing')
-      }
+      console.log('📱 Mobile signing deep link created:', signingDeepLink)
 
       // Store signing context for callback handling
       const signingContext = {
