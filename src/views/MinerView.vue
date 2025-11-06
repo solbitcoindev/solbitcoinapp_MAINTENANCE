@@ -477,7 +477,7 @@ const buyAsics = async (item, price, link, sale, shop = true) => {
           signature = signature.signature || signature.toString()
           console.log('Converted signature to string:', signature)
         }
-        
+
         const purchaseData = {
           asic_name: asicData.name,
           asic_price: price,
@@ -679,15 +679,13 @@ let timeoutId = null
 
 // Handle mobile Phantom result → mirror desktop success/error and send purchase info to backend
 async function handlePhantomTxResult(e) {
-  // Skip showing modal on mobile devices (handled on other views after redirect)
-  try {
-    const ua = navigator.userAgent || navigator.vendor || ''
-    const isMobile = /android|iphone|ipad|ipod|mobile/i.test(ua)
-    if (isMobile) return
-  } catch {}
   try {
     const { success, signature, asicData } = (e && e.detail) ? e.detail : {}
     if (!asicData) return
+
+    const ua = navigator.userAgent || navigator.vendor || ''
+    const isMobile = /android|iphone|ipad|ipod|mobile/i.test(ua)
+
     if (success) {
       try {
         // Ensure signature is a string
@@ -695,7 +693,7 @@ async function handlePhantomTxResult(e) {
         if (typeof sigStr !== 'string') {
           sigStr = sigStr.signature || sigStr.toString()
         }
-        
+
         const purchaseData = {
           asic_name: asicData.name,
           asic_price: asicData.price || asicData?.price_sol || 0,
@@ -708,29 +706,45 @@ async function handlePhantomTxResult(e) {
             rarity: asicData.rarity
           }
         }
-        console.log('Mobile purchase data:', purchaseData)
+        console.log('📱 Processing purchase data:', purchaseData)
         const backendResponse = await host.post('asic-purchase-success/', purchaseData)
         if (backendResponse.status === 200) {
-          showModal('success', t('notification.st_success'),
-            t('asic_shop.purchase_success', {
-              name: asicData.name,
-              signature: String(signature).substring(0, 8)
-            }))
+          console.log('✅ Purchase successful on backend')
+          // Show modal only on desktop, on mobile just update data
+          if (!isMobile) {
+            showModal('success', t('notification.st_success'),
+              t('asic_shop.purchase_success', {
+                name: asicData.name,
+                signature: String(signature).substring(0, 8)
+              }))
+          }
           await app.initUser()
+          // Переключаемся на energizer view после успешной покупки (как было раньше)
+          if (tabs && tabs.setCategory) {
+            tabs.setCategory('energizer')
+          }
         } else {
+          console.error('❌ Backend purchase failed:', backendResponse.status)
+          if (!isMobile) {
+            showModal('warning', t('notification.st_attention'),
+              t('wallet.topup_error_server'))
+          }
+        }
+      } catch (backendError) {
+        console.error('❌ Mobile backend purchase submit failed:', backendError)
+        if (!isMobile) {
           showModal('warning', t('notification.st_attention'),
             t('wallet.topup_error_server'))
         }
-      } catch (backendError) {
-        console.error('Mobile backend purchase submit failed:', backendError)
-        showModal('warning', t('notification.st_attention'),
-          t('wallet.topup_error_server'))
       }
     } else {
-      showModal('error', t('notification.st_error'), t('asic_shop.purchase_error_phantom'))
+      console.error('❌ Transaction failed:', e.detail?.error)
+      if (!isMobile) {
+        showModal('error', t('notification.st_error'), t('asic_shop.purchase_error_phantom'))
+      }
     }
   } catch (err) {
-    console.error('Mobile phantom-tx-result handler error:', err)
+    console.error('❌ Mobile phantom-tx-result handler error:', err)
   }
 }
 
@@ -763,14 +777,11 @@ onMounted(() => {
     if (document.visibilityState === 'visible') tryConsumePhantomResultFromStorage()
   })
 
-  // Открыть ASIC shop по query-параметру после возврата из Phantom
+  // Очистим URL от служебных параметров после обработки callback
   try {
     const params = new URLSearchParams(window.location.search)
-    if (params.get('openAsicShop') === '1') {
-      openAsics(true)
-      // очистим URL от служебных параметров
+    if (params.get('phantom_sign_callback') === 'true') {
       const url = new URL(window.location.href)
-      url.searchParams.delete('openAsicShop')
       url.searchParams.delete('phantom_sign_callback')
       window.history.replaceState({}, document.title, url.pathname)
     }
@@ -788,7 +799,7 @@ async function startInfoUpdate() {
     if (app.user?.nft_string) {
       try {
         controller = new AbortController()
-        const response = await host.post("user-assets/", 
+        const response = await host.post("user-assets/",
           { nft_string: app.user.nft_string },
           { signal: controller.signal }
         )
