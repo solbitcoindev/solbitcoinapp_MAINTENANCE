@@ -58,6 +58,7 @@
 <script setup>
 import { computed } from 'vue'
 import { solanaWalletService } from '@/services/solana-simple'
+import phantomIcon from '@/assets/phantom_icon.svg'
 
 defineProps({
   isOpen: {
@@ -68,7 +69,16 @@ defineProps({
 
 const emit = defineEmits(['close', 'wallet-selected'])
 
-const wallets = computed(() => solanaWalletService.getMobileWallets())
+const wallets = computed(() => {
+  const walletsList = solanaWalletService.getMobileWallets()
+  // Заменяем иконку Phantom на импортированную
+  return walletsList.map(wallet => {
+    if (wallet.name === 'Phantom') {
+      return { ...wallet, icon: phantomIcon }
+    }
+    return wallet
+  })
+})
 
 
 const closeModal = () => {
@@ -135,7 +145,8 @@ const handleImageError = (event, wallet) => {
 
 .modal-wrapper {
   display: table-cell;
-  vertical-align: middle;
+  vertical-align: bottom;
+  padding: 0 0 2rem 0;
 }
 
 .modal-container {
@@ -150,7 +161,7 @@ const handleImageError = (event, wallet) => {
   padding: 15px 0 10px;
   background: #10151b;
   transition: all 0.3s ease;
-  box-shadow: inset 0 0 0 1px #ffffff70;
+  box-shadow: inset 0 0 0 1px #fff;
   font-family: Helvetica, Arial, sans-serif;
   border-radius: 1rem;
 
@@ -297,8 +308,23 @@ const handleImageError = (event, wallet) => {
   }
 }
 
-// Responsive adjustments
+// Responsive adjustments for mobile
+@media (max-width: 768px) {
+  .modal-wrapper {
+    vertical-align: bottom;
+    padding: 0 0 3rem 0;
+  }
+
+  .modal-container {
+    max-width: 400px;
+  }
+}
+
 @media (max-width: 480px) {
+  .modal-wrapper {
+    padding: 0 0 2rem 0;
+  }
+
   .modal-container {
     width: 95%;
     padding: 12px 0 8px;
