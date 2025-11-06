@@ -456,7 +456,22 @@ async function handlePhantomTopupResult(e) {
               `Пополнение успешно! Начислено ${topupData.amount} ${topupData.token_type === 'kw' ? 'kW' : 'sBTC'}. Транзакция: ${sigStr.substring(0, 8)}...`)
           }
           
+          // Сохраняем состояние кошелька перед обновлением пользователя
+          const savedWalletState = {
+            publicKey: app.solanaWallet.publicKey,
+            isConnected: app.solanaWallet.isConnected
+          }
+          
           await app.initUser()
+          
+          // Восстанавливаем состояние кошелька после обновления пользователя
+          if (savedWalletState.publicKey && savedWalletState.isConnected) {
+            app.setSolanaWallet({
+              publicKey: savedWalletState.publicKey,
+              isConnected: savedWalletState.isConnected
+            })
+          }
+          
           topUpAmount.value = ''
         } else {
           // Удаляем результат из localStorage даже при ошибке, чтобы не обрабатывать повторно
@@ -482,7 +497,23 @@ async function handlePhantomTopupResult(e) {
           }
           showModal('success', t('notification.st_success'),
             `Пополнение успешно! Начислено ${asicData.amount} ${asicData.tokenType === 'kw' ? 'kW' : 'sBTC'}. Транзакция: ${sigStr.substring(0, 8)}...`)
+          
+          // Сохраняем состояние кошелька перед обновлением пользователя
+          const savedWalletState = {
+            publicKey: app.solanaWallet.publicKey,
+            isConnected: app.solanaWallet.isConnected
+          }
+          
           await app.initUser()
+          
+          // Восстанавливаем состояние кошелька после обновления пользователя
+          if (savedWalletState.publicKey && savedWalletState.isConnected) {
+            app.setSolanaWallet({
+              publicKey: savedWalletState.publicKey,
+              isConnected: savedWalletState.isConnected
+            })
+          }
+          
           topUpAmount.value = ''
         } else {
           // Реальная ошибка
