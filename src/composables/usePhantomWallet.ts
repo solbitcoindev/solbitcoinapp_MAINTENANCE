@@ -298,9 +298,7 @@ export function usePhantomWallet() {
       // Convert public key to base58 for Phantom and persist for later signTransaction calls
       const dappEncryptionKey = bs58.encode(encryptionKeyPair.value!.publicKey);
       try {
-        // Сохраняем в оба хранилища для iOS Safari (может очищать localStorage)
         localStorage.setItem('dapp_encryption_public_key', dappEncryptionKey);
-        sessionStorage.setItem('dapp_encryption_public_key', dappEncryptionKey);
       } catch (e) {
         console.warn('⚠️ Failed saving dapp_encryption_public_key:', e);
       }

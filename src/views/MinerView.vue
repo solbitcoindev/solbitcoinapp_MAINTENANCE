@@ -679,13 +679,15 @@ let timeoutId = null
 
 // Handle mobile Phantom result → mirror desktop success/error and send purchase info to backend
 async function handlePhantomTxResult(e) {
+  // Skip showing modal on mobile devices (handled on other views after redirect)
+  try {
+    const ua = navigator.userAgent || navigator.vendor || ''
+    const isMobile = /android|iphone|ipad|ipod|mobile/i.test(ua)
+    if (isMobile) return
+  } catch {}
   try {
     const { success, signature, asicData } = (e && e.detail) ? e.detail : {}
     if (!asicData) return
-
-    const ua = navigator.userAgent || navigator.vendor || ''
-    const isMobile = /android|iphone|ipad|ipod|mobile/i.test(ua)
-
     if (success) {
       try {
         // Ensure signature is a string
@@ -693,7 +695,7 @@ async function handlePhantomTxResult(e) {
         if (typeof sigStr !== 'string') {
           sigStr = sigStr.signature || sigStr.toString()
         }
-
+        
         const purchaseData = {
           asic_name: asicData.name,
           asic_price: asicData.price || asicData?.price_sol || 0,
@@ -706,45 +708,26 @@ async function handlePhantomTxResult(e) {
             rarity: asicData.rarity
           }
         }
-        console.log('📱 Processing purchase data:', purchaseData)
+        console.log('Mobile purchase data:', purchaseData)
         const backendResponse = await host.post('asic-purchase-success/', purchaseData)
         if (backendResponse.status === 200) {
-          console.log('✅ Purchase successful on backend')
-          // Show modal only on desktop, on mobile just update data
-          if (!isMobile) {
-            showModal('success', t('notification.st_success'),
-              t('asic_shop.purchase_success', {
-                name: asicData.name,
-                signature: String(signature).substring(0, 8)
-              }))
-          }
+          showModal('success', t('notification.st_success'),
+            `ASIC ${asicData.name} успешно куплен! Транзакция: ${String(signature).substring(0, 8)}...`)
           await app.initUser()
-          // Переключаемся на energizer view после успешной покупки (как было раньше)
-          if (tabs && tabs.setCategory) {
-            tabs.setCategory('energizer')
-          }
         } else {
-          console.error('❌ Backend purchase failed:', backendResponse.status)
-          if (!isMobile) {
-            showModal('warning', t('notification.st_attention'),
-              t('wallet.topup_error_server'))
-          }
+          showModal('warning', t('notification.st_attention'),
+            'Платеж прошел, но возникла проблема с обработкой на сервере. Обратитесь в поддержку.')
         }
       } catch (backendError) {
-        console.error('❌ Mobile backend purchase submit failed:', backendError)
-        if (!isMobile) {
-          showModal('warning', t('notification.st_attention'),
-            t('wallet.topup_error_server'))
-        }
+        console.error('Mobile backend purchase submit failed:', backendError)
+        showModal('warning', t('notification.st_attention'),
+          'Платеж прошел, но возникла проблема с обработкой на сервере. Обратитесь в поддержку.')
       }
     } else {
-      console.error('❌ Transaction failed:', e.detail?.error)
-      if (!isMobile) {
-        showModal('error', t('notification.st_error'), t('asic_shop.purchase_error_phantom'))
-      }
+      showModal('error', t('notification.st_error'), 'Ошибка платежа при подписи в Phantom')
     }
   } catch (err) {
-    console.error('❌ Mobile phantom-tx-result handler error:', err)
+    console.error('Mobile phantom-tx-result handler error:', err)
   }
 }
 

@@ -377,9 +377,13 @@ async function handlePhantomTxResult(e) {
           showMeModal('success', t('notification.st_success'),
             `ASIC ${asicData.name} успешно куплен! Транзакция: ${String(signature).substring(0, 8)}...`)
           await app.initUser?.()
+          // Убеждаемся, что мы на energizer view после покупки
+          if (tabs && tabs.setCategory) {
+            tabs.setCategory('energizer')
+          }
         } else {
           showMeModal('warning', t('notification.st_attention'),
-            t('wallet.topup_error_server'))
+            'Платеж прошел, но возникла проблема с обработкой на сервере. Обратитесь в поддержку.')
         }
       } catch (backendError) {
         console.error('Mobile backend purchase submit failed (EnergizerView):', backendError)
