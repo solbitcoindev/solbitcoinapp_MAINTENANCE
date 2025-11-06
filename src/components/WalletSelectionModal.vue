@@ -5,10 +5,10 @@
         <div class="grouping">
           <div class="col-grouping">
             <div class="modal-header">
-              <slot name="header">Выберите кошелек</slot>
+              <slot name="header">{{ t('modals.wallet_selection.title') }}</slot>
             </div>
             <div class="modal-body">
-              Выберите кошелек для подключения к приложению:
+              {{ t('modals.wallet_selection.description') }}
             </div>
           </div>
 
@@ -47,7 +47,7 @@
 
         <div class="modal-footer">
           <p class="footer-text">
-            Не установлен кошелек? Скачайте Phantom из App Store или Google Play.
+            {{ t('modals.wallet_selection.footer_text') }}
           </p>
         </div>
       </div>
@@ -56,7 +56,11 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
+import { computed } from 'vue'
+import { useI18n } from 'vue-i18n'
+import phantomIcon from '@/assets/phantom_icon.svg'
+
+const { t } = useI18n()
 
 const props = defineProps({
   isOpen: {
@@ -71,8 +75,8 @@ const emit = defineEmits(['close', 'wallet-selected'])
 const wallets = computed(() => [
   {
     name: 'Phantom',
-    description: 'Подключиться через Phantom',
-    icon: '/src/assets/phantom-logo.svg',
+    description: t('modals.wallet_selection.connect_via_phantom'),
+    icon: phantomIcon,
     type: 'phantom'
   }
 ])
@@ -83,17 +87,17 @@ const closeModal = () => {
 
 const selectWallet = async (wallet) => {
   try {
-    console.log('Выбран кошелек:', wallet.name)
+    console.log('Selected wallet:', wallet.name)
     emit('wallet-selected', wallet)
     closeModal()
   } catch (error) {
-    console.error('Ошибка выбора кошелька:', error)
+    console.error('Error selecting wallet:', error)
   }
 }
 
 const handleImageError = (event, wallet) => {
-  console.warn(`Не удалось загрузить иконку для ${wallet.name}`)
-  // Устанавливаем заглушку
+  console.warn(`Failed to load icon for ${wallet.name}`)
+  // Set a fallback icon
   event.target.src = 'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMzYiIGhlaWdodD0iMzYiIHZpZXdCb3g9IjAgMCAzNiAzNiIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPHJlY3Qgd2lkdGg9IjM2IiBoZWlnaHQ9IjM2IiByeD0iOCIgZmlsbD0iIzE0RjE5NSIvPgo8dGV4dCB4PSIxOCIgeT0iMjIiIGZvbnQtZmFtaWx5PSJBcmlhbCIgZm9udC1zaXplPSIxMiIgZmlsbD0id2hpdGUiIHRleHQtYW5jaG9yPSJtaWRkbGUiPkFjY291bnQ8L3RleHQ+Cjwvc3ZnPgo='
 }
 </script>
@@ -127,7 +131,8 @@ const handleImageError = (event, wallet) => {
 
 .modal-wrapper {
   display: table-cell;
-  vertical-align: middle;
+  vertical-align: bottom;
+  padding: 0 0 2rem 0;
 }
 
 .modal-container {
@@ -143,7 +148,7 @@ const handleImageError = (event, wallet) => {
   padding: 15px 0 10px;
   background: #10151b;
   transition: all 0.3s ease;
-  box-shadow: inset 0 0 0 1px #ffffff70;
+  box-shadow: inset 0 0 0 1px #fff;
   font-family: Helvetica, Arial, sans-serif;
   border-radius: 1rem;
 
@@ -288,8 +293,23 @@ const handleImageError = (event, wallet) => {
   }
 }
 
-// Responsive adjustments
+// Responsive adjustments for mobile
+@media (max-width: 768px) {
+  .modal-wrapper {
+    vertical-align: bottom;
+    padding: 0 0 3rem 0;
+  }
+
+  .modal-container {
+    max-width: 400px;
+  }
+}
+
 @media (max-width: 480px) {
+  .modal-wrapper {
+    padding: 0 0 2rem 0;
+  }
+
   .modal-container {
     width: 95%;
     padding: 12px 0 8px;

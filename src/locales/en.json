@@ -378,6 +378,12 @@
       "withdraw_balance_request_accepted": "Withdrawal request for sBTC from accumulated balance accepted. {amount} sBTC tokens will be credited within several minutes",
       "withdraw_deposit_request_accepted": "Deposit withdrawal request accepted. {amount} sBTC tokens will be credited to your wallet within 24 hours",
       "withdraw_once_per_day": "Token withdrawal is available once per day."
+    },
+    "wallet_selection": {
+      "title": "Select wallet",
+      "description": "Select a wallet to connect to the application:",
+      "connect_via_phantom": "Connect via Phantom",
+      "footer_text": "Don't have a wallet? Download Phantom from App Store or Google Play."
     }
   },
   "notification": {

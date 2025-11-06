@@ -378,6 +378,12 @@
       "withdraw_balance_request_accepted": "Заявка на вывод sBTC с накопительного баланса принята. {amount} токенов sBTC будут начислены в течение нескольких минут",
       "withdraw_deposit_request_accepted": "Заявка на вывод депозита принята. {amount} токенов sBTC будут начислены на ваш кошелек в течение 24 часов",
       "withdraw_once_per_day": "Вывод токенов доступен один раз в сутки."
+    },
+    "wallet_selection": {
+      "title": "Выберите кошелек",
+      "description": "Выберите кошелек для подключения к приложению:",
+      "connect_via_phantom": "Подключиться через Phantom",
+      "footer_text": "Не установлен кошелек? Скачайте Phantom из App Store или Google Play."
     }
   },
   "notification": {
