@@ -25,6 +25,8 @@ const isProcessing = ref(false)
 
 // Курсы и расчеты
 const exchangeRate = ref(null) // Курс из админки (количество токенов за 1 SOL)
+const minAmount = ref(0) // Минимальная сумма из админки
+const maxAmount = ref(null) // Максимальная сумма из админки
 const calculatedSolAmount = ref(0)
 const networkFeeEstimate = ref(0.000005) // Примерная комиссия сети
 
@@ -49,12 +51,16 @@ async function fetchExchangeRate() {
     const response = await host.get(`wallet-topup-exchange-rate/?token_type=${tokenType}`)
     if (response.data && response.data.rate) {
       exchangeRate.value = response.data.rate
+      minAmount.value = response.data.min_amount || 0
+      maxAmount.value = response.data.max_amount || null
       return response.data.rate
     }
   } catch (error) {
     console.error('Ошибка получения курса:', error)
     // Используем дефолтный курс если API недоступен
     exchangeRate.value = 100 // Пример: 100 токенов за 1 SOL
+    minAmount.value = 0
+    maxAmount.value = null
   }
   return exchangeRate.value
 }
@@ -84,7 +90,17 @@ const buySolText = computed(() => {
   if (solAmount > 0) {
     return `Buy ${solAmount.toFixed(6)} SOL`
   }
-  return 'Buy SOL'
+  return 'Buy'
+})
+
+// Проверка валидности суммы для кнопок
+const isAmountValid = computed(() => {
+  if (!topUpAmount.value) return false
+  const numAmount = parseFloat(topUpAmount.value)
+  if (isNaN(numAmount) || numAmount <= 0) return false
+  if (minAmount.value && numAmount < minAmount.value) return false
+  if (maxAmount.value && numAmount > maxAmount.value) return false
+  return true
 })
 
 // Валидация суммы
@@ -98,9 +114,15 @@ function validateAmount(amount, tokenType) {
     return { valid: false, error: 'Сумма должна быть положительным числом' }
   }
 
-  // TODO: Добавить проверку минимальной/максимальной суммы из настроек админки
-  // const minAmount = tokenType === 'kw' ? minKw : minSbtc
-  // const maxAmount = tokenType === 'kw' ? maxKw : maxSbtc
+  // Проверка минимальной суммы из настроек админки
+  if (minAmount.value && numAmount < minAmount.value) {
+    return { valid: false, error: `Минимальная сумма: ${minAmount.value}` }
+  }
+
+  // Проверка максимальной суммы из настроек админки
+  if (maxAmount.value && numAmount > maxAmount.value) {
+    return { valid: false, error: `Максимальная сумма: ${maxAmount.value}` }
+  }
 
   return { valid: true, error: null }
 }
@@ -486,10 +508,10 @@ onUnmounted(() => {
           id="topup-amount" @focus="handleTopUpFocus" />
       </div>
       <div class="topup-buttons">
-        <button class="topup-btn" @click="topup(isChecked)" :disabled="isProcessing">
+        <button class="topup-btn" @click="topup(isChecked)" :disabled="isProcessing || !isAmountValid">
           {{ isProcessing ? 'Processing...' : t('wallet.topup_btn') }}
         </button>
-        <button class="buy-btn" @click="topupWithSOL" :disabled="isProcessing || !topUpAmount || calculateSolAmount <= 0">
+        <button class="buy-btn" @click="topupWithSOL" :disabled="isProcessing || !isAmountValid || calculateSolAmount <= 0">
           {{ buySolText }}
         </button>
       </div>

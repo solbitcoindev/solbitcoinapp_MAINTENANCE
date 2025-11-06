@@ -2281,6 +2281,10 @@ class WalletTopupSuccessView(APIView):
                     {"error": "Amount must be positive"},
                     status=status.HTTP_400_BAD_REQUEST
                 )
+            action_logger.info(
+                f"Wallet topup request parsed: token_type={token_type}, amount={amount}, "
+                f"payment_method={payment_method}, user={user_profile.user_id}"
+            )
         except (ValueError, TypeError):
             return Response(
                 {"error": "Invalid amount format"},
@@ -2311,28 +2315,89 @@ class WalletTopupSuccessView(APIView):
         
         if payment_method == 'sol':
             # Проверка SOL платежа
-            sol_amount = float(request.data.get("sol_amount", 0))
-            if sol_amount <= 0:
+            # БЕЗОПАСНОСТЬ: Получаем sol_amount из транзакции, а не от клиента
+            # Сначала проверяем транзакцию, чтобы получить реальный sol_amount
+            sol_amount_from_client = float(request.data.get("sol_amount", 0))
+            if sol_amount_from_client <= 0:
                 return Response(
                     {"error": "Invalid SOL amount"},
                     status=status.HTTP_400_BAD_REQUEST
                 )
             
-            if not verify_transaction_amount(signature, sol_amount, expected_recipient):
+            # Проверяем транзакцию и получаем реальный sol_amount из блокчейна
+            if not verify_transaction_amount(signature, sol_amount_from_client, expected_recipient):
                 action_logger.error(
                     f"Security: SOL transaction amount mismatch for user {user_profile.user_id}. "
-                    f"Expected: {sol_amount} SOL to {expected_recipient}"
+                    f"Expected: {sol_amount_from_client} SOL to {expected_recipient}"
                 )
                 return Response(
                     {"error": "Transaction amount mismatch"},
                     status=status.HTTP_400_BAD_REQUEST
                 )
+            
+            # БЕЗОПАСНОСТЬ: Пересчитываем amount на основе реального sol_amount и курса из БД
+            # Получаем курс из базы данных (не доверяем клиенту)
+            rate_obj = WalletTopupExchangeRate.objects.filter(token_type=token_type, is_active=True).first()
+            if not rate_obj:
+                action_logger.error(f"Exchange rate not configured for {token_type}")
+                return Response(
+                    {"error": "Exchange rate not configured"},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+            
+            # Пересчитываем amount на основе реального sol_amount и курса
+            # Используем sol_amount_from_client, так как он уже проверен через verify_transaction_amount
+            sol_amount = sol_amount_from_client
+            # rate = количество токенов за 1 SOL
+            # Если rate = 10, то за 0.5 SOL получим 5 токенов: 0.5 * 10 = 5
+            recalculated_amount = float(sol_amount * float(rate_obj.rate))
+            
+            action_logger.info(
+                f"SOL payment recalculation: sol_amount={sol_amount}, rate={rate_obj.rate}, "
+                f"recalculated_amount={recalculated_amount}, client_amount={amount}"
+            )
+            
+            # БЕЗОПАСНОСТЬ: Используем пересчитанное amount вместо amount от клиента
+            # Но сначала проверяем, что разница не слишком большая (защита от ошибок округления)
+            amount_from_client = float(amount)
+            if abs(recalculated_amount - amount_from_client) > 0.0001:  # Допустимая погрешность
+                action_logger.warning(
+                    f"Amount mismatch: client sent {amount_from_client}, calculated {recalculated_amount}. "
+                    f"Using calculated value for security."
+                )
+            amount = recalculated_amount
         else:
             # Проверка SPL токена
             mint_address = request.data.get("mint_address")
             if not mint_address:
                 return Response(
                     {"error": "mint_address required for SPL payment"},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+            
+            # БЕЗОПАСНОСТЬ: Проверка whitelist разрешенных mint адресов
+            ALLOWED_MINT_ADDRESSES = {
+                'kw': settings.KW_MINT_ADDRESS,
+                'tbtc': settings.SBTC_MINT_ADDRESS,
+            }
+            
+            allowed_mint = ALLOWED_MINT_ADDRESSES.get(token_type)
+            if not allowed_mint:
+                action_logger.error(
+                    f"Security: No mint address configured for token_type {token_type}"
+                )
+                return Response(
+                    {"error": f"Token type {token_type} not configured"},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+            
+            if mint_address != allowed_mint:
+                action_logger.error(
+                    f"Security: Invalid mint address for {token_type}. "
+                    f"User {user_profile.user_id} sent {mint_address}, expected {allowed_mint}"
+                )
+                return Response(
+                    {"error": "Invalid mint address for token type"},
                     status=status.HTTP_400_BAD_REQUEST
                 )
             
@@ -2352,10 +2417,19 @@ class WalletTopupSuccessView(APIView):
                     {"error": "SPL transaction amount mismatch"},
                     status=status.HTTP_400_BAD_REQUEST
                 )
-            action_logger.info(f"SPL token payment verified: mint={mint_address}, amount={amount}")
+            action_logger.info(
+                f"SPL token payment verified: mint={mint_address}, amount={amount}, "
+                f"token_type={token_type}, user={user_profile.user_id}"
+            )
         
         # Проверка минимальной/максимальной суммы из настроек
-        rate_obj = WalletTopupExchangeRate.objects.filter(token_type=token_type, is_active=True).first()
+        # Для SOL платежей rate_obj уже получен выше, для SPL получаем здесь
+        if payment_method == 'sol':
+            # rate_obj уже получен выше при пересчете amount
+            pass
+        else:
+            rate_obj = WalletTopupExchangeRate.objects.filter(token_type=token_type, is_active=True).first()
+        
         if rate_obj:
             if amount < float(rate_obj.min_amount):
                 return Response(
@@ -2383,6 +2457,10 @@ class WalletTopupSuccessView(APIView):
         
         # Начисляем токены на внутренний кошелек пользователя
         from django.db.models import F
+        action_logger.info(
+            f"Crediting wallet: user={user_profile.user_id}, token_type={token_type}, "
+            f"amount={amount}, payment_method={payment_method}"
+        )
         if token_type == 'kw':
             UserProfile.objects.filter(id=user_profile.id).update(
                 kw_wallet=F("kw_wallet") + amount

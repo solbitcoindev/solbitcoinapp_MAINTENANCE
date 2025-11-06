@@ -278,6 +278,10 @@ SOLANA_RPC_URL = os.getenv(
 )
 SOL_RECEIVER = os.getenv("SOL_RECEIVER", "68g7XUihoLLyToRbwnkAwawicRZNSNfYfNXsbUBPvkvq")
 
+# Whitelist разрешенных mint адресов для пополнения кошелька
+SBTC_MINT_ADDRESS = "6A7dtp5EvGrNVPP6NaVhVDEo2Q4FwBjbNVewPsWZSF3n"  # sBTC
+KW_MINT_ADDRESS = os.getenv("KW_MINT_ADDRESS", "")  # kW - будет установлен через переменную окружения
+
 STATIC_URL = "/static/"
 MEDIA_URL = "/api/media/"
 
