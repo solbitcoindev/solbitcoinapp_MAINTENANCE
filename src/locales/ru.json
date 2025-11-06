@@ -565,7 +565,10 @@
     "connecting": "Подключение",
     "sell": "Продать",
     "no_asics": "У вас пока нет ASIC'ов",
-    "buy_first_asic": "Купить первый ASIC"
+    "buy_first_asic": "Купить первый ASIC",
+    "purchase_success": "ASIC {name} успешно куплен! Транзакция: {signature}...",
+    "purchase_error": "Ошибка платежа: {error}",
+    "purchase_error_phantom": "Ошибка платежа при подписи в Phantom"
   },
   "miner": {
     "start_mine_btn": "Начать майнинг",
@@ -641,7 +644,20 @@
     "buy_btn": "Купить SOL",
     "topup_spl_unavailable": "Пополнение собственными токенами пока недоступно",
     "user_title": "Внутренний кошелёк",
-    "spend_btn": "Потратить"
+    "spend_btn": "Потратить",
+    "topup_success": "Пополнение успешно! Начислено {amount} {tokenType}. Транзакция: {signature}...",
+    "topup_idempotent": "Эта транзакция уже была обработана ранее.",
+    "topup_error_unknown": "Неизвестная ошибка",
+    "topup_error_server": "Транзакция отправлена, но возникла проблема с обработкой на сервере. Обратитесь в поддержку.",
+    "topup_error_validation": "Ошибка валидации данных. Проверьте введенные данные.",
+    "topup_error_auth": "Ошибка авторизации. Пожалуйста, войдите заново.",
+    "topup_error_server_500": "Ошибка на сервере. Попробуйте позже или обратитесь в поддержку.",
+    "topup_error_network": "Не удалось получить ответ от сервера. Проверьте подключение к интернету.",
+    "topup_error_phantom": "Ошибка платежа при подписи в Phantom",
+    "topup_error_invalid_amount": "Неверная сумма для расчета",
+    "topup_error_transaction": "Ошибка при отправке транзакции",
+    "topup_error_general": "Произошла ошибка",
+    "ton_disabled": "Функционал TON отключен"
   },
   "boost": {
     "title": "Усилители",
@@ -659,7 +675,8 @@
     "asic_manager": "ASIC Менеджер",
     "electrics": "Инженеры",
     "once": "Разово",
-    "king": "Царь-буст"
+    "king": "Царь-буст",
+    "upgrade_station_warning": "Улучшите станцию для возможности улучшения генерации"
   },
   "market": {
     "title": "Маркет",

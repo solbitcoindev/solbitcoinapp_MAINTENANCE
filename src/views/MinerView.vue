@@ -497,23 +497,26 @@ const buyAsics = async (item, price, link, sale, shop = true) => {
         if (backendResponse.status === 200) {
           const sigStr = typeof signature === 'string' ? signature : signature.signature || 'unknown'
           showModal('success', t('notification.st_success'),
-            `ASIC ${asicData.name} успешно куплен! Транзакция: ${sigStr.substring(0, 8)}...`)
+            t('asic_shop.purchase_success', {
+              name: asicData.name,
+              signature: sigStr.substring(0, 8)
+            }))
 
           // Обновляем данные пользователя
           await app.initUser()
         } else {
           showModal('warning', t('notification.st_attention'),
-            'Платеж прошел, но возникла проблема с обработкой на сервере. Обратитесь в поддержку.')
+            t('wallet.topup_error_server'))
         }
       } catch (backendError) {
         console.error('Ошибка при отправке данных на бэкенд:', backendError)
         showModal('warning', t('notification.st_attention'),
-          'Платеж прошел, но возникла проблема с обработкой на сервере. Обратитесь в поддержку.')
+          t('wallet.topup_error_server'))
       }
     } else {
       console.error('❌ Ошибка Solana транзакции:', transactionResult.error)
       showModal('error', t('notification.st_error'),
-        `Ошибка платежа: ${transactionResult.error}`)
+        t('asic_shop.purchase_error', { error: transactionResult.error }))
     }
   } catch (err) {
     console.error('Общая ошибка при покупке ASIC:', err)
@@ -709,19 +712,22 @@ async function handlePhantomTxResult(e) {
         const backendResponse = await host.post('asic-purchase-success/', purchaseData)
         if (backendResponse.status === 200) {
           showModal('success', t('notification.st_success'),
-            `ASIC ${asicData.name} успешно куплен! Транзакция: ${String(signature).substring(0, 8)}...`)
+            t('asic_shop.purchase_success', {
+              name: asicData.name,
+              signature: String(signature).substring(0, 8)
+            }))
           await app.initUser()
         } else {
           showModal('warning', t('notification.st_attention'),
-            'Платеж прошел, но возникла проблема с обработкой на сервере. Обратитесь в поддержку.')
+            t('wallet.topup_error_server'))
         }
       } catch (backendError) {
         console.error('Mobile backend purchase submit failed:', backendError)
         showModal('warning', t('notification.st_attention'),
-          'Платеж прошел, но возникла проблема с обработкой на сервере. Обратитесь в поддержку.')
+          t('wallet.topup_error_server'))
       }
     } else {
-      showModal('error', t('notification.st_error'), 'Ошибка платежа при подписи в Phantom')
+      showModal('error', t('notification.st_error'), t('asic_shop.purchase_error_phantom'))
     }
   } catch (err) {
     console.error('Mobile phantom-tx-result handler error:', err)

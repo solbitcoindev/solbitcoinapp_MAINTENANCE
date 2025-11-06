@@ -550,7 +550,10 @@
     "recommend": "Рекомендовано",
     "epic": "Епічний",
     "legendary": "Легендарний",
-    "mythic": "Міфічний"
+    "mythic": "Міфічний",
+    "purchase_success": "ASIC {name} успішно куплено! Транзакція: {signature}...",
+    "purchase_error": "Помилка платежу: {error}",
+    "purchase_error_phantom": "Помилка платежу при підписі в Phantom"
   },
   "miner": {
     "start_mine_btn": "Почати майнінг",
@@ -626,7 +629,20 @@
     "buy_btn": "Купити SOL",
     "topup_spl_unavailable": "Поповнення власними токенами поки недоступно",
     "user_title": "Внутрішній гаманець",
-    "spend_btn": "Витратити"
+    "spend_btn": "Витратити",
+    "topup_success": "Поповнення успішно! Нараховано {amount} {tokenType}. Транзакція: {signature}...",
+    "topup_idempotent": "Ця транзакція вже була оброблена раніше.",
+    "topup_error_unknown": "Невідома помилка",
+    "topup_error_server": "Транзакцію відправлено, але виникла проблема з обробкою на сервері. Зверніться до підтримки.",
+    "topup_error_validation": "Помилка валідації даних. Перевірте введені дані.",
+    "topup_error_auth": "Помилка авторизації. Будь ласка, увійдіть знову.",
+    "topup_error_server_500": "Помилка на сервері. Спробуйте пізніше або зверніться до підтримки.",
+    "topup_error_network": "Не вдалося отримати відповідь від сервера. Перевірте підключення до інтернету.",
+    "topup_error_phantom": "Помилка платежу при підписі в Phantom",
+    "topup_error_invalid_amount": "Невірна сума для розрахунку",
+    "topup_error_transaction": "Помилка при відправці транзакції",
+    "topup_error_general": "Сталася помилка",
+    "ton_disabled": "Функціонал TON відключено"
   },
   "boost": {
     "title": "Підсилювачі",
@@ -644,7 +660,8 @@
     "asic_manager": "ASIC Менеджер",
     "electrics": "Інженери",
     "once": "Разово",
-    "king": "Цар-буст"
+    "king": "Цар-буст",
+    "upgrade_station_warning": "Покращте станцію для можливості покращення генерації"
   },
   "market": {
     "title": "Маркет",

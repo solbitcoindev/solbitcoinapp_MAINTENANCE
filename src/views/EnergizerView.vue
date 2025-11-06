@@ -379,15 +379,15 @@ async function handlePhantomTxResult(e) {
           await app.initUser?.()
         } else {
           showMeModal('warning', t('notification.st_attention'),
-            'Платеж прошел, но возникла проблема с обработкой на сервере. Обратитесь в поддержку.')
+            t('wallet.topup_error_server'))
         }
       } catch (backendError) {
         console.error('Mobile backend purchase submit failed (EnergizerView):', backendError)
         showMeModal('warning', t('notification.st_attention'),
-          'Платеж прошел, но возникла проблема с обработкой на сервере. Обратитесь в поддержку.')
+          t('wallet.topup_error_server'))
       }
     } else {
-      showMeModal('error', t('notification.st_error'), 'Ошибка платежа при подписи в Phantom')
+      showMeModal('error', t('notification.st_error'), t('asic_shop.purchase_error_phantom'))
     }
   } catch (err) {
     console.error('Energizer phantom-tx-result handler error:', err)
@@ -1570,8 +1570,8 @@ onUnmounted(() => {
             " class="upg-btn-unactive" @click="
               () => {
                 modalStatus = 'warning'
-                modalTitle = 'Внимание'
-                modalBody = 'Улучшите станицию для возможности улучшения генерации'
+                modalTitle = t('notification.st_attention')
+                modalBody = t('boost.upgrade_station_warning')
                 openModal = true
               }
             ">

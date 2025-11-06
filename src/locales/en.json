@@ -565,7 +565,10 @@
     "connecting": "Connecting",
     "sell": "Sell",
     "no_asics": "You don't have any ASICs yet",
-    "buy_first_asic": "Buy your first ASIC"
+    "buy_first_asic": "Buy your first ASIC",
+    "purchase_success": "ASIC {name} successfully purchased! Transaction: {signature}...",
+    "purchase_error": "Payment error: {error}",
+    "purchase_error_phantom": "Payment error when signing in Phantom"
   },
   "miner": {
     "start_mine_btn": "Start mining",
@@ -642,6 +645,19 @@
     "topup_spl_unavailable": "Top-up with your own tokens is currently unavailable",
     "user_title": "User Wallet",
     "spend_btn": "Spend",
+    "topup_success": "Top-up successful! Credited {amount} {tokenType}. Transaction: {signature}...",
+    "topup_idempotent": "This transaction has already been processed previously.",
+    "topup_error_unknown": "Unknown error",
+    "topup_error_server": "Transaction sent, but there was a problem processing it on the server. Please contact support.",
+    "topup_error_validation": "Data validation error. Please check the entered data.",
+    "topup_error_auth": "Authorization error. Please log in again.",
+    "topup_error_server_500": "Server error. Please try again later or contact support.",
+    "topup_error_network": "Failed to receive response from server. Please check your internet connection.",
+    "topup_error_phantom": "Payment error when signing in Phantom",
+    "topup_error_invalid_amount": "Invalid amount for calculation",
+    "topup_error_transaction": "Error sending transaction",
+    "topup_error_general": "An error occurred",
+    "ton_disabled": "TON functionality is disabled",
     "connection": {
       "title": "Wallet Connection",
       "processing": "Processing wallet connection...",
@@ -666,7 +682,8 @@
     "asic_manager": "ASIC Manager",
     "electrics": "Engineers",
     "once": "One-time",
-    "king": "King-booster"
+    "king": "King-booster",
+    "upgrade_station_warning": "Upgrade the station to enable generation upgrade"
   },
   "market": {
     "title": "Market",

@@ -178,11 +178,11 @@ async function topupWithSPL() {
         mint_address: mintAddress,
       })
     } else {
-      showModal('error', t('notification.st_error'), result.error || 'Ошибка при отправке транзакции')
+      showModal('error', t('notification.st_error'), result.error || t('wallet.topup_error_transaction'))
     }
   } catch (error) {
     console.error('Ошибка при оплате SPL токенами:', error)
-    showModal('error', t('notification.st_error'), error.message || 'Произошла ошибка')
+    showModal('error', t('notification.st_error'), error.message || t('wallet.topup_error_general'))
   } finally {
     isProcessing.value = false
   }
@@ -212,7 +212,7 @@ async function topupWithSOL() {
 
   const solAmount = calculateSolAmount.value
   if (solAmount <= 0) {
-    showModal('error', t('notification.st_error'), 'Неверная сумма для расчета')
+      showModal('error', t('notification.st_error'), t('wallet.topup_error_invalid_amount'))
     return
   }
 
@@ -251,11 +251,11 @@ async function topupWithSOL() {
         exchange_rate: exchangeRate.value,
       })
     } else {
-      showModal('error', t('notification.st_error'), result.error || 'Ошибка при отправке транзакции')
+      showModal('error', t('notification.st_error'), result.error || t('wallet.topup_error_transaction'))
     }
   } catch (error) {
     console.error('Ошибка при оплате SOL:', error)
-    showModal('error', t('notification.st_error'), error.message || 'Произошла ошибка')
+    showModal('error', t('notification.st_error'), error.message || t('wallet.topup_error_general'))
   } finally {
     isProcessing.value = false
   }
@@ -273,7 +273,7 @@ async function sendTopUpToBackend(data) {
       // Проверяем, не была ли транзакция уже обработана (идемпотентность)
       if (responseData.idempotent) {
         showModal('warning', t('notification.st_attention'),
-          'Эта транзакция уже была обработана ранее.')
+          t('wallet.topup_idempotent'))
         await app.initUser()
         topUpAmount.value = ''
         return
@@ -285,20 +285,24 @@ async function sendTopUpToBackend(data) {
         : data.transaction_signature?.signature || String(data.transaction_signature)
       
       showModal('success', t('notification.st_success'),
-        `Пополнение успешно! Начислено ${data.amount} ${isChecked.value === 'kw' ? 'kW' : 'sBTC'}. Транзакция: ${sigStr.substring(0, 8)}...`)
+        t('wallet.topup_success', {
+          amount: data.amount,
+          tokenType: isChecked.value === 'kw' ? 'kW' : 'sBTC',
+          signature: sigStr.substring(0, 8)
+        }))
 
       // Обновляем данные пользователя
       await app.initUser()
       topUpAmount.value = ''
     } else {
-      const errorMsg = response.data?.error || 'Неизвестная ошибка'
+      const errorMsg = response.data?.error || t('wallet.topup_error_unknown')
       showModal('error', t('notification.st_error'), errorMsg)
     }
   } catch (error) {
     console.error('Ошибка при отправке на бекенд:', error)
     
     // Обработка ошибок от axios
-    let errorMessage = 'Транзакция отправлена, но возникла проблема с обработкой на сервере. Обратитесь в поддержку.'
+    let errorMessage = t('wallet.topup_error_server')
     
     if (error.response) {
       // Сервер ответил с кодом ошибки
@@ -306,15 +310,15 @@ async function sendTopUpToBackend(data) {
       if (errorData?.error) {
         errorMessage = errorData.error
       } else if (error.response.status === 400) {
-        errorMessage = 'Ошибка валидации данных. Проверьте введенные данные.'
+        errorMessage = t('wallet.topup_error_validation')
       } else if (error.response.status === 401) {
-        errorMessage = 'Ошибка авторизации. Пожалуйста, войдите заново.'
+        errorMessage = t('wallet.topup_error_auth')
       } else if (error.response.status >= 500) {
-        errorMessage = 'Ошибка на сервере. Попробуйте позже или обратитесь в поддержку.'
+        errorMessage = t('wallet.topup_error_server_500')
       }
     } else if (error.request) {
       // Запрос был отправлен, но ответа не получено
-      errorMessage = 'Не удалось получить ответ от сервера. Проверьте подключение к интернету.'
+      errorMessage = t('wallet.topup_error_network')
     }
     
     showModal('error', t('notification.st_error'), errorMessage)
@@ -329,7 +333,7 @@ async function topup(currency) {
 
 async function withdrawTBTC() {
   await app.initUser()
-  showModal('warning', t('notification.st_attention'), 'Функционал TON отключен')
+  showModal('warning', t('notification.st_attention'), t('wallet.ton_disabled'))
   return
   if (app.user.tbtc_wallet < app.withdraw_config?.min_tbtc) {
     showModal(
@@ -449,11 +453,19 @@ async function handlePhantomTopupResult(e) {
           if (responseData.idempotent) {
             // Транзакция уже была обработана ранее - это нормально, показываем успех
             showModal('success', t('notification.st_success'),
-              `Пополнение успешно! Начислено ${topupData.amount} ${topupData.token_type === 'kw' ? 'kW' : 'sBTC'}. Транзакция: ${sigStr.substring(0, 8)}...`)
+              t('wallet.topup_success', {
+                amount: topupData.amount,
+                tokenType: topupData.token_type === 'kw' ? 'kW' : 'sBTC',
+                signature: sigStr.substring(0, 8)
+              }))
           } else {
             // Новая транзакция - показываем успех
             showModal('success', t('notification.st_success'),
-              `Пополнение успешно! Начислено ${topupData.amount} ${topupData.token_type === 'kw' ? 'kW' : 'sBTC'}. Транзакция: ${sigStr.substring(0, 8)}...`)
+              t('wallet.topup_success', {
+                amount: topupData.amount,
+                tokenType: topupData.token_type === 'kw' ? 'kW' : 'sBTC',
+                signature: sigStr.substring(0, 8)
+              }))
           }
           
           // Сохраняем состояние кошелька перед обновлением пользователя
@@ -487,7 +499,7 @@ async function handlePhantomTopupResult(e) {
           const ua = navigator.userAgent || navigator.vendor || ''
           const isMobile = /android|iphone|ipad|ipod|mobile/i.test(ua)
           showModal('warning', t('notification.st_attention'),
-            'Платеж прошел, но возникла проблема с обработкой на сервере. Обратитесь в поддержку.')
+            t('wallet.topup_error_server'))
         }
       } catch (backendError) {
         console.error('Backend topup submit failed:', backendError)
@@ -501,7 +513,11 @@ async function handlePhantomTopupResult(e) {
             sigStr = sigStr.signature || sigStr.toString()
           }
           showModal('success', t('notification.st_success'),
-            `Пополнение успешно! Начислено ${asicData.amount} ${asicData.tokenType === 'kw' ? 'kW' : 'sBTC'}. Транзакция: ${sigStr.substring(0, 8)}...`)
+            t('wallet.topup_success', {
+              amount: asicData.amount,
+              tokenType: asicData.tokenType === 'kw' ? 'kW' : 'sBTC',
+              signature: sigStr.substring(0, 8)
+            }))
           
           // Сохраняем состояние кошелька перед обновлением пользователя
           // Сохраняем из нескольких источников для надежности
@@ -528,7 +544,7 @@ async function handlePhantomTopupResult(e) {
         } else {
           // Реальная ошибка
           showModal('warning', t('notification.st_attention'),
-            'Платеж прошел, но возникла проблема с обработкой на сервере. Обратитесь в поддержку.')
+            t('wallet.topup_error_server'))
         }
         
         // Удаляем результат из localStorage после обработки (успех или ошибка)
@@ -542,7 +558,7 @@ async function handlePhantomTopupResult(e) {
         localStorage.removeItem('phantom_tx_result')
       } catch {}
       
-      showModal('error', t('notification.st_error'), 'Ошибка платежа при подписи в Phantom')
+      showModal('error', t('notification.st_error'), t('wallet.topup_error_phantom'))
     }
   } catch (err) {
     console.error('Error handling Phantom topup result:', err)
