@@ -75,11 +75,11 @@ export class SolanaWalletService {
         return override || 'https://api.mainnet-beta.solana.com'
       } else {
         const override = localStorage.getItem('solana_rpc_devnet')
-        // For devnet, use official Solana RPC endpoint as Phantom may require it for proper transaction signing
-        return override || 'https://api.devnet.solana.com'
+        // Default to Ankr devnet endpoint to reduce CORS/TypeError issues on mobile
+        return override || 'https://rpc.ankr.com/solana_devnet'
       }
     } catch {
-      return cluster === 'mainnet-beta' ? 'https://api.mainnet-beta.solana.com' : 'https://api.devnet.solana.com'
+      return cluster === 'mainnet-beta' ? 'https://api.mainnet-beta.solana.com' : 'https://rpc.ankr.com/solana_devnet'
     }
   }
 
