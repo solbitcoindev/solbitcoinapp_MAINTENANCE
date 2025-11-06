@@ -2515,7 +2515,7 @@ export class SolanaWalletService {
       // Create signing deep link according to Phantom documentation
       // Per docs, required params: dapp_encryption_public_key, nonce, redirect_link, payload
       // CRITICAL: cluster parameter is required for mobile to know which network to use
-      const cluster = this.getCluster()
+      // Note: cluster variable is already declared above (line 2424) when getting blockhash
       const signingParams = new URLSearchParams({
         dapp_encryption_public_key: dappEncryptionKey,
         nonce: nonceBase58,
