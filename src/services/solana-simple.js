@@ -2491,7 +2491,10 @@ export class SolanaWalletService {
         throw new Error('Wallet session not found. Please reconnect Phantom on mobile (Connect flow must provide session).')
       }
 
-      const payload = { transaction: transactionBase58, session }
+      // For devnet, Phantom may require cluster in payload to properly sign the transaction
+      const payload = cluster === 'devnet'
+        ? { transaction: transactionBase58, session, cluster: 'devnet' }
+        : { transaction: transactionBase58, session }
 
       // Encrypt payload using shared secret
       // If shared secret doesn't exist yet, create it from stored Phantom public key
