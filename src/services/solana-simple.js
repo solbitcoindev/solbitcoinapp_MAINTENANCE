@@ -121,6 +121,8 @@ export function clearCachedSolanaClusterPreference() {
   try {
     localStorage.removeItem(SOLANA_CLUSTER_STORAGE_KEY)
     localStorage.removeItem(SOLANA_CLUSTER_SYNC_TS_KEY)
+    localStorage.removeItem('solana_rpc_mainnet')
+    localStorage.removeItem('solana_rpc_devnet')
   } catch (err) {
     console.warn('⚠️ Failed to clear cached Solana cluster preference:', err)
   }
@@ -211,14 +213,20 @@ export class SolanaWalletService {
   // Build a connection with fallback endpoints for better mobile reliability (CORS/availability)
   async getReliableConnection(cluster) {
     const candidates = []
-    const primary = this.getClusterEndpoint(cluster)
-    candidates.push(primary)
+    const pushCandidate = (url) => {
+      if (url && !candidates.includes(url)) {
+        candidates.push(url)
+      }
+    }
+    pushCandidate(this.getClusterEndpoint(cluster))
     // Add alternates
     if (cluster === 'devnet') {
-      candidates.push('https://api.devnet.solana.com')
-      candidates.push('https://solana-devnet.g.alchemy.com/v2/demo') // public demo; replace when set
+      pushCandidate('https://api.devnet.solana.com')
+      pushCandidate('https://solana-devnet.g.alchemy.com/v2/demo') // public demo; replace when set
     } else {
-      candidates.push('https://api.mainnet-beta.solana.com')
+      pushCandidate('https://rpc.ankr.com/solana')
+      pushCandidate('https://api.mainnet-beta.solana.com')
+      pushCandidate('https://solana-mainnet.g.alchemy.com/v2/demo')
     }
 
     let lastError = null
@@ -236,7 +244,7 @@ export class SolanaWalletService {
         }
       } catch (e) {
         lastError = e
-        console.warn('⚠️ RPC candidate failed:', url, e)
+        console.warn('⚠️ RPC candidate failed:', url, e?.message || e)
       }
     }
     throw lastError || new Error('No RPC endpoints available')
@@ -2547,6 +2555,7 @@ export class SolanaWalletService {
 
       // Get recent blockhash on selected cluster (with robust fallback endpoints)
       const cluster = this.getCluster()
+      console.log('📡 Preparing mobile transaction on cluster:', cluster)
       const { blockhashResult, endpoint: rpcUrl } = await this.getReliableConnection(cluster)
       const { blockhash } = blockhashResult
 
