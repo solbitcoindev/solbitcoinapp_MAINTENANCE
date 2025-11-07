@@ -14,6 +14,7 @@ const IconDone = defineAsyncComponent(() => import('@/assets/done.svg'))
 const IconWait = defineAsyncComponent(() => import('@/assets/wait.svg'))
 const IconComming = defineAsyncComponent(() => import('@/assets/comming.svg'))
 const Logo = defineAsyncComponent(() => import('@/assets/sBTCmain.svg'))
+import { TECH_MAINTENANCE } from '@/config/maintenance'
 
 const props = defineProps({
   asBackdrop: { type: Boolean, default: false },
@@ -23,7 +24,6 @@ const router = useRouter()
 const tg = null
 const { t, locale } = useI18n()
 
-const TECH_MAINTENANCE = false;
 const opacityLevels = ref([])
 
 const scrollHandler = () => {

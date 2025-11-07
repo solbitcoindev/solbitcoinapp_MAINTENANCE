@@ -22,6 +22,7 @@ import { useGeneratePayload } from './composables/useGeneratePayload'
 import { useI18n } from 'vue-i18n'
 import InfoModal from './components/InfoModal.vue'
 import PreLoader from './views/PreLoader.vue'
+import { TECH_MAINTENANCE } from '@/config/maintenance'
 
 // Убрана зависимость от типа устройства (ПК/мобильный)
 const isUpdateModalOpen = ref(false)
@@ -35,6 +36,7 @@ const route = useRoute()
 const router = useRouter()
 const isAuthRoute = computed(() => route.path === '/login' || route.path === '/register')
 const isPreloadRoute = computed(() => route.path === '/preload')
+const isMaintenance = computed(() => TECH_MAINTENANCE)
 const { tg, initUpdate, setUpdate } = useTelegram()
 // const connectedAddressString = useTonAddress(false)
 // const connectionRestored = useIsConnectionRestored()
@@ -328,7 +330,12 @@ onUnmounted(() => {
       {{ t('modals.update.body') }}
     </template>
   </InfoModal>
-  <main v-if="isAuthRoute || isPreloadRoute" class="game">
+  <main v-if="isMaintenance" class="game">
+    <div class="relative w-screen h-screen overflow-hidden">
+      <PreLoader :key="'maintenance-preloader'" />
+    </div>
+  </main>
+  <main v-else-if="isAuthRoute || isPreloadRoute" class="game">
     <div class="relative w-screen h-screen overflow-hidden">
       <div :class="['absolute inset-0 transition-all', isAuthRoute ? 'blurred' : '']">
         <PreLoader :asBackdrop="isAuthRoute" />

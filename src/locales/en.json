@@ -497,7 +497,7 @@
     "agent": "Security Agent",
     "agent_text": "Security system detected suspicious activity. Your account has been blocked for violating <b>TonBitcoin</b> project rules",
     "maintenance": "Maintenance",
-    "maintenance_text": "Attention! Scheduled maintenance is being performed. Upon completion, users will be notified in the <b>TonBitcoin</b> project Telegram channel.",
+    "maintenance_text": "Attention! Scheduled maintenance is being performed. Upon completion, users will be notified in the <b>SolBitcoin</b> project Discord.",
     "loading": "Loading...",
     "unpossible": "Loading impossible",
     "start_btn": "Press to start"
