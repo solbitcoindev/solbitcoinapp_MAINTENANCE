@@ -514,9 +514,7 @@ watch(currFilter, async () => {
           </div>
           <div class="row-data-item">
             <span class="row-data-item-title">{{ t('dashboard.fbtc_staking') }}</span>
-            <h1 class="row-data-item-value">{{ +(app?.dashboard?.tbtc_staked?.[app?.dashboard?.tbtc_staked?.length -
-              1]?.value)?.toFixed(4) || 0
-            }} sBTC</h1>
+            <h1 class="row-data-item-value">0 sBTC</h1>
           </div>
         </div>
       </div>
