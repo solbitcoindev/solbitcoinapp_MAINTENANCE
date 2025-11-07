@@ -1908,12 +1908,12 @@ onUnmounted(() => {
         .info {
           display: flex;
           flex-direction: column;
-          align-items: start;
+          align-items: flex-start;
           justify-content: center;
           width: 100%;
           min-width: 110px;
-          line-height: 120%;
-          margin-bottom: 8px;
+          line-height: 95%;
+          margin-bottom: 10px;
 
           .name {
             color: #fff;
@@ -1963,9 +1963,28 @@ onUnmounted(() => {
 
         button {
           position: absolute;
-          top: 12px;
-          right: 12px;
-          transform: none;
+          top: 50%;
+          right: 5px;
+          transform: translateY(-50%);
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          min-width: max-content;
+          padding: 0.35rem 1.1rem;
+          border-radius: 0.7rem;
+          overflow: visible;
+          background: linear-gradient(to bottom, #3a3a3a, #1f1f1f);
+          opacity: 0.6;
+          cursor: not-allowed;
+          pointer-events: none;
+
+          span {
+            color: #ffffffa0;
+            font-family: 'Inter' !important;
+            font-weight: 600;
+            font-size: 11px;
+            letter-spacing: 0.01em;
+          }
         }
       }
 
@@ -1975,8 +1994,8 @@ onUnmounted(() => {
           align-items: flex-start;
 
           button {
-            top: 10px;
-            right: 10px;
+            top: 50%;
+            right: 5px;
           }
 
           .info {
