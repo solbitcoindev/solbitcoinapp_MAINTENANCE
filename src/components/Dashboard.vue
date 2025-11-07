@@ -193,18 +193,18 @@ const buyAsics = async (item, price, link, sale) => {
   }
 }
 
-const fetchkwPerTbtc = async () => {
-  controller = new AbortController();
-  try {
-    const response = await host.get('gecko/v2/networks/ton/pools/EQAlKqUCLVveQUakwzyyXl-mr1OvLNpkiI1LkjLDeIpfH74i/', { signal: controller.signal });
-    app.setKwPerTbtc(+(+response?.data?.data?.attributes?.base_token_price_quote_token).toFixed(2) || 'N/A')
-  } catch (err) {
-    app.setKwPerTbtc('N/A')
-    console.error(err);
-  } finally {
-    controller = null;
-  }
-}
+// const fetchkwPerTbtc = async () => {
+//   controller = new AbortController();
+//   try {
+//     const response = await host.get('gecko/v2/networks/ton/pools/EQAlKqUCLVveQUakwzyyXl-mr1OvLNpkiI1LkjLDeIpfH74i/', { signal: controller.signal });
+//     app.setKwPerTbtc(+(+response?.data?.data?.attributes?.base_token_price_quote_token).toFixed(2) || 'N/A')
+//   } catch (err) {
+//     app.setKwPerTbtc('N/A')
+//     console.error(err);
+//   } finally {
+//     controller = null;
+//   }
+// }
 
 const getSign = (value, side) => {
   if (side == 'energizer') {
@@ -338,7 +338,8 @@ watch(currFilter, async () => {
   <div class="dashboard-modal"
     :class="{ energ: props.tab == 'energizer', mine: props.tab == 'miner', inv: props.tab == 'investor' }">
     <div class="top-panel">
-      <div class="ton"></div>
+      <!-- TON tracking disabled -->
+      <!-- <div class="ton"></div> -->
       <h1>{{ t('general.top_nav.dashboard') }}</h1>
       <button class="close" @click="emitClose">
         <Exit :width="16" style="color: #fff" />
@@ -648,23 +649,23 @@ watch(currFilter, async () => {
     padding: 1rem 0;
     align-items: center;
 
-    .ton {
-      display: flex;
-      align-items: center;
-      min-width: 70px;
-      gap: 0.3rem;
-      background: linear-gradient(to right, transparent, #00000050);
-      border-radius: 1rem;
+    // .ton {
+    //   display: flex;
+    //   align-items: center;
+    //   min-width: 70px;
+    //   gap: 0.3rem;
+    //   background: linear-gradient(to right, transparent, #00000050);
+    //   border-radius: 1rem;
 
-      .amount {
-        color: #fff;
-        width: max-content;
-        font-family: 'Inter' !important;
-        font-weight: 600;
-        font-size: 13px;
-        padding: 0 0.5rem 0 0;
-      }
-    }
+    //   .amount {
+    //     color: #fff;
+    //     width: max-content;
+    //     font-family: 'Inter' !important;
+    //     font-weight: 600;
+    //     font-size: 13px;
+    //     padding: 0 0.5rem 0 0;
+    //   }
+    // }
 
     h1 {
       text-align: center;
