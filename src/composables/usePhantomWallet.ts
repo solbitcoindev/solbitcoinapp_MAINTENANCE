@@ -72,6 +72,39 @@ export function usePhantomWallet() {
     localStorage.removeItem(PENDING_META);
   }
 
+  function resetPendingIfStale(maxAgeMs = 60000) {
+    if (!localStorage.getItem(PENDING_KEY)) return false;
+
+    const meta = getPendingMeta();
+    const timestampRaw = meta?.ts;
+    const timestamp = typeof timestampRaw === "number" ? timestampRaw : Number(timestampRaw);
+    const isStale = !timestamp || Number.isNaN(timestamp) || Date.now() - timestamp > maxAgeMs;
+
+    if (isStale) {
+      console.log('⚠️ Detected stale Phantom pending state, clearing artifacts before reconnect');
+      clearPending();
+      try {
+        sessionStorage.removeItem('phantom_callback_processed');
+        sessionStorage.removeItem('phantom_encryption_keypair');
+      } catch (err) {
+        console.warn('⚠️ Could not clear stale session storage state:', err);
+      }
+
+      try {
+        localStorage.removeItem('phantom_encryption_keypair');
+        localStorage.removeItem('phantom_shared_secret');
+        localStorage.removeItem('phantom_session');
+        localStorage.removeItem('solana_wallet_session');
+      } catch (err) {
+        console.warn('⚠️ Could not clear stale local storage state:', err);
+      }
+
+      return true;
+    }
+
+    return false;
+  }
+
   function getPendingMeta(): Record<string, any> | null {
     const raw = localStorage.getItem(PENDING_META);
     if (!raw) return null;
@@ -268,6 +301,11 @@ export function usePhantomWallet() {
     error.value = null;
     loading.value = true;
 
+    const clearedStalePending = resetPendingIfStale(45000);
+    if (clearedStalePending) {
+      console.log('✅ Cleared stale Phantom pending state before starting new connection');
+    }
+
     // Prevent multiple parallel attempts
     if (localStorage.getItem(PENDING_KEY)) {
       loading.value = false;
@@ -288,6 +326,17 @@ export function usePhantomWallet() {
 
     // Mobile flow: use deep link/universal link
     if (isMobile()) {
+      try {
+        sessionStorage.removeItem('phantom_encryption_keypair');
+        sessionStorage.removeItem('phantom_callback_processed');
+        localStorage.removeItem('phantom_encryption_keypair');
+        localStorage.removeItem('phantom_shared_secret');
+        localStorage.removeItem('phantom_session');
+        localStorage.removeItem('solana_wallet_session');
+      } catch (cleanupErr) {
+        console.warn('⚠️ Failed to clear previous mobile wallet artifacts before reconnect:', cleanupErr);
+      }
+
       // Prevent redirect loops: store meta with timestamp
       const meta = { ts: Date.now(), origin: location.origin };
       markPending(meta);
