@@ -104,11 +104,22 @@ onMounted(() => {
       <span class="menu-label" :class="{ active: isActive && tab.category !== 'boost' }">{{ t('general.bottom_nav.home')
         }}</span>
     </RouterLink>
-    <RouterLink to="/market" class="button-container" :class="{ active: tab.tab === 'market' }"
-      @click="setNav('market')" v-slot="{ isActive, navigate }">
-      <MarketIcon :width="22" :height="22" class="menu-button" :class="{ active: isActive }" @click="navigate"
+    <RouterLink
+      to="/market"
+      class="button-container"
+      :class="{ active: tab.tab === 'market', disabled: !tab.marketEnabled }"
+      @click="tab.marketEnabled && setNav('market')"
+      v-slot="{ isActive, navigate }"
+    >
+      <MarketIcon :width="22" :height="22" class="menu-button" :class="{
+        active: isActive,
+        unactive: !tab.marketEnabled,
+      }" @click="() => { if (tab.marketEnabled) navigate() }"
         aria-hidden="true" />
-      <span class="menu-label" :class="{ active: isActive }">{{ t('general.bottom_nav.market') }}</span>
+      <span class="menu-label" :class="{
+        active: isActive,
+        unactive: !tab.marketEnabled,
+      }">{{ t('general.bottom_nav.market') }}</span>
     </RouterLink>
     <RouterLink to="/friends" class="button-container" :class="{ active: tab.tab === 'friends' }"
       @click="setNav('friends')" v-slot="{ isActive, navigate }">
@@ -191,6 +202,9 @@ onMounted(() => {
       linear-gradient(to bottom, #31cfff, #31cfff50 50%, #31cfff05 90%, transparent 100%) padding-box,
       linear-gradient(to bottom, #ffffff, #ffffff10 60%, transparent 100%) border-box;
     border: 2px solid transparent;
+  }
+  &.disabled {
+    pointer-events: none;
   }
 }
 </style>

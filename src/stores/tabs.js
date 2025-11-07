@@ -10,6 +10,7 @@ export const useTabsStore = defineStore('tabs', {
     openDashboard: false,
     dashboardOpenable: false,
     background: '#141e36',
+    marketEnabled: false,
   }),
   getters: {
     currentTab(state) {
@@ -62,6 +63,9 @@ export const useTabsStore = defineStore('tabs', {
       if (!bool) {
         this.openDashboard = false
       }
+    },
+    setMarketEnabled(bool) {
+      this.marketEnabled = bool
     },
   },
 })
