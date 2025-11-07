@@ -29,6 +29,8 @@ const emitClose = () => {
   emit('close')
 }
 
+const MINT_TEMP_DISABLED = true
+
 function getTimeUntil(date) {
   const now = new Date()
   const futureDate = new Date(new Date(date).getTime() + 24 * 60 * 60 * 1000)
@@ -46,6 +48,15 @@ function getTimeUntil(date) {
 }
 
 async function claim() {
+  if (MINT_TEMP_DISABLED) {
+    emit('close', {
+      status: 'warning',
+      title: 'Mint temporarily unavailable',
+      body: 'Minting is temporarily unavailable right now. It will be back soon.',
+    })
+    return
+  }
+
   const user_id = user?.id
   const receiveWallet = app.solanaWallet.publicKey
 

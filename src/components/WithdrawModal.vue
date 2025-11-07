@@ -16,6 +16,8 @@ const props = defineProps({
   claim: Boolean,
 })
 
+const CLAIM_TEMP_DISABLED = true
+
 // Computed property для адреса кошелька
 const walletAddress = computed(() => {
   return app.solanaWallet.publicKey || null
@@ -170,6 +172,15 @@ function getTimeUntil(date) {
 }
 
 async function withdrawTBTC() {
+  if (props?.claim && CLAIM_TEMP_DISABLED) {
+    emit('close', {
+      status: 'warning',
+      title: 'Claim temporarily unavailable',
+      body: 'Claiming is temporarily unavailable right now. It will be back soon.',
+    })
+    return
+  }
+
   const user_id = user?.id
   const receiveWallet = app.solanaWallet.publicKey
 
