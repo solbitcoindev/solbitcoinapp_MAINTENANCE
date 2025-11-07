@@ -227,13 +227,6 @@ function stopAndResetTimer() {
   }
 }
 
-const imagePath = (asic) => {
-  const com = computed(
-    () => new URL(`../assets/${asic?.toString().toUpperCase()}.webp`, import.meta.url).href,
-  )
-  return com
-}
-
 const imagePathAsics = (asic) => {
   const com = computed(
     () => new URL(`../assets/asics/${asic?.toString().toUpperCase()}.webp`, import.meta.url).href,
@@ -258,28 +251,18 @@ const getRarityColor = (rarity) => {
 }
 
 const getOwnedAsicImageKey = (ownedItem) => {
-  const attrs = ownedItem?.metadata?.attributes || []
-  const hasSbt = attrs.some(attr => attr.value?.toString()?.trim() === 'SBT')
-  const classAttr = attrs.find(attr => typeof attr.value === 'string' && attr.value.includes('class'))
-
-  if (hasSbt && classAttr?.value) {
-    return `${ownedItem?.metadata?.name}-${classAttr.value.split(' ')[0]}`
-  }
-
-  if (!hasSbt && classAttr) {
-    return ownedItem?.metadata?.name?.toUpperCase()
-  }
-
-  if (ownedItem?.metadata?.name) {
-    return ownedItem.metadata.name.toUpperCase()
-  }
-
   const address = ownedItem?.nft || ownedItem?.address
-  const fallback = address
+  const nameFromSheet = address
     ? getAsicData(address, all_asics.value, asicsSheet, 'name')
     : null
 
-  return fallback || 'UNDEFINED'
+  const rawName = ownedItem?.metadata?.name || nameFromSheet
+
+  if (rawName) {
+    return rawName.toUpperCase()
+  }
+
+  return 'ASIC S1'
 }
 
 const ownedAsicsDisplay = computed(() => {
@@ -1139,7 +1122,7 @@ onUnmounted(() => {
             >
               <div class="picture">
                 <img
-                  :src="imagePath(owned.imageKey).value"
+                  :src="imagePathAsics(owned.imageKey).value"
                   :style="owned.rarity == 'Epic' || owned.rarity == 'Legendary'
                     ? 'min-width: 125px; margin: -30px 0 -10px'
                     : owned.rarity == 'Mythic'
