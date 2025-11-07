@@ -272,29 +272,45 @@ const ownedAsicsDisplay = computed(() => {
     const nameFromSheet = address
       ? getAsicData(address, all_asics.value, asicsSheet, 'name')
       : null
-    const rarity = address
+    const baseName = ownedItem?.metadata?.name || nameFromSheet || ''
+    const normalizedName = baseName.replace(/\s+/g, '').toUpperCase()
+    const sheetEntry = normalizedName
+      ? asicsSheet.find(entry => entry.name.replace(/\s+/g, '').toUpperCase() === normalizedName)
+      : null
+
+    const rarityFallback = address
       ? getAsicData(address, all_asics.value, asicsSheet, 'rarity')
       : null
-    const hashRate = address
+    const hashRateFallback = address
       ? getAsicData(address, all_asics.value, asicsSheet, 'hash_rate')
       : 0
-    const speed = address
+    const speedFallback = address
       ? getAsicData(address, all_asics.value, asicsSheet, 'speed')
       : 0
-    const consumption = address
+    const consumptionFallback = address
       ? getAsicData(address, all_asics.value, asicsSheet, 'consumption')
       : 0
+
+    const resolvedName = sheetEntry?.name || baseName || `ASIC #${idx + 1}`
+    const rarity = sheetEntry?.rarity || rarityFallback || 'Common'
+    const hashRate = sheetEntry?.hash_rate ?? hashRateFallback ?? 0
+    const speed = sheetEntry?.speed ?? speedFallback ?? 0
+    const consumption = sheetEntry?.consumption ?? consumptionFallback ?? 0
+
+    const imageKey = sheetEntry?.name
+      ? sheetEntry.name.toUpperCase()
+      : getOwnedAsicImageKey(ownedItem)
 
     return {
       item: ownedItem,
       idx,
       slot: idx + 1,
-      name: ownedItem?.metadata?.name || nameFromSheet || `ASIC #${idx + 1}`,
+      name: resolvedName,
       rarity: rarity || 'Common',
       hashRate,
       speed,
       consumption,
-      imageKey: getOwnedAsicImageKey(ownedItem),
+      imageKey,
     }
   })
 })
