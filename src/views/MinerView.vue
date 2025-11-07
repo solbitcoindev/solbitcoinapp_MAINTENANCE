@@ -1131,7 +1131,12 @@ onUnmounted(() => {
                 />
               </div>
               <div class="info">
-                <span class="name">{{ owned.name }}</span>
+                <div class="info-header">
+                  <span class="name">{{ owned.name }}</span>
+                  <span class="tag" :style="`background-color: ${getRarityColor(owned.rarity)}`">
+                    {{ t(`asic_shop.${(owned.rarity || 'Common').toLowerCase()}`) }}
+                  </span>
+                </div>
                 <span>{{ width > 345 ? t('asic_shop.speed') : t('asic_shop.speed').slice(0, 1) +
                   t('asic_shop.speed').slice(-2, -1) }}
                   {{
@@ -1152,9 +1157,6 @@ onUnmounted(() => {
               <button class="sell-btn" disabled>
                 <span>{{ t('asic_shop.sell') }}</span>
               </button>
-              <span class="tag" :style="`background-color: ${getRarityColor(owned.rarity)}`">
-                {{ t(`asic_shop.${(owned.rarity || 'Common').toLowerCase()}`) }}
-              </span>
             </div>
           </div>
           <div v-else class="empty-state">
@@ -1990,18 +1992,6 @@ onUnmounted(() => {
             font-size: 11px;
             letter-spacing: 0.01em;
           }
-        }
-
-        .tag {
-          position: absolute;
-          bottom: 0;
-          width: 100%;
-          text-align: center;
-          color: #fff;
-          font-family: 'Inter' !important;
-          text-transform: uppercase;
-          font-weight: 600;
-          font-size: 0.55rem;
         }
       }
 
