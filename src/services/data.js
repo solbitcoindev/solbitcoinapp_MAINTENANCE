@@ -121,7 +121,6 @@ const asicsSheet = [
     consumption: 3000,
     speed: 1500,
     price: 51.2, // Минимальная цена в SOL
-    link: '',
     apr: 878.9,
   },
   {
