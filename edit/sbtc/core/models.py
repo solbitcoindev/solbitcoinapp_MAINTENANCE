@@ -148,7 +148,7 @@ class UserProfile(models.Model):
     email = models.EmailField(unique=True, null=False, blank=False)
     password_hash = models.CharField(max_length=128, null=False, blank=False)
     email_confirmed = models.BooleanField(default=False)
-    email_confirmation_code = models.UUIDField(null=True, blank=True)
+    email_confirmation_code = models.CharField(max_length=16, null=True, blank=True, db_index=True)
     
     energy = models.FloatField(default=0)  # Енергія в кіловатах
     kw_wallet = models.FloatField(default=0)  # Енергія в кіловатах

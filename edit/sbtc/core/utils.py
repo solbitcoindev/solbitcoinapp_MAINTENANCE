@@ -8,6 +8,16 @@ from django.db.models import Sum, F
 from shared import setup_logger
 action_logger = setup_logger()
 
+import secrets
+import string
+
+
+def generate_confirmation_code(length: int = 8) -> str:
+    """Generate an uppercase alphanumeric confirmation code."""
+
+    alphabet = string.ascii_uppercase + string.digits
+    return "".join(secrets.choice(alphabet) for _ in range(length))
+
 def add_chart_kw(value: float):
     today = timezone.now().date()
     with transaction.atomic():

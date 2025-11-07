@@ -105,7 +105,10 @@ const shareInvite = async () => {
     await loadReferralCode()
   }
   if (referralCode.value) {
-    const text = `Присоединяйся к SolBitcoin Mine! Используй мой реферальный код: ${referralCode.value}`
+    const text = t('friends.share_message', {
+      site: 'https://www.sbtc.mn/',
+      code: referralCode.value
+    })
     if (navigator.share) {
       try {
         await navigator.share({ text })
@@ -148,7 +151,11 @@ const copyInvite = async () => {
     await loadReferralCode()
   }
   if (referralCode.value) {
-    await navigator.clipboard.writeText(referralCode.value)
+    const text = t('friends.share_message', {
+      site: 'https://www.sbtc.mn/',
+      code: referralCode.value
+    })
+    await navigator.clipboard.writeText(text)
     modalStatus.value = 'success'
     modalTitle.value = t('notification.st_success')
     modalBody.value = t('notification.invite_copied')

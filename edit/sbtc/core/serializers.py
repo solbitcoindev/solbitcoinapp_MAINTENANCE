@@ -212,7 +212,7 @@ class GradationConfigSerializer(serializers.ModelSerializer):
         
 from rest_framework import serializers
 from .models import UserProfile
-import uuid
+from .utils import generate_confirmation_code
 from django.contrib.auth.hashers import make_password
 class RegisterSerializer(serializers.ModelSerializer):
     password = serializers.CharField(write_only=True)
@@ -235,7 +235,7 @@ class RegisterSerializer(serializers.ModelSerializer):
 
         # Create the user profile
         user_profile = UserProfile.objects.create(
-            email_confirmation_code=uuid.uuid4(),
+            email_confirmation_code=generate_confirmation_code(),
             password_hash=make_password(password),
             **validated_data
         )

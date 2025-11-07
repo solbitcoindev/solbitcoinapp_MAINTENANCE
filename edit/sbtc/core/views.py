@@ -5335,19 +5335,13 @@ from rest_framework.response import Response
 from rest_framework import status
 from django.core.mail import send_mail
 from django.conf import settings
-from .serializers import RegisterSerializer
-from . import referral_v2
-
-import uuid
 from django.contrib.auth.hashers import make_password
-from django.core.mail import send_mail
-from django.conf import settings
-from rest_framework.views import APIView
-from rest_framework.response import Response
-from rest_framework import status
 from drf_yasg.utils import swagger_auto_schema
 from drf_yasg import openapi
+from .serializers import RegisterSerializer
+from . import referral_v2
 from .models import UserProfile
+from .utils import generate_confirmation_code
 
 
 class RegisterView(APIView):
@@ -5563,26 +5557,27 @@ class ConfirmEmailView(APIView):
     )
     def post(self, request):
         email = request.data.get("email", "").lower()  # Приводим к нижнему регистру
-        code = request.data.get("code")
+        code_raw = request.data.get("code")
+        code = (code_raw or "").strip().upper()
         print(f"🔍 ConfirmEmailView called:")
         print(f"  - email: {email}")
         print(f"  - code: {code}")
         print(f"  - full data: {request.data}")
 
         # Если передан только email - отправляем код
-        if email and not code:
+        if email and not code_raw:
             # Проверяем, существует ли пользователь с таким email
             try:
                 user_profile = UserProfile.objects.get(email=email)
                 if user_profile.email_confirmed:
                     return Response({"error": "Email already confirmed"}, status=400)
                 # Пользователь существует, но не подтвержден - генерируем новый код
-                confirmation_code = str(uuid.uuid4())
+                confirmation_code = generate_confirmation_code()
                 user_profile.email_confirmation_code = confirmation_code
                 user_profile.save()
             except UserProfile.DoesNotExist:
                 # Пользователь не существует - создаем код в Redis
-                confirmation_code = str(uuid.uuid4())
+                confirmation_code = generate_confirmation_code()
                 from django.core.cache import cache
                 cache_key = f"email_code_{email}"
                 print(f"🔍 Saving code to Redis: {cache_key} = {confirmation_code}")
@@ -5591,15 +5586,21 @@ class ConfirmEmailView(APIView):
 
             # Отправляем код
             send_mail(
-                subject="Confirm your email",
-                message=f"Your confirmation code: {confirmation_code}",
+                subject="SolBitcoin Verification Code",
+                message=(
+                    "Hey there 👋\n\n"
+                    "Welcome to SolBitcoin, a next-generation Web3 mining platform built on Solana.\n\n"
+                    "Your verification code:\n\n"
+                    f"{confirmation_code}\n\n"
+                    "Enter this code to confirm your email and access your account."
+                ),
                 from_email=settings.DEFAULT_FROM_EMAIL,
                 recipient_list=[email],
             )
             return Response({"message": "Confirmation code sent to your email"}, status=200)
         
         # Если передан код - подтверждаем email
-        elif code and not email:
+        elif code_raw and not email:
             # Сначала ищем в базе данных
             try:
                 user_profile = UserProfile.objects.get(email_confirmation_code=code)
@@ -5633,6 +5634,8 @@ class ConfirmEmailView(APIView):
                             # Убираем префикс версии для получения значения
                             cache_key = key_str.replace(":1:", "")
                             stored_code = cache.get(cache_key)
+                            if stored_code:
+                                stored_code = str(stored_code).upper()
                             print(f"🔍 Cache key: {cache_key}, Stored code: {stored_code}")
                             
                             if stored_code == code:
@@ -5659,9 +5662,6 @@ class ConfirmEmailView(APIView):
 
 from rest_framework_simplejwt.tokens import RefreshToken
 from django.contrib.auth.hashers import check_password
-import uuid
-from django.core.mail import send_mail
-from django.conf import settings
 
 
 class LoginView(APIView):
