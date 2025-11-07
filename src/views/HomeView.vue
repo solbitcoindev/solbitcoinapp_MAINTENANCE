@@ -231,7 +231,11 @@ onUnmounted(() => {
     <div class="header">
       <div class="first-row-panel">
         <!-- @click="tabs.setDashboard(true)" -->
-        <div class="dashboard" @click="tabs.setDashboard(true)">
+        <div
+          class="dashboard"
+          :class="{ disabled: !tabs.dashboardOpenable }"
+          @click="tabs.dashboardOpenable && tabs.setDashboard(true)"
+        >
           <div class="dash-gradient"
             :class="{ energ: tabs.category === 'energizer' || tabs.category === 'boost', mine: tabs.category === 'miner', inv: tabs.category === 'investor' }">
           </div>
@@ -373,6 +377,12 @@ onUnmounted(() => {
   max-height: 40px;
   border: solid 1px #ffffff1A;
   overflow: hidden;
+
+  &.disabled {
+    cursor: default;
+    opacity: 0.4;
+    pointer-events: none;
+  }
 
   .dash-gradient {
     position: absolute;

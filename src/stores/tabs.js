@@ -8,6 +8,7 @@ export const useTabsStore = defineStore('tabs', {
     openEquip: false,
     openBoost: false,
     openDashboard: false,
+    dashboardOpenable: false,
     background: '#141e36',
   }),
   getters: {
@@ -47,10 +48,20 @@ export const useTabsStore = defineStore('tabs', {
       this.openBoost = bool
     },
     setDashboard(bool) {
+      if (!this.dashboardOpenable) {
+        this.openDashboard = false
+        return
+      }
       if (this.category == 'boost'){
         return
       }
       this.openDashboard = bool
+    },
+    setDashboardOpenable(bool) {
+      this.dashboardOpenable = bool
+      if (!bool) {
+        this.openDashboard = false
+      }
     },
   },
 })
