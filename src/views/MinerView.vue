@@ -1131,12 +1131,7 @@ onUnmounted(() => {
                 />
               </div>
               <div class="info">
-                <div class="info-header">
-                  <span class="name">{{ owned.name }}</span>
-                  <span class="tag" :style="`background-color: ${getRarityColor(owned.rarity)}`">
-                    {{ t(`asic_shop.${(owned.rarity || 'Common').toLowerCase()}`) }}
-                  </span>
-                </div>
+                <span class="name">{{ owned.name }}</span>
                 <span>{{ width > 345 ? t('asic_shop.speed') : t('asic_shop.speed').slice(0, 1) +
                   t('asic_shop.speed').slice(-2, -1) }}
                   {{
@@ -1148,15 +1143,22 @@ onUnmounted(() => {
                   t('asic_shop.mining').slice(-2, -1) }} {{ owned.speed }} {{ t('common.per_d', { value: 'sBTC' }) }}</span>
                 <span>{{ width > 345 ? t('asic_shop.consumption') : t('asic_shop.consumption').slice(0, 1) +
                   t('asic_shop.consumption').slice(-2, -1) }} {{ owned.consumption }} {{ t('common.per_h', { value: 'kW' }) }}</span>
-                <div class="status-row">
-                  <span class="slot">{{ t('asic_shop.slot') }} {{ owned.slot }}</span>
+                <span class="slot-info">{{ t('asic_shop.slot') }} {{ owned.slot }}</span>
+                <div class="status-row" v-if="owned.item?.nft || getTimedNftData(owned.item)">
                   <span v-if="owned.item?.nft" class="status-badge rented">{{ t('asic_shop.rented') }}</span>
                   <span v-if="getTimedNftData(owned.item)" class="status-badge connecting">{{ t('asic_shop.connecting') }}</span>
                 </div>
               </div>
-              <button class="sell-btn" disabled>
+              <button disabled>
                 <span>{{ t('asic_shop.sell') }}</span>
+                <span class="price disabled-price">
+                  <img src="@/assets/SOL.png" width="14px" height="14px" />
+                  0
+                </span>
               </button>
+              <span class="tag" :style="`background-color: ${getRarityColor(owned.rarity)}`">
+                {{ t(`asic_shop.${(owned.rarity || 'Common').toLowerCase()}`) }}
+              </span>
             </div>
           </div>
           <div v-else class="empty-state">
@@ -1934,15 +1936,17 @@ onUnmounted(() => {
             text-wrap: nowrap;
           }
 
+          .slot-info {
+            margin-top: 0.25rem;
+            color: #ffffffb0;
+            font-weight: 600;
+          }
+
           .status-row {
             display: flex;
             align-items: center;
             gap: 0.4rem;
             margin-top: 0.35rem;
-
-            .slot {
-              color: #ffffffb0;
-            }
 
             .status-badge {
               display: inline-flex;
@@ -1968,30 +1972,15 @@ onUnmounted(() => {
           }
         }
 
-        .sell-btn {
+        button {
           position: absolute;
           top: 12px;
           right: 12px;
           transform: none;
-          display: flex;
-          flex-direction: column;
-          align-items: center;
-          min-width: max-content;
-          padding: 0.35rem 1.1rem;
-          border-radius: 0.7rem;
-          overflow: visible;
-          background: linear-gradient(to bottom, #3a3a3a, #1f1f1f);
-          opacity: 0.6;
-          cursor: not-allowed;
-          pointer-events: none;
+        }
 
-          span {
-            color: #ffffffa0;
-            font-family: 'Inter' !important;
-            font-weight: 600;
-            font-size: 11px;
-            letter-spacing: 0.01em;
-          }
+        .disabled-price {
+          color: #ffffffa0;
         }
       }
 
@@ -2000,7 +1989,7 @@ onUnmounted(() => {
           flex-direction: column;
           align-items: flex-start;
 
-          .sell-btn {
+          button {
             top: 10px;
             right: 10px;
           }
