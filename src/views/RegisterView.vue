@@ -9,11 +9,11 @@
       >
         <div class="text-center space-y-1">
             <h1 class="text-2xl font-semibold tracking-tight">{{ isLogin ? 'Sign in' : 'Create account' }}</h1>
-            <p class="text-sm text-white/60">{{ isLogin ? 'Continue your progress' : 'Start your journey' }}</p>
+            <p v-if="headerSubtitle" class="text-sm text-white/60">{{ headerSubtitle }}</p>
         </div>
 
         <template v-if="!isLogin">
-          <div class="space-y-2">
+          <div v-if="accountCreated !== 'confirmed'" class="space-y-2">
             <label class="block text-xs text-white/70">Username</label>
             <input v-model="username" name="username" required autocomplete="username" class="w-full rounded-xl bg-white/10 outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400/60 transition px-4 py-3 placeholder:text-white/40" placeholder="your_username" />
           </div>
@@ -109,7 +109,7 @@
 </template>
 
 <script setup>
-import { ref, watch, onBeforeUnmount } from 'vue'
+import { ref, watch, onBeforeUnmount, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { register, loginWithIdentifierPassword, confirmEmail, requestEmailCode } from '@/services/auth'
 import LoginModal from '@/components/LoginModal.vue'
@@ -140,6 +140,12 @@ const accountCreated = ref(false)
 const successMessage = ref('')
 const isConfirmingEmail = ref(false)
 const passwordValidationErrors = ref([])
+
+const headerSubtitle = computed(() => {
+  if (isLogin.value) return 'Continue your progress'
+  if (accountCreated.value === 'confirmed') return ''
+  return 'Start your journey'
+})
 
 const startTimer = (seconds = 60) => {
   secondsLeft.value = seconds
