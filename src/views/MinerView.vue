@@ -12,7 +12,6 @@ import { useAppStore } from '@/stores/app'
 import { host } from '../../axios.config'
 import { RouterLink } from 'vue-router'
 import ModalNew from '@/components/ModalNew.vue'
-import RedirectModal from '@/components/RedirectModal.vue'
 import SpecialPriceModal from '@/components/SpecialPriceModal.vue'
 import WithdrawModal from '@/components/WithdrawModal.vue'
 import ReconnectModal from '@/components/ReconnectModal.vue'
@@ -57,9 +56,6 @@ const showModal = (status, title, body) => {
   modalBody.value = body
   openModal.value = true
 }
-
-const openRedirectModal = ref(false)
-const redirectLink = ref(null)
 
 const openReconnectModal = ref(false)
 const reconnectExample = ref(null)
@@ -174,10 +170,13 @@ const boostActive = (boost) => {
 
 const specialModalResponse = async (res) => {
   openSpecialModal.value = false
-  if (res.check) {
+  if (res.check && currBuyAsic.value) {
     await buyAsics(
-      asicsSheet.findIndex((el) => el.name == currBuyAsic.value.name),
-      currBuyAsic.value?.price,
+      currBuyAsic.value?.index ?? asicsSheet.findIndex((el) => el.name == currBuyAsic.value.name),
+      currBuyAsic.value?.payablePrice ?? currBuyAsic.value?.new_price ?? currBuyAsic.value?.price,
+      undefined,
+      false,
+      true,
     )
   }
 }
@@ -233,6 +232,67 @@ const imagePathAsics = (asic) => {
   )
   return com
 }
+
+const ASIC_SALE_DISCOUNT = 0.5
+const ASIC_SALE_PERCENT = Math.round(ASIC_SALE_DISCOUNT * 100)
+
+const asicsSaleActive = computed(() => {
+  const userFlag = app?.user?.asic_sale_active
+  if (typeof userFlag === 'boolean') {
+    return userFlag
+  }
+  if (typeof window !== 'undefined') {
+    const storedFlag = localStorage.getItem('asic_sale_active')
+    if (storedFlag !== null) {
+      return storedFlag === 'true'
+    }
+  }
+  return true
+})
+
+const shopAsics = computed(() => {
+  return asicsSheet
+    .map((item, idx) => {
+      const basePrice = Number(item.price) || 0
+      const manualSale = !!item.sale && typeof item.new_price === 'number'
+      const globalSale = asicsSaleActive.value
+
+      let saleFlag = manualSale
+      let discountPercent = typeof item.perc === 'number' ? item.perc : null
+      let discountedPrice = typeof item.new_price === 'number' ? Number(item.new_price) : null
+
+      if (item.shop && globalSale) {
+        saleFlag = true
+        discountPercent = ASIC_SALE_PERCENT
+        discountedPrice = Number((basePrice * (1 - ASIC_SALE_DISCOUNT)).toFixed(3))
+      } else if (saleFlag) {
+        if (discountedPrice === null) {
+          discountedPrice = Number((basePrice * (1 - ASIC_SALE_DISCOUNT)).toFixed(3))
+        }
+        if (discountPercent === null) {
+          discountPercent = ASIC_SALE_PERCENT
+        }
+      }
+
+      const payablePrice = saleFlag && discountedPrice !== null
+        ? discountedPrice
+        : basePrice
+
+      return {
+        ...item,
+        index: idx,
+        sale: saleFlag,
+        perc: saleFlag ? discountPercent : item.perc,
+        new_price: saleFlag ? discountedPrice : item.new_price,
+        original_price: basePrice,
+        payablePrice,
+        requiresModal: manualSale,
+      }
+    })
+    .filter(item => item.shop)
+})
+
+const getShopAsicByIndex = (idx) => shopAsics.value.find(entry => entry.index === idx)
 
 const getRarityColor = (rarity) => {
   switch ((rarity || '').toLowerCase()) {
@@ -495,14 +555,18 @@ const buyAsics = async (item, price, link, sale, shop = true) => {
   if (!shop) {
     return
   }
+  const displayAsic = getShopAsicByIndex(item)
   if (sale) {
-    currBuyAsic.value = asicsSheet[item]
+    const baseAsic = displayAsic || asicsSheet[item]
+    currBuyAsic.value = {
+      ...baseAsic,
+      index: item,
+      price: baseAsic?.original_price ?? baseAsic?.price,
+      new_price: baseAsic?.new_price ?? price,
+      perc: baseAsic?.perc ?? ASIC_SALE_PERCENT,
+      payablePrice: baseAsic?.payablePrice ?? price,
+    }
     openSpecialModal.value = true
-    return
-  }
-  if (link) {
-    redirectLink.value = link
-    openRedirectModal.value = true
     return
   }
   if (isProcessing.value) return
@@ -978,7 +1042,7 @@ onUnmounted(() => {
 
 <template>
   <SpeedUpModal v-if="openNftSpeedUp" :address="speedUpAddress" @close="openNftSpeedUp = false" />
-  <RedirectModal v-if="openRedirectModal" :link="redirectLink" @close="openRedirectModal = false" />
+  <!-- <RedirectModal v-if="openRedirectModal" :link="redirectLink" @close="openRedirectModal = false" /> -->
   <ReconnectModal v-if="openReconnectModal" :example="reconnectExample" @close="checkReconnect" />
   <SpecialPriceModal v-if="openSpecialModal" :saleAsic="currBuyAsic" @close="specialModalResponse" />
   <ModalNew v-if="openModal" :status="modalStatus" :title="modalTitle" :body="modalBody" @close="openModal = false" />
@@ -1027,7 +1091,7 @@ onUnmounted(() => {
       <div class="asics-list" ref="asicsList">
         <!-- Магазин асиков -->
         <template v-if="!showOwnedAsics">
-          <div class="item" v-for="(asicItem, index) in asicsSheet.filter(el => el.shop)" :key="asicItem">
+          <div class="item" v-for="asicItem in shopAsics" :key="asicItem.index">
           <div class="picture">
             <!-- <Asics :width="62" :height="62" /> -->
             <img :src="imagePathAsics(asicItem?.name)?.value" :style="asicItem?.rarity == 'Epic' || asicItem?.rarity == 'Legendary'
@@ -1041,7 +1105,7 @@ onUnmounted(() => {
                 asicItem.rarity }}</span> -->
           </div>
           <div class="info">
-            <span v-if="asicItem?.name == 'ASIC S7+'" class="label">{{ t('asic_shop.recommend') }}</span>
+            <!-- <span v-if="asicItem?.name == 'ASIC S7+'" class="label">{{ t('asic_shop.recommend') }}</span> -->
             <span class="name">{{ asicItem?.name }}</span>
             <span>{{ width > 345 ? t('asic_shop.speed') : t('asic_shop.speed').slice(0, 1) +
               t('asic_shop.speed').slice(-2, -1) }}
@@ -1059,20 +1123,20 @@ onUnmounted(() => {
                   'kW'
               }) }}</span>
           </div>
-          <button @click="buyAsics(index, asicItem?.price, asicItem?.link, asicItem?.sale, asicItem?.shop)"
+          <button @click="buyAsics(asicItem.index, asicItem?.payablePrice, asicItem?.link, asicItem?.requiresModal, asicItem?.shop)"
             :disabled="!asicItem?.shop">
             <span>{{ t('asic_shop.buy_asic') }}</span>
-            <span class="price" :class="{ saleprice: asicItem?.new_price }">
+            <span class="price" :class="{ saleprice: asicItem?.sale }">
               <img src="@/assets/SOL.png" width="14px" height="14px" />
-              {{ asicItem?.price }}
+              {{ asicItem?.original_price ?? asicItem?.price }}
             </span>
-            <div v-if="asicItem?.perc" class="sale-perc">-{{ asicItem?.perc }}%</div>
-            <div v-if="asicItem?.new_price" class="sale-newprice">
+            <div v-if="asicItem?.sale && asicItem?.perc" class="sale-perc">-{{ asicItem?.perc }}%</div>
+            <div v-if="asicItem?.sale && asicItem?.new_price !== null" class="sale-newprice">
               <img src="@/assets/SOL.png" width="12px" height="12px" />
               {{ asicItem?.new_price }}
             </div>
           </button>
-          <span v-if="!asicItem?.sale" class="tag" :style="asicItem?.rarity == 'Common'
+          <span class="tag" :style="asicItem?.rarity == 'Common'
             ? 'background-color: #5D625E'
             : asicItem?.rarity == 'Rare'
               ? 'background-color: #009600;'
@@ -1082,49 +1146,6 @@ onUnmounted(() => {
                   ? 'background-color: #E98509;'
                   : 'background-color: #6B25A1;'
             ">{{ t(`asic_shop.${asicItem?.rarity.toLowerCase()}`) }}</span>
-          <span v-if="asicItem?.sale" class="runline" :style="asicItem?.rarity == 'Common'
-            ? 'background-color: #5D625E'
-            : asicItem?.rarity == 'Rare'
-              ? 'background-color: #009600;'
-              : asicItem?.rarity == 'Epic'
-                ? 'background-color: #0918E9;'
-                : asicItem?.rarity == 'Legendary'
-                  ? 'background-color: #E98509;'
-                  : 'background-color: #6B25A1;'
-            ">
-            <div class="backplane">
-              <div class="asic-type" :style="asicItem?.rarity == 'Common'
-                ? 'background-color: #5D625E'
-                : asicItem?.rarity == 'Rare'
-                  ? 'background-color: #009600;'
-                  : asicItem?.rarity == 'Epic'
-                    ? 'background-color: #0918E9;'
-                    : asicItem?.rarity == 'Legendary'
-                      ? 'background-color: #E98509;'
-                      : 'background-color: #6B25A1;'
-                ">
-                {{ t(`asic_shop.${asicItem?.rarity.toLowerCase()}`) }}
-              </div>
-              <p v-if="locale == 'en'" class="textline">
-                - BEst choise now - Sale - BEst choise now - Sale - BEst choise now - Sale - BEst
-                choise now - Sale - BEst choise now - Sale - BEst choise now - Sale - BEst choise
-                now - Sale - BEst choise now - Sale
-              </p>
-              <p v-if="locale == 'ru'" class="textline">
-                - Лучший выбор сейчас - Распродажа - Лучший выбор сейчас - Распродажа - Лучший выбор сейчас - Распродажа
-                - Лучший
-                выбор сейчас - Распродажа - Лучший выбор сейчас - Распродажа - Лучший выбор сейчас - Распродажа - Лучший
-                выбор
-                сейчас - Распродажа - Лучший выбор сейчас - Распродажа
-              </p>
-              <p v-if="locale == 'uk'" class="textline">
-                - Найкращий вибір зараз - Розпродаж - Найкращий вибір зараз - Розпродаж - Найкращий вибір зараз -
-                Розпродаж - Найкращий вибір зараз - Розпродаж - Найкращий вибір зараз - Розпродаж - Найкращий вибір
-                зараз - Розпродаж - Найкращий вибір зараз - Розпродаж - Найкращий вибір зараз - Розпродаж - Найкращий
-                вибір зараз - Розпродаж
-              </p>
-            </div>
-          </span>
         </div>
         </template>
 
