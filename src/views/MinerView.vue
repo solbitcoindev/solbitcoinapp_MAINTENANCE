@@ -1121,7 +1121,6 @@ onUnmounted(() => {
               :key="owned.item?.address || owned.item?.nft || owned.idx"
             >
               <div class="picture">
-                <div class="image-wrapper">
                 <img
                   :src="imagePathAsics(owned.imageKey).value"
                   :style="owned.rarity == 'Epic' || owned.rarity == 'Legendary'
@@ -1130,7 +1129,6 @@ onUnmounted(() => {
                       ? 'min-width: 140px; margin: -30px 0 -10px'
                       : 'min-width: 115px'"
                 />
-                </div>
               </div>
               <div class="info">
                 <span class="name">{{ owned.name }}</span>
@@ -1900,18 +1898,9 @@ onUnmounted(() => {
           justify-content: center;
           max-width: 95px;
 
-          .image-wrapper {
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            width: 115px;
-            height: auto;
-            margin: -25px 0 -10px;
-            overflow: hidden;
-          }
-
           img {
-            width: 100%;
+            min-width: 115px;
+            margin: -25px 0 -10px;
             height: auto;
           }
         }
@@ -2001,18 +1990,8 @@ onUnmounted(() => {
 
       @media (max-width: 420px) {
         .owned-item {
-          flex-direction: column;
-          align-items: flex-start;
-
-          button {
-            top: 50%;
-            right: 5px;
-          }
-
-          .info {
-            width: 100%;
-            gap: 0.25rem;
-          }
+          flex-direction: row;
+          align-items: center;
         }
       }
     }
