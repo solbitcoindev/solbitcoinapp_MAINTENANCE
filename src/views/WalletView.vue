@@ -810,14 +810,14 @@ onUnmounted(() => {
             <img src="@/assets/sBTC.webp" width="40px" height="40px" />
             <h2 class="amount">{{ +(+app.user.tbtc_wallet).toFixed(2) || 0 }} sBTC</h2>
           </div>
-          <button @click="() => {
-            // modalStatus = 'warning'
-            // modalTitle = t('notification.st_attention')
-            // modalBody = t('notification.spend_fbtc_discl')
-            // openModal = true
-            router.push('/wheel')
-          }
-          ">{{ t('wallet.spend_btn') }}</button>
+          <button class="disabled" @click="() => {
+            modalStatus.value = 'warning'
+            modalTitle.value = t('notification.st_attention')
+            modalBody.value = t('notification.spend_fbtc_discl')
+            openModal.value = true
+          }">
+            {{ t('wallet.spend_btn') }}
+          </button>
           <!-- @click="withdrawTBTC" -->
           <!-- router.push('/wheel')-->
         </div>
@@ -826,14 +826,14 @@ onUnmounted(() => {
             <img src="@/assets/kW_token.png" width="40px" height="40px" />
             <h2 class="amount">{{ +(+app.user.kw_wallet).toFixed(2) || 0 }} kW</h2>
           </div>
-          <button @click="() => {
-            // modalStatus = 'warning'
-            // modalTitle = t('notification.st_attention')
-            // modalBody = t('notification.spend_kw_discl')
-            // openModal = true
-            router.push('/wheel')
-          }
-          ">{{ t('wallet.spend_btn') }}</button>
+          <button class="disabled" @click="() => {
+            modalStatus.value = 'warning'
+            modalTitle.value = t('notification.st_attention')
+            modalBody.value = t('notification.spend_kw_discl')
+            openModal.value = true
+          }">
+            {{ t('wallet.spend_btn') }}
+          </button>
           <!--  router.push('/wheel') -->
         </div>
       </div>
