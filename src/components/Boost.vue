@@ -17,6 +17,72 @@ const loc_add = computed(() => locale.value == 'uk' ? '' : locale.value == 'ru' 
 const isMiners = ref(false)
 const paymentRadio = ref('fbtc')
 
+const resolveMediaUrl = (path) => {
+  if (!path) return ''
+  if (/^https?:\/\//i.test(path)) {
+    return path
+  }
+
+  const base = host?.defaults?.baseURL || ''
+  let sanitizedPath = path.startsWith('/') ? path.slice(1) : path
+
+  if (sanitizedPath.startsWith('api/')) {
+    sanitizedPath = sanitizedPath.slice(4)
+  }
+  if (sanitizedPath.startsWith('/')) {
+    sanitizedPath = sanitizedPath.slice(1)
+  }
+
+  const normalizeBase = (input) => {
+    if (!input) return ''
+    if (typeof input === 'string') {
+      try {
+        const url = new URL(input)
+        const apiIndex = url.pathname.indexOf('/api/')
+        if (apiIndex !== -1) {
+          url.pathname = url.pathname.slice(0, apiIndex + 5) // include '/api/'
+        }
+        return url.href.endsWith('/') ? url.href : `${url.href}`
+      } catch (e) {
+        console.warn('normalizeBase failed, fallback to input:', input, e)
+        return input
+      }
+    }
+    return input
+  }
+
+  const normalizedBase = normalizeBase(base)
+
+  if (typeof normalizedBase === 'string' && normalizedBase.startsWith('http')) {
+    try {
+      return new URL(sanitizedPath, normalizedBase).href
+    } catch (e) {
+      console.warn('resolveMediaUrl failed for absolute base:', normalizedBase, path, e)
+    }
+  }
+
+  if (base.startsWith('http')) {
+    try {
+      return new URL(sanitizedPath, base.endsWith('/') ? base : `${base}/`).href
+    } catch (e) {
+      console.warn('resolveMediaUrl failed for absolute base:', base, path, e)
+    }
+  }
+
+  if (typeof window !== 'undefined' && window.location) {
+    try {
+      const origin = window.location.origin
+      const normalizedBase = base.startsWith('/') ? base : `/${base}`
+      const fullBase = normalizedBase.endsWith('/') ? normalizedBase : `${normalizedBase}/`
+      return `${origin}${fullBase}${sanitizedPath}`
+    } catch (e) {
+      console.warn('resolveMediaUrl failed for relative base:', base, path, e)
+    }
+  }
+
+  return path
+}
+
 const modalStatus = ref(null)
 const modalTitle = ref(null)
 const modalBody = ref(null)
@@ -679,7 +745,7 @@ onUnmounted(() => {
       <div class="boost-list-item" v-for="(item, index) in filteredBoosters" :key="index">
         <div class="boost-list-item-data">
           <div class="booster-data">
-            <img v-if="item?.icon" :src="item?.icon" width="65px" height="65px" style="border-radius: 15%" />
+            <img v-if="item?.icon" :src="resolveMediaUrl(item?.icon)" width="65px" height="65px" style="border-radius: 15%" />
             <div v-if="item?.[`title${loc_add}`]" class="booster-info">
               <h3>{{ item?.[`title${loc_add}`] }}</h3>
               <span class="booster-status"
