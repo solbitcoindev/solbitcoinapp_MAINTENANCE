@@ -241,6 +241,81 @@ const imagePathAsics = (asic) => {
   return com
 }
 
+const getRarityColor = (rarity) => {
+  switch ((rarity || '').toLowerCase()) {
+    case 'rare':
+      return '#009600'
+    case 'epic':
+      return '#0918E9'
+    case 'legendary':
+      return '#E98509'
+    case 'mythic':
+      return '#6B25A1'
+    case 'common':
+    default:
+      return '#5D625E'
+  }
+}
+
+const getOwnedAsicImageKey = (ownedItem) => {
+  const attrs = ownedItem?.metadata?.attributes || []
+  const hasSbt = attrs.some(attr => attr.value?.toString()?.trim() === 'SBT')
+  const classAttr = attrs.find(attr => typeof attr.value === 'string' && attr.value.includes('class'))
+
+  if (hasSbt && classAttr?.value) {
+    return `${ownedItem?.metadata?.name}-${classAttr.value.split(' ')[0]}`
+  }
+
+  if (!hasSbt && classAttr) {
+    return ownedItem?.metadata?.name?.toUpperCase()
+  }
+
+  if (ownedItem?.metadata?.name) {
+    return ownedItem.metadata.name.toUpperCase()
+  }
+
+  const address = ownedItem?.nft || ownedItem?.address
+  const fallback = address
+    ? getAsicData(address, all_asics.value, asicsSheet, 'name')
+    : null
+
+  return fallback || 'UNDEFINED'
+}
+
+const ownedAsicsDisplay = computed(() => {
+  const source = cachedAsicNfts.value || []
+  return source.map((ownedItem, idx) => {
+    const address = ownedItem?.nft || ownedItem?.address
+    const nameFromSheet = address
+      ? getAsicData(address, all_asics.value, asicsSheet, 'name')
+      : null
+    const rarity = address
+      ? getAsicData(address, all_asics.value, asicsSheet, 'rarity')
+      : null
+    const hashRate = address
+      ? getAsicData(address, all_asics.value, asicsSheet, 'hash_rate')
+      : 0
+    const speed = address
+      ? getAsicData(address, all_asics.value, asicsSheet, 'speed')
+      : 0
+    const consumption = address
+      ? getAsicData(address, all_asics.value, asicsSheet, 'consumption')
+      : 0
+
+    return {
+      item: ownedItem,
+      idx,
+      slot: idx + 1,
+      name: ownedItem?.metadata?.name || nameFromSheet || `ASIC #${idx + 1}`,
+      rarity: rarity || 'Common',
+      hashRate,
+      speed,
+      consumption,
+      imageKey: getOwnedAsicImageKey(ownedItem),
+    }
+  })
+})
+
 const getTimedNftData = (item) => {
   return app.timed_nfts?.find(el => el.nft_address == (item.address ?? item.nft))
 }
@@ -1056,26 +1131,47 @@ onUnmounted(() => {
 
         <!-- Купленные асики пользователя -->
         <div v-if="showOwnedAsics" class="owned-asics">
-          <div v-if="cachedAsicNfts && cachedAsicNfts.length > 0" class="owned-list">
-            <div class="item owned-item" v-for="(item, idx) in cachedAsicNfts" :key="item">
+          <div v-if="ownedAsicsDisplay && ownedAsicsDisplay.length > 0" class="owned-list">
+            <div
+              class="item owned-item"
+              v-for="owned in ownedAsicsDisplay"
+              :key="owned.item?.address || owned.item?.nft || owned.idx"
+            >
               <div class="picture">
-                <img :src="imagePath((item?.metadata?.attributes?.some(attr => attr.value?.toString()?.trim() == 'SBT') && item?.metadata?.attributes?.some(attr => typeof attr.value == 'string' && attr.value.includes('class'))) ?
-                  `${item?.metadata?.name}-${item?.metadata?.attributes.find(attr => typeof attr.value == 'string' && attr.value.includes('class'))?.value?.split(' ')[0]}` :
-                  (item?.metadata?.attributes?.some(attr => attr.value?.toString()?.trim() !== 'SBT') && item?.metadata?.attributes?.some(attr => typeof attr.value == 'string' && attr.value.includes('class'))) ?
-                    `${item?.metadata?.name?.toUpperCase()}` :
-                    item?.metadata?.name ? `${item?.metadata?.name?.toUpperCase()}` :
-                    `${item.nft ? getAsicData(item.nft, all_asics, asicsSheet, 'name') : getAsicData(item.address, all_asics, asicsSheet, 'name')}`).value"
-                  :style="'min-width: 115px'" />
+                <img
+                  :src="imagePath(owned.imageKey).value"
+                  :style="owned.rarity == 'Epic' || owned.rarity == 'Legendary'
+                    ? 'min-width: 125px; margin: -30px 0 -10px'
+                    : owned.rarity == 'Mythic'
+                      ? 'min-width: 140px; margin: -30px 0 -10px'
+                      : 'min-width: 115px'"
+                />
               </div>
               <div class="info">
-                <span class="name">{{ item?.metadata?.name || all_asics?.find(el => el.a == item?.nft)?.n || `ASIC #${idx + 1}` }}</span>
-                <span>{{ t('asic_shop.slot') }} {{ idx + 1 }}</span>
-                <span v-if="item?.nft">{{ t('asic_shop.rented') }}</span>
-                <span v-if="getTimedNftData(item)">{{ t('asic_shop.connecting') }}</span>
+                <span class="name">{{ owned.name }}</span>
+                <span>{{ width > 345 ? t('asic_shop.speed') : t('asic_shop.speed').slice(0, 1) +
+                  t('asic_shop.speed').slice(-2, -1) }}
+                  {{
+                    owned.hashRate >= 1000
+                      ? (owned.hashRate / 1000) + ` ${t('common.per_s', { value: 'Gh' })}`
+                      : owned.hashRate + ` ${t('common.per_s', { value: 'Mh' })}`
+                  }}</span>
+                <span>{{ width > 345 ? t('asic_shop.mining') : t('asic_shop.mining').slice(0, 1) +
+                  t('asic_shop.mining').slice(-2, -1) }} {{ owned.speed }} {{ t('common.per_d', { value: 'sBTC' }) }}</span>
+                <span>{{ width > 345 ? t('asic_shop.consumption') : t('asic_shop.consumption').slice(0, 1) +
+                  t('asic_shop.consumption').slice(-2, -1) }} {{ owned.consumption }} {{ t('common.per_h', { value: 'kW' }) }}</span>
+                <div class="status-row">
+                  <span class="slot">{{ t('asic_shop.slot') }} {{ owned.slot }}</span>
+                  <span v-if="owned.item?.nft" class="status-badge rented">{{ t('asic_shop.rented') }}</span>
+                  <span v-if="getTimedNftData(owned.item)" class="status-badge connecting">{{ t('asic_shop.connecting') }}</span>
+                </div>
               </div>
-              <button class="sell-btn" @click="() => {}">
+              <button class="sell-btn" disabled>
                 <span>{{ t('asic_shop.sell') }}</span>
               </button>
+              <span class="tag" :style="`background-color: ${getRarityColor(owned.rarity)}`">
+                {{ t(`asic_shop.${(owned.rarity || 'Common').toLowerCase()}`) }}
+              </span>
             </div>
           </div>
           <div v-else class="empty-state">
@@ -1834,8 +1930,8 @@ onUnmounted(() => {
           justify-content: center;
           width: 100%;
           min-width: 110px;
-          line-height: 95%;
-          margin-bottom: 10px;
+          line-height: 120%;
+          margin-bottom: 8px;
 
           .name {
             color: #fff;
@@ -1852,35 +1948,93 @@ onUnmounted(() => {
             font-size: 10px;
             text-wrap: nowrap;
           }
+
+          .status-row {
+            display: flex;
+            align-items: center;
+            gap: 0.4rem;
+            margin-top: 0.35rem;
+
+            .slot {
+              color: #ffffffb0;
+            }
+
+            .status-badge {
+              display: inline-flex;
+              align-items: center;
+              justify-content: center;
+              padding: 0.2rem 0.45rem;
+              border-radius: 0.5rem;
+              font-size: 9px;
+              font-weight: 600;
+              text-transform: uppercase;
+              letter-spacing: 0.02em;
+
+              &.rented {
+                background: linear-gradient(to bottom, #ff9f1c, #ff6f00);
+                color: #1b0b00;
+              }
+
+              &.connecting {
+                background: linear-gradient(to bottom, #31cfff, #1b43ff);
+                color: #fff;
+              }
+            }
+          }
         }
 
         .sell-btn {
           position: absolute;
-          top: 50%;
-          right: 5px;
-          transform: translateY(-50%);
+          top: 12px;
+          right: 12px;
+          transform: none;
           display: flex;
           flex-direction: column;
           align-items: center;
           min-width: max-content;
-          padding: 0.2rem 0.7rem;
-          margin-right: 0.2rem;
-          margin-left: auto;
+          padding: 0.35rem 1.1rem;
           border-radius: 0.7rem;
           overflow: visible;
-          background: radial-gradient(ellipse 80% 40% at bottom center, #ffffff90, transparent),
-            linear-gradient(to bottom, #f97474, #960000);
-
-          &:active {
-            background: radial-gradient(ellipse 80% 40% at bottom center, #ffffff90, transparent),
-              linear-gradient(to bottom, #f9747490, #96000090);
-          }
+          background: linear-gradient(to bottom, #3a3a3a, #1f1f1f);
+          opacity: 0.6;
+          cursor: not-allowed;
+          pointer-events: none;
 
           span {
-            color: #fff;
+            color: #ffffffa0;
             font-family: 'Inter' !important;
-            font-weight: 700;
-            font-size: 10px;
+            font-weight: 600;
+            font-size: 11px;
+            letter-spacing: 0.01em;
+          }
+        }
+
+        .tag {
+          position: absolute;
+          bottom: 0;
+          width: 100%;
+          text-align: center;
+          color: #fff;
+          font-family: 'Inter' !important;
+          text-transform: uppercase;
+          font-weight: 600;
+          font-size: 0.55rem;
+        }
+      }
+
+      @media (max-width: 420px) {
+        .owned-item {
+          flex-direction: column;
+          align-items: flex-start;
+
+          .sell-btn {
+            top: 10px;
+            right: 10px;
+          }
+
+          .info {
+            width: 100%;
+            gap: 0.25rem;
           }
         }
       }
