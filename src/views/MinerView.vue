@@ -49,6 +49,7 @@ const openModal = ref(false)
 const modalStatus = ref('')
 const modalTitle = ref('')
 const modalBody = ref('')
+const referralCode = ref(null)
 
 const showModal = (status, title, body) => {
   modalStatus.value = status
@@ -668,10 +669,28 @@ const reconnectMining = async () => {
   openReconnectModal.value = true
 }
 
-const copyInvite = () => {
-  const link = `https://t.me/tBTCminer_bot?startapp=ref_id${app.user?.id}`
+const copyInvite = async () => {
+  if (!referralCode.value) {
+    try {
+      const res = await host.get('user/referral/')
+      referralCode.value = res?.data?.referral_code || referralCode.value
+    } catch (e) {
+      console.error('Failed to load referral code:', e)
+    }
+  }
+
+  if (!referralCode.value) {
+    showModal('error', t('notification.st_error'), t('notification.ref_load_err'))
+    return
+  }
+
+  const text = t('friends.share_message', {
+    site: 'https://www.sbtc.mn/',
+    code: referralCode.value
+  })
+
+  await navigator.clipboard.writeText(text)
   showModal('success', t('notification.st_success'), t('notification.invite_copied'))
-  return navigator.clipboard.writeText(link)
 }
 
 let isPaused = ref(false)

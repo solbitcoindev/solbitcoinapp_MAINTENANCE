@@ -712,7 +712,7 @@
     "bonus_desc_2": "for their friends",
     "friends_list_title": "Friends List",
     "ref": "0 pers. | {n} pers. | {n} pers. | {n} pers.",
-    "share_message": "Join SolBitcoin Mine (%{site})! Use my referral code: %{code}"
+    "share_message": "Join SolBitcoin Mine ({site})! Use my referral code: {code}"
   },
   "tasks": {
     "title": "Complete Tasks - Get Bonuses",

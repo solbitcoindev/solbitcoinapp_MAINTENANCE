@@ -156,10 +156,10 @@ const copyInvite = async () => {
       code: referralCode.value
     })
     await navigator.clipboard.writeText(text)
-    modalStatus.value = 'success'
-    modalTitle.value = t('notification.st_success')
-    modalBody.value = t('notification.invite_copied')
-    openModal.value = true
+  modalStatus.value = 'success'
+  modalTitle.value = t('notification.st_success')
+  modalBody.value = t('notification.invite_copied')
+  openModal.value = true
   }
 }
 
