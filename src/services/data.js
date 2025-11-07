@@ -7,7 +7,7 @@ const asicsSheet = [
     measurement: 1,
     consumption: 1,
     speed: 0.25,
-    price: 0.001, // Минимальная цена в SOL
+    price: 0.05, // Минимальная цена в SOL
     apr: 150,
   },
   {
@@ -18,7 +18,7 @@ const asicsSheet = [
     measurement: 1,
     consumption: 2,
     speed: 0.5,
-    price: 0.002, // Минимальная цена в SOL
+    price: 0.1, // Минимальная цена в SOL
     apr: 150,
   },
   {
@@ -29,7 +29,7 @@ const asicsSheet = [
     measurement: 1,
     consumption: 4,
     speed: 1,
-    price: 0.004, // Минимальная цена в SOL
+    price: 0.2, // Минимальная цена в SOL
     apr: 150,
   },
   {
@@ -40,7 +40,7 @@ const asicsSheet = [
     measurement: 1,
     consumption: 10,
     speed: 2.5,
-    price: 0.008, // Минимальная цена в SOL
+    price: 0.4, // Минимальная цена в SOL
     apr: 187.5,
   },
   {
@@ -51,7 +51,7 @@ const asicsSheet = [
     measurement: 1,
     consumption: 20,
     speed: 6.25,
-    price: 0.016, // Минимальная цена в SOL
+    price: 0.8, // Минимальная цена в SOL
     // new_price: 24,
     // perc: 25,
     // sale: true,
@@ -65,7 +65,7 @@ const asicsSheet = [
     measurement: 1,
     consumption: 52,
     speed: 15,
-    price: 0.032, // Минимальная цена в SOL
+    price: 1.6, // Минимальная цена в SOL
     apr: 281.3,
   },
   {
@@ -76,7 +76,7 @@ const asicsSheet = [
     measurement: 1,
     consumption: 125,
     speed: 37.5,
-    price: 0.064, // Минимальная цена в SOL
+    price: 3.2, // Минимальная цена в SOL
     apr: 351.6,
   },
   {
@@ -87,7 +87,7 @@ const asicsSheet = [
     measurement: 1,
     consumption: 320,
     speed: 100,
-    price: 0.128, // Минимальная цена в SOL
+    price: 6.4, // Минимальная цена в SOL
     apr: 468.8,
   },
   {
@@ -98,7 +98,7 @@ const asicsSheet = [
     measurement: 1,
     consumption: 670,
     speed: 250,
-    price: 0.256, // Минимальная цена в SOL
+    price: 12.8, // Минимальная цена в SOL
     apr: 585.9,
   },
   {
@@ -109,7 +109,7 @@ const asicsSheet = [
     measurement: 1,
     consumption: 1460,
     speed: 625,
-    price: 0.512, // Минимальная цена в SOL
+    price: 25.6, // Минимальная цена в SOL
     apr: 732.4,
   },
   {
@@ -120,8 +120,8 @@ const asicsSheet = [
     measurement: 1,
     consumption: 3000,
     speed: 1500,
-    price: 1.024, // Минимальная цена в SOL
-    link: 'https://getgems.io/t2btc?filter=%7B%22ownership%22%3A%7B%22owner%22%3A%22EQDJMlSoT5-5CdCQROyN4SK_j0kMxpexF0Q3-boppeO7kcqg%22%7D%2C%22attributes%22%3A%7B%22Mining+speed%22%3A%5B%22600+Gh%2Fs%22%5D%7D%7D',
+    price: 51.2, // Минимальная цена в SOL
+    link: '',
     apr: 878.9,
   },
   {
