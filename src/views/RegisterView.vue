@@ -18,13 +18,19 @@
             <input v-model="username" name="username" required autocomplete="username" class="w-full rounded-xl bg-white/10 outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400/60 transition px-4 py-3 placeholder:text-white/40" placeholder="your_username" />
           </div>
           <div class="space-y-2">
-            <label class="block text-xs text-white/70">Email</label>
+            <div class="flex items-center justify-between">
+              <label class="block text-xs text-white/70">Email</label>
+              <span
+                v-if="accountCreated === 'confirmed'"
+                class="text-xs font-medium text-emerald-400"
+              >Confirmed</span>
+            </div>
             <input v-model="email" name="email" type="email" required autocomplete="email" class="w-full rounded-xl bg-white/10 outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400/60 transition px-4 py-3 placeholder:text-white/40" placeholder="you@example.com" />
             <div v-if="codeSentMessage" class="text-xs text-white/60">
               {{ codeSentMessage }}
             </div>
           </div>
-          <div v-if="accountCreated" class="space-y-2">
+          <div v-if="accountCreated === true" class="space-y-2">
             <label class="block text-xs text-white/70">Email code</label>
             <input v-model="emailCode" inputmode="numeric" autocomplete="one-time-code" class="w-full rounded-xl bg-white/10 outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400/60 transition px-4 py-3 placeholder:text-white/40" placeholder="Enter verification code" />
           </div>
@@ -259,7 +265,7 @@ const onSubmit = async () => {
 
           // Переходим к третьему шагу - вводу пароля
           accountCreated.value = 'confirmed'
-          successMessage.value = 'Email confirmed! Please enter your password to complete registration.'
+          successMessage.value = 'Please enter your password to complete registration.'
           errors.value = []
           console.log('✅ Step 2 completed: Email confirmed, accountCreated set to confirmed')
           return
