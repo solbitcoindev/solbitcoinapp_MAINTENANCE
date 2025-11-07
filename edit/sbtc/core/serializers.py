@@ -28,6 +28,7 @@ class RoadmapItemSerializer(serializers.ModelSerializer):
 
 
 from .models import UserProfile
+from . import referral_v2
 
 
 class UserProfileSerializer(serializers.ModelSerializer):
@@ -242,6 +243,7 @@ class RegisterSerializer(serializers.ModelSerializer):
         # Use the database-generated ID as user_id
         user_profile.user_id = user_profile.id
         user_profile.save(update_fields=["user_id"])
+        referral_v2.ensure_user_referral_code(user_profile)
 
         return user_profile
     

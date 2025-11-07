@@ -157,9 +157,12 @@ export function stopTokenAutoRefresh() {
 }
 
 // --- Регистрация ---
-export async function register({ username, email, password, password2 }) {
+export async function register({ username, email, password, password2, referral_code }) {
   const payload = { username, email, password, password2 }
-  console.log('🔍 Register function called with:', { username, email, password: '***', password2: '***' })
+  if (referral_code) {
+    payload.referral_code = referral_code
+  }
+  console.log('🔍 Register function called with:', { username, email, password: '***', password2: '***', referral_code: referral_code ? '***' : undefined })
   console.log('🔍 Sending to URL: auth/register/')
   try {
     const { data } = await hostPublic.post('auth/register/', payload)

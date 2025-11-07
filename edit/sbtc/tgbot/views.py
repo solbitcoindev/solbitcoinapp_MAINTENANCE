@@ -64,6 +64,7 @@ from core.models import (
     UserProfile,
     WalletInfo,
 )
+from core import referral_v2
 
 from telebot.types import Message, PreCheckoutQuery
 
@@ -89,14 +90,29 @@ def cmd_start(message: types.Message):
         user.kw_per_tap = EngineerConfig.objects.get(
             level=user.engineer_level
         ).tap_power
+
+        referral_v2.ensure_user_referral_code(user)
+
         code = extract_unique_code(message.text)
-        if code and code.startswith("ref_id"):
-            ref_id = int(code.replace("ref_id", ""))
-            referrer = UserProfile.objects.filter(user_id=ref_id).first()
-            if referrer is not None:
-                user.referrer = referrer
-                user.referrer_level_2 = referrer.referrer
-        user.save()
+        if code:
+            if code.startswith("ref_id"):
+                ref_id = int(code.replace("ref_id", ""))
+                referrer = UserProfile.objects.filter(user_id=ref_id).first()
+                if referrer is not None:
+                    user.referrer = referrer
+                    user.referrer_level_2 = referrer.referrer
+                    user.save(update_fields=["referrer", "referrer_level_2"])
+                else:
+                    user.save()
+            else:
+                try:
+                    referral_v2.assign_referrer(user, code, allow_override=True)
+                except referral_v2.ReferralCodeError:
+                    user.save()
+        else:
+            user.save()
+    else:
+        referral_v2.ensure_user_referral_code(user)
     markup = types.InlineKeyboardMarkup(
         keyboard=[
             [

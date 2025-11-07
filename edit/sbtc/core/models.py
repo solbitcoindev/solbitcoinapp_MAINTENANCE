@@ -201,6 +201,13 @@ class UserProfile(models.Model):
         on_delete=models.SET_NULL,
         related_name="referrals_level_2",
     )
+    referral_code = models.CharField(
+        max_length=16,
+        unique=True,
+        null=True,
+        blank=True,
+        db_index=True,
+    )
 
     # Нові поля для зберігання інформації про рефералів та отримані бонуси
     first_name = models.CharField(max_length=255, null=True, blank=True)

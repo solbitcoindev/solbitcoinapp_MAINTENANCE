@@ -9,13 +9,11 @@ const Copy = defineAsyncComponent(() => import('@/assets/copy.svg'))
 const InfoFriends = defineAsyncComponent(() => import('@/assets/info_friends.svg'))
 import { useAppStore } from '@/stores/app'
 import ModalNew from '@/components/ModalNew.vue'
-import { useTelegram } from '@/services/telegram'
 import { host } from '../../axios.config'
 import { useI18n } from 'vue-i18n'
 import InfoModal from '@/components/InfoModal.vue'
 
 const app = useAppStore()
-const { user } = useTelegram()
 const { t } = useI18n()
 let controller = null
 
@@ -35,6 +33,7 @@ const currPageNum = ref(1)
 const friendScrollContainer = ref(null)
 
 const openInfoModal = ref(false)
+const referralCode = ref(null)
 
 const setFilter = (filter) => {
   if (friendScrollContainer.value) {
@@ -101,9 +100,27 @@ const setFilter = (filter) => {
   }
 }
 
-const shareInvite = () => {
-  const link = `https://t.me/share/url?url=https://t.me/tBTCminer_bot?startapp=ref_id${user?.id}&text=Присоединяйся к SolBitcoin Mine`
-  return (window.location.href = link)
+const shareInvite = async () => {
+  if (!referralCode.value) {
+    await loadReferralCode()
+  }
+  if (referralCode.value) {
+    const text = `Присоединяйся к SolBitcoin Mine! Используй мой реферальный код: ${referralCode.value}`
+    if (navigator.share) {
+      try {
+        await navigator.share({ text })
+        return
+      } catch (e) {
+        console.log('Share failed:', e)
+      }
+    }
+    // Fallback: копируем в буфер
+    await navigator.clipboard.writeText(text)
+    modalStatus.value = 'success'
+    modalTitle.value = t('notification.st_success')
+    modalBody.value = t('notification.invite_copied')
+    openModal.value = true
+  }
 }
 
 const getBonusData = [
@@ -112,13 +129,31 @@ const getBonusData = [
   { type: 'staking', title: t('friends.bonus_title_3'), per_friend: 5, per_next: 2 },
 ]
 
-const copyInvite = () => {
-  const link = `https://t.me/tBTCminer_bot?startapp=ref_id${user?.id}`
-  modalStatus.value = 'success'
-  modalTitle.value = t('notification.st_success')
-  modalBody.value = t('notification.invite_copied')
-  openModal.value = true
-  return navigator.clipboard.writeText(link)
+const loadReferralCode = async () => {
+  try {
+    controller = new AbortController()
+    const res = await host.get('user/referral/', { signal: controller.signal })
+    if (res.status === 200 && res.data?.referral_code) {
+      referralCode.value = res.data.referral_code
+    }
+  } catch (e) {
+    console.error('Failed to load referral code:', e)
+  } finally {
+    controller = null
+  }
+}
+
+const copyInvite = async () => {
+  if (!referralCode.value) {
+    await loadReferralCode()
+  }
+  if (referralCode.value) {
+    await navigator.clipboard.writeText(referralCode.value)
+    modalStatus.value = 'success'
+    modalTitle.value = t('notification.st_success')
+    modalBody.value = t('notification.invite_copied')
+    openModal.value = true
+  }
 }
 
 const bonusCardStyle = (idx) => {
@@ -261,6 +296,7 @@ watch(
 
 onMounted(async () => {
   await app.initFriends()
+  await loadReferralCode()
   // if (app?.referal) {
   //   currPageNum.value = 1
   //   currPageRefs.value = app?.referal?.referrals
@@ -307,9 +343,12 @@ onUnmounted(() => {
             {{ t('friends.invite_btn') }}
             <Friends :width="22" style="color: #212121" />
           </button>
-          <button class="copy-btn" @click="copyInvite">
+          <button class="copy-btn" @click="copyInvite" :title="referralCode ? 'Copy referral code' : 'Loading...'">
             <Copy :width="16" />
           </button>
+        </div>
+        <div class="referral-code-hint" style="margin-top: 0.5rem; color: #fff; font-size: 12px; text-align: center; opacity: 0.7;">
+          Your referral code is ready to copy
         </div>
       </div>
 

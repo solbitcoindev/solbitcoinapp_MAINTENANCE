@@ -29,6 +29,11 @@
             <input v-model="emailCode" inputmode="numeric" autocomplete="one-time-code" class="w-full rounded-xl bg-white/10 outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400/60 transition px-4 py-3 placeholder:text-white/40" placeholder="Enter verification code" />
           </div>
         <div v-if="accountCreated === 'confirmed'" class="space-y-2">
+            <label class="block text-xs text-white/70">Referral code (optional)</label>
+            <input v-model="referralCode" name="referral_code" autocomplete="off" class="w-full rounded-xl bg-white/10 outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400/60 transition px-4 py-3 placeholder:text-white/40" placeholder="Enter referral code" />
+            <div v-if="referralCodeError" class="text-xs text-red-400">{{ referralCodeError }}</div>
+        </div>
+        <div v-if="accountCreated === 'confirmed'" class="space-y-2">
             <label class="block text-xs text-white/70">Password</label>
             <div class="relative">
               <input :type="showPassword ? 'text' : 'password'" v-model="password" name="password" required autocomplete="new-password" class="w-full rounded-xl bg-white/10 outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400/60 transition px-4 py-3 placeholder:text-white/40" placeholder="Enter a strong password" />
@@ -110,6 +115,8 @@ const email = ref('')
 const emailCode = ref('')
 const password = ref('')
 const password2 = ref('')
+const referralCode = ref('')
+const referralCodeError = ref('')
 const loading = ref(false)
 const errors = ref([])
 const showLoginModal = ref(false)
@@ -295,7 +302,13 @@ const onSubmit = async () => {
 
         console.log('🔄 Creating user with password:', { username: username.value, email: email.value })
         console.log('🔄 About to call register function...')
-        const registerResult = await register({ username: username.value, email: email.value.toLowerCase(), password: password.value, password2: password2.value })
+        const registerResult = await register({ 
+          username: username.value, 
+          email: email.value.toLowerCase(), 
+          password: password.value, 
+          password2: password2.value,
+          referral_code: referralCode.value.trim() || undefined
+        })
         console.log('✅ Register function completed:', registerResult)
 
         // Переключаемся на экран логина
@@ -310,6 +323,8 @@ const onSubmit = async () => {
         emailCode.value = ''
         password.value = ''
         password2.value = ''
+        referralCode.value = ''
+        referralCodeError.value = ''
         accountCreated.value = false
       } else {
         console.log('❌ Unexpected accountCreated value:', accountCreated.value)
@@ -323,7 +338,12 @@ const onSubmit = async () => {
   } catch (e) {
     const data = e?.response?.data
     if (data && typeof data === 'object') {
-      errors.value = Object.entries(data).flatMap(([, v]) => Array.isArray(v) ? v : [String(v)])
+      if (data.referral_code) {
+        referralCodeError.value = data.referral_code
+        errors.value = []
+      } else {
+        errors.value = Object.entries(data).flatMap(([, v]) => Array.isArray(v) ? v : [String(v)])
+      }
     } else {
       errors.value = [e?.message || 'Request error']
     }
@@ -351,6 +371,8 @@ watch(isLogin, (now) => {
     emailCode.value = ''
     password.value = ''
     password2.value = ''
+    referralCode.value = ''
+    referralCodeError.value = ''
     codeSentMessage.value = ''
     secondsLeft.value = 0
     accountCreated.value = false

@@ -85,6 +85,7 @@ urlpatterns = [
     ),
     path("user-profile/", UserProfileView.as_view(), name="user_profile"),
     path("referral-info/", ReferralInfoView.as_view(), name="referral_info"),
+    path("user/referral/", views.UserReferralView.as_view(), name="user_referral"),
     path("start-mining/", StartMiningView.as_view(), name="start_mining"),
     path("stop-mining/", StopMiningView.as_view(), name="stop_mining"),
     path("add-kw-to-wallet/", AddKwToWalletView.as_view(), name="add_kw_to_wallet"),
@@ -248,6 +249,7 @@ urlpatterns = [
     path('add-solana-wallet/', views.AddSolanaWalletView.as_view(), name='add_solana_wallet'),  # New endpoint
     path('asic-purchase-success/', views.AsicPurchaseSuccessView.as_view(), name='asic_purchase_success'),  # МИГРАЦИЯ NFT → SOLANA
     path('user-assets/', views.UserAssetsView.as_view(), name='user_assets'),  # МИГРАЦИЯ NFT → SOLANA
+    path('solana-network-settings/', views.SolanaNetworkSettingsView.as_view(), name='solana_network_settings'),  # Настройки сети Solana
     path('wallet-topup-exchange-rate/', views.WalletTopupExchangeRateView.as_view(), name='wallet_topup_exchange_rate'),  # Курс обмена для пополнения
     path('wallet-topup-success/', views.WalletTopupSuccessView.as_view(), name='wallet_topup_success'),  # Обработка пополнения кошелька
     # path("prometheus/", include("django_prometheus.urls")),

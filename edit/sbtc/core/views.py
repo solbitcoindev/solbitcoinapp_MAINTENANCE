@@ -1494,6 +1494,15 @@ class ReferralInfoView(ListAPIView):
         )
 
 
+class UserReferralView(APIView):
+    """Получение реферального кода и списков рефералов через JWT-авторизацию."""
+
+    @require_auth
+    def get(self, request):
+        payload = referral_v2.build_referral_payload(request.user_profile)
+        return Response(payload, status=status.HTTP_200_OK)
+
+
 def start_mining_common(request):
     user_profile: UserProfile = request.user_profile
     action_logger.info(
@@ -2193,6 +2202,29 @@ class AsicPurchaseSuccessView(APIView):
 
 
 # Эндпоинт для получения курса обмена
+class SolanaNetworkSettingsView(APIView):
+    """Получение настроек сети Solana"""
+    
+    @swagger_auto_schema(
+        tags=["wallet"],
+        operation_description="Получить настройки сети Solana (какие сети разрешены для обработки транзакций)",
+        responses={
+            200: openapi.Response(description="Настройки сети"),
+        },
+    )
+    @require_auth
+    def get(self, request):
+        network_settings = SolanaNetworkSettings.objects.first()
+        if not network_settings:
+            # Если настройки нет, создаем дефолтную
+            network_settings = SolanaNetworkSettings.objects.create(devnet_enabled=True, mainnet_enabled=False)
+        
+        return Response({
+            'devnet_enabled': network_settings.devnet_enabled,
+            'mainnet_enabled': network_settings.mainnet_enabled,
+        }, status=200)
+
+
 class WalletTopupExchangeRateView(APIView):
     """Получение курса обмена для пополнения кошелька"""
     
@@ -5304,6 +5336,7 @@ from rest_framework import status
 from django.core.mail import send_mail
 from django.conf import settings
 from .serializers import RegisterSerializer
+from . import referral_v2
 
 import uuid
 from django.contrib.auth.hashers import make_password
@@ -5327,6 +5360,7 @@ class RegisterView(APIView):
                 "email": openapi.Schema(type=openapi.TYPE_STRING, format=openapi.FORMAT_EMAIL),
                 "password": openapi.Schema(type=openapi.TYPE_STRING),
                 "password2": openapi.Schema(type=openapi.TYPE_STRING),
+                "referral_code": openapi.Schema(type=openapi.TYPE_STRING),
             },
         ),
         responses={
@@ -5348,9 +5382,11 @@ class RegisterView(APIView):
         email = data.get("email", "").lower()  # Приводим к нижнему регистру
         password = data.get("password")
         password2 = data.get("password2")
+        referral_code_input = (data.get("referral_code") or "").strip()
         print(f"🔍 RegisterView called:")
         print(f"  - username: {username}")
         print(f"  - email: {email}")
+        print(f"  - referral_code: {referral_code_input}")
         print(f"  - full data: {data}")
         print(f"  - headers: {dict(request.headers)}")
         print(f"  - method: {request.method}")
@@ -5379,6 +5415,12 @@ class RegisterView(APIView):
         if password != password2:
             errors["password2"] = "Passwords must match."
 
+        if referral_code_input:
+            try:
+                referral_v2.resolve_referrer(referral_code_input)
+            except referral_v2.ReferralCodeError as exc:
+                errors["referral_code"] = str(exc)
+
         if errors:
             return Response(errors, status=status.HTTP_400_BAD_REQUEST)
 
@@ -5391,10 +5433,28 @@ class RegisterView(APIView):
             email_confirmation_code=None  # No code needed
         )
         UserProfile.objects.filter(id=user_profile.id).update(
-           user_id=user_profile.id)
+            user_id=user_profile.id
+        )
+
+        referral_v2.ensure_user_referral_code(user_profile)
+
+        if referral_code_input:
+            try:
+                referral_v2.assign_referrer(user_profile, referral_code_input)
+            except referral_v2.ReferralCodeError as exc:
+                user_profile.delete()
+                return Response(
+                    {"referral_code": str(exc)},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+        user_profile.refresh_from_db()
 
         return Response(
-            {"message": "Account created successfully! You can now log in."},
+            {
+                "message": "Account created successfully! You can now log in.",
+                "referralCode": user_profile.referral_code,
+            },
             status=status.HTTP_201_CREATED,
         )
 
@@ -5408,6 +5468,7 @@ class SetPasswordView(APIView):
                 "username": openapi.Schema(type=openapi.TYPE_STRING),
                 "email": openapi.Schema(type=openapi.TYPE_STRING, format=openapi.FORMAT_EMAIL),
                 "password": openapi.Schema(type=openapi.TYPE_STRING),
+                "referral_code": openapi.Schema(type=openapi.TYPE_STRING),
             },
         ),
         responses={
@@ -5429,9 +5490,11 @@ class SetPasswordView(APIView):
         username = data.get("username")
         email = data.get("email")
         password = data.get("password")
+        referral_code_input = (data.get("referral_code") or "").strip()
         print(f"🔍 SetPasswordView called:")
         print(f"  - username: {username}")
         print(f"  - email: {email}")
+        print(f"  - referral_code: {referral_code_input}")
         print(f"  - full data: {data}")
 
         # Basic validation
@@ -5454,8 +5517,24 @@ class SetPasswordView(APIView):
         user_profile.password_hash = make_password(password)
         user_profile.save()
 
+        referral_v2.ensure_user_referral_code(user_profile)
+
+        if referral_code_input:
+            try:
+                referral_v2.assign_referrer(user_profile, referral_code_input)
+            except referral_v2.ReferralCodeError as exc:
+                return Response(
+                    {"referral_code": str(exc)},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+        user_profile.refresh_from_db()
+
         return Response(
-            {"message": "Password set successfully! You can now log in."},
+            {
+                "message": "Password set successfully! You can now log in.",
+                "referralCode": user_profile.referral_code,
+            },
             status=status.HTTP_200_OK,
         )
 
