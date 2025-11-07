@@ -1143,7 +1143,6 @@ onUnmounted(() => {
                   t('asic_shop.mining').slice(-2, -1) }} {{ owned.speed }} {{ t('common.per_d', { value: 'sBTC' }) }}</span>
                 <span>{{ width > 345 ? t('asic_shop.consumption') : t('asic_shop.consumption').slice(0, 1) +
                   t('asic_shop.consumption').slice(-2, -1) }} {{ owned.consumption }} {{ t('common.per_h', { value: 'kW' }) }}</span>
-                <span class="slot-info">{{ t('asic_shop.slot') }} {{ owned.slot }}</span>
                 <div class="status-row" v-if="owned.item?.nft || getTimedNftData(owned.item)">
                   <span v-if="owned.item?.nft" class="status-badge rented">{{ t('asic_shop.rented') }}</span>
                   <span v-if="getTimedNftData(owned.item)" class="status-badge connecting">{{ t('asic_shop.connecting') }}</span>
@@ -1151,10 +1150,6 @@ onUnmounted(() => {
               </div>
               <button disabled>
                 <span>{{ t('asic_shop.sell') }}</span>
-                <span class="price disabled-price">
-                  <img src="@/assets/SOL.png" width="14px" height="14px" />
-                  0
-                </span>
               </button>
               <span class="tag" :style="`background-color: ${getRarityColor(owned.rarity)}`">
                 {{ t(`asic_shop.${(owned.rarity || 'Common').toLowerCase()}`) }}
@@ -1936,12 +1931,6 @@ onUnmounted(() => {
             text-wrap: nowrap;
           }
 
-          .slot-info {
-            margin-top: 0.25rem;
-            color: #ffffffb0;
-            font-weight: 600;
-          }
-
           .status-row {
             display: flex;
             align-items: center;
@@ -1977,10 +1966,6 @@ onUnmounted(() => {
           top: 12px;
           right: 12px;
           transform: none;
-        }
-
-        .disabled-price {
-          color: #ffffffa0;
         }
       }
 
