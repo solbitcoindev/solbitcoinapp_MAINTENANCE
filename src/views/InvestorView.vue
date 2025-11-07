@@ -10,7 +10,7 @@ const { t } = useI18n()
 const currInvestorScreen = ref(null) // 'staking', 'rent', 'craft'
 
 // Investor access control
-const investorAccessEnabled = ref(true)
+const investorAccessEnabled = ref(false)
 
 // Modal state
 const openModal = ref(false)
