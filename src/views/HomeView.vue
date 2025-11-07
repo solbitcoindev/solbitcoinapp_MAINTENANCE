@@ -40,6 +40,12 @@ const premiumActive = computed(() => new Date(app.user?.premium_sub_expires) >= 
 
 const showTutorial = ref(false)
 
+const openWhitepaper = () => {
+  if (typeof window !== 'undefined') {
+    window.open('https://solbitcoin.gitbook.io/white-paper/', '_blank', 'noopener,noreferrer')
+  }
+}
+
 const offTutorial = () => {
   showTutorial.value = false
   localStorage.setItem('showTutorial', false)
@@ -209,7 +215,9 @@ watch(() => app.wallet_info?.block_until, () => {
 
 onMounted(() => {
   if (app) {
-    showTutorial.value = app.showTutorial
+    showTutorial.value = false
+    app.setShowTutorial(false)
+    localStorage.setItem('showTutorial', false)
   }
   // Зафиксировать язык на английском
   locale.value = 'en'
@@ -272,7 +280,7 @@ onUnmounted(() => {
         <SolanaWalletButton v-if="unlockedWallet.bool" />
 
         <!-- <div class="questions" @click="tg?.openTelegramLink('https://t.me/tBTCapp_bot')">?</div> -->
-        <div class="questions" @click="showTutorial = true">?</div>
+        <div class="questions" @click="openWhitepaper">?</div>
         <!-- <LanguageSwitch /> -->
         <button class="logout-btn" @click="(async () => { try { await logout(); router.push('/login') } catch (_) {} })()">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
