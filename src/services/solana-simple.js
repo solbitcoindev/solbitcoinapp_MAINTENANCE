@@ -1,8 +1,130 @@
 // services/solana-simple.js
+/* global Buffer */
 import { host } from '../../axios.config'
 import bs58 from 'bs58'
 import * as solanaWeb3 from '@solana/web3.js'
 import nacl from 'tweetnacl'
+
+const SOLANA_CLUSTER_STORAGE_KEY = 'solana_cluster'
+const SOLANA_CLUSTER_SYNC_TS_KEY = 'solana_cluster_synced_at'
+let solanaClusterSyncPromise = null
+
+export async function refreshSolanaClusterPreference(force = false) {
+  if (typeof window === 'undefined') {
+    return 'devnet'
+  }
+
+  const now = Date.now()
+
+  if (!force && solanaClusterSyncPromise) {
+    try {
+      return await solanaClusterSyncPromise
+    } catch (err) {
+      console.warn('⚠️ Previous Solana cluster sync promise failed, retrying...', err)
+    }
+  }
+
+  if (!force) {
+    try {
+      const lastSync = Number(localStorage.getItem(SOLANA_CLUSTER_SYNC_TS_KEY) || 0)
+      const storedCluster = localStorage.getItem(SOLANA_CLUSTER_STORAGE_KEY)
+      if (storedCluster && (storedCluster === 'devnet' || storedCluster === 'mainnet-beta')) {
+        // Use cached value if synced less than a minute ago
+        if (lastSync && now - lastSync < 60_000) {
+          return storedCluster
+        }
+      }
+    } catch (err) {
+      console.warn('⚠️ Failed to read cached Solana cluster preference:', err)
+    }
+  }
+
+  const authToken = (() => {
+    try {
+      return localStorage.getItem('auth_token') || null
+    } catch (err) {
+      console.warn('⚠️ Failed to read auth token while syncing Solana cluster:', err)
+      return null
+    }
+  })()
+
+  if (!authToken) {
+    // No auth token → fall back to stored value without hitting the backend
+    try {
+      const storedCluster = localStorage.getItem(SOLANA_CLUSTER_STORAGE_KEY)
+      if (storedCluster === 'mainnet-beta') {
+        return 'mainnet-beta'
+      }
+    } catch (err) {
+      console.warn('⚠️ Failed to read stored Solana cluster without auth token:', err)
+    }
+    return 'devnet'
+  }
+
+  solanaClusterSyncPromise = host
+    .get('solana-network-settings/')
+    .then(({ data }) => {
+      const devnetEnabled = !!data?.devnet_enabled
+      const mainnetEnabled = !!data?.mainnet_enabled
+      let resolvedCluster = 'devnet'
+
+      if (mainnetEnabled && !devnetEnabled) {
+        resolvedCluster = 'mainnet-beta'
+      } else if (!mainnetEnabled && devnetEnabled) {
+        resolvedCluster = 'devnet'
+      } else if (mainnetEnabled && devnetEnabled) {
+        try {
+          const existing = localStorage.getItem(SOLANA_CLUSTER_STORAGE_KEY)
+          if (existing === 'mainnet-beta') {
+            resolvedCluster = 'mainnet-beta'
+          }
+        } catch (err) {
+          console.warn('⚠️ Failed to read existing Solana cluster preference:', err)
+        }
+      } else if (mainnetEnabled) {
+        resolvedCluster = 'mainnet-beta'
+      }
+
+      try {
+        localStorage.setItem(SOLANA_CLUSTER_STORAGE_KEY, resolvedCluster)
+        localStorage.setItem(SOLANA_CLUSTER_SYNC_TS_KEY, String(now))
+      } catch (err) {
+        console.warn('⚠️ Failed to persist Solana cluster preference:', err)
+      }
+
+      return resolvedCluster
+    })
+    .catch((err) => {
+      console.warn('⚠️ Failed to refresh Solana cluster preference from backend:', err)
+      try {
+        const storedCluster = localStorage.getItem(SOLANA_CLUSTER_STORAGE_KEY)
+        if (storedCluster === 'mainnet-beta') {
+          return 'mainnet-beta'
+        }
+      } catch (readErr) {
+        console.warn('⚠️ Failed to read stored Solana cluster after sync error:', readErr)
+      }
+      return 'devnet'
+    })
+    .finally(() => {
+      solanaClusterSyncPromise = null
+    })
+
+  return solanaClusterSyncPromise
+}
+
+export function clearCachedSolanaClusterPreference() {
+  if (typeof window === 'undefined') {
+    return
+  }
+
+  try {
+    localStorage.removeItem(SOLANA_CLUSTER_STORAGE_KEY)
+    localStorage.removeItem(SOLANA_CLUSTER_SYNC_TS_KEY)
+  } catch (err) {
+    console.warn('⚠️ Failed to clear cached Solana cluster preference:', err)
+  }
+}
 
 // Make Solana Web3 available globally for Phantom wallet
 if (typeof window !== 'undefined') {
@@ -52,13 +174,16 @@ export class SolanaWalletService {
     // Load wallet state from localStorage on initialization (for mobile wallets)
     if (typeof window !== 'undefined') {
       this.loadWalletStateFromStorage()
+      refreshSolanaClusterPreference().catch((err) => {
+        console.warn('⚠️ Failed to prefetch Solana network settings:', err)
+      })
     }
   }
 
   // Resolve cluster and endpoint for mobile operations
   getCluster() {
     try {
-      const stored = localStorage.getItem('solana_cluster')
+      const stored = localStorage.getItem(SOLANA_CLUSTER_STORAGE_KEY)
       if (stored === 'mainnet-beta' || stored === 'devnet') return stored
     } catch {
       // ignore: localStorage might be unavailable in some contexts

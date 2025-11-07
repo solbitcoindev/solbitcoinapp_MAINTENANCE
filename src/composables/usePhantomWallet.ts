@@ -2,6 +2,7 @@ import { ref, onMounted, onUnmounted } from "vue";
 import bs58 from 'bs58';
 import nacl from 'tweetnacl';
 import { host } from '../../axios.config';
+import { refreshSolanaClusterPreference, clearCachedSolanaClusterPreference } from '@/services/solana-simple';
 import router from '@/router';
 
 export type PhantomProvider = {
@@ -35,6 +36,12 @@ export function usePhantomWallet() {
   function isInAppBrowser() {
     return /FBAN|FBAV|Instagram|Telegram|Line|Messenger/i.test(navigator.userAgent);
   }
+
+  onMounted(() => {
+    refreshSolanaClusterPreference().catch((err) => {
+      console.warn('⚠️ Failed to sync Solana cluster preference on mount:', err);
+    });
+  });
 
   function buildPhantomDeepLink(redirectUrl: string) {
     const base = "https://phantom.app/ul/v1/connect";
@@ -301,6 +308,7 @@ export function usePhantomWallet() {
     error.value = null;
     loading.value = true;
 
+    clearCachedSolanaClusterPreference();
     const clearedStalePending = resetPendingIfStale(45000);
     if (clearedStalePending) {
       console.log('✅ Cleared stale Phantom pending state before starting new connection');
@@ -368,9 +376,9 @@ export function usePhantomWallet() {
       const redirectPath = "/phantom-connect";
       const callbackUrl = `${location.origin}${redirectPath}`;
 
-      // Create deeplink URL with encryption key according to Phantom documentation
-      // Following the official React Native example structure
-      const selectedCluster = (localStorage.getItem('solana_cluster') === 'devnet') ? 'devnet' : 'mainnet-beta';
+      // Sync Solana network preference with backend and build deeplink URL
+      const resolvedCluster = await refreshSolanaClusterPreference();
+      const selectedCluster = resolvedCluster === 'devnet' ? 'devnet' : 'mainnet-beta';
       const params = new URLSearchParams({
         dapp_encryption_public_key: dappEncryptionKey,
         cluster: selectedCluster,
@@ -1017,6 +1025,7 @@ export function usePhantomWallet() {
       connected.value = false;
       publicKey.value = null;
       clearPending();
+      clearCachedSolanaClusterPreference();
 
       // Clear localStorage including session and shared secret (following official pattern)
       localStorage.removeItem('solana_wallet_connected');
