@@ -380,7 +380,6 @@ onUnmounted(() => {
 
   &.disabled {
     cursor: default;
-    opacity: 0.4;
     pointer-events: none;
   }
 
