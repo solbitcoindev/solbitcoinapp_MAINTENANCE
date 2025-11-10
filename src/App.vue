@@ -37,7 +37,7 @@ const router = useRouter()
 const isAuthRoute = computed(() => route.path === '/login' || route.path === '/register')
 const isPreloadRoute = computed(() => route.path === '/preload')
 const isMaintenance = computed(() => TECH_MAINTENANCE)
-const { tg, initUpdate, setUpdate, fetchUpdateMarker } = useTelegram()
+const { tg, initUpdate, setUpdate, fetchUpdateMarker, normalizeMarker } = useTelegram()
 // const connectedAddressString = useTonAddress(false)
 // const connectionRestored = useIsConnectionRestored()
 // const wallet = useTonWallet()
@@ -60,29 +60,26 @@ const handleProgressComplete = () => {}
 
 async function checkForUpdates() {
   try {
-    const latestMarker = await fetchUpdateMarker()
+    const storedMarker = normalizeMarker(localStorage.getItem('updDate'))
+    const latestMarker = normalizeMarker(await fetchUpdateMarker())
+
     if (!latestMarker) {
+      if (!storedMarker) {
+        setUpdate(new Date().toISOString())
+      }
       return
     }
-
-    const normalizedLatest = (latestMarker || '').toString().trim()
-    if (!normalizedLatest) {
-      return
-    }
-
-    const storedMarkerRaw = localStorage.getItem('updDate')
-    const storedMarker = (storedMarkerRaw || '').toString().trim()
 
     if (!storedMarker) {
-      setUpdate(normalizedLatest)
+      setUpdate(latestMarker)
       return
     }
 
-    if (storedMarker === normalizedLatest || isUpdateModalOpen.value) {
+    if (storedMarker === latestMarker || isUpdateModalOpen.value) {
       return
     }
 
-    setUpdate(normalizedLatest)
+    setUpdate(latestMarker)
     app.clearAsicsCache()
     isUpdateModalOpen.value = true
     setTimeout(() => {
