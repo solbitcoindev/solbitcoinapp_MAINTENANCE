@@ -29,7 +29,11 @@ export async function refreshSolanaClusterPreference(force = false) {
     try {
       const lastSync = Number(localStorage.getItem(SOLANA_CLUSTER_SYNC_TS_KEY) || 0)
       const storedCluster = localStorage.getItem(SOLANA_CLUSTER_STORAGE_KEY)
-      if (storedCluster && (storedCluster === 'devnet' || storedCluster === 'mainnet-beta')) {
+      if (storedCluster === 'devnet' && !SOLANA_DEVNET) {
+        console.warn('⚠️ Cached devnet cluster detected while SOLANA_DEVNET flag is off. Clearing cache.')
+        localStorage.removeItem(SOLANA_CLUSTER_STORAGE_KEY)
+        localStorage.removeItem(SOLANA_CLUSTER_SYNC_TS_KEY)
+      } else if (storedCluster && (storedCluster === 'devnet' || storedCluster === 'mainnet-beta')) {
         // Use cached value if synced less than a minute ago
         if (lastSync && now - lastSync < 60_000) {
           return storedCluster
@@ -60,7 +64,9 @@ export async function refreshSolanaClusterPreference(force = false) {
         if (SOLANA_DEVNET) {
           return 'devnet'
         }
-        console.warn('⚠️ Stored Solana cluster is devnet, but SOLANA_DEVNET flag is disabled. Falling back to mainnet.')
+        console.warn('⚠️ Stored Solana cluster is devnet, but SOLANA_DEVNET flag is disabled. Clearing cache and falling back to mainnet.')
+        localStorage.removeItem(SOLANA_CLUSTER_STORAGE_KEY)
+        localStorage.removeItem(SOLANA_CLUSTER_SYNC_TS_KEY)
       }
     } catch (err) {
       console.warn('⚠️ Failed to read stored Solana cluster without auth token:', err)
