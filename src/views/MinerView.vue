@@ -243,11 +243,18 @@ function stopAndResetTimer() {
   }
 }
 
+const DEFAULT_ASIC_IMAGE_KEY = 'ASIC S1'
+
 const imagePathAsics = (asic) => {
   const com = computed(
     () => new URL(`../assets/asics/${asic?.toString().toUpperCase()}.webp`, import.meta.url).href,
   )
   return com
+}
+
+const imagePath = (asic) => {
+  const key = asic?.toString()?.trim()?.toUpperCase() || DEFAULT_ASIC_IMAGE_KEY
+  return computed(() => new URL(`../assets/asics/${key}.webp`, import.meta.url).href)
 }
 
 const ASIC_SALE_DISCOUNT = 0.5
