@@ -48,8 +48,9 @@ const openMintModal = ref(false)
 const openUpgModal = ref(false)
 const upgModalTitle = ref(null)
 const upgModalBody = ref(null)
-const upgModalPrice = ref(null)
+const upgModalPrice = ref({})
 const upgModalKind = ref(null)
+const upgModalPriceResolver = ref(null)
 
 const openModal = ref(false)
 const modalBody = ref('')
@@ -336,16 +337,30 @@ const stopAnimation = () => {
   isStopped = true
 }
 
+const resolvePricePayload = (price) => {
+  if (typeof price === 'function') {
+    try {
+      return price() || {}
+    } catch (err) {
+      console.error('Failed to resolve modal price payload:', err)
+      return {}
+    }
+  }
+  return price || {}
+}
+
 function getUpgModal(title, body, price, kind) {
   upgModalTitle.value = title
   upgModalBody.value = body
-  upgModalPrice.value = price
   upgModalKind.value = kind
+  upgModalPriceResolver.value = typeof price === 'function' ? price : null
+  upgModalPrice.value = resolvePricePayload(price)
   openUpgModal.value = true
 }
 
 function showModal(val) {
   openUpgModal.value = false
+  upgModalPriceResolver.value = null
   if (val) {
     showMeModal(val.status, val.title, val.body)
   }
@@ -475,6 +490,24 @@ const imagePathCard = computed(() => {
 })
 
 const allStations = app.stations?.storage_configs ? [...new Set(app.stations?.storage_configs?.sort((a, b) => a.id - b.id)?.map((el) => el?.station_type))] : []
+
+const computeNextStationPrice = () => {
+  const currentIndex = allStations.indexOf(app.user?.station_type)
+  if (currentIndex === -1) {
+    return { kw: null, tbtc: null }
+  }
+  const nextType = allStations[currentIndex + 1]
+  if (!nextType) {
+    return { kw: null, tbtc: null }
+  }
+  const config = app.stations?.storage_configs?.find(
+    (el) => el?.station_type === nextType && el?.level == 1,
+  )
+  return {
+    kw: config?.price_kw ?? null,
+    tbtc: config?.price_tbtc ?? null,
+  }
+}
 
 const setActiveStation = (station) => {
   activeStation.value = station
@@ -967,6 +1000,21 @@ watch(
 )
 
 watch(
+  () => [
+    openUpgModal.value,
+    app.stations?.storage_configs,
+    app.user?.station_type,
+    app.user?.storage_level,
+    app.user?.generation_level,
+  ],
+  () => {
+    if (openUpgModal.value && upgModalPriceResolver.value) {
+      upgModalPrice.value = resolvePricePayload(upgModalPriceResolver.value)
+    }
+  },
+)
+
+watch(
   [isProcessing, () => tabs.openDashboard],
   ([newIsProcessing, newDashboard]) => {
     if (
@@ -1068,20 +1116,7 @@ onUnmounted(() => {
           getUpgModal(
             t('modals.upgrade.buy_station_title'),
             t('modals.upgrade.buy_station_desc'),
-            {
-              kw: app.stations?.storage_configs?.find(
-                (el) =>
-                  el?.station_type ==
-                  allStations?.[allStations.indexOf(app.user?.station_type) + 1] &&
-                  el?.level == 1,
-              )?.price_kw,
-              tbtc: app.stations?.storage_configs?.find(
-                (el) =>
-                  el?.station_type ==
-                  allStations?.[allStations.indexOf(app.user?.station_type) + 1] &&
-                  el?.level == 1,
-              )?.price_tbtc,
-            },
+            computeNextStationPrice,
             'station',
           )" @mintstation="() => {
             if (!app.stationsNft.length && !app.user?.current_mint) {
@@ -1434,20 +1469,7 @@ onUnmounted(() => {
               getUpgModal(
                 t('modals.upgrade.buy_station_title'),
                 t('modals.upgrade.buy_station_desc'),
-                {
-                  kw: app.stations?.storage_configs?.find(
-                    (el) =>
-                      el?.station_type ==
-                      allStations?.[allStations.indexOf(app.user?.station_type) + 1] &&
-                      el?.level == 1,
-                  )?.price_kw,
-                  tbtc: app.stations?.storage_configs?.find(
-                    (el) =>
-                      el?.station_type ==
-                      allStations?.[allStations.indexOf(app.user?.station_type) + 1] &&
-                      el?.level == 1,
-                  )?.price_tbtc,
-                },
+                computeNextStationPrice,
                 'station',
               )
               ">
