@@ -20,6 +20,8 @@ import _ from "lodash"
 import { getAsicData } from '@/utils/asics'
 import { useI18n } from 'vue-i18n'
 import { solanaWalletService } from '@/services/solana-simple'
+import InfoModal from '@/components/InfoModal.vue'
+import { PHANTOM_VERIFICATION_NOTICE } from '@/config/maintenance'
 
 import { useScreen } from '@/composables/useScreen'
 import SpeedUpModal from '@/components/SpeedUpModal.vue'
@@ -48,6 +50,8 @@ const openModal = ref(false)
 const modalStatus = ref('')
 const modalTitle = ref('')
 const modalBody = ref('')
+const phantomConfirmOpen = ref(false)
+let phantomConfirmResolver = null
 const referralCode = ref(null)
 
 const showModal = (status, title, body) => {
@@ -55,6 +59,19 @@ const showModal = (status, title, body) => {
   modalTitle.value = title
   modalBody.value = body
   openModal.value = true
+}
+
+const requestPhantomConfirmation = () => {
+  return new Promise((resolve) => {
+    phantomConfirmResolver = resolve
+    phantomConfirmOpen.value = true
+  })
+}
+
+const handlePhantomConfirm = (payload = { check: false }) => {
+  phantomConfirmOpen.value = false
+  phantomConfirmResolver?.(!!payload?.check)
+  phantomConfirmResolver = null
 }
 
 const openReconnectModal = ref(false)
@@ -570,7 +587,6 @@ const buyAsics = async (item, price, link, sale, shop = true) => {
     return
   }
   if (isProcessing.value) return
-  isProcessing.value = true
 
   // Проверяем подключение Solana кошелька
   console.log('Wallet connection check:', {
@@ -583,9 +599,17 @@ const buyAsics = async (item, price, link, sale, shop = true) => {
 
   if (!app.solanaWallet.isConnected) {
     showModal('warning', t('notification.st_attention'), t('notification.unconnected'))
-    isProcessing.value = false
     return
   }
+
+  if (PHANTOM_VERIFICATION_NOTICE) {
+    const confirmed = await requestPhantomConfirmation()
+    if (!confirmed) {
+      return
+    }
+  }
+
+  isProcessing.value = true
 
   try {
     // Адрес кошелька для получения SOL платежей (пополнения и покупка ASIC)
@@ -1045,6 +1069,15 @@ onUnmounted(() => {
   <!-- <RedirectModal v-if="openRedirectModal" :link="redirectLink" @close="openRedirectModal = false" /> -->
   <ReconnectModal v-if="openReconnectModal" :example="reconnectExample" @close="checkReconnect" />
   <SpecialPriceModal v-if="openSpecialModal" :saleAsic="currBuyAsic" @close="specialModalResponse" />
+  <InfoModal
+    v-if="phantomConfirmOpen"
+    :confirm-label="t('wallet.phantom_verification_confirm')"
+    @close="handlePhantomConfirm"
+  >
+    <template #header>{{ t('wallet.phantom_verification_title') }}</template>
+    <template #modal-body>{{ t('wallet.phantom_verification_message') }}</template>
+  </InfoModal>
+
   <ModalNew v-if="openModal" :status="modalStatus" :title="modalTitle" :body="modalBody" @close="openModal = false" />
   <!-- <InfoModal v-if="openMiningStopped" @close="openMiningStopped = false">
     <template #modal-body>

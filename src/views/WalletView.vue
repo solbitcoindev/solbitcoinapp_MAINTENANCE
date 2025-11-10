@@ -4,9 +4,11 @@ import { onMounted, onUnmounted, ref, watch, computed } from 'vue'
 import { host } from '../../axios.config'
 import ModalNew from '@/components/ModalNew.vue'
 import WithdrawModal from '@/components/WithdrawModal.vue'
+import InfoModal from '@/components/InfoModal.vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { solanaWalletService } from '@/services/solana-simple'
+import { PHANTOM_VERIFICATION_NOTICE } from '@/config/maintenance'
 
 const app = useAppStore()
 const { t } = useI18n()
@@ -37,12 +39,27 @@ const modalTitle = ref('')
 const modalBody = ref('')
 const openModal = ref(false)
 const openWithdraw = ref(false)
+const phantomConfirmOpen = ref(false)
+let phantomConfirmResolver = null
 
 const showModal = (status, title, body) => {
   modalStatus.value = status
   modalTitle.value = title
   modalBody.value = body
   openModal.value = true
+}
+
+const requestPhantomConfirmation = () => {
+  return new Promise((resolve) => {
+    phantomConfirmResolver = resolve
+    phantomConfirmOpen.value = true
+  })
+}
+
+const handlePhantomConfirm = (payload = { check: false }) => {
+  phantomConfirmOpen.value = false
+  phantomConfirmResolver?.(!!payload?.check)
+  phantomConfirmResolver = null
 }
 
 // Получение курса из админки
@@ -234,6 +251,13 @@ async function topupWithSOL() {
   if (solAmount <= 0) {
       showModal('error', t('notification.st_error'), t('wallet.topup_error_invalid_amount'))
     return
+  }
+
+  if (PHANTOM_VERIFICATION_NOTICE) {
+    const confirmed = await requestPhantomConfirmation()
+    if (!confirmed) {
+      return
+    }
   }
 
   isProcessing.value = true
@@ -715,6 +739,15 @@ onUnmounted(() => {
 </script>
 
 <template>
+  <InfoModal
+    v-if="phantomConfirmOpen"
+    :confirm-label="t('wallet.phantom_verification_confirm')"
+    @close="handlePhantomConfirm"
+  >
+    <template #header>{{ t('wallet.phantom_verification_title') }}</template>
+    <template #modal-body>{{ t('wallet.phantom_verification_message') }}</template>
+  </InfoModal>
+
   <ModalNew v-if="openModal" :status="modalStatus" :title="modalTitle" :body="modalBody" @close="openModal = false" />
   <WithdrawModal v-if="openWithdraw" @close="getWithdrawResponse" />
 

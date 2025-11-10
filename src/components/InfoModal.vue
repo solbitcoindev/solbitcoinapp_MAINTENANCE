@@ -5,6 +5,17 @@ import { useI18n } from 'vue-i18n'
 const Exit = defineAsyncComponent(() => import('@/assets/upg-modal-close.svg'))
 const { t } = useI18n()
 
+const props = defineProps({
+  confirmLabel: {
+    type: String,
+    default: null,
+  },
+  cancelLabel: {
+    type: String,
+    default: null,
+  },
+})
+
 const emit = defineEmits(['close'])
 
 const emitClose = () => {
@@ -30,8 +41,12 @@ const emitConfirm = () => {
             <slot name="modal-body"></slot>
           </div>
           <div class="buttons-group">
-            <button class="confirm" @click="emitConfirm">{{ t('modals.info_modal.confirm') }}</button>
-            <button class="cancel" @click="emitClose">{{ t('modals.info_modal.cancel') }}</button>
+            <button class="confirm" @click="emitConfirm">
+              {{ props.confirmLabel || t('modals.info_modal.confirm') }}
+            </button>
+            <button class="cancel" @click="emitClose">
+              {{ props.cancelLabel || t('modals.info_modal.cancel') }}
+            </button>
           </div>
         </div>
       </div>
