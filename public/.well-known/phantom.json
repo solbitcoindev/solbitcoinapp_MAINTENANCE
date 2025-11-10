@@ -1,6 +1,6 @@
 {
   "name": "SolBitcoin",
-  "description": "SolBitcoin app for purchasing ASICs equipment, staking sBTC, and topping up balances via Solana mainnet.",
+  "description": "SolBitcoin app for purchasing ASICs equipment, staking sBTC, and topping up in-game balances via Solana mainnet.",
   "icon": "https://app.sbtc.mn/icon.png",
   "url": "https://app.sbtc.mn"
 }
