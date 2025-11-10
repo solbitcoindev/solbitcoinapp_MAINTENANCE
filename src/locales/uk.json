@@ -651,7 +651,24 @@
     "phantom_verification_message": "Ми завершуємо підтвердження застосунку в Phantom. Щоб безпечно продовжити покупку, оберіть «Proceed Anyway» у Phantom і підпишіть транзакцію.",
     "phantom_verification_confirm": "Зрозуміло",
     "topup_error_general": "Сталася помилка",
-    "ton_disabled": "Функціонал TON відключено"
+    "ton_disabled": "Функціонал TON відключено",
+    "notifications": {
+      "connectSuccessTitle": "Wallet Connected",
+      "connectSuccessBody": "Your Phantom wallet is now connected.",
+      "connectErrorTitle": "Connection Failed",
+      "connectErrorBody": "Phantom connection could not be completed.",
+      "disconnectSuccessTitle": "Wallet Disconnected",
+      "disconnectSuccessBody": "The wallet was disconnected successfully.",
+      "disconnectErrorTitle": "Disconnection Failed",
+      "disconnectErrorBody": "We could not disconnect the wallet. Please try again.",
+      "phantomCancelledTitle": "Connection Cancelled",
+      "phantomCancelledBody": "Phantom returned without approving the connection. Please try again.",
+      "phantomStaleTitle": "Connection Expired",
+      "phantomStaleBody": "The previous Phantom session expired. Start a new connection.",
+      "phantomPendingTitle": "Awaiting Phantom Approval",
+      "phantomPendingBody": "Confirm the connection request inside Phantom to finish.",
+      "phantomDefaultBody": "The wallet connection did not complete. Please try again."
+    }
   },
   "boost": {
     "title": "Підсилювачі",

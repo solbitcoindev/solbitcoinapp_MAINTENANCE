@@ -21,6 +21,17 @@ declare global {
 
 const PENDING_KEY = "phantom_connect_pending";
 const PENDING_META = "phantom_connect_meta";
+const PHANTOM_STATUS_EVENT = "phantom-connect-status";
+const CANCELLED_MESSAGE = "Phantom returned without callback data. Please try again.";
+
+function emitPhantomStatus(detail: { type: string; message?: string }) {
+  if (typeof window === "undefined") return;
+  try {
+    window.dispatchEvent(new CustomEvent(PHANTOM_STATUS_EVENT, { detail }));
+  } catch (err) {
+    console.warn("⚠️ Не удалось отправить событие статуса Phantom:", err);
+  }
+}
 
 export function usePhantomWallet() {
   const connected = ref(false);
@@ -77,6 +88,23 @@ export function usePhantomWallet() {
   function clearPending() {
     localStorage.removeItem(PENDING_KEY);
     localStorage.removeItem(PENDING_META);
+  }
+
+  function clearPendingWithNotice(message: string, type: "cancelled" | "stale" = "cancelled") {
+    try {
+      const hadPending = localStorage.getItem(PENDING_KEY) === "1";
+      clearPending();
+      if (hadPending) {
+        console.log(`🧹 Clearing stuck Phantom connection state (${type})`);
+        loading.value = false;
+        if (message) {
+          error.value = message;
+          emitPhantomStatus({ type, message });
+        }
+      }
+    } catch (err) {
+      console.warn("⚠️ Не удалось очистить pending Phantom:", err);
+    }
   }
 
   function resetPendingIfStale(maxAgeMs = 60000) {
@@ -316,9 +344,20 @@ export function usePhantomWallet() {
 
     // Prevent multiple parallel attempts
     if (localStorage.getItem(PENDING_KEY)) {
-      loading.value = false;
-      error.value = "Connection already in progress. Please check your browser or return from Phantom.";
-      return;
+      console.log("⚠️ Detected unfinished Phantom connection, attempting recovery before new attempt");
+      try {
+        await handleReturnFromPhantom();
+      } catch (recoverError: any) {
+        console.warn("⚠️ handleReturnFromPhantom threw during recovery:", recoverError?.message || recoverError);
+      }
+
+      if (localStorage.getItem(PENDING_KEY)) {
+        loading.value = false;
+        const pendingMessage = "Previous connection attempt is still pending in Phantom. Approve it there or try again in a few seconds.";
+        error.value = pendingMessage;
+        emitPhantomStatus({ type: "pending", message: pendingMessage });
+        return;
+      }
     }
 
     // If provider exists and isPhantom -> connect directly
@@ -451,6 +490,8 @@ export function usePhantomWallet() {
         hasPhantomParams,
         allParams: Object.fromEntries(urlParams.entries())
       });
+
+      clearPendingWithNotice(CANCELLED_MESSAGE);
       return;
     }
 
@@ -534,6 +575,7 @@ export function usePhantomWallet() {
       }
 
       console.log('⚠️ No recognizable callback parameters found');
+      clearPendingWithNotice(CANCELLED_MESSAGE);
       return;
     }
 

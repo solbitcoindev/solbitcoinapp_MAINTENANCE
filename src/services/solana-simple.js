@@ -8,6 +8,8 @@ import nacl from 'tweetnacl'
 
 const SOLANA_CLUSTER_STORAGE_KEY = 'solana_cluster'
 const SOLANA_CLUSTER_SYNC_TS_KEY = 'solana_cluster_synced_at'
+const PHANTOM_PENDING_KEY = 'phantom_connect_pending'
+const PHANTOM_PENDING_META_KEY = 'phantom_connect_meta'
 let solanaClusterSyncPromise = null
 
 export async function refreshSolanaClusterPreference(force = false) {
@@ -603,6 +605,7 @@ export class SolanaWalletService {
       // Try the new universal Phantom callback handler first
       const phantomCallbackResult = await this.handlePhantomMobileCallback()
       if (!phantomCallbackResult.noCallback) {
+        this.clearPhantomPendingState('Universal Phantom callback processed successfully')
         return phantomCallbackResult
       }
 
@@ -612,6 +615,7 @@ export class SolanaWalletService {
       // If no callback parameters, return early with no error
       if (!isPhantomCallback && Object.keys(Object.fromEntries(urlParams.entries())).length === 0) {
         console.log('No callback parameters found - this is normal for regular page loads')
+        this.clearPhantomPendingState('Return without Phantom parameters')
         return { success: false, noCallback: true }
       }
 
@@ -2258,6 +2262,23 @@ export class SolanaWalletService {
     } catch (error) {
       console.error('❌ Error loading wallet state from storage:', error)
       return false
+    }
+  }
+
+  clearPhantomPendingState(reason = '') {
+    if (typeof window === 'undefined') {
+      return
+    }
+
+    try {
+      const hadPending = localStorage.getItem(PHANTOM_PENDING_KEY) === '1'
+      if (hadPending) {
+        console.log('🧹 Clearing Phantom pending state (legacy service):', reason || 'no reason provided')
+      }
+      localStorage.removeItem(PHANTOM_PENDING_KEY)
+      localStorage.removeItem(PHANTOM_PENDING_META_KEY)
+    } catch (err) {
+      console.warn('⚠️ Failed to clear Phantom pending state:', err)
     }
   }
 

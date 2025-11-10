@@ -54,6 +54,7 @@
 
 <script setup>
 import { ref, onMounted, onUnmounted, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'
 import { usePhantomWallet } from '@/composables/usePhantomWallet'
 import ModalNew from '@/components/ModalNew.vue'
@@ -62,6 +63,7 @@ import WalletSelectionModal from '@/components/WalletSelectionModal.vue'
 import WalletDisconnectModal from '@/components/WalletDisconnectModal.vue'
 
 const app = useAppStore()
+const { t } = useI18n()
 const {
   connected,
   publicKey,
@@ -73,6 +75,7 @@ const {
 const isConnecting = ref(false)
 const error = ref('')
 const isDisconnecting = ref(false) // Flag to prevent sync during disconnect
+const PHANTOM_STATUS_EVENT = 'phantom-connect-status'
 
 // Modal state
 const openModal = ref(false)
@@ -214,13 +217,21 @@ const connectPhantomWallet = async () => {
     // Update app state with new wallet data
     if (publicKey.value && connected.value) {
       updateWalletState(publicKey.value, true)
-      showNotification('success', 'Кошелек подключен!', 'Ваш кошелек Phantom успешно подключен!')
+      showNotification(
+        'success',
+        t('wallet.notifications.connectSuccessTitle'),
+        t('wallet.notifications.connectSuccessBody')
+      )
     }
 
   } catch (err) {
     error.value = err.message
     console.error('❌ Unexpected error:', err)
-    showNotification('error', 'Ошибка подключения', err.message)
+    showNotification(
+      'error',
+      t('wallet.notifications.connectErrorTitle'),
+      err?.message || t('wallet.notifications.connectErrorBody')
+    )
   } finally {
     isConnecting.value = false
   }
@@ -230,6 +241,38 @@ const connectPhantomWallet = async () => {
 const handleMobileWalletSelected = async (result) => {
   console.log('📱 Mobile wallet selection handled by new composable:', result)
   // Mobile wallet handling is now done through usePhantomWallet composable
+}
+
+const handlePhantomStatus = (event) => {
+  const detail = event?.detail || {}
+  const message = detail.message || t('wallet.notifications.phantomDefaultBody')
+
+  if (detail.type === 'cancelled') {
+    console.log('⚠️ Phantom connection cancelled:', detail)
+    showNotification(
+      'error',
+      t('wallet.notifications.phantomCancelledTitle'),
+      message || t('wallet.notifications.phantomCancelledBody')
+    )
+    error.value = message
+    isConnecting.value = false
+  } else if (detail.type === 'stale') {
+    console.log('⚠️ Phantom connection stale, prompting retry:', detail)
+    showNotification(
+      'warning',
+      t('wallet.notifications.phantomStaleTitle'),
+      message || t('wallet.notifications.phantomStaleBody')
+    )
+    error.value = message
+    isConnecting.value = false
+  } else if (detail.type === 'pending') {
+    console.log('ℹ️ Phantom connection still pending:', detail)
+    showNotification(
+      'info',
+      t('wallet.notifications.phantomPendingTitle'),
+      message || t('wallet.notifications.phantomPendingBody')
+    )
+  }
 }
 
 // Handle wallet disconnection confirmation
@@ -253,7 +296,11 @@ const handleDisconnectConfirm = async () => {
     // Close disconnect modal
     showDisconnectModal.value = false
 
-    showNotification('success', 'Успешно', 'Кошелек успешно отключен!')
+    showNotification(
+      'success',
+      t('wallet.notifications.disconnectSuccessTitle'),
+      t('wallet.notifications.disconnectSuccessBody')
+    )
 
     // Keep the disconnect flag for a bit longer to prevent immediate sync
     setTimeout(() => {
@@ -264,7 +311,11 @@ const handleDisconnectConfirm = async () => {
   } catch (err) {
     error.value = err.message
     console.error('❌ Unexpected error during disconnect:', err)
-    showNotification('error', 'Ошибка отключения', err.message)
+    showNotification(
+      'error',
+      t('wallet.notifications.disconnectErrorTitle'),
+      err?.message || t('wallet.notifications.disconnectErrorBody')
+    )
     isDisconnecting.value = false // Reset flag on error
   } finally {
     isConnecting.value = false
@@ -343,6 +394,10 @@ onMounted(async () => {
   // Start periodic wallet state synchronization
   startWalletSync()
 
+  if (typeof window !== 'undefined') {
+    window.addEventListener(PHANTOM_STATUS_EVENT, handlePhantomStatus)
+  }
+
   // Add visibility change listener to check for mobile wallet callback when returning from app
   const handleVisibilityChange = async () => {
     if (document.visibilityState === 'visible') {
@@ -379,6 +434,9 @@ onMounted(async () => {
   onUnmounted(() => {
     document.removeEventListener('visibilitychange', handleVisibilityChange)
     window.removeEventListener('focus', handleVisibilityChange)
+    if (typeof window !== 'undefined') {
+      window.removeEventListener(PHANTOM_STATUS_EVENT, handlePhantomStatus)
+    }
   })
 })
 
@@ -400,6 +458,10 @@ onUnmounted(() => {
 
   // Stop periodic wallet state synchronization
   stopWalletSync()
+
+  if (typeof window !== 'undefined') {
+    window.removeEventListener(PHANTOM_STATUS_EVENT, handlePhantomStatus)
+  }
 })
 </script>
 
