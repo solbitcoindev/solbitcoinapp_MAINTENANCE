@@ -1,7 +1,7 @@
 // services/solana-simple.js
 /* global Buffer */
 import { host } from '../../axios.config'
-import { SOLANA_DEVNET } from '../../config/maintenance'
+import { SOLANA_DEVNET } from '../config/maintenance'
 import bs58 from 'bs58'
 import * as solanaWeb3 from '@solana/web3.js'
 import nacl from 'tweetnacl'
