@@ -37,7 +37,7 @@ const router = useRouter()
 const isAuthRoute = computed(() => route.path === '/login' || route.path === '/register')
 const isPreloadRoute = computed(() => route.path === '/preload')
 const isMaintenance = computed(() => TECH_MAINTENANCE)
-const { tg, initUpdate, setUpdate } = useTelegram()
+const { tg, initUpdate, setUpdate, fetchUpdateMarker } = useTelegram()
 // const connectedAddressString = useTonAddress(false)
 // const connectionRestored = useIsConnectionRestored()
 // const wallet = useTonWallet()
@@ -60,19 +60,34 @@ const handleProgressComplete = () => {}
 
 async function checkForUpdates() {
   try {
-    const headResponse = await fetch('/updDate.json', { cache: 'no-cache', method: 'HEAD' });
-    const lastModified = headResponse.headers.get('Last-Modified');
-
-    // Перевіряємо, чи існує lastModified і чи він не співпадає зі збереженим
-    if (lastModified && lastModified !== localStorage.getItem('updDate')) {
-      setUpdate(lastModified); // Оновлюємо значення в localStorage через composable
-      app.clearAsicsCache()
-      isUpdateModalOpen.value = true
-      // tonConnectUI.disconnect()
-      setTimeout(() => {
-        window.location.reload(); // Примусово перезавантажуємо сторінку
-      }, 5000);
+    const latestMarker = await fetchUpdateMarker()
+    if (!latestMarker) {
+      return
     }
+
+    const normalizedLatest = (latestMarker || '').toString().trim()
+    if (!normalizedLatest) {
+      return
+    }
+
+    const storedMarkerRaw = localStorage.getItem('updDate')
+    const storedMarker = (storedMarkerRaw || '').toString().trim()
+
+    if (!storedMarker) {
+      setUpdate(normalizedLatest)
+      return
+    }
+
+    if (storedMarker === normalizedLatest || isUpdateModalOpen.value) {
+      return
+    }
+
+    setUpdate(normalizedLatest)
+    app.clearAsicsCache()
+    isUpdateModalOpen.value = true
+    setTimeout(() => {
+      window.location.reload()
+    }, 5000)
   } catch (error) {
     console.error('Не вдалося перевірити оновлення:', error);
   }
