@@ -461,8 +461,39 @@ const imagePath = computed(() => {
   return new URL(`../assets/${app?.user?.station_type}-${app?.user?.storage_level}.webp`, import.meta.url).href
 })
 
+const activeStationTitle = computed(() => {
+  const station = activeStation.value || app.user?.station_type
+  if (app.user.has_orbital_station && station === 'Dyson Sphere') {
+    return t(`stations.${'Orbital power plant'}`)
+  }
+  if (app.user.has_hydro_station && station === 'Nuclear power plant') {
+    return t(`stations.${'Hydroelectric power plant'}`)
+  }
+  if (!station) return ''
+  const key = `stations.${station}`
+  const translated = t(key)
+  return translated === key ? station : translated
+})
+
+const storageConfigs = computed(() => {
+  const configs = Array.isArray(app.stations?.storage_configs) ? [...app.stations.storage_configs] : []
+  return configs.sort((a, b) => {
+    const orderA = a?.order_number ?? a?.id ?? 0
+    const orderB = b?.order_number ?? b?.id ?? 0
+    return orderA - orderB
+  })
+})
+
+const allStations = computed(() => {
+  const names = storageConfigs.value
+    .map((el) => el?.station_type)
+    .filter((name) => typeof name === 'string' && name.trim().length)
+  return [...new Set(names)]
+})
+
 const imagePathCard = computed(() => {
-  const currentStationIndex = allStations.indexOf(app.user.station_type)
+  const stations = allStations.value
+  const currentStationIndex = stations.indexOf(app.user.station_type)
   const currentLevel = app.user.storage_level
 
   if (app.user.has_orbital_station) {
@@ -472,41 +503,45 @@ const imagePathCard = computed(() => {
     return new URL(`../assets/Hydroelectric power plant.webp`, import.meta.url).href
   }
   if (currentLevel < 3) {
-    // Переходимо на наступний рівень тієї ж станції
-    return new URL(`../assets/${app.user.station_type}-${currentLevel + 1}.webp`, import.meta.url)
-      .href
-  } else {
-    // Переходимо на наступну станцію
-    const nextStationIndex = currentStationIndex + 1
-
-    // Перевіряємо, чи є наступна станція
-    if (nextStationIndex < allStations.length) {
-      return new URL(`../assets/${allStations?.[nextStationIndex]}-1.webp`, import.meta.url).href
-    } else {
-      // Якщо немає наступної станції, повертаємо зображення поточної станції на поточному рівні
-      return new URL(`../assets/${app.user.station_type}-${currentLevel}.webp`, import.meta.url).href
-    }
+    return new URL(`../assets/${app.user.station_type}-${currentLevel + 1}.webp`, import.meta.url).href
   }
+
+  const nextStationIndex = currentStationIndex + 1
+  if (nextStationIndex >= 0 && nextStationIndex < stations.length) {
+    return new URL(`../assets/${stations[nextStationIndex]}-1.webp`, import.meta.url).href
+  }
+
+  return new URL(`../assets/${app.user.station_type}-${currentLevel}.webp`, import.meta.url).href
 })
 
-const allStations = app.stations?.storage_configs ? [...new Set(app.stations?.storage_configs?.sort((a, b) => a.id - b.id)?.map((el) => el?.station_type))] : []
-
 const computeNextStationPrice = () => {
-  const currentIndex = allStations.indexOf(app.user?.station_type)
+  const stations = allStations.value
+  const currentIndex = stations.indexOf(app.user?.station_type)
   if (currentIndex === -1) {
     return { kw: null, tbtc: null }
   }
-  const nextType = allStations[currentIndex + 1]
+  const nextType = stations[currentIndex + 1]
   if (!nextType) {
     return { kw: null, tbtc: null }
   }
-  const config = app.stations?.storage_configs?.find(
-    (el) => el?.station_type === nextType && el?.level == 1,
+  const config = storageConfigs.value.find(
+    (el) => el?.station_type === nextType && Number(el?.level) === 1,
   )
   return {
     kw: config?.price_kw ?? null,
     tbtc: config?.price_tbtc ?? null,
   }
+}
+
+const getStationIndex = (station) => allStations.value.indexOf(station)
+
+const getNextStationType = (station = app.user?.station_type) => {
+  const stations = allStations.value
+  const idx = getStationIndex(station)
+  if (idx === -1 || idx >= stations.length - 1) {
+    return null
+  }
+  return stations[idx + 1]
 }
 
 const setActiveStation = (station) => {
@@ -583,7 +618,10 @@ async function upgrade(params) {
 }
 
 const conditionsToMint = computed(() => {
-  if (allStations.indexOf(app.user?.station_type) == allStations.length) return false
+  const stations = allStations.value
+  if (!stations.length) return false
+  const currentIndex = stations.indexOf(app.user?.station_type)
+  if (currentIndex === -1 || currentIndex === stations.length) return false
   if (app.user?.storage_level !== findMaxLevel(app.stations?.storage_configs)) return false
   if (app.user?.generation_level !== findMaxLevel(app.stations?.gen_configs)) return false
   if (app.stationsNft.length && app.user?.current_mint) {
@@ -696,7 +734,7 @@ async function increment(event) {
   if (isJarvis.value.active) return
   // if (isProcessing.value) return
   const isOverheated = app.user?.overheated_until && new Date(app.user.overheated_until) > new Date();
-  const timeToClick = allStations.indexOf(app.user?.station_type) >= 1 ? 500 : 250;
+  const timeToClick = getStationIndex(app.user?.station_type) >= 1 ? 500 : 250;
 
   const currentTime = Date.now()
   if (currentTime - lastClickTime.value <= timeToClick) {
@@ -924,7 +962,7 @@ async function startInfoUpdate() {
       if (notificationsResult.status === 'fulfilled' && notificationsResult.value.status === 200) {
         const isNotFound = notificationsResult.value.data?.find(el => el.notif_type == 'nft_not_found' && !el.is_read);
         if (isNotFound) {
-          craft("notfound", 0, null, null, (app.withdraw_config.engineer_minus == -10 ? 0 : Math.max(1, app.user?.engineer_level - Math.max(0, allStations.indexOf(app.user?.station_type) + app.withdraw_config.engineer_minus))), app.stations?.storage_configs?.[0]?.duration, isNotFound?.id);
+          craft("notfound", 0, null, null, (app.withdraw_config.engineer_minus == -10 ? 0 : Math.max(1, app.user?.engineer_level - Math.max(0, getStationIndex(app.user?.station_type) + app.withdraw_config.engineer_minus))), app.stations?.storage_configs?.[0]?.duration, isNotFound?.id);
         }
       }
     }
@@ -1002,7 +1040,7 @@ watch(
 watch(
   () => [
     openUpgModal.value,
-    app.stations?.storage_configs,
+    storageConfigs.value,
     app.user?.station_type,
     app.user?.storage_level,
     app.user?.generation_level,
@@ -1083,12 +1121,7 @@ onUnmounted(() => {
     <div v-if="upgradeIsOpen" class="upgrades">
       <div class="scrollable">
         <div class="top-panel">
-          <h1>{{
-            (app.user.has_orbital_station && activeStation == 'Dyson Sphere') ?
-              t(`stations.${'Orbital power plant'}`) :
-              (app.user.has_hydro_station && activeStation == 'Nuclear power plant') ?
-                t(`stations.${'Hydroelectric power plant'}`) :
-                t(`stations.${activeStation}`) }}</h1>
+          <h1>{{ activeStationTitle }}</h1>
           <button class="close" @click="upgradeIsOpen = false">
             <Exit :width="16" style="color: #fff" />
           </button>
