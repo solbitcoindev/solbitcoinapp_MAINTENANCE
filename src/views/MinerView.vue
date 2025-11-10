@@ -51,7 +51,7 @@ const modalStatus = ref('')
 const modalTitle = ref('')
 const modalBody = ref('')
 const phantomConfirmOpen = ref(false)
-let phantomConfirmResolver = null
+const phantomPendingAction = ref(null)
 const referralCode = ref(null)
 
 const showModal = (status, title, body) => {
@@ -61,17 +61,21 @@ const showModal = (status, title, body) => {
   openModal.value = true
 }
 
-const requestPhantomConfirmation = () => {
-  return new Promise((resolve) => {
-    phantomConfirmResolver = resolve
-    phantomConfirmOpen.value = true
-  })
+const openPhantomConfirmation = (action) => {
+  if (phantomConfirmOpen.value) return
+  phantomPendingAction.value = action
+  phantomConfirmOpen.value = true
 }
 
 const handlePhantomConfirm = (payload = { check: false }) => {
   phantomConfirmOpen.value = false
-  phantomConfirmResolver?.(!!payload?.check)
-  phantomConfirmResolver = null
+  const action = phantomPendingAction.value
+  phantomPendingAction.value = null
+  if (payload?.check && typeof action === 'function') {
+    Promise.resolve(action()).catch((err) => {
+      console.error('Phantom confirmation action failed:', err)
+    })
+  }
 }
 
 const openReconnectModal = ref(false)
@@ -609,92 +613,86 @@ const buyAsics = async (item, price, link, sale, shop = true) => {
     return
   }
 
-  if (PHANTOM_VERIFICATION_NOTICE) {
-    const confirmed = await requestPhantomConfirmation()
-    if (!confirmed) {
-      return
-    }
-  }
+  const executePurchase = async () => {
+    isProcessing.value = true
+    try {
+      const recipientAddress = '8F2aYsinzm7hkcR6LBf8Tx5dQStc9h37cFPY8y69Fd4v'
+      const asicData = asicsSheet[item]
 
-  isProcessing.value = true
+      console.log('Покупка ASIC:', asicData.name, 'за', price, 'SOL')
 
-  try {
-    // Адрес кошелька для получения SOL платежей (пополнения и покупка ASIC)
-    const recipientAddress = '8F2aYsinzm7hkcR6LBf8Tx5dQStc9h37cFPY8y69Fd4v'
+      const transactionResult = await solanaWalletService.sendSolanaTransaction(
+        recipientAddress,
+        price,
+        asicData
+      )
 
-    // Получаем данные ASIC
-    const asicData = asicsSheet[item]
+      if (transactionResult.success) {
+        console.log('✅ Solana транзакция успешна:', transactionResult.signature)
+        console.log('Transaction signature type:', typeof transactionResult.signature)
+        console.log('Transaction signature value:', transactionResult.signature)
 
-    console.log('Покупка ASIC:', asicData.name, 'за', price, 'SOL')
-
-    // Отправляем Solana транзакцию
-    const transactionResult = await solanaWalletService.sendSolanaTransaction(
-      recipientAddress,
-      price,
-      asicData
-    )
-
-    if (transactionResult.success) {
-      console.log('✅ Solana транзакция успешна:', transactionResult.signature)
-      console.log('Transaction signature type:', typeof transactionResult.signature)
-      console.log('Transaction signature value:', transactionResult.signature)
-
-      // Отправляем информацию о покупке на бэкенд
-      try {
-        // Ensure signature is a string
-        let signature = transactionResult.signature
-        if (typeof signature !== 'string') {
-          signature = signature.signature || signature.toString()
-          console.log('Converted signature to string:', signature)
-        }
-
-        const purchaseData = {
-          asic_name: asicData.name,
-          asic_price: price,
-          transaction_signature: signature,
-          asic_index: item,
-          asic_data: {
-            hash_rate: asicData.hash_rate,
-            consumption: asicData.consumption,
-            speed: asicData.speed,
-            rarity: asicData.rarity
+        try {
+          let signature = transactionResult.signature
+          if (typeof signature !== 'string') {
+            signature = signature.signature || signature.toString()
+            console.log('Converted signature to string:', signature)
           }
-        }
 
-        console.log('Sending purchase data to backend:', purchaseData)
-        const backendResponse = await host.post('asic-purchase-success/', purchaseData)
+          const purchaseData = {
+            asic_name: asicData.name,
+            asic_price: price,
+            transaction_signature: signature,
+            asic_index: item,
+            asic_data: {
+              hash_rate: asicData.hash_rate,
+              consumption: asicData.consumption,
+              speed: asicData.speed,
+              rarity: asicData.rarity
+            }
+          }
 
-        if (backendResponse.status === 200) {
-          const sigStr = typeof signature === 'string' ? signature : signature.signature || 'unknown'
-          showModal('success', t('notification.st_success'),
-            t('asic_shop.purchase_success', {
-              name: asicData.name,
-              signature: sigStr.substring(0, 8)
-            }))
+          console.log('Sending purchase data to backend:', purchaseData)
+          const backendResponse = await host.post('asic-purchase-success/', purchaseData)
 
-          // Обновляем данные пользователя
-          await app.initUser()
-        } else {
+          if (backendResponse.status === 200) {
+            const sigStr = typeof signature === 'string' ? signature : signature.signature || 'unknown'
+            showModal('success', t('notification.st_success'),
+              t('asic_shop.purchase_success', {
+                name: asicData.name,
+                signature: sigStr.substring(0, 8)
+              }))
+
+            await app.initUser()
+          } else {
+            showModal('warning', t('notification.st_attention'),
+              t('wallet.topup_error_server'))
+          }
+        } catch (backendError) {
+          console.error('Ошибка при отправке данных на бэкенд:', backendError)
           showModal('warning', t('notification.st_attention'),
             t('wallet.topup_error_server'))
         }
-      } catch (backendError) {
-        console.error('Ошибка при отправке данных на бэкенд:', backendError)
-        showModal('warning', t('notification.st_attention'),
-          t('wallet.topup_error_server'))
+      } else {
+        console.error('❌ Ошибка Solana транзакции:', transactionResult.error)
+        showModal('error', t('notification.st_error'),
+          t('asic_shop.purchase_error', { error: transactionResult.error }))
       }
-    } else {
-      console.error('❌ Ошибка Solana транзакции:', transactionResult.error)
+    } catch (err) {
+      console.error('Общая ошибка при покупке ASIC:', err)
       showModal('error', t('notification.st_error'),
-        t('asic_shop.purchase_error', { error: transactionResult.error }))
+        err.message || t('notification.failed_transaction'))
+    } finally {
+      isProcessing.value = false
     }
-  } catch (err) {
-    console.error('Общая ошибка при покупке ASIC:', err)
-    showModal('error', t('notification.st_error'),
-      err.message || t('notification.failed_transaction'))
-  } finally {
-    isProcessing.value = false
   }
+
+  if (PHANTOM_VERIFICATION_NOTICE) {
+    openPhantomConfirmation(() => executePurchase())
+    return
+  }
+
+  await executePurchase()
 }
 
 function openAsics(side = true) {

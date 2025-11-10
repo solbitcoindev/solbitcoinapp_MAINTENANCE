@@ -40,7 +40,7 @@ const modalBody = ref('')
 const openModal = ref(false)
 const openWithdraw = ref(false)
 const phantomConfirmOpen = ref(false)
-let phantomConfirmResolver = null
+const phantomPendingAction = ref(null)
 
 const showModal = (status, title, body) => {
   modalStatus.value = status
@@ -49,17 +49,21 @@ const showModal = (status, title, body) => {
   openModal.value = true
 }
 
-const requestPhantomConfirmation = () => {
-  return new Promise((resolve) => {
-    phantomConfirmResolver = resolve
-    phantomConfirmOpen.value = true
-  })
+const openPhantomConfirmation = (action) => {
+  if (phantomConfirmOpen.value) return
+  phantomPendingAction.value = action
+  phantomConfirmOpen.value = true
 }
 
 const handlePhantomConfirm = (payload = { check: false }) => {
   phantomConfirmOpen.value = false
-  phantomConfirmResolver?.(!!payload?.check)
-  phantomConfirmResolver = null
+  const action = phantomPendingAction.value
+  phantomPendingAction.value = null
+  if (payload?.check && typeof action === 'function') {
+    Promise.resolve(action()).catch((err) => {
+      console.error('Phantom confirmation action failed:', err)
+    })
+  }
 }
 
 // Получение курса из админки
@@ -253,56 +257,53 @@ async function topupWithSOL() {
     return
   }
 
+  const executeTopup = async () => {
+    isProcessing.value = true
+    try {
+      const result = await solanaWalletService.sendSolanaTransaction(
+        SOL_RECEIVER_ADDRESS,
+        solAmount,
+        { 
+          type: 'topup', 
+          tokenType: isChecked.value, 
+          amount: parseFloat(topUpAmount.value),
+          solAmount: solAmount,
+          exchangeRate: exchangeRate.value
+        }
+      )
+
+      if (result.success) {
+        let signature = result.signature
+        if (typeof signature !== 'string') {
+          signature = signature.signature || signature.toString()
+          console.log('Converted SOL signature to string:', signature)
+        }
+
+        await sendTopUpToBackend({
+          token_type: isChecked.value,
+          amount: parseFloat(topUpAmount.value),
+          payment_method: 'sol',
+          transaction_signature: signature,
+          sol_amount: solAmount,
+          exchange_rate: exchangeRate.value,
+        })
+      } else {
+        showModal('error', t('notification.st_error'), result.error || t('wallet.topup_error_transaction'))
+      }
+    } catch (error) {
+      console.error('Ошибка при оплате SOL:', error)
+      showModal('error', t('notification.st_error'), error.message || t('wallet.topup_error_general'))
+    } finally {
+      isProcessing.value = false
+    }
+  }
+
   if (PHANTOM_VERIFICATION_NOTICE) {
-    const confirmed = await requestPhantomConfirmation()
-    if (!confirmed) {
-      return
-    }
+    openPhantomConfirmation(() => executeTopup())
+    return
   }
 
-  isProcessing.value = true
-
-  try {
-    // Отправка SOL (используем существующую логику из asicshop)
-    // Передаем все данные для обработки мобильной транзакции
-    const result = await solanaWalletService.sendSolanaTransaction(
-      SOL_RECEIVER_ADDRESS,
-      solAmount,
-      { 
-        type: 'topup', 
-        tokenType: isChecked.value, 
-        amount: parseFloat(topUpAmount.value),
-        solAmount: solAmount,
-        exchangeRate: exchangeRate.value
-      }
-    )
-
-    if (result.success) {
-      // Ensure signature is a string
-      let signature = result.signature
-      if (typeof signature !== 'string') {
-        signature = signature.signature || signature.toString()
-        console.log('Converted SOL signature to string:', signature)
-      }
-
-      // Отправка на бекенд для проверки и начисления
-      await sendTopUpToBackend({
-        token_type: isChecked.value,
-        amount: parseFloat(topUpAmount.value),
-        payment_method: 'sol',
-        transaction_signature: signature,
-        sol_amount: solAmount,
-        exchange_rate: exchangeRate.value,
-      })
-    } else {
-      showModal('error', t('notification.st_error'), result.error || t('wallet.topup_error_transaction'))
-    }
-  } catch (error) {
-    console.error('Ошибка при оплате SOL:', error)
-    showModal('error', t('notification.st_error'), error.message || t('wallet.topup_error_general'))
-  } finally {
-    isProcessing.value = false
-  }
+  await executeTopup()
 }
 
 // Отправка данных на бекенд для проверки транзакции и начисления
