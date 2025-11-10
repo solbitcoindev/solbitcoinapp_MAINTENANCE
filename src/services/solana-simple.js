@@ -1,6 +1,7 @@
 // services/solana-simple.js
 /* global Buffer */
 import { host } from '../../axios.config'
+import { SOLANA_DEVNET } from '../../config/maintenance'
 import bs58 from 'bs58'
 import * as solanaWeb3 from '@solana/web3.js'
 import nacl from 'tweetnacl'
@@ -11,7 +12,7 @@ let solanaClusterSyncPromise = null
 
 export async function refreshSolanaClusterPreference(force = false) {
   if (typeof window === 'undefined') {
-    return 'devnet'
+    return 'mainnet-beta'
   }
 
   const now = Date.now()
@@ -55,10 +56,16 @@ export async function refreshSolanaClusterPreference(force = false) {
       if (storedCluster === 'mainnet-beta') {
         return 'mainnet-beta'
       }
+      if (storedCluster === 'devnet') {
+        if (SOLANA_DEVNET) {
+          return 'devnet'
+        }
+        console.warn('⚠️ Stored Solana cluster is devnet, but SOLANA_DEVNET flag is disabled. Falling back to mainnet.')
+      }
     } catch (err) {
       console.warn('⚠️ Failed to read stored Solana cluster without auth token:', err)
     }
-    return 'devnet'
+    return 'mainnet-beta'
   }
 
   solanaClusterSyncPromise = host
@@ -66,23 +73,30 @@ export async function refreshSolanaClusterPreference(force = false) {
     .then(({ data }) => {
       const devnetEnabled = !!data?.devnet_enabled
       const mainnetEnabled = !!data?.mainnet_enabled
-      let resolvedCluster = 'devnet'
+      const devnetAllowed = devnetEnabled && SOLANA_DEVNET
+      const mainnetAllowed = mainnetEnabled
+      let resolvedCluster = mainnetAllowed ? 'mainnet-beta' : 'devnet'
 
-      if (mainnetEnabled && !devnetEnabled) {
-        resolvedCluster = 'mainnet-beta'
-      } else if (!mainnetEnabled && devnetEnabled) {
-        resolvedCluster = 'devnet'
-      } else if (mainnetEnabled && devnetEnabled) {
+      if (mainnetAllowed && devnetAllowed) {
         try {
           const existing = localStorage.getItem(SOLANA_CLUSTER_STORAGE_KEY)
           if (existing === 'mainnet-beta') {
+            resolvedCluster = 'mainnet-beta'
+          } else if (existing === 'devnet' && SOLANA_DEVNET) {
+            resolvedCluster = 'devnet'
+          } else if (existing === 'devnet' && !SOLANA_DEVNET) {
+            console.warn('⚠️ Admin enabled devnet, but SOLANA_DEVNET flag is disabled. Using mainnet.')
             resolvedCluster = 'mainnet-beta'
           }
         } catch (err) {
           console.warn('⚠️ Failed to read existing Solana cluster preference:', err)
         }
-      } else if (mainnetEnabled) {
+      } else if (!mainnetAllowed && devnetAllowed) {
+        resolvedCluster = 'devnet'
+      } else if (!mainnetAllowed && !devnetAllowed) {
+        // Если обе сети выключены, держимся mainnet как безопасного значения
         resolvedCluster = 'mainnet-beta'
+        console.warn('⚠️ Both mainnet and devnet disabled (or devnet flag off). Falling back to mainnet.')
       }
 
       try {
@@ -101,10 +115,13 @@ export async function refreshSolanaClusterPreference(force = false) {
         if (storedCluster === 'mainnet-beta') {
           return 'mainnet-beta'
         }
+        if (storedCluster === 'devnet' && SOLANA_DEVNET) {
+          return 'devnet'
+        }
       } catch (readErr) {
         console.warn('⚠️ Failed to read stored Solana cluster after sync error:', readErr)
       }
-      return 'devnet'
+      return 'mainnet-beta'
     })
     .finally(() => {
       solanaClusterSyncPromise = null
@@ -186,12 +203,16 @@ export class SolanaWalletService {
   getCluster() {
     try {
       const stored = localStorage.getItem(SOLANA_CLUSTER_STORAGE_KEY)
-      if (stored === 'mainnet-beta' || stored === 'devnet') return stored
+      if (stored === 'mainnet-beta') return 'mainnet-beta'
+      if (stored === 'devnet' && SOLANA_DEVNET) return 'devnet'
+      if (stored === 'devnet' && !SOLANA_DEVNET) {
+        console.warn('⚠️ Stored devnet cluster ignored because SOLANA_DEVNET flag is disabled.')
+      }
     } catch {
       // ignore: localStorage might be unavailable in some contexts
     }
-    // Default to devnet for test mode unless explicitly overridden
-    return 'devnet'
+    // Default to mainnet unless explicitly overridden
+    return 'mainnet-beta'
   }
 
   getClusterEndpoint(cluster) {
