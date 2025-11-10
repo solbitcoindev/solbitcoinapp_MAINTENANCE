@@ -259,13 +259,16 @@ export class SolanaWalletService {
     }
 
     let lastError = null
+    const timeoutMs = cluster === 'mainnet-beta' ? 10000 : 6000
     for (const url of candidates) {
       try {
         const conn = new solanaWeb3.Connection(url)
         // quick ping: getLatestBlockhash with small timeout via Promise.race
         const res = await Promise.race([
           conn.getLatestBlockhash(),
-          new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 4000))
+          new Promise((_, reject) =>
+            setTimeout(() => reject(new Error(`timeout after ${timeoutMs}ms`)), timeoutMs)
+          )
         ])
         if (res && res.blockhash) {
           console.log('✅ Using RPC endpoint:', url)
