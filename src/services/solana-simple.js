@@ -1146,7 +1146,7 @@ export class SolanaWalletService {
           // Try server-side relay first (absolute URL + retries) to avoid mobile CORS issues
           const base = (typeof window !== 'undefined' && window.location && window.location.origin)
             ? window.location.origin
-            : 'https://solbitcoinapptest.vercel.app'
+            : 'https://app.sbtc.mn'
           const url = `${base}/api/solana-broadcast`
 
           const tryOnce = (timeoutMs) => new Promise((resolve, reject) => {
@@ -2366,11 +2366,16 @@ export class SolanaWalletService {
         throw new Error('Solana Web3 library not loaded')
       }
 
-      // Create connection to devnet (for testing)
-      const connection = new solanaWeb3.Connection('https://api.devnet.solana.com')
+      // Resolve target cluster (force mainnet when devnet отключен на фронте)
+      let targetCluster = this.getCluster()
+      if (!SOLANA_DEVNET && targetCluster === 'devnet') {
+        console.warn('⚠️ Forcing desktop transaction to mainnet because SOLANA_DEVNET flag is disabled.')
+        targetCluster = 'mainnet-beta'
+      }
 
-      // Get recent blockhash
-      const { blockhash } = await connection.getRecentBlockhash()
+      const { connection, blockhashResult, endpoint: rpcEndpoint } = await this.getReliableConnection(targetCluster)
+      const { blockhash } = blockhashResult || await connection.getLatestBlockhash()
+      sessionStorage.setItem('phantom_connection_url', rpcEndpoint)
 
       // Create transaction
       console.log('Creating transaction with feePayer:', {
