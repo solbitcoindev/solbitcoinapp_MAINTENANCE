@@ -2,6 +2,7 @@
 import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useTabsStore } from '@/stores/tabs'
 import { useAppStore } from '@/stores/app'
+import { host } from '../../axios.config'
 import Investor from './InvestorView.vue'
 import Miner from './MinerView.vue'
 const Boost = defineAsyncComponent(() => import('@/components/Boost.vue'))
@@ -17,13 +18,14 @@ import asicsSheet from '@/services/data'
 // import LanguageSwitch from '@/components/LanguageSwitch.vue'
 import { useI18n } from 'vue-i18n'
 import { logout } from '@/services/auth'
-import { useRouter } from 'vue-router'
+import { useRouter, useRoute } from 'vue-router'
 import { useTimeRemaining } from '@/composables/useTimeRemaining'
 import SpeedUpModal from '@/components/SpeedUpModal.vue'
 
 // const tg = { setHeaderColor: () => {} }
 const { t, locale } = useI18n()
 const router = useRouter()
+const route = useRoute()
 
 const tabs = useTabsStore()
 const app = useAppStore()
@@ -39,6 +41,35 @@ const walletSpeedUpPrice = ref(0)
 const premiumActive = computed(() => new Date(app.user?.premium_sub_expires) >= new Date())
 
 const showTutorial = ref(false)
+
+const openAsicShopFromQuery = () => {
+  try {
+    const param = route.query?.openAsicShop
+    const shouldOpen = param === '1' || param === 'true' || param === true
+
+    if (!shouldOpen) {
+      return
+    }
+
+    tabs.setCategory('miner')
+    tabs.setOpenAsicsShop(true)
+    tabs.setBackground('#0B150F')
+    if (typeof document !== 'undefined') {
+      document.body.style.background = tabs.background
+    }
+
+    const newQuery = { ...route.query }
+    delete newQuery.openAsicShop
+
+    router.replace({
+      path: route.path,
+      query: newQuery,
+      hash: route.hash,
+    }).catch(() => {})
+  } catch (error) {
+    console.error('Failed to open ASIC shop from query parameter:', error)
+  }
+}
 
 const openWhitepaper = () => {
   if (typeof window !== 'undefined') {
@@ -73,41 +104,6 @@ const getWalletSpeedUpPrice = async () => {
 const openSpeedUpModal = async () => {
   await getWalletSpeedUpPrice()
   openWalletSpeedUp.value = true
-}
-
-function formatNumber(value) {
-  if (value >= 1000000) {
-    return (value / 1000000).toFixed(1).replace(/\.?0+$/, '') + 'm';
-  } else if (value >= 1000) {
-    return (value / 1000).toFixed(1).replace(/\.?0+$/, '') + 'k';
-  } else {
-    return +(value).toFixed(2).toString();
-  }
-}
-
-
-const getTimeRemaining = (futureISO) => {
-  if (!futureISO) {
-    return '00:00:00'
-  }
-
-  const now = new Date()
-  const future = new Date(futureISO)
-  const diffMs = future - now
-
-  if (diffMs <= 0) {
-    return '00:00:00'
-  }
-
-  const hours = Math.floor(diffMs / (1000 * 60 * 60))
-  const minutes = Math.floor((diffMs % (1000 * 60 * 60)) / (1000 * 60))
-  const seconds = Math.floor((diffMs % (1000 * 60)) / 1000)
-
-  const formattedHours = String(hours).padStart(2, '0')
-  const formattedMinutes = String(minutes).padStart(2, '0')
-  const formattedSeconds = String(seconds).padStart(2, '0')
-
-  return `${formattedHours}:${formattedMinutes}:${formattedSeconds}`
 }
 
 function showSection(block) {
@@ -205,6 +201,10 @@ const getDashboardFrameInfo = (side) => {
   }
 };
 
+watch(() => route.query?.openAsicShop, () => {
+  openAsicShopFromQuery()
+})
+
 // Watch for wallet info changes to update price
 watch(() => app.wallet_info?.block_until, () => {
   console.log('🔄 Wallet block time changed, updating price...')
@@ -214,6 +214,8 @@ watch(() => app.wallet_info?.block_until, () => {
 }, { deep: true })
 
 onMounted(() => {
+  openAsicShopFromQuery()
+
   if (app) {
     showTutorial.value = false
     app.setShowTutorial(false)
