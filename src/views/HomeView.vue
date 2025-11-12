@@ -47,9 +47,9 @@ const copiedUsername = ref(false)
 const profileMenuRef = ref(null)
 let copyTimeoutId = null
 
-const supportLink = import.meta.env.VITE_SUPPORT_DISCORD_URL || 'discord.gg/vqyG2r2G'
+const supportLink = import.meta.env.VITE_SUPPORT_DISCORD_URL || 'https://discord.gg/vqyG2r2G'
 const twitterLink = import.meta.env.VITE_SOCIAL_TWITTER_URL || 'https://x.com/sBTC_x'
-const discordLink = import.meta.env.VITE_SOCIAL_DISCORD_URL || 'discord.gg/vqyG2r2G'
+const discordLink = import.meta.env.VITE_SOCIAL_DISCORD_URL || 'https://discord.gg/vqyG2r2G'
 const tutorialsLink = import.meta.env.VITE_TUTORIALS_VIDEO_URL || ''
 const uiTutorialLink = import.meta.env.VITE_TUTORIALS_UI_URL || ''
 
