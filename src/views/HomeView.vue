@@ -47,7 +47,11 @@ const copiedUsername = ref(false)
 const profileMenuRef = ref(null)
 let copyTimeoutId = null
 
-const supportLink = import.meta.env.VITE_SUPPORT_DISCORD_URL || 'https://discord.gg/solbitcoin'
+const supportLink = import.meta.env.VITE_SUPPORT_DISCORD_URL || 'discord.gg/vqyG2r2G'
+const twitterLink = import.meta.env.VITE_SOCIAL_TWITTER_URL || 'https://x.com/sBTC_x'
+const discordLink = import.meta.env.VITE_SOCIAL_DISCORD_URL || 'discord.gg/vqyG2r2G'
+const tutorialsLink = import.meta.env.VITE_TUTORIALS_VIDEO_URL || ''
+const uiTutorialLink = import.meta.env.VITE_TUTORIALS_UI_URL || ''
 
 const profileIdentifier = computed(() => {
   const candidates = [
@@ -111,6 +115,30 @@ const openWhitepaper = () => {
 const openSupport = () => {
   if (typeof window !== 'undefined') {
     window.open(supportLink, '_blank', 'noopener,noreferrer')
+  }
+}
+
+const openTwitter = () => {
+  if (typeof window !== 'undefined') {
+    window.open(twitterLink, '_blank', 'noopener,noreferrer')
+  }
+}
+
+const openVideoTutorials = () => {
+  if (typeof window !== 'undefined') {
+    window.open(tutorialsLink, '_blank', 'noopener,noreferrer')
+  }
+}
+
+const openUiTutorial = () => {
+  if (typeof window !== 'undefined') {
+    window.open(uiTutorialLink, '_blank', 'noopener,noreferrer')
+  }
+}
+
+const openDiscord = () => {
+  if (typeof window !== 'undefined') {
+    window.open(discordLink, '_blank', 'noopener,noreferrer')
   }
 }
 
@@ -401,12 +429,37 @@ onUnmounted(() => {
                 </span>
               </button>
               <div class="profile-divider"></div>
+              <div class="profile-section-title">Docs</div>
               <button class="profile-dropdown-item" type="button" @click="openWhitepaper">
                 White Paper
               </button>
+              <div class="profile-divider"></div>
+              <div class="profile-section-title">Tutorials</div>
+              <button class="profile-dropdown-item" type="button" @click="openVideoTutorials">
+                Video Tutorials
+              </button>
+              <button class="profile-dropdown-item" type="button" @click="openUiTutorial">
+                UI Tutorial
+              </button>
+              <div class="profile-divider"></div>
+              <div class="profile-section-title">Help</div>
               <button class="profile-dropdown-item" type="button" @click="openSupport">
                 Support
               </button>
+              <div class="profile-divider"></div>
+              <div class="profile-section-title">Social</div>
+              <button class="profile-dropdown-item" type="button" @click="openTwitter">
+                Twitter
+              </button>
+              <button class="profile-dropdown-item" type="button" @click="openDiscord">
+                Discord
+              </button>
+              <div class="profile-divider"></div>
+              <div class="profile-footer">
+                <button class="profile-logout-btn" type="button" @click="(async () => { try { await logout(); router.push('/login') } catch (_) {} })()">
+                  Log Out
+                </button>
+              </div>
             </div>
           </Transition>
         </div>
@@ -699,7 +752,7 @@ onUnmounted(() => {
   right: 0;
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
+  gap: 0.35rem;
   min-width: 200px;
   padding: 0.75rem;
   background:
@@ -757,6 +810,16 @@ onUnmounted(() => {
   align-items: flex-start;
 }
 
+.profile-section-title {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.55);
+  padding: 0 0.65rem;
+  margin-bottom: -0.05rem;
+}
+
 .profile-username-content {
   display: flex;
   flex-direction: column;
@@ -794,6 +857,38 @@ onUnmounted(() => {
   width: 100%;
   height: 1px;
   background: linear-gradient(90deg, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, 0.35) 50%, rgba(255, 255, 255, 0) 100%);
+}
+
+.profile-footer {
+  display: flex;
+  justify-content: center;
+  padding-top: 0.25rem;
+}
+
+.profile-logout-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.45rem 1.2rem;
+  border-radius: 999px;
+  border: none;
+  background: transparent;
+  color: #ff4444;
+  font-size: 13px;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  transition: color 0.2s ease, transform 0.2s ease;
+}
+
+.profile-logout-btn:hover {
+  color: #ff6666;
+  transform: translateY(-1px);
+}
+
+.profile-logout-btn:active {
+  transform: translateY(0);
 }
 
 .logout-btn {
