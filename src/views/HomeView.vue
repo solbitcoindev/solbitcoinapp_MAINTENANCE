@@ -47,7 +47,7 @@ const copiedUsername = ref(false)
 const profileMenuRef = ref(null)
 let copyTimeoutId = null
 
-const supportLink = import.meta.env.VITE_SUPPORT_DISCORD_URL || 'https://discord.com/users/solbitcoin_support'
+const supportLink = import.meta.env.VITE_SUPPORT_DISCORD_URL || 'https://discord.com/channels/@me/1437384251019624500'
 const twitterLink = import.meta.env.VITE_SOCIAL_TWITTER_URL || 'https://x.com/sBTC_x'
 const discordLink = import.meta.env.VITE_SOCIAL_DISCORD_URL || 'https://discord.gg/vqyG2r2G'
 
