@@ -550,28 +550,59 @@ export function usePhantomWallet() {
       if (publicKeyParam) {
         console.log('✅ Found public key parameter, treating as successful connection');
         // This might be an unencrypted callback - handle it
-        publicKey.value = publicKeyParam;
-        connected.value = true;
-        localStorage.setItem('solana_wallet_connected', 'true');
-        localStorage.setItem('solana_wallet_public_key', publicKeyParam);
-        // Persist Phantom encryption public key if provided even in unencrypted callback
-        const phantomEncryptionKeyParam = urlParams.get('phantom_encryption_public_key');
-        if (phantomEncryptionKeyParam) {
-          try {
-            localStorage.setItem('phantom_encryption_public_key', phantomEncryptionKeyParam);
-          } catch (e) {
-            console.warn('⚠️ Could not persist phantom_encryption_public_key (unencrypted path):', e);
+        const walletPublicKey = publicKeyParam;
+        publicKey.value = walletPublicKey;
+
+        try {
+          await verifySolanaWalletMobile();
+          connected.value = true;
+          loading.value = false;
+          error.value = null;
+
+          localStorage.setItem('solana_wallet_connected', 'true');
+          localStorage.setItem('solana_wallet_public_key', walletPublicKey);
+
+          // Persist Phantom encryption public key if provided even in unencrypted callback
+          const phantomEncryptionKeyParam = urlParams.get('phantom_encryption_public_key');
+          if (phantomEncryptionKeyParam) {
+            try {
+              localStorage.setItem('phantom_encryption_public_key', phantomEncryptionKeyParam);
+            } catch (e) {
+              console.warn('⚠️ Could not persist phantom_encryption_public_key (unencrypted path):', e);
+            }
           }
+
+          clearPending();
+          sessionStorage.removeItem('phantom_callback_processed');
+
+          // Clean up URL
+          const url = new URL(window.location.href);
+          urlParams.forEach((value, key) => url.searchParams.delete(key));
+          window.history.replaceState({}, document.title, url.pathname);
+
+          console.log('✅ Wallet connected via unencrypted callback');
+          return;
+        } catch (verifyError: any) {
+          console.error('❌ Verification failed for unencrypted callback:', verifyError);
+          error.value = verifyError?.message || 'Не удалось подтвердить кошелёк Phantom';
+          publicKey.value = null;
+          connected.value = false;
+          loading.value = false;
+          emitPhantomStatus({ type: 'cancelled', message: error.value });
+
+          localStorage.removeItem('solana_wallet_connected');
+          localStorage.removeItem('solana_wallet_public_key');
+          try {
+            localStorage.removeItem('phantom_encryption_public_key');
+          } catch (clearErr) {
+            console.warn('⚠️ Could not clear phantom_encryption_public_key (unencrypted path):', clearErr);
+          }
+
+          sessionStorage.removeItem('phantom_encryption_keypair');
+          sessionStorage.removeItem('phantom_callback_processed');
+          clearPending();
+          throw verifyError;
         }
-        clearPending();
-
-        // Clean up URL
-        const url = new URL(window.location.href);
-        urlParams.forEach((value, key) => url.searchParams.delete(key));
-        window.history.replaceState({}, document.title, url.pathname);
-
-        console.log('✅ Wallet connected via unencrypted callback');
-        return;
       }
 
       console.log('⚠️ No recognizable callback parameters found');
@@ -649,55 +680,67 @@ export function usePhantomWallet() {
         console.log('✅ Decrypted connect data:', decryptedData);
 
         if (decryptedData.public_key) {
-          publicKey.value = decryptedData.public_key;
-          connected.value = true;
+          const walletPublicKey = decryptedData.public_key;
+          const sharedSecretBase58 = sharedSecretDapp ? bs58.encode(sharedSecretDapp) : null;
+          const phantomSession = decryptedData.session;
 
-          // Save shared secret and session following official example pattern
-          localStorage.setItem('solana_wallet_connected', 'true');
-          localStorage.setItem('solana_wallet_public_key', decryptedData.public_key);
+          publicKey.value = walletPublicKey;
 
-          // Store shared secret for future operations (as in official example)
-          if (sharedSecretDapp) {
-            // Store as base58 encoded string, not JSON
-            localStorage.setItem('phantom_shared_secret', bs58.encode(sharedSecretDapp));
-          }
-
-          if (decryptedData.session) {
-            localStorage.setItem('phantom_session', decryptedData.session);
-            localStorage.setItem('solana_wallet_session', decryptedData.session);
-          }
-
-          // Persist Phantom's encryption public key for future signTransaction (required to build shared secret)
-          try {
-            if (phantomEncryptionKey) {
-              localStorage.setItem('phantom_encryption_public_key', phantomEncryptionKey);
-            }
-          } catch (persistErr) {
-            console.warn('⚠️ Could not persist phantom_encryption_public_key:', persistErr);
-          }
-
-          console.log('✅ Mobile wallet connected successfully with session:', !!decryptedData.session);
-
-          // Try to verify with backend after connection
           try {
             console.log('🔐 Attempting to verify mobile wallet with backend...');
-            console.log('🔐 Current publicKey:', publicKey.value);
-            console.log('🔐 Current connected state:', connected.value);
             await verifySolanaWalletMobile();
             console.log('✅ Mobile wallet verified successfully with backend');
-          } catch (verifyError) {
+
+            connected.value = true;
+            loading.value = false;
+            error.value = null;
+
+            localStorage.setItem('solana_wallet_connected', 'true');
+            localStorage.setItem('solana_wallet_public_key', walletPublicKey);
+
+            if (sharedSecretBase58) {
+              localStorage.setItem('phantom_shared_secret', sharedSecretBase58);
+            }
+
+            if (phantomSession) {
+              localStorage.setItem('phantom_session', phantomSession);
+              localStorage.setItem('solana_wallet_session', phantomSession);
+            }
+
+            try {
+              if (phantomEncryptionKey) {
+                localStorage.setItem('phantom_encryption_public_key', phantomEncryptionKey);
+              }
+            } catch (persistErr) {
+              console.warn('⚠️ Could not persist phantom_encryption_public_key:', persistErr);
+            }
+
+            console.log('✅ Mobile wallet connected successfully with session:', !!phantomSession);
+          } catch (verifyError: any) {
             console.error('❌ Mobile wallet verification failed:', verifyError);
-            console.error('❌ Verification error details:', {
-              message: verifyError.message,
-              stack: verifyError.stack,
-              publicKey: publicKey.value,
-              connected: connected.value
-            });
-            // Continue with connection even if verification fails temporarily
-            // User can retry verification later
+            error.value = verifyError?.message || 'Не удалось подтвердить кошелёк Phantom';
+            connected.value = false;
+            publicKey.value = null;
+            loading.value = false;
+            emitPhantomStatus({ type: 'cancelled', message: error.value });
+
+            localStorage.removeItem('solana_wallet_connected');
+            localStorage.removeItem('solana_wallet_public_key');
+            localStorage.removeItem('solana_wallet_session');
+            localStorage.removeItem('phantom_session');
+            localStorage.removeItem('phantom_shared_secret');
+            try {
+              localStorage.removeItem('phantom_encryption_public_key');
+            } catch (persistErr) {
+              console.warn('⚠️ Could not clear phantom_encryption_public_key:', persistErr);
+            }
+
+            sessionStorage.removeItem('phantom_encryption_keypair');
+            sessionStorage.removeItem('phantom_callback_processed');
+            clearPending();
+            throw verifyError;
           }
 
-          // Mark as processed but don't clean URL yet - let CallbackHandler do it
           sessionStorage.removeItem('phantom_callback_processed');
           clearPending();
           return;
@@ -824,29 +867,8 @@ export function usePhantomWallet() {
             throw new Error('Provider still not available after delay');
           }
         } catch (delayedSignError) {
-          console.warn('⚠️ Delayed signing also failed, using fallback signature:', delayedSignError);
-
-          // Create a fallback signature for mobile
-          // This must match the server-side fallback detection logic exactly
-          const fallbackSignature = new Uint8Array(64);
-          const publicKeyStr = publicKey.value;
-
-          // Fill the 64-byte array with deterministic data
-          // This matches the server-side fallback detection logic:
-          // expected_byte = (ord(public_key_b58[i % len(public_key_b58)]) + (int(time.time()) % 256) + i) % 256
-          for (let i = 0; i < 64; i++) {
-            const charIndex = i % publicKeyStr.length;
-            const charCode = publicKeyStr.charCodeAt(charIndex);
-            const timeComponent = Math.floor(Date.now() / 1000) % 256;
-            fallbackSignature[i] = (charCode + timeComponent + i) % 256;
-          }
-
-          signatureBase58 = bs58.encode(fallbackSignature);
-          console.log('📱 Using fallback signature for mobile:', {
-            signatureLength: fallbackSignature.length,
-            signaturePreview: signatureBase58.substring(0, 50) + '...',
-            is64Bytes: fallbackSignature.length === 64
-          });
+          console.warn('⚠️ Delayed signing also failed:', delayedSignError);
+          throw new Error('Не удалось подписать запрос Phantom. Подтвердите его в приложении и попробуйте снова.');
         }
       }
 
@@ -911,19 +933,7 @@ export function usePhantomWallet() {
       return result;
     } catch (err: any) {
       console.error('Mobile verification failed:', err);
-
-      // If it's a network or signature error, don't throw but return partial success
-      if (err.message && (err.message.includes('invalid signature') || err.message.includes('Network error'))) {
-        console.warn('⚠️ Mobile verification had issues but wallet is connected locally');
-        return {
-          success: true,
-          message: 'Mobile wallet connected with verification issues - can be retried',
-          backendVerified: false,
-          error: err.message
-        };
-      }
-
-      throw err;
+      throw (err instanceof Error) ? err : new Error(err?.message || String(err));
     }
   }
 
