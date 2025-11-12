@@ -50,8 +50,6 @@ let copyTimeoutId = null
 const supportLink = import.meta.env.VITE_SUPPORT_DISCORD_URL || 'https://discord.gg/vqyG2r2G'
 const twitterLink = import.meta.env.VITE_SOCIAL_TWITTER_URL || 'https://x.com/sBTC_x'
 const discordLink = import.meta.env.VITE_SOCIAL_DISCORD_URL || 'https://discord.gg/vqyG2r2G'
-const tutorialsLink = import.meta.env.VITE_TUTORIALS_VIDEO_URL || ''
-const uiTutorialLink = import.meta.env.VITE_TUTORIALS_UI_URL || ''
 
 const profileIdentifier = computed(() => {
   const candidates = [
@@ -121,18 +119,6 @@ const openSupport = () => {
 const openTwitter = () => {
   if (typeof window !== 'undefined') {
     window.open(twitterLink, '_blank', 'noopener,noreferrer')
-  }
-}
-
-const openVideoTutorials = () => {
-  if (typeof window !== 'undefined') {
-    window.open(tutorialsLink, '_blank', 'noopener,noreferrer')
-  }
-}
-
-const openUiTutorial = () => {
-  if (typeof window !== 'undefined') {
-    window.open(uiTutorialLink, '_blank', 'noopener,noreferrer')
   }
 }
 
@@ -435,12 +421,12 @@ onUnmounted(() => {
               </button>
               <div class="profile-divider"></div>
               <div class="profile-section-title">Tutorials</div>
-              <button class="profile-dropdown-item" type="button" @click="openVideoTutorials">
+              <button class="profile-dropdown-item" type="button" disabled>
                 Video Tutorials
               </button>
-              <button class="profile-dropdown-item" type="button" @click="openUiTutorial">
+              <!-- <button class="profile-dropdown-item" type="button" @click="openUiTutorial">
                 UI Tutorial
-              </button>
+              </button> -->
               <div class="profile-divider"></div>
               <div class="profile-section-title">Help</div>
               <button class="profile-dropdown-item" type="button" @click="openSupport">
@@ -800,6 +786,16 @@ onUnmounted(() => {
 .profile-dropdown-item:hover {
   background: rgba(255, 255, 255, 0.08);
   transform: translateY(-1px);
+}
+
+.profile-dropdown-item[disabled],
+.profile-dropdown-item[disabled]:hover {
+  color: #fff;
+  cursor: default;
+  background: transparent;
+  transform: none;
+  opacity: 1;
+  pointer-events: none;
 }
 
 .profile-dropdown-item:active {
