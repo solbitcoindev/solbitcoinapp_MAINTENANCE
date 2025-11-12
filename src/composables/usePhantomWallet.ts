@@ -265,7 +265,7 @@ export function usePhantomWallet() {
       publicKey.value = pk;
 
       // Build challenge the same way server expects
-      const challenge = `Login to tbtc\nPublicKey: ${pk}\nNonce: ${nonce}\nTimestamp: ${Date.now()}`;
+      const challenge = `Connect to SolBitcoin\nPublicKey: ${pk}\nNonce: ${nonce}\nTimestamp: ${Date.now()}`;
       const encoded = new TextEncoder().encode(challenge);
 
       // Sign message
@@ -778,7 +778,7 @@ export function usePhantomWallet() {
 
       // Create challenge message
       const timestamp = Date.now();
-      const challenge = `Login to tbtc\nPublicKey: ${publicKey.value}\nNonce: ${nonce}\nTimestamp: ${timestamp}`;
+      const challenge = `Connect to SolBitcoin\nPublicKey: ${publicKey.value}\nNonce: ${nonce}\nTimestamp: ${timestamp}`;
 
       // Try to sign with wallet, but don't fail if not available
       let signatureBase58;
@@ -988,7 +988,7 @@ export function usePhantomWallet() {
 
       // Create challenge message
       const timestamp = Date.now();
-      const challenge = `Login to tbtc\nPublicKey: ${publicKey.value}\nNonce: ${nonce}\nTimestamp: ${timestamp}`;
+      const challenge = `Connect to SolBitcoin\nPublicKey: ${publicKey.value}\nNonce: ${nonce}\nTimestamp: ${timestamp}`;
 
       // Sign with wallet - wait for provider to be available if needed
       let provider = window.solana;

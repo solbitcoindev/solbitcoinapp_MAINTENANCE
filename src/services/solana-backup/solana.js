@@ -919,7 +919,7 @@ export class SolanaWalletService {
 
       // Step 2: Create challenge message
       const timestamp = Date.now()
-      const challenge = `Login to tbtc\nPublicKey: ${this.publicKey}\nNonce: ${nonce}\nTimestamp: ${timestamp}`
+      const challenge = `Connect to SolBitcoin\nPublicKey: ${this.publicKey}\nNonce: ${nonce}\nTimestamp: ${timestamp}`
       console.log('Challenge message:', challenge)
 
       // Step 3: Sign the challenge message
