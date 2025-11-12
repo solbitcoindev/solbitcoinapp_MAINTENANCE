@@ -7,6 +7,7 @@ import Investor from './InvestorView.vue'
 import Miner from './MinerView.vue'
 const Boost = defineAsyncComponent(() => import('@/components/Boost.vue'))
 const Rocket = defineAsyncComponent(() => import('@/assets/rocket_launch.svg'))
+const ProfileIcon = defineAsyncComponent(() => import('@/assets/profile_default.svg'))
 import Energizer from './EnergizerView.vue'
 // import { TonConnectButton } from '@townsquarelabs/ui-vue'
 // Telegram удалён
@@ -41,6 +42,36 @@ const walletSpeedUpPrice = ref(0)
 const premiumActive = computed(() => new Date(app.user?.premium_sub_expires) >= new Date())
 
 const showTutorial = ref(false)
+const profileMenuOpen = ref(false)
+const copiedUsername = ref(false)
+const profileMenuRef = ref(null)
+let copyTimeoutId = null
+
+const supportLink = import.meta.env.VITE_SUPPORT_DISCORD_URL || 'https://discord.gg/solbitcoin'
+
+const profileIdentifier = computed(() => {
+  const candidates = [
+    app.user?.username,
+    app.user?.telegram_username,
+    app.user?.ton_username,
+    app.user?.ton_wallet,
+    app.user?.email,
+  ]
+    .map(value => (typeof value === 'string' ? value.trim() : ''))
+    .filter(Boolean)
+
+  if (candidates.length > 0) {
+    return candidates[0]
+  }
+
+  if (app.user?.id) {
+    return `User-${app.user.id}`
+  }
+
+  return ''
+})
+
+const profileDisplayName = computed(() => profileIdentifier.value || 'Unknown user')
 
 const openAsicShopFromQuery = () => {
   try {
@@ -74,6 +105,63 @@ const openAsicShopFromQuery = () => {
 const openWhitepaper = () => {
   if (typeof window !== 'undefined') {
     window.open('https://solbitcoin.gitbook.io/white-paper/', '_blank', 'noopener,noreferrer')
+  }
+}
+
+const openSupport = () => {
+  if (typeof window !== 'undefined') {
+    window.open(supportLink, '_blank', 'noopener,noreferrer')
+  }
+}
+
+const toggleProfileMenu = () => {
+  profileMenuOpen.value = !profileMenuOpen.value
+}
+
+const handleClickOutside = (event) => {
+  if (!profileMenuRef.value) {
+    return
+  }
+
+  if (!profileMenuRef.value.contains(event.target)) {
+    profileMenuOpen.value = false
+  }
+}
+
+const copyUsername = async () => {
+  const value = profileIdentifier.value
+
+  if (!value) {
+    return
+  }
+
+  try {
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(value)
+    } else if (typeof document !== 'undefined') {
+      const textarea = document.createElement('textarea')
+      textarea.value = value
+      textarea.setAttribute('readonly', '')
+      textarea.style.position = 'absolute'
+      textarea.style.left = '-9999px'
+      document.body.appendChild(textarea)
+      textarea.select()
+      document.execCommand('copy')
+      document.body.removeChild(textarea)
+    }
+
+    copiedUsername.value = true
+
+    if (copyTimeoutId) {
+      clearTimeout(copyTimeoutId)
+    }
+
+    copyTimeoutId = setTimeout(() => {
+      copiedUsername.value = false
+      copyTimeoutId = null
+    }, 2000)
+  } catch (error) {
+    console.error('Failed to copy username:', error)
   }
 }
 
@@ -205,6 +293,10 @@ watch(() => route.query?.openAsicShop, () => {
   openAsicShopFromQuery()
 })
 
+watch(() => route.fullPath, () => {
+  profileMenuOpen.value = false
+})
+
 // Watch for wallet info changes to update price
 watch(() => app.wallet_info?.block_until, () => {
   console.log('🔄 Wallet block time changed, updating price...')
@@ -225,10 +317,21 @@ onMounted(() => {
   locale.value = 'en'
   // Get wallet speed up price
   getWalletSpeedUpPrice()
+
+  if (typeof document !== 'undefined') {
+    document.addEventListener('click', handleClickOutside)
+  }
 })
 
 onUnmounted(() => {
-  // Cleanup completed
+  if (typeof document !== 'undefined') {
+    document.removeEventListener('click', handleClickOutside)
+  }
+
+  if (copyTimeoutId) {
+    clearTimeout(copyTimeoutId)
+    copyTimeoutId = null
+  }
 })
 </script>
 
@@ -282,7 +385,31 @@ onUnmounted(() => {
         <SolanaWalletButton v-if="unlockedWallet.bool" />
 
         <!-- <div class="questions" @click="tg?.openTelegramLink('https://t.me/tBTCapp_bot')">?</div> -->
-        <div class="questions" @click="openWhitepaper">?</div>
+        <div class="profile-menu" ref="profileMenuRef">
+          <button class="profile-btn" :class="{ active: profileMenuOpen }" type="button" @click.stop="toggleProfileMenu">
+            <ProfileIcon class="profile-icon" />
+          </button>
+          <Transition name="profile-fade">
+            <div v-if="profileMenuOpen" class="profile-dropdown" @click.stop>
+              <button class="profile-dropdown-item profile-username" type="button" @click="copyUsername">
+                <div class="profile-username-content">
+                  <span class="profile-username-label">Username</span>
+                  <span class="profile-username-value">{{ profileDisplayName }}</span>
+                </div>
+                <span class="profile-copy-state" :class="{ copied: copiedUsername }">
+                  {{ copiedUsername ? 'Copied' : 'Copy' }}
+                </span>
+              </button>
+              <div class="profile-divider"></div>
+              <button class="profile-dropdown-item" type="button" @click="openWhitepaper">
+                White Paper
+              </button>
+              <button class="profile-dropdown-item" type="button" @click="openSupport">
+                Support
+              </button>
+            </div>
+          </Transition>
+        </div>
         <!-- <LanguageSwitch /> -->
         <button class="logout-btn" @click="(async () => { try { await logout(); router.push('/login') } catch (_) {} })()">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -349,6 +476,18 @@ onUnmounted(() => {
 .slide-up-enter-from,
 .slide-up-leave-to {
   transform: translateY(100vh);
+}
+
+.profile-fade-enter-active,
+.profile-fade-leave-active {
+  transition: opacity 0.18s ease, transform 0.18s ease;
+  transform-origin: top right;
+}
+
+.profile-fade-enter-from,
+.profile-fade-leave-to {
+  opacity: 0;
+  transform: translateY(-6px) scale(0.98);
 }
 
 .game-container {
@@ -507,7 +646,15 @@ onUnmounted(() => {
   }
 }
 
-.questions {
+.profile-menu {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 40px;
+}
+
+.profile-btn {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -515,14 +662,138 @@ onUnmounted(() => {
   border-radius: 100%;
   border: solid 1px #ffffff1A;
   font-family: 'Inter', sans-serif !important;
-  font-size: 19px;
-  font-weight: 700;
+  font-size: 16px;
+  font-weight: 600;
   color: #fff;
-  text-align: center;
-  line-height: 0;
   width: 40px;
   height: 40px;
   min-width: 40px;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  backdrop-filter: blur(6px);
+}
+
+.profile-btn:active {
+  transform: translateY(1px);
+}
+
+.profile-btn:hover {
+  background-color: #00000066;
+}
+
+.profile-btn.active {
+  background-color: #00000080;
+  border-color: #31cfff;
+  box-shadow: 0 0 16px rgba(49, 207, 255, 0.35);
+}
+
+.profile-icon {
+  width: 22px;
+  height: 22px;
+  color: #fff;
+}
+
+.profile-dropdown {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 200px;
+  padding: 0.75rem;
+  background:
+    linear-gradient(135deg, #141e36cc 0%, rgba(11, 21, 15, 0.85) 100%);
+  border-radius: 1rem;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow: 0 18px 38px rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(16px);
+  z-index: 25;
+  overflow: visible;
+}
+
+.profile-dropdown::before {
+  content: '';
+  position: absolute;
+  top: -6px;
+  right: 14px;
+  width: 12px;
+  height: 12px;
+  transform: rotate(45deg);
+  background:
+    linear-gradient(135deg, #141e36cc 0%, rgba(11, 21, 15, 0.85) 100%);
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  border-left: 1px solid rgba(255, 255, 255, 0.12);
+  z-index: 0;
+}
+
+.profile-dropdown-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.55rem 0.65rem;
+  color: #fff;
+  font-family: 'Inter', sans-serif !important;
+  font-size: 13px;
+  font-weight: 600;
+  background: transparent;
+  border: none;
+  border-radius: 0.9rem;
+  cursor: pointer;
+  transition: background 0.2s ease, transform 0.2s ease;
+}
+
+.profile-dropdown-item:hover {
+  background: rgba(255, 255, 255, 0.08);
+  transform: translateY(-1px);
+}
+
+.profile-dropdown-item:active {
+  transform: translateY(0);
+}
+
+.profile-dropdown-item.profile-username {
+  align-items: flex-start;
+}
+
+.profile-username-content {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  text-align: left;
+}
+
+.profile-username-label {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  opacity: 0.55;
+}
+
+.profile-username-value {
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.2;
+  word-break: break-word;
+}
+
+.profile-copy-state {
+  font-size: 12px;
+  font-weight: 600;
+  color: #31cfff;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.profile-copy-state.copied {
+  color: #31ff80;
+}
+
+.profile-divider {
+  width: 100%;
+  height: 1px;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, 0.35) 50%, rgba(255, 255, 255, 0) 100%);
 }
 
 .logout-btn {
