@@ -220,6 +220,10 @@ const profileActionIconComponent = computed(() => {
 })
 
 const walletConnected = computed(() => !!(app.solanaWallet?.isConnected && app.solanaWallet?.publicKey))
+const walletConnectedVisual = computed(() => walletConnected.value || !unlockedWallet.value.bool)
+const walletPanelClass = computed(() => {
+  return walletConnectedVisual.value ? 'wallet-connected' : 'wallet-disconnected'
+})
 
 const dashboardTailIcon = computed(() => {
   switch (tabs.category) {
@@ -364,7 +368,7 @@ const adjustProfileDropdownPosition = () => {
   const viewportWidth = window.innerWidth || document.documentElement.clientWidth || 0
   const safeMargin = 12
 
-  if (!walletConnected.value) {
+  if (!walletConnectedVisual.value) {
     dropdown.style.left = '50%'
     dropdown.style.right = 'auto'
     dropdown.style.setProperty('--profile-dropdown-shift', 'translateX(-50%)')
@@ -616,23 +620,23 @@ onUnmounted(() => {
   <Dashboard v-if="tabs.openDashboard" :tab="tabs.category" @close="tabs.setDashboard(false)" />
   <div class="game-container">
     <div class="header">
-      <div :class="['first-row-panel', { 'wallet-disconnected': !walletConnected, 'wallet-connected': walletConnected }]">
+      <div :class="['first-row-panel', walletPanelClass]">
         <div class="first-row-left">
           <div class="profile-menu" ref="profileMenuRef">
             <button
               class="profile-btn"
-              :class="[profileThemeClass, { active: profileMenuOpen, 'profile-btn--compact': !walletConnected }]"
+              :class="[profileThemeClass, { active: profileMenuOpen, 'profile-btn--compact': !walletConnectedVisual }]"
               type="button"
               @click.stop="toggleProfileMenu"
             >
               <component :is="profileIconComponent" class="profile-icon" />
-              <span v-if="walletConnected" class="profile-label">{{ profileButtonLabel }}</span>
-              <component v-if="walletConnected" :is="profileActionIconComponent" class="profile-action-icon" />
+              <span v-if="walletConnectedVisual" class="profile-label">{{ profileButtonLabel }}</span>
+              <component v-if="walletConnectedVisual" :is="profileActionIconComponent" class="profile-action-icon" />
             </button>
             <Transition name="profile-fade">
               <div
                 v-if="profileMenuOpen"
-                :class="['profile-dropdown', { 'profile-dropdown--centered': !walletConnected }]"
+                :class="['profile-dropdown', { 'profile-dropdown--centered': !walletConnectedVisual }]"
                 @click.stop
               >
                 <button class="profile-dropdown-item profile-username" type="button" @click="copyUsername">
@@ -681,16 +685,15 @@ onUnmounted(() => {
           </div>
         </div>
         <div class="first-row-middle">
-          <div v-if="!unlockedWallet.bool" class="wallet-proc-btn" @click="openSpeedUpModal">
-            <div class="wallet-proc-btn-info">
-              <span class="label">{{ t('common.connect') }}</span>
-              <span class="time">{{ walletReconnectCountdown }}</span>
-              <span class="price" v-if="walletSpeedUpPrice > 0">
-                {{ walletSpeedUpPrice.toFixed(2) }} <img src="@/assets/sBTC.webp" width="16px" height="16px" />
-              </span>
-            </div>
+          <button
+            v-if="!unlockedWallet.bool"
+            class="wallet-proc-btn"
+            type="button"
+            @click="openSpeedUpModal"
+            :aria-label="t('common.connect')"
+          >
             <Rocket class="proc-icon" />
-          </div>
+          </button>
           <SolanaWalletButton v-else @speedup="openSpeedUpModal" />
         </div>
         <div class="first-row-right">
@@ -905,58 +908,33 @@ onUnmounted(() => {
 }
 
 .wallet-proc-btn {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
   background-color: #0000004D;
-  border-radius: 50px;
+  border-radius: 50%;
   border: solid 1px #D29E09;
-  font-family: 'Inter', sans-serif !important;
-  font-size: 12px;
-  font-weight: 600;
+  width: 48px;
+  height: 48px;
+  padding: 0;
   color: #fff;
-  text-align: center;
-  height: 40px;
-  overflow: hidden;
-  padding: 0 0 0 0.75rem;
-  max-width: fit-content !important;
+  cursor: pointer;
+  transition: background-color 0.2s ease, transform 0.2s ease;
+}
 
-  &-info {
-    display: flex;
-    flex-direction: column;
-    align-items: start;
-    justify-content: center;
-    height: 40px;
-    width: clamp(55px, 50%, 150px);
-    text-align: left;
-    color: #fff;
+.wallet-proc-btn:hover {
+  background-color: #00000070;
+}
 
-    .label {
-      display: inline-block;
-      overflow: hidden;
-      white-space: nowrap;
-      text-overflow: ellipsis;
-      width: 100%;
-    }
+.wallet-proc-btn:active {
+  transform: translateY(1px);
+}
 
-    .time {
-      opacity: 0.8;
-    }
-
-    .price {
-      font-size: 10px;
-      color: #fff;
-      font-weight: 500;
-      display: flex;
-      align-items: center;
-      gap: 2px;
-    }
-  }
-
-  .proc-icon {
-    min-width: 20px;
-    min-height: 20px;
-  }
+.wallet-proc-btn .proc-icon {
+  width: 22px;
+  height: 22px;
+  min-width: 22px;
+  min-height: 22px;
 }
 
 .profile-menu {
@@ -1344,14 +1322,9 @@ onUnmounted(() => {
   align-self: center;
 }
 
-.first-row-panel.wallet-disconnected .first-row-middle .wallet-proc-btn,
 .first-row-panel.wallet-disconnected .first-row-right .dashboard {
   width: clamp(220px, 34vw, 320px);
   height: 40px;
-}
-
-.first-row-panel.wallet-disconnected .first-row-middle .wallet-proc-btn {
-  width: 100%;
 }
 
 .first-row-panel.wallet-connected {
