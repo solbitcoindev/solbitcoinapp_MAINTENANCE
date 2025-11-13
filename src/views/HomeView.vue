@@ -11,6 +11,9 @@ const ProfileDefaultIcon = defineAsyncComponent(() => import('@/assets/profile_d
 const ProfileEnergIcon = defineAsyncComponent(() => import('@/assets/profile_energ_logo.svg'))
 const ProfileMinerIcon = defineAsyncComponent(() => import('@/assets/profile_miner_logo.svg'))
 const ProfileInvestIcon = defineAsyncComponent(() => import('@/assets/profile_invest_logo.svg'))
+const ProfileActionEnergIcon = defineAsyncComponent(() => import('@/assets/profile_connected_action.svg'))
+const ProfileActionMinerIcon = defineAsyncComponent(() => import('@/assets/profile_connected_action_miner.svg'))
+const ProfileActionInvestIcon = defineAsyncComponent(() => import('@/assets/profile_connected_action_investor.svg'))
 import Energizer from './EnergizerView.vue'
 // import { TonConnectButton } from '@townsquarelabs/ui-vue'
 // Telegram удалён
@@ -140,6 +143,17 @@ const profileIconComponent = computed(() => {
       return ProfileEnergIcon
     default:
       return ProfileDefaultIcon
+  }
+})
+
+const profileActionIconComponent = computed(() => {
+  switch (tabs.category) {
+    case 'miner':
+      return ProfileActionMinerIcon
+    case 'investor':
+      return ProfileActionInvestIcon
+    default:
+      return ProfileActionEnergIcon
   }
 })
 
@@ -550,6 +564,7 @@ onUnmounted(() => {
             >
               <component :is="profileIconComponent" class="profile-icon" />
               <span v-if="walletConnected" class="profile-label">{{ profileButtonLabel }}</span>
+              <component v-if="walletConnected" :is="profileActionIconComponent" class="profile-action-icon" />
             </button>
             <Transition name="profile-fade">
               <div
@@ -986,6 +1001,13 @@ onUnmounted(() => {
   display: block;
 }
 
+.profile-action-icon {
+  width: 18px;
+  height: 14px;
+  margin-left: auto;
+  display: block;
+}
+
 .profile-label {
   font-size: 13px;
   font-weight: 600;
@@ -1296,6 +1318,17 @@ onUnmounted(() => {
 
 .first-row-panel.wallet-connected .first-row-middle .solana-wallet-btn {
   margin: 0;
+}
+
+.first-row-panel.wallet-connected .first-row-left .profile-btn {
+  width: 135px;
+  max-width: 135px;
+  border-radius: 50px;
+}
+
+.first-row-panel.wallet-connected .first-row-left .profile-btn.profile-btn--compact {
+  width: 135px;
+  max-width: 135px;
 }
 
 @media (max-width: 768px) {

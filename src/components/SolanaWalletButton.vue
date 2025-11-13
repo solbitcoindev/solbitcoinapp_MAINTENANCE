@@ -674,6 +674,15 @@ onUnmounted(() => {
   pointer-events: none;
 }
 
+.solana-wallet-btn.is-energizer.wallet-btn--compact,
+.solana-wallet-btn.is-miner.wallet-btn--compact,
+.solana-wallet-btn.is-investor.wallet-btn--compact {
+  border-radius: 50%;
+  width: 40px;
+  min-width: 40px;
+  height: 40px;
+}
+
 .solana-wallet-btn.is-energizer.wallet-btn--compact {
   border-color: rgba(49, 207, 255, 0.5) !important;
 }
