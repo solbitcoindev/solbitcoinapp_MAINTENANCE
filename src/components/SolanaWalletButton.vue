@@ -602,8 +602,8 @@ onUnmounted(() => {
 }
 
 .wallet-icon {
-  width: 22px;
-  height: 22px;
+  width: 20px;
+  height: 20px;
   display: block;
   object-fit: contain;
   transition: opacity 0.2s ease, transform 0.2s ease;
@@ -624,8 +624,8 @@ onUnmounted(() => {
 }
 
 .wallet-icon--compact {
-  width: 24px;
-  height: 24px;
+  width: 20px;
+  height: 20px;
 }
 
 .solana-wallet-btn .loading-spinner {
@@ -684,29 +684,29 @@ onUnmounted(() => {
 }
 
 .solana-wallet-btn.is-energizer.wallet-btn--compact {
-  border-color: rgba(49, 207, 255, 0.5) !important;
+  border-color: rgba(49, 207, 255, 0.95) !important;
 }
 
 .solana-wallet-btn.is-energizer.wallet-btn--compact:hover {
-  border-color: rgba(49, 207, 255, 0.8) !important;
+  border-color: rgba(49, 207, 255, 1) !important;
   box-shadow: 0 0 14px rgba(49, 207, 255, 0.28);
 }
 
 .solana-wallet-btn.is-miner.wallet-btn--compact {
-  border-color: rgba(49, 255, 128, 0.5) !important;
+  border-color: rgba(49, 255, 128, 0.95) !important;
 }
 
 .solana-wallet-btn.is-miner.wallet-btn--compact:hover {
-  border-color: rgba(49, 255, 128, 0.8) !important;
+  border-color: rgba(49, 255, 128, 1) !important;
   box-shadow: 0 0 14px rgba(49, 255, 128, 0.24);
 }
 
 .solana-wallet-btn.is-investor.wallet-btn--compact {
-  border-color: rgba(129, 67, 252, 0.5) !important;
+  border-color: rgba(129, 67, 252, 0.95) !important;
 }
 
 .solana-wallet-btn.is-investor.wallet-btn--compact:hover {
-  border-color: rgba(129, 67, 252, 0.8) !important;
+  border-color: rgba(129, 67, 252, 1) !important;
   box-shadow: 0 0 14px rgba(129, 67, 252, 0.28);
 }
 
