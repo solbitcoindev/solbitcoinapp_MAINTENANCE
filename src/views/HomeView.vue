@@ -740,6 +740,8 @@ onUnmounted(() => {
   gap: 1rem;
   width: 90%;
   margin: 0 auto 1rem auto;
+  position: relative;
+  z-index: 200;
 
   img {
     width: 50px;
@@ -900,6 +902,7 @@ onUnmounted(() => {
   align-items: center;
   justify-content: flex-start;
   min-width: 0;
+  z-index: 150;
 }
 
 .profile-btn {
@@ -1037,7 +1040,7 @@ onUnmounted(() => {
   border: 1px solid rgba(255, 255, 255, 0.18);
   box-shadow: 0 18px 38px rgba(0, 0, 0, 0.55);
   backdrop-filter: blur(16px);
-  z-index: 25;
+  z-index: 250;
   overflow: visible;
   transform: var(--profile-dropdown-shift) translateY(0) scale(1);
 }
@@ -1197,6 +1200,8 @@ onUnmounted(() => {
   gap: 0;
   overflow: visible;
   padding: 0;
+  position: relative;
+  z-index: 200;
 }
 
 .first-row-left {
