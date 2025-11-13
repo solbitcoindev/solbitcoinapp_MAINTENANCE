@@ -1,5 +1,5 @@
 <script setup>
-import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useTabsStore } from '@/stores/tabs'
 import { useAppStore } from '@/stores/app'
 import { host } from '../../axios.config'
@@ -46,6 +46,14 @@ const profileMenuOpen = ref(false)
 const copiedUsername = ref(false)
 const profileMenuRef = ref(null)
 let copyTimeoutId = null
+const profileDropdownCleanup = () => {
+  if (!profileMenuRef.value) return
+  const dropdown = profileMenuRef.value.querySelector('.profile-dropdown')
+  if (dropdown) {
+    dropdown.style.transform = 'none'
+    dropdown.style.maxWidth = ''
+  }
+}
 
 const supportLink = import.meta.env.VITE_SUPPORT_DISCORD_URL || 'https://discord.com/users/1437384251019624500'
 const twitterLink = import.meta.env.VITE_SOCIAL_TWITTER_URL || 'https://x.com/sBTC_x'
@@ -74,6 +82,17 @@ const profileIdentifier = computed(() => {
 })
 
 const profileDisplayName = computed(() => profileIdentifier.value || 'Unknown user')
+const profileButtonLabel = computed(() => {
+  const base = profileDisplayName.value
+  if (!base) {
+    return ''
+  }
+  const trimmed = base.trim()
+  if (trimmed.length <= 5) {
+    return trimmed
+  }
+  return `${trimmed.slice(0, 5)}…`
+})
 
 const openAsicShopFromQuery = () => {
   try {
@@ -130,6 +149,13 @@ const openDiscord = () => {
 
 const toggleProfileMenu = () => {
   profileMenuOpen.value = !profileMenuOpen.value
+  if (profileMenuOpen.value) {
+    nextTick(() => {
+      adjustProfileDropdownPosition()
+    })
+  } else {
+    profileDropdownCleanup()
+  }
 }
 
 const handleClickOutside = (event) => {
@@ -139,6 +165,7 @@ const handleClickOutside = (event) => {
 
   if (!profileMenuRef.value.contains(event.target)) {
     profileMenuOpen.value = false
+    profileDropdownCleanup()
   }
 }
 
@@ -177,6 +204,60 @@ const copyUsername = async () => {
   } catch (error) {
     console.error('Failed to copy username:', error)
   }
+}
+
+const adjustProfileDropdownPosition = () => {
+  if (typeof window === 'undefined') {
+    return
+  }
+  const menuEl = profileMenuRef.value
+  if (!menuEl) {
+    return
+  }
+  const dropdown = menuEl.querySelector('.profile-dropdown')
+  if (!dropdown) {
+    return
+  }
+
+  const viewportWidth = window.innerWidth || document.documentElement.clientWidth || 0
+  const safeMargin = 12
+
+  dropdown.style.left = '0px'
+  dropdown.style.right = 'auto'
+  dropdown.style.transform = 'none'
+
+  let maxWidth = Math.min(280, viewportWidth - safeMargin * 2)
+  const buttonEl = menuEl.querySelector('.profile-btn')
+  if (buttonEl) {
+    const buttonRect = buttonEl.getBoundingClientRect()
+    const widthLimitedByPosition = Math.max(160, viewportWidth - safeMargin - buttonRect.left)
+    maxWidth = Math.min(maxWidth, widthLimitedByPosition)
+  }
+
+  const minWidth = 160
+  const finalWidth = Math.max(minWidth, Math.min(maxWidth, viewportWidth - safeMargin * 2))
+  dropdown.style.maxWidth = `${finalWidth}px`
+
+  const rect = dropdown.getBoundingClientRect()
+  let shift = 0
+  if (rect.left < safeMargin) {
+    shift = safeMargin - rect.left
+  }
+  const rightOverflow = rect.right + shift - (viewportWidth - safeMargin)
+  if (rightOverflow > 0) {
+    shift -= rightOverflow
+  }
+
+  if (Math.abs(shift) > 0) {
+    dropdown.style.transform = `translateX(${shift}px)`
+  }
+}
+
+const handleWindowResize = () => {
+  if (!profileMenuOpen.value) {
+    return
+  }
+  nextTick(() => adjustProfileDropdownPosition())
 }
 
 const offTutorial = () => {
@@ -309,6 +390,7 @@ watch(() => route.query?.openAsicShop, () => {
 
 watch(() => route.fullPath, () => {
   profileMenuOpen.value = false
+  profileDropdownCleanup()
 })
 
 // Watch for wallet info changes to update price
@@ -335,6 +417,10 @@ onMounted(() => {
   if (typeof document !== 'undefined') {
     document.addEventListener('click', handleClickOutside)
   }
+
+  if (typeof window !== 'undefined') {
+    window.addEventListener('resize', handleWindowResize)
+  }
 })
 
 onUnmounted(() => {
@@ -346,6 +432,10 @@ onUnmounted(() => {
     clearTimeout(copyTimeoutId)
     copyTimeoutId = null
   }
+
+  if (typeof window !== 'undefined') {
+    window.removeEventListener('resize', handleWindowResize)
+  }
 })
 </script>
 
@@ -356,105 +446,92 @@ onUnmounted(() => {
   <div class="game-container">
     <div class="header">
       <div class="first-row-panel">
-        <!-- @click="tabs.setDashboard(true)" -->
-        <div
-          class="dashboard"
-          :class="{ disabled: !tabs.dashboardOpenable }"
-          @click="tabs.dashboardOpenable && tabs.setDashboard(true)"
-        >
-          <div class="dash-gradient"
-            :class="{ energ: tabs.category === 'energizer' || tabs.category === 'boost', mine: tabs.category === 'miner', inv: tabs.category === 'investor' }">
-          </div>
-          <img class="dash-logo" src="@/assets/dash_icon.webp" alt="" />
-          <div class="dashboard-info">
-            <span class="dashboard-info-name">{{ t('general.top_nav.dashboard') }}</span>
-            <span class="dashboard-info-score">{{ getDashboardFrameInfo(tabs.category) }}</span>
-          </div>
-          <img v-if="tabs.category === 'miner'" class="open-dash" src="@/assets/dash_mine.png" alt="" />
-          <img v-else-if="tabs.category === 'investor'" class="open-dash" src="@/assets/dash_inv.png" alt="" />
-          <img v-else class="open-dash" src="@/assets/dash_energ.png" alt="" />
-        </div>
-        <!-- <div class="league">
-          <img src="@/assets/gold_league.png" alt="gold league" />
-          <div class="league-info">
-            <span class="leag-name">Silver</span>
-            <span class="leag-score">0th</span>
-          </div>
-          <PlayLeagueIcon :width="30" style="color: #fcbb43" />
-        </div> -->
-
-        <!-- TON отключён -->
-        <div v-if="!unlockedWallet.bool" class="wallet-proc-btn" @click="openSpeedUpModal">
-          <div class="wallet-proc-btn-info">
-            <span class="label">{{ t('common.connect') }}</span>
-            <span class="time">{{ getTimeRemaining(unlockedWallet.time) }}</span>
-            <span class="price" v-if="walletSpeedUpPrice > 0">
-              {{ walletSpeedUpPrice.toFixed(2) }} <img src="@/assets/sBTC.webp" width="16px" height="16px" />
-            </span>
-          </div>
-          <Rocket class="proc-icon" />
-        </div>
-
-        <!-- Solana Wallet Connect Button -->
-        <SolanaWalletButton v-if="unlockedWallet.bool" />
-
-        <!-- <div class="questions" @click="tg?.openTelegramLink('https://t.me/tBTCapp_bot')">?</div> -->
-        <div class="profile-menu" ref="profileMenuRef">
-          <button class="profile-btn" :class="{ active: profileMenuOpen }" type="button" @click.stop="toggleProfileMenu">
-            <ProfileIcon class="profile-icon" />
-          </button>
-          <Transition name="profile-fade">
-            <div v-if="profileMenuOpen" class="profile-dropdown" @click.stop>
-              <button class="profile-dropdown-item profile-username" type="button" @click="copyUsername">
-                <div class="profile-username-content">
-                  <span class="profile-username-label">Username</span>
-                  <span class="profile-username-value">{{ profileDisplayName }}</span>
-                </div>
-                <span class="profile-copy-state" :class="{ copied: copiedUsername }">
-                  {{ copiedUsername ? 'Copied' : 'Copy' }}
-                </span>
-              </button>
-              <div class="profile-divider"></div>
-              <div class="profile-section-title">Docs</div>
-              <button class="profile-dropdown-item" type="button" @click="openWhitepaper">
-                White Paper
-              </button>
-              <div class="profile-divider"></div>
-              <div class="profile-section-title">Tutorials</div>
-              <button class="profile-dropdown-item" type="button" disabled>
-                Video Tutorials
-              </button>
-              <!-- <button class="profile-dropdown-item" type="button" @click="openUiTutorial">
-                UI Tutorial
-              </button> -->
-              <div class="profile-divider"></div>
-              <div class="profile-section-title">Help</div>
-              <button class="profile-dropdown-item" type="button" @click="openSupport">
-                Support
-              </button>
-              <div class="profile-divider"></div>
-              <div class="profile-section-title">Social</div>
-              <button class="profile-dropdown-item" type="button" @click="openTwitter">
-                Twitter
-              </button>
-              <button class="profile-dropdown-item" type="button" @click="openDiscord">
-                Discord
-              </button>
-              <div class="profile-divider"></div>
-              <div class="profile-footer">
-                <button class="profile-logout-btn" type="button" @click="(async () => { try { await logout(); router.push('/login') } catch (_) {} })()">
-                  Log Out
+        <div class="first-row-left">
+          <div class="profile-menu" ref="profileMenuRef">
+            <button class="profile-btn" :class="{ active: profileMenuOpen }" type="button" @click.stop="toggleProfileMenu">
+              <ProfileIcon class="profile-icon" />
+              <span class="profile-label">{{ profileButtonLabel }}</span>
+            </button>
+            <Transition name="profile-fade">
+              <div v-if="profileMenuOpen" class="profile-dropdown" @click.stop>
+                <button class="profile-dropdown-item profile-username" type="button" @click="copyUsername">
+                  <div class="profile-username-content">
+                    <span class="profile-username-label">Username</span>
+                    <span class="profile-username-value">{{ profileDisplayName }}</span>
+                  </div>
+                  <span class="profile-copy-state" :class="{ copied: copiedUsername }">
+                    {{ copiedUsername ? 'Copied' : 'Copy' }}
+                  </span>
                 </button>
+                <div class="profile-divider"></div>
+                <div class="profile-section-title">Docs</div>
+                <button class="profile-dropdown-item" type="button" @click="openWhitepaper">
+                  White Paper
+                </button>
+                <div class="profile-divider"></div>
+                <div class="profile-section-title">Tutorials</div>
+                <button class="profile-dropdown-item" type="button" disabled>
+                  Video Tutorials
+                </button>
+                <!-- <button class="profile-dropdown-item" type="button" @click="openUiTutorial">
+                  UI Tutorial
+                </button> -->
+                <div class="profile-divider"></div>
+                <div class="profile-section-title">Help</div>
+                <button class="profile-dropdown-item" type="button" @click="openSupport">
+                  Support
+                </button>
+                <div class="profile-divider"></div>
+                <div class="profile-section-title">Social</div>
+                <button class="profile-dropdown-item" type="button" @click="openTwitter">
+                  Twitter
+                </button>
+                <button class="profile-dropdown-item" type="button" @click="openDiscord">
+                  Discord
+                </button>
+                <div class="profile-divider"></div>
+                <div class="profile-footer">
+                  <button class="profile-logout-btn" type="button" @click="(async () => { try { await logout(); router.push('/login') } catch (_) {} })()">
+                    Log Out
+                  </button>
+                </div>
               </div>
-            </div>
-          </Transition>
+            </Transition>
+          </div>
         </div>
-        <!-- <LanguageSwitch /> -->
-        <button class="logout-btn" @click="(async () => { try { await logout(); router.push('/login') } catch (_) {} })()">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <path d="M17 7l-1.41 1.41L18.17 11H8v2h10.17l-2.58 2.58L17 17l5-5-5-5zM4 5h8V3H4c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h8v-2H4V5z" fill="currentColor"/>
-          </svg>
-        </button>
+        <div class="first-row-middle">
+          <div v-if="!unlockedWallet.bool" class="wallet-proc-btn" @click="openSpeedUpModal">
+            <div class="wallet-proc-btn-info">
+              <span class="label">{{ t('common.connect') }}</span>
+              <span class="time">{{ getTimeRemaining(unlockedWallet.time) }}</span>
+              <span class="price" v-if="walletSpeedUpPrice > 0">
+                {{ walletSpeedUpPrice.toFixed(2) }} <img src="@/assets/sBTC.webp" width="16px" height="16px" />
+              </span>
+            </div>
+            <Rocket class="proc-icon" />
+          </div>
+          <SolanaWalletButton v-else />
+        </div>
+        <div class="first-row-right">
+          <!-- @click="tabs.setDashboard(true)" -->
+          <div
+            class="dashboard"
+            :class="{ disabled: !tabs.dashboardOpenable }"
+            @click="tabs.dashboardOpenable && tabs.setDashboard(true)"
+          >
+            <div class="dash-gradient"
+              :class="{ energ: tabs.category === 'energizer' || tabs.category === 'boost', mine: tabs.category === 'miner', inv: tabs.category === 'investor' }">
+            </div>
+            <img class="dash-logo" src="@/assets/dash_icon.webp" alt="" />
+            <div class="dashboard-info">
+              <span class="dashboard-info-name">{{ t('general.top_nav.dashboard') }}</span>
+              <span class="dashboard-info-score">{{ getDashboardFrameInfo(tabs.category) }}</span>
+            </div>
+            <img v-if="tabs.category === 'miner'" class="open-dash" src="@/assets/dash_mine.png" alt="" />
+            <img v-else-if="tabs.category === 'investor'" class="open-dash" src="@/assets/dash_inv.png" alt="" />
+            <img v-else class="open-dash" src="@/assets/dash_energ.png" alt="" />
+          </div>
+        </div>
       </div>
       <div class="second-row-panel">
         <div class="energizer" :class="{ active: tabs.category === 'energizer' }" @click="showSection('energizer')">
@@ -520,13 +597,13 @@ onUnmounted(() => {
 .profile-fade-enter-active,
 .profile-fade-leave-active {
   transition: opacity 0.18s ease, transform 0.18s ease;
-  transform-origin: top right;
+  transform-origin: top left;
 }
 
 .profile-fade-enter-from,
 .profile-fade-leave-to {
   opacity: 0;
-  transform: translateY(-6px) scale(0.98);
+  transform: translateY(-6px) scale(0.95);
 }
 
 .game-container {
@@ -556,11 +633,11 @@ onUnmounted(() => {
   display: flex;
   justify-content: space-between;
   min-width: fit-content;
-  max-width: 150px;
+  max-width: 135px;
   align-items: center;
   background: #00000040;
   border-radius: 5rem;
-  gap: .25rem;
+  gap: .2rem;
   max-height: 40px;
   border: solid 1px #ffffff1A;
   overflow: hidden;
@@ -644,7 +721,7 @@ onUnmounted(() => {
   text-align: center;
   height: 40px;
   overflow: hidden;
-  padding: 0 0 0 1rem;
+  padding: 0 0 0 0.75rem;
   max-width: fit-content !important;
 
   &-info {
@@ -653,7 +730,7 @@ onUnmounted(() => {
     align-items: start;
     justify-content: center;
     height: 40px;
-    width: clamp(55px, 55%, 180px);
+    width: clamp(55px, 50%, 150px);
     text-align: left;
     color: #fff;
 
@@ -689,8 +766,8 @@ onUnmounted(() => {
   position: relative;
   display: flex;
   align-items: center;
-  justify-content: center;
-  min-width: 40px;
+  justify-content: flex-start;
+  min-width: 0;
 }
 
 .profile-btn {
@@ -698,18 +775,19 @@ onUnmounted(() => {
   align-items: center;
   justify-content: center;
   background-color: #0000004D;
-  border-radius: 100%;
-  border: solid 1px #ffffff1A;
+  border-radius: 50px;
+  border: solid 1px #ffffff40;
   font-family: 'Inter', sans-serif !important;
-  font-size: 16px;
+  font-size: 14px;
   font-weight: 600;
   color: #fff;
-  width: 40px;
   height: 40px;
-  min-width: 40px;
+  min-width: 0;
   cursor: pointer;
   transition: all 0.3s ease;
   backdrop-filter: blur(6px);
+  padding: 0 0.9rem 0 0.7rem;
+  gap: 0.45rem;
 }
 
 .profile-btn:active {
@@ -717,13 +795,15 @@ onUnmounted(() => {
 }
 
 .profile-btn:hover {
-  background-color: #00000066;
+  background-color: #00000070;
+  border-color: #31cfff80;
+  box-shadow: 0 0 14px rgba(49, 207, 255, 0.28);
 }
 
 .profile-btn.active {
   background-color: #00000080;
   border-color: #31cfff;
-  box-shadow: 0 0 16px rgba(49, 207, 255, 0.35);
+  box-shadow: 0 0 18px rgba(49, 207, 255, 0.4);
 }
 
 .profile-icon {
@@ -732,14 +812,27 @@ onUnmounted(() => {
   color: #fff;
 }
 
+.profile-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: #fff;
+  letter-spacing: 0.02em;
+  max-width: 96px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
 .profile-dropdown {
   position: absolute;
-  top: calc(100% + 10px);
-  right: 0;
+  top: calc(100% + 12px);
+  left: 0;
+  right: auto;
   display: flex;
   flex-direction: column;
   gap: 0.35rem;
   min-width: 200px;
+  max-width: min(280px, calc(100vw - 32px));
   padding: 0.75rem;
   background:
     linear-gradient(135deg, #141e36cc 0%, rgba(11, 21, 15, 0.85) 100%);
@@ -749,13 +842,14 @@ onUnmounted(() => {
   backdrop-filter: blur(16px);
   z-index: 25;
   overflow: visible;
+  transform: none;
 }
 
 .profile-dropdown::before {
   content: '';
   position: absolute;
-  top: -6px;
-  right: 14px;
+  top: -7px;
+  left: 14px;
   width: 12px;
   height: 12px;
   transform: rotate(45deg);
@@ -887,53 +981,52 @@ onUnmounted(() => {
   transform: translateY(0);
 }
 
-.logout-btn {
+.first-row-panel {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  gap: 0;
+  overflow: visible;
+  padding: 0;
+}
+
+.first-row-left {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex: 0 0 auto;
+}
+
+.first-row-middle {
   display: flex;
   align-items: center;
   justify-content: center;
-  background-color: #0000004D;
-  border-radius: 100%;
-  border: solid 1px #ffffff1A;
-  font-family: 'Inter', sans-serif !important;
-  font-size: 19px;
-  font-weight: 700;
-  color: #fff;
-  text-align: center;
-  line-height: 0;
-  width: 40px;
-  height: 40px;
-  min-width: 40px;
-  cursor: pointer;
-  transition: all 0.3s ease;
-
-  &:hover {
-    background-color: #00000080;
-    border-color: #ff4444;
-    transform: translateY(-1px);
-  }
-
-  &:active {
-    transform: translateY(0);
-  }
-
-  svg {
-    color: #fff;
-    transition: color 0.3s ease;
-  }
-
-  &:hover svg {
-    color: #ff4444;
-  }
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 360px;
+  padding: 0 1rem;
 }
 
-.first-row-panel {
+.first-row-right {
   display: flex;
-  width: 100%;
-  justify-content: space-between;
-  gap: 4px;
-  overflow: visible;
+  align-items: center;
+  gap: 0.75rem;
+  flex: 0 0 auto;
 }
 
+@media (max-width: 768px) {
+  .profile-label {
+    max-width: 80px;
+  }
+}
+
+@media (max-width: 640px) {
+  .first-row-panel {
+    grid-template-columns: 1fr auto 1fr;
+    gap: 0.75rem;
+  }
+}
 .second-row-panel {
   display: flex;
   width: 100%;
