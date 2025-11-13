@@ -1555,7 +1555,7 @@ onUnmounted(() => {
   height: 100vh;
   background-color: #00000070;
   backdrop-filter: blur(2px);
-  z-index: 50;
+  z-index: 240;
 }
 
 .slide-up-enter-active,
@@ -1571,7 +1571,7 @@ onUnmounted(() => {
 .asics-shop {
   position: absolute;
   bottom: -110px;
-  z-index: 100;
+  z-index: 250;
   width: 100%;
   height: 100%;
   display: flex;
