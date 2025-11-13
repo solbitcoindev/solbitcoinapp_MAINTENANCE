@@ -49,7 +49,69 @@ const unlockedWallet = computed(() => {
 })
 const openWalletSpeedUp = ref(false)
 const walletSpeedUpPrice = ref(0)
+const walletReconnectCountdown = ref('00:00:00')
+let walletCountdownInterval = null
 const premiumActive = computed(() => new Date(app.user?.premium_sub_expires) >= new Date())
+
+const clearWalletCountdown = () => {
+  if (walletCountdownInterval !== null) {
+    clearInterval(walletCountdownInterval)
+    walletCountdownInterval = null
+  }
+}
+
+const updateWalletCountdown = (targetISO) => {
+  if (!targetISO) {
+    walletReconnectCountdown.value = '00:00:00'
+    return false
+  }
+
+  const targetDate = new Date(targetISO)
+  if (Number.isNaN(targetDate.getTime())) {
+    walletReconnectCountdown.value = '00:00:00'
+    return false
+  }
+
+  const diffMs = targetDate.getTime() - Date.now()
+  if (diffMs <= 0) {
+    walletReconnectCountdown.value = '00:00:00'
+    return false
+  }
+
+  const totalSeconds = Math.floor(diffMs / 1000)
+  const hours = Math.floor(totalSeconds / 3600)
+  const minutes = Math.floor((totalSeconds % 3600) / 60)
+  const seconds = totalSeconds % 60
+
+  walletReconnectCountdown.value = `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`
+  return true
+}
+
+watch(
+  () => [unlockedWallet.value.bool, unlockedWallet.value.time],
+  ([isUnlocked, blockUntil]) => {
+    clearWalletCountdown()
+
+    if (isUnlocked) {
+      walletReconnectCountdown.value = '00:00:00'
+      return
+    }
+
+    if (typeof window === 'undefined') {
+      walletReconnectCountdown.value = '00:00:00'
+      return
+    }
+
+    if (updateWalletCountdown(blockUntil)) {
+      walletCountdownInterval = window.setInterval(() => {
+        if (!updateWalletCountdown(blockUntil)) {
+          clearWalletCountdown()
+        }
+      }, 1000)
+    }
+  },
+  { immediate: true },
+)
 
 const showTutorial = ref(false)
 const profileMenuOpen = ref(false)
@@ -531,6 +593,7 @@ onMounted(() => {
 
 onUnmounted(() => {
   cancelDropdownCleanup()
+  clearWalletCountdown()
   if (typeof document !== 'undefined') {
     document.removeEventListener('click', handleClickOutside)
   }
@@ -621,14 +684,14 @@ onUnmounted(() => {
           <div v-if="!unlockedWallet.bool" class="wallet-proc-btn" @click="openSpeedUpModal">
             <div class="wallet-proc-btn-info">
               <span class="label">{{ t('common.connect') }}</span>
-              <span class="time">{{ getTimeRemaining(unlockedWallet.time) }}</span>
+              <span class="time">{{ walletReconnectCountdown }}</span>
               <span class="price" v-if="walletSpeedUpPrice > 0">
                 {{ walletSpeedUpPrice.toFixed(2) }} <img src="@/assets/sBTC.webp" width="16px" height="16px" />
               </span>
             </div>
             <Rocket class="proc-icon" />
           </div>
-          <SolanaWalletButton v-else />
+          <SolanaWalletButton v-else @speedup="openSpeedUpModal" />
         </div>
         <div class="first-row-right">
           <!-- @click="tabs.setDashboard(true)" -->
