@@ -1559,11 +1559,11 @@ onUnmounted(() => {
 
 .asics-shop {
   position: absolute;
-  top: 180px;
+  top: 140px;
   bottom: 0;
   z-index: 145;
   width: 100%;
-  height: calc(100vh - 180px);
+  height: calc(100vh - 140px);
   display: flex;
   padding-bottom: 120px;
   flex-direction: column;
@@ -2099,10 +2099,11 @@ onUnmounted(() => {
 
 .equip-modal {
   position: absolute;
-  bottom: -110px;
-  z-index: 100;
+  top: 140px;
+  bottom: 0;
+  z-index: 145;
   width: 100%;
-  height: 100%;
+  height: calc(100vh - 140px);
   display: flex;
   padding-bottom: 120px;
   flex-direction: column;
