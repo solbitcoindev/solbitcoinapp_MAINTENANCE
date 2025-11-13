@@ -7,7 +7,10 @@ import Investor from './InvestorView.vue'
 import Miner from './MinerView.vue'
 const Boost = defineAsyncComponent(() => import('@/components/Boost.vue'))
 const Rocket = defineAsyncComponent(() => import('@/assets/rocket_launch.svg'))
-const ProfileIcon = defineAsyncComponent(() => import('@/assets/profile_default.svg'))
+const ProfileDefaultIcon = defineAsyncComponent(() => import('@/assets/profile_default.svg'))
+const ProfileEnergIcon = defineAsyncComponent(() => import('@/assets/profile_energ_logo.svg'))
+const ProfileMinerIcon = defineAsyncComponent(() => import('@/assets/profile_miner_logo.svg'))
+const ProfileInvestIcon = defineAsyncComponent(() => import('@/assets/profile_invest_logo.svg'))
 import Energizer from './EnergizerView.vue'
 // import { TonConnectButton } from '@townsquarelabs/ui-vue'
 // Telegram удалён
@@ -22,6 +25,10 @@ import { logout } from '@/services/auth'
 import { useRouter, useRoute } from 'vue-router'
 import { useTimeRemaining } from '@/composables/useTimeRemaining'
 import SpeedUpModal from '@/components/SpeedUpModal.vue'
+import dashLogo from '@/assets/dash_icon.webp'
+import dashTailEnerg from '@/assets/dash_energ.png'
+import dashTailMiner from '@/assets/dash_mine.png'
+import dashTailInvestor from '@/assets/dash_inv.png'
 
 // const tg = { setHeaderColor: () => {} }
 const { t, locale } = useI18n()
@@ -46,13 +53,28 @@ const profileMenuOpen = ref(false)
 const copiedUsername = ref(false)
 const profileMenuRef = ref(null)
 let copyTimeoutId = null
-const profileDropdownCleanup = () => {
-  if (!profileMenuRef.value) return
-  const dropdown = profileMenuRef.value.querySelector('.profile-dropdown')
-  if (dropdown) {
-    dropdown.style.transform = 'none'
-    dropdown.style.maxWidth = ''
+let dropdownCleanupTimeout = null
+
+const cancelDropdownCleanup = () => {
+  if (dropdownCleanupTimeout) {
+    clearTimeout(dropdownCleanupTimeout)
+    dropdownCleanupTimeout = null
   }
+}
+
+const profileDropdownCleanup = () => {
+  cancelDropdownCleanup()
+  dropdownCleanupTimeout = window.setTimeout(() => {
+    dropdownCleanupTimeout = null
+    if (!profileMenuRef.value) return
+    const dropdown = profileMenuRef.value.querySelector('.profile-dropdown')
+    if (dropdown) {
+      dropdown.style.removeProperty('--profile-dropdown-shift')
+      dropdown.style.removeProperty('left')
+      dropdown.style.removeProperty('right')
+      dropdown.style.removeProperty('max-width')
+    }
+  }, 240)
 }
 
 const supportLink = import.meta.env.VITE_SUPPORT_DISCORD_URL || 'https://discord.com/users/1437384251019624500'
@@ -92,6 +114,46 @@ const profileButtonLabel = computed(() => {
     return trimmed
   }
   return `${trimmed.slice(0, 5)}…`
+})
+
+const profileThemeClass = computed(() => {
+  switch (tabs.category) {
+    case 'miner':
+      return 'is-miner'
+    case 'investor':
+      return 'is-investor'
+    case 'boost':
+      return 'is-energizer'
+    default:
+      return 'is-energizer'
+  }
+})
+
+const profileIconComponent = computed(() => {
+  switch (tabs.category) {
+    case 'miner':
+      return ProfileMinerIcon
+    case 'investor':
+      return ProfileInvestIcon
+    case 'boost':
+    case 'energizer':
+      return ProfileEnergIcon
+    default:
+      return ProfileDefaultIcon
+  }
+})
+
+const walletConnected = computed(() => !!(app.solanaWallet?.isConnected && app.solanaWallet?.publicKey))
+
+const dashboardTailIcon = computed(() => {
+  switch (tabs.category) {
+    case 'miner':
+      return dashTailMiner
+    case 'investor':
+      return dashTailInvestor
+    default:
+      return dashTailEnerg
+  }
 })
 
 const openAsicShopFromQuery = () => {
@@ -148,6 +210,7 @@ const openDiscord = () => {
 }
 
 const toggleProfileMenu = () => {
+  cancelDropdownCleanup()
   profileMenuOpen.value = !profileMenuOpen.value
   if (profileMenuOpen.value) {
     nextTick(() => {
@@ -159,6 +222,9 @@ const toggleProfileMenu = () => {
 }
 
 const handleClickOutside = (event) => {
+  if (!profileMenuOpen.value) {
+    return
+  }
   if (!profileMenuRef.value) {
     return
   }
@@ -222,9 +288,19 @@ const adjustProfileDropdownPosition = () => {
   const viewportWidth = window.innerWidth || document.documentElement.clientWidth || 0
   const safeMargin = 12
 
+  if (!walletConnected.value) {
+    dropdown.style.left = '50%'
+    dropdown.style.right = 'auto'
+    dropdown.style.setProperty('--profile-dropdown-shift', 'translateX(-50%)')
+    const minWidth = 200
+    const centeredWidth = Math.max(minWidth, Math.min(280, viewportWidth - safeMargin * 2))
+    dropdown.style.maxWidth = `${centeredWidth}px`
+    return
+  }
+
   dropdown.style.left = '0px'
   dropdown.style.right = 'auto'
-  dropdown.style.transform = 'none'
+  dropdown.style.setProperty('--profile-dropdown-shift', 'translateX(0)')
 
   let maxWidth = Math.min(280, viewportWidth - safeMargin * 2)
   const buttonEl = menuEl.querySelector('.profile-btn')
@@ -249,7 +325,9 @@ const adjustProfileDropdownPosition = () => {
   }
 
   if (Math.abs(shift) > 0) {
-    dropdown.style.transform = `translateX(${shift}px)`
+    dropdown.style.setProperty('--profile-dropdown-shift', `translateX(${shift}px)`)
+  } else {
+    dropdown.style.setProperty('--profile-dropdown-shift', 'translateX(0)')
   }
 }
 
@@ -258,6 +336,19 @@ const handleWindowResize = () => {
     return
   }
   nextTick(() => adjustProfileDropdownPosition())
+}
+
+const handlePointerDownOutside = (event) => {
+  if (!profileMenuOpen.value) {
+    return
+  }
+  if (!profileMenuRef.value) {
+    return
+  }
+  if (!profileMenuRef.value.contains(event.target)) {
+    profileMenuOpen.value = false
+    profileDropdownCleanup()
+  }
 }
 
 const offTutorial = () => {
@@ -420,10 +511,12 @@ onMounted(() => {
 
   if (typeof window !== 'undefined') {
     window.addEventListener('resize', handleWindowResize)
+    window.addEventListener('pointerdown', handlePointerDownOutside, true)
   }
 })
 
 onUnmounted(() => {
+  cancelDropdownCleanup()
   if (typeof document !== 'undefined') {
     document.removeEventListener('click', handleClickOutside)
   }
@@ -435,6 +528,7 @@ onUnmounted(() => {
 
   if (typeof window !== 'undefined') {
     window.removeEventListener('resize', handleWindowResize)
+    window.removeEventListener('pointerdown', handlePointerDownOutside, true)
   }
 })
 </script>
@@ -445,15 +539,24 @@ onUnmounted(() => {
   <Dashboard v-if="tabs.openDashboard" :tab="tabs.category" @close="tabs.setDashboard(false)" />
   <div class="game-container">
     <div class="header">
-      <div class="first-row-panel">
+      <div :class="['first-row-panel', { 'wallet-disconnected': !walletConnected, 'wallet-connected': walletConnected }]">
         <div class="first-row-left">
           <div class="profile-menu" ref="profileMenuRef">
-            <button class="profile-btn" :class="{ active: profileMenuOpen }" type="button" @click.stop="toggleProfileMenu">
-              <ProfileIcon class="profile-icon" />
-              <span class="profile-label">{{ profileButtonLabel }}</span>
+            <button
+              class="profile-btn"
+              :class="[profileThemeClass, { active: profileMenuOpen, 'profile-btn--compact': !walletConnected }]"
+              type="button"
+              @click.stop="toggleProfileMenu"
+            >
+              <component :is="profileIconComponent" class="profile-icon" />
+              <span v-if="walletConnected" class="profile-label">{{ profileButtonLabel }}</span>
             </button>
             <Transition name="profile-fade">
-              <div v-if="profileMenuOpen" class="profile-dropdown" @click.stop>
+              <div
+                v-if="profileMenuOpen"
+                :class="['profile-dropdown', { 'profile-dropdown--centered': !walletConnected }]"
+                @click.stop
+              >
                 <button class="profile-dropdown-item profile-username" type="button" @click="copyUsername">
                   <div class="profile-username-content">
                     <span class="profile-username-label">Username</span>
@@ -522,14 +625,12 @@ onUnmounted(() => {
             <div class="dash-gradient"
               :class="{ energ: tabs.category === 'energizer' || tabs.category === 'boost', mine: tabs.category === 'miner', inv: tabs.category === 'investor' }">
             </div>
-            <img class="dash-logo" src="@/assets/dash_icon.webp" alt="" />
+            <img class="open-dash" :src="dashboardTailIcon" alt="" />
             <div class="dashboard-info">
               <span class="dashboard-info-name">{{ t('general.top_nav.dashboard') }}</span>
               <span class="dashboard-info-score">{{ getDashboardFrameInfo(tabs.category) }}</span>
             </div>
-            <img v-if="tabs.category === 'miner'" class="open-dash" src="@/assets/dash_mine.png" alt="" />
-            <img v-else-if="tabs.category === 'investor'" class="open-dash" src="@/assets/dash_inv.png" alt="" />
-            <img v-else class="open-dash" src="@/assets/dash_energ.png" alt="" />
+            <img class="dash-logo" :src="dashLogo" alt="" />
           </div>
         </div>
       </div>
@@ -594,16 +695,20 @@ onUnmounted(() => {
   transform: translateY(100vh);
 }
 
-.profile-fade-enter-active,
-.profile-fade-leave-active {
-  transition: opacity 0.18s ease, transform 0.18s ease;
-  transform-origin: top left;
+.profile-fade-enter-active {
+  transition: opacity 0.2s ease, transform 0.2s ease;
+  transform-origin: top center;
 }
 
 .profile-fade-enter-from,
 .profile-fade-leave-to {
   opacity: 0;
-  transform: translateY(-6px) scale(0.95);
+  transform: var(--profile-dropdown-shift) translateY(-6px) scale(0.95);
+}
+
+.profile-fade-leave-active {
+  transition: opacity 0.22s ease, transform 0.22s ease;
+  transform-origin: top center;
 }
 
 .game-container {
@@ -631,16 +736,18 @@ onUnmounted(() => {
 .dashboard {
   position: relative;
   display: flex;
-  justify-content: space-between;
+  justify-content: flex-start;
   min-width: fit-content;
   max-width: 135px;
   align-items: center;
+  padding: 0 0.05rem;
   background: #00000040;
   border-radius: 5rem;
-  gap: .2rem;
+  gap: .3rem;
   max-height: 40px;
   border: solid 1px #ffffff1A;
   overflow: hidden;
+  margin-left: 0.2rem;
 
   &.disabled {
     cursor: default;
@@ -676,6 +783,8 @@ onUnmounted(() => {
     padding: 0;
     gap: 0;
     z-index: 1;
+    transform: scaleX(-1);
+    margin-left: auto;
   }
 
   .dashboard-info {
@@ -683,9 +792,12 @@ onUnmounted(() => {
     display: flex;
     flex-direction: column;
     justify-content: center;
+    align-items: center;
     line-height: 95%;
     z-index: 1;
     text-wrap: nowrap;
+    flex: 0 1 auto;
+    text-align: center;
 
     &-name {
       font-weight: 600;
@@ -702,8 +814,13 @@ onUnmounted(() => {
   }
 
   .open-dash {
+    display: inline-block;
     width: 11px;
     height: 14px;
+    z-index: 1;
+    transform-origin: center;
+    margin-left: 0.5rem;
+    margin-right: 0.1rem;
   }
 }
 
@@ -776,7 +893,7 @@ onUnmounted(() => {
   justify-content: center;
   background-color: #0000004D;
   border-radius: 50px;
-  border: solid 1px #ffffff40;
+  border: solid 1px #ffffff30;
   font-family: 'Inter', sans-serif !important;
   font-size: 14px;
   font-weight: 600;
@@ -790,26 +907,83 @@ onUnmounted(() => {
   gap: 0.45rem;
 }
 
+.profile-btn.profile-btn--compact {
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border-radius: 50%;
+  gap: 0;
+  align-items: center;
+  justify-content: center;
+}
+
+.profile-btn.profile-btn--compact .profile-icon {
+  width: 24px;
+  height: 24px;
+}
+
 .profile-btn:active {
   transform: translateY(1px);
 }
 
 .profile-btn:hover {
   background-color: #00000070;
-  border-color: #31cfff80;
-  box-shadow: 0 0 14px rgba(49, 207, 255, 0.28);
 }
 
 .profile-btn.active {
   background-color: #00000080;
-  border-color: #31cfff;
-  box-shadow: 0 0 18px rgba(49, 207, 255, 0.4);
+}
+
+.profile-btn.is-energizer {
+  border-color: rgba(49, 207, 255, 0.45);
+  box-shadow: 0 0 0 rgba(49, 207, 255, 0);
+}
+
+.profile-btn.is-energizer:hover {
+  border-color: rgba(49, 207, 255, 0.7);
+  box-shadow: 0 0 14px rgba(49, 207, 255, 0.28);
+}
+
+.profile-btn.is-energizer.active {
+  border-color: rgba(49, 207, 255, 0.95);
+  box-shadow: 0 0 18px rgba(49, 207, 255, 0.45);
+}
+
+.profile-btn.is-miner {
+  border-color: rgba(49, 255, 128, 0.45);
+  box-shadow: 0 0 0 rgba(49, 255, 128, 0);
+}
+
+.profile-btn.is-miner:hover {
+  border-color: rgba(49, 255, 128, 0.7);
+  box-shadow: 0 0 14px rgba(49, 255, 128, 0.24);
+}
+
+.profile-btn.is-miner.active {
+  border-color: rgba(49, 255, 128, 0.95);
+  box-shadow: 0 0 18px rgba(49, 255, 128, 0.4);
+}
+
+.profile-btn.is-investor {
+  border-color: rgba(129, 67, 252, 0.45);
+  box-shadow: 0 0 0 rgba(129, 67, 252, 0);
+}
+
+.profile-btn.is-investor:hover {
+  border-color: rgba(129, 67, 252, 0.7);
+  box-shadow: 0 0 14px rgba(129, 67, 252, 0.28);
+}
+
+.profile-btn.is-investor.active {
+  border-color: rgba(129, 67, 252, 0.95);
+  box-shadow: 0 0 18px rgba(129, 67, 252, 0.45);
 }
 
 .profile-icon {
   width: 22px;
   height: 22px;
   color: #fff;
+  display: block;
 }
 
 .profile-label {
@@ -828,6 +1002,7 @@ onUnmounted(() => {
   top: calc(100% + 12px);
   left: 0;
   right: auto;
+  --profile-dropdown-shift: translateX(0);
   display: flex;
   flex-direction: column;
   gap: 0.35rem;
@@ -842,7 +1017,7 @@ onUnmounted(() => {
   backdrop-filter: blur(16px);
   z-index: 25;
   overflow: visible;
-  transform: none;
+  transform: var(--profile-dropdown-shift) translateY(0) scale(1);
 }
 
 .profile-dropdown::before {
@@ -858,6 +1033,17 @@ onUnmounted(() => {
   border-top: 1px solid rgba(255, 255, 255, 0.12);
   border-left: 1px solid rgba(255, 255, 255, 0.12);
   z-index: 0;
+}
+
+.profile-dropdown--centered {
+  left: 50%;
+  right: auto;
+  --profile-dropdown-shift: translateX(-50%);
+}
+
+.profile-dropdown--centered::before {
+  left: 50%;
+  transform: translateX(-50%) rotate(45deg);
 }
 
 .profile-dropdown-item {
@@ -1013,6 +1199,103 @@ onUnmounted(() => {
   align-items: center;
   gap: 0.75rem;
   flex: 0 0 auto;
+}
+
+.first-row-panel.wallet-disconnected {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  gap: clamp(0.5rem, 2vw, 1rem);
+  position: relative;
+  min-height: 40px;
+}
+
+.first-row-panel.wallet-disconnected .first-row-middle,
+.first-row-panel.wallet-disconnected .first-row-right,
+.first-row-panel.wallet-disconnected .first-row-left {
+  display: flex;
+  align-items: center;
+  height: 40px;
+}
+
+.first-row-panel.wallet-disconnected .first-row-middle {
+  order: 1;
+  flex: 1 1 clamp(220px, 34vw, 320px);
+  max-width: clamp(220px, 34vw, 320px);
+  justify-content: flex-start;
+  min-width: 0;
+  padding: 0;
+}
+
+.first-row-panel.wallet-disconnected .first-row-left {
+  order: 2;
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  justify-content: center;
+  z-index: 1;
+}
+
+.first-row-panel.wallet-disconnected .first-row-right {
+  order: 3;
+  flex: 1 1 auto;
+  justify-content: flex-end;
+}
+
+.first-row-panel.wallet-disconnected .profile-menu {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+}
+
+.first-row-panel.wallet-disconnected .profile-btn.profile-btn--compact {
+  align-self: center;
+}
+
+.first-row-panel.wallet-disconnected .first-row-middle .wallet-proc-btn,
+.first-row-panel.wallet-disconnected .first-row-right .dashboard {
+  width: clamp(220px, 34vw, 320px);
+  height: 40px;
+}
+
+.first-row-panel.wallet-disconnected .first-row-middle .wallet-proc-btn {
+  width: 100%;
+}
+
+.first-row-panel.wallet-connected {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  gap: clamp(0.5rem, 2vw, 1rem);
+}
+
+.first-row-panel.wallet-connected .first-row-left,
+.first-row-panel.wallet-connected .first-row-right {
+  flex: 1 1 0;
+  display: flex;
+  align-items: center;
+}
+
+.first-row-panel.wallet-connected .first-row-left {
+  justify-content: flex-start;
+}
+
+.first-row-panel.wallet-connected .first-row-right {
+  justify-content: flex-end;
+}
+
+.first-row-panel.wallet-connected .first-row-middle {
+  flex: 0 0 auto;
+  margin: 0 auto;
+  padding: 0;
+  max-width: none;
+}
+
+.first-row-panel.wallet-connected .first-row-middle .solana-wallet-btn {
+  margin: 0;
 }
 
 @media (max-width: 768px) {

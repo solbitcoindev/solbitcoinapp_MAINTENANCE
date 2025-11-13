@@ -34,35 +34,50 @@
     <!-- Wallet button -->
     <div
       class="solana-wallet-btn phantom-connect-btn"
-      :class="{ 'disconnected': !app.solanaWallet.isConnected && !isConnecting }"
+      :class="[
+        walletThemeClass,
+        walletConnected ? 'wallet-btn--compact' : 'wallet-btn--full',
+        {
+          disconnected: !walletConnected && !isConnecting,
+          'is-busy': isConnecting
+        }
+      ]"
       data-phantom-connect="true"
       @click="handleWalletConnect"
     >
-      <span class="wallet-label">
-        {{ app.solanaWallet.isConnected && app.solanaWallet.publicKey ? formatWalletAddress(app.solanaWallet.publicKey) : 'Connect wallet' }}
-      </span>
-      <div v-if="isConnecting" class="loading-spinner"></div>
-      <div v-if="app.solanaWallet.isConnected && !isConnecting" class="disconnect-icon" title="Click to disconnect">
-       <!-- <svg width="12" height="12" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-          <path d="M18 6L6 18M6 6L18 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
-        </svg>
-                Без картинки-->
+      <div v-if="!walletConnected" class="wallet-inner">
+        <span class="wallet-label">Connect wallet</span>
+        <div v-if="isConnecting" class="loading-spinner"></div>
+      </div>
+      <div v-else class="wallet-compact">
+        <component :is="walletIconComponent" class="wallet-icon wallet-icon--compact" />
+        <div v-if="isConnecting" class="loading-spinner"></div>
+        <div v-else class="disconnect-icon" title="Click to disconnect">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M18 6L6 18M6 6L18 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+          </svg>
+        </div>
       </div>
     </div>
   </div>
 </template>
 
 <script setup>
-import { ref, onMounted, onUnmounted, watch } from 'vue'
+import { computed, defineAsyncComponent, ref, onMounted, onUnmounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'
+import { useTabsStore } from '@/stores/tabs'
 import { usePhantomWallet } from '@/composables/usePhantomWallet'
 import ModalNew from '@/components/ModalNew.vue'
 import MobileWalletModal from '@/components/MobileWalletModal.vue'
 import WalletSelectionModal from '@/components/WalletSelectionModal.vue'
 import WalletDisconnectModal from '@/components/WalletDisconnectModal.vue'
+const WalletEnergIcon = defineAsyncComponent(() => import('@/assets/wallet_energ_logo.svg'))
+const WalletMinerIcon = defineAsyncComponent(() => import('@/assets/wallet_miner_logo.svg'))
+const WalletInvestIcon = defineAsyncComponent(() => import('@/assets/wallet_invest_logo.svg'))
 
 const app = useAppStore()
+const tabs = useTabsStore()
 const { t } = useI18n()
 const {
   connected,
@@ -76,6 +91,34 @@ const isConnecting = ref(false)
 const error = ref('')
 const isDisconnecting = ref(false) // Flag to prevent sync during disconnect
 const PHANTOM_STATUS_EVENT = 'phantom-connect-status'
+
+const walletConnected = computed(() => !!(app.solanaWallet?.isConnected && app.solanaWallet?.publicKey))
+
+const walletThemeClass = computed(() => {
+  switch (tabs.category) {
+    case 'miner':
+      return 'is-miner'
+    case 'investor':
+      return 'is-investor'
+    case 'boost':
+    case 'energizer':
+    default:
+      return 'is-energizer'
+  }
+})
+
+const walletIconComponent = computed(() => {
+  switch (tabs.category) {
+    case 'miner':
+      return WalletMinerIcon
+    case 'investor':
+      return WalletInvestIcon
+    case 'boost':
+    case 'energizer':
+    default:
+      return WalletEnergIcon
+  }
+})
 
 // Modal state
 const openModal = ref(false)
@@ -102,13 +145,6 @@ const showNotification = (status, title, body) => {
 
 // Function to handle connection errors - disabled, handled by new composable
 // const handleConnectionError = (error) => { ... }
-
-// Function to format wallet address (first 4 + last 4 characters)
-const formatWalletAddress = (address) => {
-  if (!address) return 'Connect wallet'
-  if (address.length <= 8) return address
-  return `${address.slice(0, 4)}...${address.slice(-4)}`
-}
 
 // Check wallet status from user profile
 const checkWalletStatusFromProfile = () => {
@@ -234,6 +270,7 @@ const connectPhantomWallet = async () => {
     )
   } finally {
     isConnecting.value = false
+    document.body.classList.remove('modal-open')
   }
 }
 
@@ -470,11 +507,11 @@ onUnmounted(() => {
 .phantom-connect-btn {
   position: relative;
   display: flex !important;
-  align-items: center !important;
-  justify-content: center !important;
+  align-items: center;
+  justify-content: center;
   background-color: #0000004D !important;
   border-radius: 50px;
-  border: solid 1px #14F195 !important;
+  border: solid 1px #f81042 !important;
   font-family: 'Inter', sans-serif !important;
   font-size: 12px;
   font-weight: 600;
@@ -482,114 +519,201 @@ onUnmounted(() => {
   text-align: center !important;
   height: 40px;
   padding: 0 !important;
-  min-width: 110px;
+  min-width: 135px;
   max-width: fit-content !important;
   cursor: pointer;
   transition: all 0.3s ease;
   margin: 0 !important;
   box-sizing: border-box !important;
+  gap: 0.55rem;
 
-  // Animation for disconnected state
   &.disconnected {
-    border-color: #FF3B59 !important;
+    border-color: #f81042 !important;
     animation: borderGlow 2s ease-in-out infinite alternate;
   }
 
   &:hover {
     background-color: #00000080 !important;
-    border-color: #14F195 !important;
+    border-color: #f81042 !important;
     transform: translateY(-1px);
   }
 
-  // Hover state for disconnected wallet
   &.disconnected:hover {
-    border-color: #FF6B8A !important;
+    border-color: #ff6b8a !important;
   }
 
   &:active {
     transform: translateY(0);
   }
 
-  .wallet-content {
-    position: relative;
-    width: 100%;
-    height: 100%;
-    padding: 0 1rem;
-  }
-
-  .wallet-label {
-    position: absolute;
-    left: 50%;
-    top: 50%;
-    transform: translate(-50%, -50%);
-    font-weight: 600 !important;
-    color: #fff !important;
-    font-size: 12px !important;
-    white-space: nowrap !important;
-    text-align: center !important;
-    margin: 0 !important;
-    padding: 0 !important;
-    line-height: 1 !important;
-    display: block !important;
-    z-index: 1;
-    max-width: 120px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .loading-spinner {
-    position: absolute;
-    right: 8px;
-    top: 50%;
-    transform: translateY(-50%);
-    width: 16px;
-    height: 16px;
-    border: 2px solid transparent;
-    border-top: 2px solid #14F195;
-    border-radius: 50%;
-    animation: spin 1s linear infinite;
-    z-index: 2;
-  }
-
-  .disconnect-icon {
-    position: absolute;
-    right: 8px;
-    top: 50%;
-    transform: translateY(-50%);
-    width: 16px;
-    height: 16px;
-    display: flex;
-    align-items: center;
+  &.wallet-btn--full {
+    padding: 0 1rem !important;
+    min-width: 135px;
+    max-width: fit-content !important;
     justify-content: center;
-    z-index: 2;
-    cursor: pointer;
-    opacity: 0.7;
-    transition: opacity 0.3s ease;
-    color: #14F195;
-
-    &:hover {
-      opacity: 1;
-    }
-
-    svg {
-      width: 12px;
-      height: 12px;
-    }
+    gap: 0.55rem;
   }
+
+  &.wallet-btn--compact {
+    width: 40px;
+    min-width: 40px;
+    height: 40px;
+    padding: 0 !important;
+    justify-content: center;
+    gap: 0;
+    border-radius: 50%;
+  }
+}
+
+.solana-wallet-btn .wallet-inner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  gap: 0;
+}
+
+.solana-wallet-btn .wallet-label {
+  position: relative;
+  font-weight: 600 !important;
+  color: #fff !important;
+  font-size: 12px !important;
+  white-space: nowrap !important;
+  text-align: center !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  line-height: 1 !important;
+  display: block !important;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.wallet-icon-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.35);
+  flex: 0 0 auto;
+}
+
+.wallet-icon {
+  width: 22px;
+  height: 22px;
+  display: block;
+  object-fit: contain;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.wallet-icon--hidden {
+  opacity: 0.25;
+  transform: scale(0.9);
+}
+
+.wallet-compact {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+}
+
+.wallet-icon--compact {
+  width: 24px;
+  height: 24px;
+}
+
+.solana-wallet-btn .loading-spinner {
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  border: 2px solid transparent;
+  border-top: 2px solid #14f195;
+  border-radius: 50%;
+  animation: spin 1s linear infinite;
+  z-index: 2;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+}
+
+.solana-wallet-btn .wallet-icon-wrap .loading-spinner {
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+}
+
+.solana-wallet-btn .disconnect-icon {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 2;
+  opacity: 0;
+  transition: opacity 0.25s ease;
+  color: #14f195;
+  pointer-events: none;
+}
+
+.solana-wallet-btn:hover .disconnect-icon {
+  opacity: 0.85;
+}
+
+.solana-wallet-btn .disconnect-icon svg {
+  width: 12px;
+  height: 12px;
+}
+
+.solana-wallet-btn.is-busy {
+  pointer-events: none;
+}
+
+.solana-wallet-btn.is-energizer.wallet-btn--compact {
+  border-color: rgba(49, 207, 255, 0.5) !important;
+}
+
+.solana-wallet-btn.is-energizer.wallet-btn--compact:hover {
+  border-color: rgba(49, 207, 255, 0.8) !important;
+  box-shadow: 0 0 14px rgba(49, 207, 255, 0.28);
+}
+
+.solana-wallet-btn.is-miner.wallet-btn--compact {
+  border-color: rgba(49, 255, 128, 0.5) !important;
+}
+
+.solana-wallet-btn.is-miner.wallet-btn--compact:hover {
+  border-color: rgba(49, 255, 128, 0.8) !important;
+  box-shadow: 0 0 14px rgba(49, 255, 128, 0.24);
+}
+
+.solana-wallet-btn.is-investor.wallet-btn--compact {
+  border-color: rgba(129, 67, 252, 0.5) !important;
+}
+
+.solana-wallet-btn.is-investor.wallet-btn--compact:hover {
+  border-color: rgba(129, 67, 252, 0.8) !important;
+  box-shadow: 0 0 14px rgba(129, 67, 252, 0.28);
 }
 
 @keyframes spin {
-  0% { transform: translateY(-50%) rotate(0deg); }
-  100% { transform: translateY(-50%) rotate(360deg); }
+  0% {
+    transform: translate(-50%, -50%) rotate(0deg);
+  }
+  100% {
+    transform: translate(-50%, -50%) rotate(360deg);
+  }
 }
 
-// Responsive adjustments
 @media (max-width: 768px) {
   .solana-wallet-btn,
   .phantom-connect-btn {
-    .wallet-content {
-      padding: 0 0.75rem;
-    }
+    padding: 0 0.75rem 0 0.6rem !important;
 
     .wallet-label {
       font-size: 11px !important;
@@ -597,7 +721,6 @@ onUnmounted(() => {
   }
 }
 
-// Keyframes for border glow animation
 @keyframes borderGlow {
   0% {
     border-color: #f81042;
