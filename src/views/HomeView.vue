@@ -914,12 +914,14 @@ onUnmounted(() => {
   background-color: #0000004D;
   border-radius: 50%;
   border: solid 1px #D29E09;
-  width: 48px;
-  height: 48px;
+  width: 40px;
+  height: 40px;
   padding: 0;
   color: #fff;
   cursor: pointer;
   transition: background-color 0.2s ease, transform 0.2s ease;
+  position: relative;
+  overflow: visible;
 }
 
 .wallet-proc-btn:hover {
@@ -930,11 +932,38 @@ onUnmounted(() => {
   transform: translateY(1px);
 }
 
+.wallet-proc-btn::after {
+  content: '';
+  position: absolute;
+  inset: -8px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 196, 54, 0.75);
+  box-shadow: 0 0 12px rgba(255, 196, 54, 0.45);
+  opacity: 0.55;
+  animation: walletPulse 2.4s ease-out infinite;
+  pointer-events: none;
+}
+
 .wallet-proc-btn .proc-icon {
-  width: 22px;
-  height: 22px;
-  min-width: 22px;
-  min-height: 22px;
+  width: 26px;
+  height: 26px;
+  min-width: 26px;
+  min-height: 26px;
+}
+
+@keyframes walletPulse {
+  0% {
+    transform: scale(0.7);
+    opacity: 0.75;
+  }
+  70% {
+    transform: scale(1.25);
+    opacity: 0.12;
+  }
+  100% {
+    transform: scale(1.35);
+    opacity: 0;
+  }
 }
 
 .profile-menu {
