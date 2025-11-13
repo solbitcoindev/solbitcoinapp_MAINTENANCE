@@ -1547,17 +1547,6 @@ onUnmounted(() => {
   opacity: 0;
 }
 
-.overlay {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100vw;
-  height: 100vh;
-  background-color: #00000070;
-  backdrop-filter: blur(2px);
-  z-index: 240;
-}
-
 .slide-up-enter-active,
 .slide-up-leave-active {
   transition: all 0.5s ease-in-out;
@@ -1570,10 +1559,11 @@ onUnmounted(() => {
 
 .asics-shop {
   position: absolute;
-  bottom: -110px;
-  z-index: 250;
+  top: 180px;
+  bottom: 0;
+  z-index: 145;
   width: 100%;
-  height: 100%;
+  height: calc(100vh - 180px);
   display: flex;
   padding-bottom: 120px;
   flex-direction: column;
