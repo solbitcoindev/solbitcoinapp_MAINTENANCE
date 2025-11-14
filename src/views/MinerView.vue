@@ -853,7 +853,7 @@ const copyInvite = async () => {
 
   const referralLink = `${getReferralBaseUrl()}/register?ref=${referralCode.value}`
   const text = t('friends.share_message', {
-    site: referralLink,
+    link: referralLink,
     code: referralCode.value
   })
 

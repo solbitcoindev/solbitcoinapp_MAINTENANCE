@@ -108,7 +108,7 @@ const shareInvite = async () => {
   if (referralCode.value) {
     const referralLink = `${getReferralBaseUrl()}/register?ref=${referralCode.value}`
     const text = t('friends.share_message', {
-      site: referralLink,
+      link: referralLink,
       code: referralCode.value
     })
     if (navigator.share) {
@@ -155,7 +155,7 @@ const copyInvite = async () => {
   if (referralCode.value) {
     const referralLink = `${getReferralBaseUrl()}/register?ref=${referralCode.value}`
     const text = t('friends.share_message', {
-      site: referralLink,
+      link: referralLink,
       code: referralCode.value
     })
     await navigator.clipboard.writeText(text)

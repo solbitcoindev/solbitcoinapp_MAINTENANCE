@@ -732,7 +732,7 @@
     "bonus_desc_2": "for their friends",
     "friends_list_title": "Friends List",
     "ref": "0 pers. | {n} pers. | {n} pers. | {n} pers.",
-    "share_message": "Join SolBitcoin Mine ({site})! Use my referral code: {code}"
+    "share_message": "Join SolBitcoin Mine, a next-generation Web3 mining platform built on Solana!\n\nUse my referral link: {link}\n\nMy referral code ({code}) will be automatically applied during registration."
   },
   "tasks": {
     "title": "Complete Tasks - Get Bonuses",
