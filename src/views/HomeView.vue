@@ -629,6 +629,11 @@ onUnmounted(() => {
               type="button"
               @click.stop="toggleProfileMenu"
             >
+              <div
+                v-if="walletConnectedVisual"
+                class="profile-gradient"
+                :class="{ energ: tabs.category === 'energizer' || tabs.category === 'boost', mine: tabs.category === 'miner', inv: tabs.category === 'investor' }"
+              ></div>
               <component :is="profileIconComponent" class="profile-icon" />
               <span v-if="walletConnectedVisual" class="profile-label">{{ profileButtonLabel }}</span>
               <component v-if="walletConnectedVisual" :is="profileActionIconComponent" class="profile-action-icon" />
@@ -976,6 +981,7 @@ onUnmounted(() => {
 }
 
 .profile-btn {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -993,6 +999,29 @@ onUnmounted(() => {
   backdrop-filter: blur(6px);
   padding: 0 0.9rem 0 0.7rem;
   gap: 0.45rem;
+  overflow: hidden;
+}
+
+.profile-gradient {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+  transition: all 0.4s ease-in-out;
+
+  &.energ {
+    background: linear-gradient(to left, #31cfff50, #31cfff25, transparent);
+  }
+
+  &.mine {
+    background: linear-gradient(to left, #31FF8050, #31FF8025, transparent);
+  }
+
+  &.inv {
+    background: linear-gradient(to left, #8143FC50, #8143FC25, transparent);
+  }
 }
 
 .profile-btn.profile-btn--compact {
@@ -1072,6 +1101,8 @@ onUnmounted(() => {
   height: 22px;
   color: #fff;
   display: block;
+  position: relative;
+  z-index: 1;
 }
 
 .profile-action-icon {
@@ -1079,6 +1110,8 @@ onUnmounted(() => {
   height: 14px;
   margin-left: auto;
   display: block;
+  position: relative;
+  z-index: 1;
 }
 
 .profile-label {
@@ -1090,6 +1123,8 @@ onUnmounted(() => {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+  position: relative;
+  z-index: 1;
 }
 
 .profile-dropdown {
