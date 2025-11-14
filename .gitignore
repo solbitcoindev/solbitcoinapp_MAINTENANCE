@@ -28,3 +28,7 @@ coverage
 *.sw?
 
 *.tsbuildinfo
+
+# Backend Django project (not part of frontend repo)
+edit/sbtc
+edit/sbtc_old
