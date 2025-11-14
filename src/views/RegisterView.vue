@@ -164,7 +164,6 @@ const processReferralCode = () => {
       referralCode.value = code
       // Сохраняем в sessionStorage для сохранения между шагами
       sessionStorage.setItem(REFERRAL_CODE_STORAGE_KEY, code)
-      console.log('📎 Referral code from URL:', code)
       return
     }
   }
@@ -173,7 +172,6 @@ const processReferralCode = () => {
   const savedCode = sessionStorage.getItem(REFERRAL_CODE_STORAGE_KEY)
   if (savedCode) {
     referralCode.value = savedCode
-    console.log('📎 Referral code from sessionStorage:', savedCode)
   }
 }
 
@@ -186,10 +184,6 @@ const saveReferralCodeToStorage = () => {
 
 // Инициализация при монтировании компонента
 onMounted(() => {
-  console.log('🔍 RegisterView mounted, checking referral code...')
-  console.log('🔍 Current route.query.ref:', route.query.ref)
-  console.log('🔍 Current sessionStorage:', sessionStorage.getItem(REFERRAL_CODE_STORAGE_KEY))
-  
   processReferralCode()
   
   // Дополнительная проверка после монтирования
@@ -199,7 +193,6 @@ onMounted(() => {
     if (code) {
       referralCode.value = code
       sessionStorage.setItem(REFERRAL_CODE_STORAGE_KEY, code)
-      console.log('📎 Final referral code check on mount:', code)
     }
   }
 })
@@ -211,7 +204,6 @@ watch(() => route.query.ref, (newRef) => {
     if (code) {
       referralCode.value = code
       sessionStorage.setItem(REFERRAL_CODE_STORAGE_KEY, code)
-      console.log('📎 Referral code updated from URL (watch):', code)
     }
   }
 }, { immediate: true })
@@ -289,39 +281,19 @@ const checkPasswordValidation = () => {
 }
 
 const onSubmit = async () => {
-  console.log('🚀 onSubmit called - isLogin:', isLogin.value, 'accountCreated:', accountCreated.value)
-  console.log('🚀 accountCreated type:', typeof accountCreated.value)
-  console.log('🚀 accountCreated === "confirmed":', accountCreated.value === 'confirmed')
-  console.log('🚀 Current form state:', {
-    username: username.value,
-    email: email.value,
-    emailCode: emailCode.value,
-    password: password.value ? '***' : 'empty',
-    password2: password2.value ? '***' : 'empty'
-  })
   errors.value = []
   successMessage.value = ''
   loading.value = true
   try {
     if (!isLogin.value) {
-      console.log('🔍 Entering registration flow')
       if (!accountCreated.value) {
         // Первый шаг: отправляем код подтверждения
-        console.log('📧 Step 1: Sending email code for:', email.value)
-        
         // Убеждаемся, что реферальный код сохранен в sessionStorage перед переходом к следующему шагу
         if (route.query.ref && typeof route.query.ref === 'string') {
           const code = route.query.ref.trim()
           if (code) {
             sessionStorage.setItem(REFERRAL_CODE_STORAGE_KEY, code)
             referralCode.value = code
-            console.log('📎 Step 1: Saved referral code to storage:', code)
-          }
-        } else {
-          // Проверяем, есть ли уже сохраненный код
-          const savedCode = sessionStorage.getItem(REFERRAL_CODE_STORAGE_KEY)
-          if (savedCode) {
-            console.log('📎 Step 1: Found saved referral code:', savedCode)
           }
         }
         
@@ -333,15 +305,11 @@ const onSubmit = async () => {
         accountCreated.value = true
         successMessage.value = 'Confirmation code sent! Please check your email and enter the code.'
         errors.value = []
-        console.log('✅ Step 1 completed: Code sent, accountCreated set to true')
         return
       } else if (accountCreated.value === true) {
         // Второй шаг: подтверждаем код
-        console.log('🔐 Step 2: Confirming email code:', emailCode.value)
-        
         // Проверяем, что реферальный код все еще в sessionStorage
         const savedCode = sessionStorage.getItem(REFERRAL_CODE_STORAGE_KEY)
-        console.log('📎 Step 2: Referral code in storage:', savedCode || 'none')
         
         if (!emailCode.value) {
           errors.value = ['Please enter the confirmation code']
@@ -350,15 +318,12 @@ const onSubmit = async () => {
 
         // Подтверждаем email
         if (isConfirmingEmail.value) {
-          console.log('⚠️ Already confirming email, ignoring duplicate request')
           return // Защита от повторных нажатий
         }
         isConfirmingEmail.value = true
 
-        console.log('🔄 Calling confirmEmail with code:', emailCode.value)
         try {
-          const result = await confirmEmail({ code: emailCode.value })
-          console.log('✅ confirmEmail result:', result)
+          await confirmEmail({ code: emailCode.value })
 
           // Переходим к третьему шагу - вводу пароля
           // Восстанавливаем реферальный код в поле из всех возможных источников
@@ -366,19 +331,13 @@ const onSubmit = async () => {
           if (codeToRestore) {
             referralCode.value = codeToRestore
             sessionStorage.setItem(REFERRAL_CODE_STORAGE_KEY, codeToRestore)
-            console.log('📎 Step 2: Restored referral code to field:', codeToRestore)
-          } else {
-            console.warn('⚠️ Step 2: No referral code found to restore')
           }
           
           accountCreated.value = 'confirmed'
           successMessage.value = 'Please enter your password to complete registration.'
           errors.value = []
-          console.log('✅ Step 2 completed: Email confirmed, accountCreated set to confirmed')
           return
         } catch (error) {
-          console.error('❌ Step 2 failed: Email confirmation error:', error)
-          console.error('❌ Error details:', error?.response?.data)
           if (error?.response?.data?.error === 'Invalid confirmation code') {
             errors.value = ['This confirmation code has already been used or has expired. Please request a new code.']
           } else {
@@ -389,12 +348,10 @@ const onSubmit = async () => {
           // Задержка перед сбросом флага, чтобы предотвратить повторные вызовы
           setTimeout(() => {
             isConfirmingEmail.value = false
-            console.log('🔄 isConfirmingEmail reset to false')
           }, 1000)
         }
       } else if (accountCreated.value === 'confirmed') {
         // Третий шаг: создаем пользователя с паролем
-        console.log('👤 Step 3: Creating account with password:', username.value, email.value)
         if (!password.value || !password2.value) {
           errors.value = ['Please enter password and confirm it']
           return
@@ -412,9 +369,6 @@ const onSubmit = async () => {
           errors.value = ['Please fix password requirements above']
           return
         }
-
-        console.log('🔄 Creating user with password:', { username: username.value, email: email.value })
-        console.log('🔄 About to call register function...')
         
         // Используем код из поля или из sessionStorage или из URL
         // Важно: проверяем все возможные источники
@@ -428,41 +382,18 @@ const onSubmit = async () => {
         // Если нашли код, убеждаемся что он сохранен
         if (codeToUse && !savedCode) {
           sessionStorage.setItem(REFERRAL_CODE_STORAGE_KEY, codeToUse)
-          console.log('📎 Step 3: Saved referral code to storage:', codeToUse)
         }
         
-        console.log('🔄 Step 3: Referral code check before registration:', {
-          fromField: codeFromField || 'empty',
-          fromStorage: savedCode || 'empty',
-          fromUrl: codeFromUrl || 'empty',
-          finalCode: codeToUse || 'none',
-          willBeSent: !!codeToUse,
-          routeQuery: route.query
-        })
-        
-        if (!codeToUse) {
-          console.warn('⚠️ Step 3: No referral code found! Check URL parameter and sessionStorage')
-          console.warn('⚠️ Full route object:', route)
-          console.warn('⚠️ Full query:', route.query)
-        } else {
-          console.log('✅ Step 3: Referral code will be sent:', codeToUse)
-        }
-        
-        const registerResult = await register({ 
+        await register({ 
           username: username.value, 
           email: email.value.toLowerCase(), 
           password: password.value, 
           password2: password2.value,
           referral_code: codeToUse
         })
-        console.log('✅ Register function completed:', registerResult)
 
         // Очищаем sessionStorage после успешной регистрации
         sessionStorage.removeItem(REFERRAL_CODE_STORAGE_KEY)
-        console.log('🧹 Cleared referral code from sessionStorage')
-
-        // Переключаемся на экран логина
-        console.log('✅ Step 3 completed: Account created successfully')
         isLogin.value = true
         successMessage.value = 'Account created successfully! Please sign in with your email and password.'
 
@@ -476,8 +407,6 @@ const onSubmit = async () => {
         referralCode.value = ''
         referralCodeError.value = ''
         accountCreated.value = false
-      } else {
-        console.log('❌ Unexpected accountCreated value:', accountCreated.value)
       }
     } else {
       await loginWithIdentifierPassword(identifier.value.toLowerCase(), password.value)

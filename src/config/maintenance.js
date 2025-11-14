@@ -5,7 +5,7 @@ export const PHANTOM_VERIFICATION_NOTICE = true
 // Настройка домена для реферальных ссылок
 // false - использовать тестовый домен https://testapp-gray-beta.vercel.app/
 // true - использовать продакшн домен https://www.app.sbtc.mn/
-export const USE_PRODUCTION_REFERRAL_DOMAIN = false
+export const USE_PRODUCTION_REFERRAL_DOMAIN = true
 
 // Базовые URL для реферальных ссылок
 export const REFERRAL_DOMAIN_TEST = 'https://testapp-gray-beta.vercel.app'
