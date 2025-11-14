@@ -532,6 +532,7 @@ onUnmounted(() => {
 
   &.disconnected {
     border-color: #f81042 !important;
+    animation: borderGlow 2s ease-in-out infinite alternate;
   }
 
   &:hover {

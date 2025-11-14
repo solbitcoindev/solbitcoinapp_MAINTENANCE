@@ -950,10 +950,10 @@ onUnmounted(() => {
 }
 
 .wallet-proc-btn .proc-icon {
-  width: 26px;
-  height: 26px;
-  min-width: 26px;
-  min-height: 26px;
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  min-height: 36px;
 }
 
 @keyframes walletPulse {
