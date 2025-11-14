@@ -1,13 +1,15 @@
 <template>
   <div>
     <!-- Modal for notifications -->
-    <ModalNew
-      v-if="openModal"
-      :status="modalStatus"
-      :title="modalTitle"
-      :body="modalBody"
-      @close="openModal = false"
-    />
+    <Teleport to="body">
+      <ModalNew
+        v-if="openModal"
+        :status="modalStatus"
+        :title="modalTitle"
+        :body="modalBody"
+        @close="openModal = false"
+      />
+    </Teleport>
 
     <!-- Mobile wallet selection modal -->
     <MobileWalletModal

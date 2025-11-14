@@ -76,7 +76,7 @@ $bar-height: 8px;
 
 .modal-mask {
   position: fixed;
-  z-index: 9998;
+  z-index: 99999;
   top: 0;
   left: 0;
   width: 100%;
@@ -84,6 +84,7 @@ $bar-height: 8px;
   display: table;
   background-color: #00000050;
   transition: opacity 0.3s ease;
+  isolation: isolate;
 }
 
 .modal-wrapper {
