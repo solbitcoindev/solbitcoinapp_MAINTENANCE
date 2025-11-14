@@ -1121,29 +1121,78 @@ export function usePhantomWallet() {
   }
 
   // Check if wallet is already connected on mount
+  // ВАЖНО: Не восстанавливаем из localStorage, если user profile уже загружен и содержит другой кошелек
+  // localStorage используется только как кеш, источник истины - бекенд (user profile)
   async function checkExistingConnection() {
     try {
       const isConnected = localStorage.getItem('solana_wallet_connected') === 'true';
       const storedPublicKey = localStorage.getItem('solana_wallet_public_key');
 
       if (isConnected && storedPublicKey) {
-        connected.value = true;
-        publicKey.value = storedPublicKey;
-        
-        // Синхронизируем состояние с app store для консистентности между устройствами
-        // Это важно для случаев, когда кошелек подключен на мобильном, но пользователь открывает ПК
-        // Используем динамический импорт, чтобы избежать циклических зависимостей
+        // Проверяем, не конфликтует ли кошелек в localStorage с кошельком на бекенде
         try {
           const { useAppStore } = await import('@/stores/app');
           const appStore = useAppStore();
-          // Обновляем только если текущее состояние отличается - это предотвращает конфликты
+          const backendWallet = appStore.user?.ton_wallet;
+
+          // Если user profile уже загружен (проверяем наличие хотя бы одного поля), проверяем соответствие
+          // Проверяем наличие user profile более надежным способом
+          const hasUserProfile = appStore.user && 
+                                Object.keys(appStore.user).length > 0 &&
+                                (appStore.user.hasOwnProperty('register_date') || appStore.user.hasOwnProperty('energy'))
+          
+          if (hasUserProfile) {
+            // Если кошелек в localStorage отличается от кошелька на бекенде - используем бекенд
+            if (backendWallet !== storedPublicKey) {
+              console.log('⚠️ Wallet mismatch detected:', {
+                localStorage: storedPublicKey,
+                backend: backendWallet
+              });
+              console.log('🔄 Using backend wallet as source of truth, clearing localStorage mismatch');
+              
+              // Очищаем несоответствие в localStorage
+              if (backendWallet) {
+                // Бекенд имеет кошелек - обновляем localStorage
+                localStorage.setItem('solana_wallet_connected', 'true');
+                localStorage.setItem('solana_wallet_public_key', backendWallet);
+                connected.value = true;
+                publicKey.value = backendWallet;
+                appStore.setSolanaWallet({ publicKey: backendWallet, isConnected: true });
+                console.log('✅ Wallet state synced from backend to localStorage:', backendWallet);
+              } else {
+                // Бекенд не имеет кошелька - очищаем localStorage
+                localStorage.removeItem('solana_wallet_connected');
+                localStorage.removeItem('solana_wallet_public_key');
+                connected.value = false;
+                publicKey.value = null;
+                appStore.setSolanaWallet({ publicKey: null, isConnected: false });
+                console.log('✅ Wallet cleared - backend has no wallet');
+              }
+              return; // Не восстанавливаем из localStorage, используем бекенд
+            } else {
+              // Кошельки совпадают - можно восстановить из localStorage
+              console.log('✅ Wallet in localStorage matches backend:', storedPublicKey);
+            }
+          }
+          // Если user profile еще не загружен, временно восстанавливаем из localStorage
+          // Но это состояние будет перезаписано после загрузки user profile через checkWalletStatusFromProfile
+          if (!hasUserProfile) {
+            console.log('ℹ️ User profile not loaded yet, temporarily restoring from localStorage (will sync with backend later):', storedPublicKey);
+          }
+
+          connected.value = true;
+          publicKey.value = storedPublicKey;
+          
+          // Обновляем только если текущее состояние отличается
           if (!appStore.solanaWallet?.publicKey || appStore.solanaWallet.publicKey !== storedPublicKey) {
             appStore.setSolanaWallet({ publicKey: storedPublicKey, isConnected: true });
-            console.log('✅ Wallet state synced to app store from localStorage:', storedPublicKey);
+            console.log('✅ Wallet state restored from localStorage:', storedPublicKey);
           }
         } catch (syncError) {
-          // Не критично, если синхронизация не удалась - основное состояние уже восстановлено
-          console.warn('⚠️ Could not sync wallet state to app store:', syncError);
+          // Если не удалось проверить бекенд, временно восстанавливаем из localStorage
+          console.warn('⚠️ Could not check backend wallet, temporarily using localStorage:', syncError);
+          connected.value = true;
+          publicKey.value = storedPublicKey;
         }
       }
     } catch (error) {

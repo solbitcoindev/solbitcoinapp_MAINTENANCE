@@ -149,6 +149,8 @@ const showNotification = (status, title, body) => {
 // const handleConnectionError = (error) => { ... }
 
 // Check wallet status from user profile
+// ВАЖНО: Бекенд (user profile) является источником истины
+// localStorage используется только для кеширования, но не как источник истины
 const checkWalletStatusFromProfile = () => {
   try {
     // Skip sync if we're currently disconnecting or connecting
@@ -158,61 +160,64 @@ const checkWalletStatusFromProfile = () => {
     }
 
     console.log('🔍 Checking wallet status from user profile...')
+    
+    // Если user profile еще не загружен, откладываем синхронизацию
+    if (!app.user || Object.keys(app.user).length === 0) {
+      console.log('⏸️ User profile not loaded yet, skipping wallet sync (will retry after profile loads)')
+      return
+    }
+
     const tonWallet = app.user?.ton_wallet
+    const currentWallet = app.solanaWallet?.publicKey
+    const localStoragePublicKey = localStorage.getItem('solana_wallet_public_key')
 
-    // ДОПОЛНИТЕЛЬНАЯ ПРОВЕРКА: Если user profile еще не загружен, проверяем состояние из usePhantomWallet
-    // Это важно для случаев, когда пользователь подключил кошелек на мобильном, а на ПК открывает приложение
-    // localStorage уже содержит данные, но user profile может быть еще не загружен
-    if (!tonWallet && !app.user) {
-      // Проверяем состояние из localStorage напрямую (которое синхронизируется через usePhantomWallet)
-      const localStorageConnected = localStorage.getItem('solana_wallet_connected') === 'true'
-      const localStoragePublicKey = localStorage.getItem('solana_wallet_public_key')
-      
-      // Также проверяем состояние из usePhantomWallet composable
-      const phantomWalletConnected = connected.value && publicKey.value
-      
-      // Если есть состояние в localStorage или usePhantomWallet, но не в app.solanaWallet, синхронизируем
-      if ((localStorageConnected && localStoragePublicKey) || phantomWalletConnected) {
-        const walletToSync = phantomWalletConnected ? publicKey.value : localStoragePublicKey
-        if (walletToSync && (!app.solanaWallet?.publicKey || app.solanaWallet.publicKey !== walletToSync)) {
-          console.log('🔄 Syncing wallet state from localStorage/usePhantomWallet to app store:', walletToSync)
-          updateWalletState(walletToSync, true)
-          return // Синхронизировали из localStorage, дальше не проверяем user profile
-        }
-      }
-    }
-
-    // Only update if there's a change
-    const currentWallet = app.solanaWallet.publicKey
-    if (tonWallet === currentWallet && app.solanaWallet.isConnected === !!tonWallet) {
-      return // No change needed
-    }
-
+    // БЕКЕНД ЯВЛЯЕТСЯ ИСТОЧНИКОМ ИСТИНЫ - всегда используем его, если он загружен
     if (tonWallet) {
-      console.log('✅ Wallet found in user profile:', tonWallet)
-      updateWalletState(tonWallet, true)
-    } else {
-      // Если в user profile нет кошелька, но он есть в localStorage, не отключаем его
-      // Возможно, user profile еще не обновился после подключения на другом устройстве
-      const localStorageConnected = localStorage.getItem('solana_wallet_connected') === 'true'
-      const localStoragePublicKey = localStorage.getItem('solana_wallet_public_key')
-      
-      if (localStorageConnected && localStoragePublicKey && app.solanaWallet?.publicKey === localStoragePublicKey) {
-        console.log('ℹ️ No wallet in user profile, but wallet exists in localStorage - keeping current state')
-        return // Сохраняем текущее состояние из localStorage
+      // Если кошелек на бекенде отличается от текущего состояния - синхронизируем с бекендом
+      if (currentWallet !== tonWallet || !app.solanaWallet.isConnected) {
+        console.log('🔄 Wallet mismatch detected, syncing with backend:', {
+          current: currentWallet,
+          backend: tonWallet
+        })
+        
+        // Обновляем состояние из бекенда
+        updateWalletState(tonWallet, true)
+        
+        // Обновляем localStorage, чтобы он соответствовал бекенду
+        localStorage.setItem('solana_wallet_connected', 'true')
+        localStorage.setItem('solana_wallet_public_key', tonWallet)
+        
+        // Также обновляем usePhantomWallet composable
+        if (publicKey.value !== tonWallet) {
+          publicKey.value = tonWallet
+          connected.value = true
+        }
+        
+        console.log('✅ Wallet synced from backend:', tonWallet)
+      } else {
+        console.log('✅ Wallet already in sync with backend:', tonWallet)
       }
-      
-      console.log('ℹ️ No wallet found in user profile and localStorage')
-      updateWalletState(null, false)
+    } else {
+      // Бекенд не имеет кошелька - очищаем состояние
+      if (currentWallet || app.solanaWallet.isConnected) {
+        console.log('🔄 Backend has no wallet, clearing current state')
+        updateWalletState(null, false)
+        
+        // Очищаем localStorage, так как бекенд является источником истины
+        localStorage.removeItem('solana_wallet_connected')
+        localStorage.removeItem('solana_wallet_public_key')
+        
+        // Также очищаем usePhantomWallet composable
+        publicKey.value = null
+        connected.value = false
+        
+        console.log('✅ Wallet state cleared - backend has no wallet')
+      }
     }
   } catch (error) {
     console.error('❌ Error checking wallet status from profile:', error)
-    // Не сбрасываем состояние при ошибке, если есть валидное состояние в localStorage
-    const localStorageConnected = localStorage.getItem('solana_wallet_connected') === 'true'
-    const localStoragePublicKey = localStorage.getItem('solana_wallet_public_key')
-    if (!localStorageConnected || !localStoragePublicKey) {
-      updateWalletState(null, false)
-    }
+    // При ошибке не изменяем состояние, чтобы избежать ложных сбросов
+    // Следующая синхронизация исправит состояние
   }
 }
 
@@ -462,7 +467,9 @@ onMounted(async () => {
     return;
   }
 
-  // Check wallet status from user profile
+  // Check wallet status from user profile (will sync with backend if user profile is loaded)
+  // Если user profile еще не загружен, функция просто вернется, и синхронизация произойдет
+  // после загрузки user profile через watcher
   checkWalletStatusFromProfile()
 
   handleWalletChange()
@@ -522,6 +529,18 @@ watch(() => app.user?.ton_wallet, (newTonWallet, oldTonWallet) => {
 
   if (newTonWallet !== oldTonWallet) {
     checkWalletStatusFromProfile()
+  }
+}, { immediate: false })
+
+// Watch for user profile loading - синхронизируем кошелек после загрузки профиля
+watch(() => app.user && Object.keys(app.user).length > 0, (isLoaded, wasLoaded) => {
+  // Если user profile только что загрузился (wasLoaded = false, isLoaded = true)
+  if (!wasLoaded && isLoaded) {
+    console.log('🔄 User profile loaded, syncing wallet state with backend...')
+    // Небольшая задержка, чтобы убедиться, что все данные загружены
+    setTimeout(() => {
+      checkWalletStatusFromProfile()
+    }, 100)
   }
 }, { immediate: false })
 
