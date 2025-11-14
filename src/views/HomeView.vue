@@ -42,10 +42,42 @@ const tabs = useTabsStore()
 const app = useAppStore()
 const all_asics = computed(() => app.getAsicsFromStorage())
 const unlockedWallet = computed(() => {
-  if (app.wallet_info) {
-    return { bool: new Date(app?.wallet_info?.block_until) < new Date(), time: app?.wallet_info?.block_until }
+  // Если нет wallet_info, кошелек разблокирован
+  if (!app.wallet_info) {
+    return { bool: true, time: new Date().toISOString() }
   }
-  return { bool: true, time: new Date().toISOString() }
+
+  // Проверяем соответствие адреса кошелька
+  // Если wallet_info содержит адрес, но он не совпадает с текущим подключенным кошельком,
+  // то блокировка не применима к текущему кошельку
+  const walletInfoAddress = app.wallet_info?.publicKey || app.wallet_info?.address || app.wallet_info?.solana_wallet
+  const currentWalletAddress = app.solanaWallet?.publicKey
+
+  // КРИТИЧЕСКАЯ ПРОВЕРКА: Если есть текущий подключенный кошелек, но он не совпадает с wallet_info,
+  // значит wallet_info относится к другому (старому) кошельку - игнорируем блокировку
+  // Это предотвращает ложное срабатывание таймера при смене кошелька без подтверждения через API
+  if (currentWalletAddress && walletInfoAddress && currentWalletAddress !== walletInfoAddress) {
+    console.log('⚠️ Wallet address mismatch - ignoring wallet_info block_until for different wallet:', {
+      current: currentWalletAddress,
+      walletInfo: walletInfoAddress
+    })
+    return { bool: true, time: new Date().toISOString() }
+  }
+
+  // Если block_until не валиден или отсутствует, кошелек разблокирован
+  if (!app.wallet_info?.block_until) {
+    return { bool: true, time: new Date().toISOString() }
+  }
+
+  // Проверяем валидность даты блокировки
+  const blockUntilDate = new Date(app.wallet_info.block_until)
+  if (Number.isNaN(blockUntilDate.getTime())) {
+    console.warn('⚠️ Invalid block_until date:', app.wallet_info.block_until)
+    return { bool: true, time: new Date().toISOString() }
+  }
+
+  // Проверяем, истекла ли блокировка
+  return { bool: blockUntilDate < new Date(), time: app.wallet_info.block_until }
 })
 const openWalletSpeedUp = ref(false)
 const walletSpeedUpPrice = ref(0)
