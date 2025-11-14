@@ -186,6 +186,18 @@ onMounted(() => {
   processReferralCode()
 })
 
+// Отслеживаем изменения в URL параметрах (на случай если пользователь переходит по ссылке после загрузки страницы)
+watch(() => route.query.ref, (newRef) => {
+  if (newRef && typeof newRef === 'string') {
+    const code = newRef.trim()
+    if (code) {
+      referralCode.value = code
+      sessionStorage.setItem(REFERRAL_CODE_STORAGE_KEY, code)
+      console.log('📎 Referral code updated from URL change:', code)
+    }
+  }
+}, { immediate: false })
+
 const startTimer = (seconds = 60) => {
   secondsLeft.value = seconds
   clearInterval(timerId)
@@ -278,6 +290,23 @@ const onSubmit = async () => {
       if (!accountCreated.value) {
         // Первый шаг: отправляем код подтверждения
         console.log('📧 Step 1: Sending email code for:', email.value)
+        
+        // Убеждаемся, что реферальный код сохранен в sessionStorage перед переходом к следующему шагу
+        if (route.query.ref && typeof route.query.ref === 'string') {
+          const code = route.query.ref.trim()
+          if (code) {
+            sessionStorage.setItem(REFERRAL_CODE_STORAGE_KEY, code)
+            referralCode.value = code
+            console.log('📎 Step 1: Saved referral code to storage:', code)
+          }
+        } else {
+          // Проверяем, есть ли уже сохраненный код
+          const savedCode = sessionStorage.getItem(REFERRAL_CODE_STORAGE_KEY)
+          if (savedCode) {
+            console.log('📎 Step 1: Found saved referral code:', savedCode)
+          }
+        }
+        
         if (!email.value) {
           errors.value = ['Please enter your email address']
           return
@@ -291,6 +320,11 @@ const onSubmit = async () => {
       } else if (accountCreated.value === true) {
         // Второй шаг: подтверждаем код
         console.log('🔐 Step 2: Confirming email code:', emailCode.value)
+        
+        // Проверяем, что реферальный код все еще в sessionStorage
+        const savedCode = sessionStorage.getItem(REFERRAL_CODE_STORAGE_KEY)
+        console.log('📎 Step 2: Referral code in storage:', savedCode || 'none')
+        
         if (!emailCode.value) {
           errors.value = ['Please enter the confirmation code']
           return
@@ -309,6 +343,12 @@ const onSubmit = async () => {
           console.log('✅ confirmEmail result:', result)
 
           // Переходим к третьему шагу - вводу пароля
+          // Восстанавливаем реферальный код в поле, если он есть в sessionStorage
+          if (savedCode && !referralCode.value) {
+            referralCode.value = savedCode
+            console.log('📎 Step 2: Restored referral code to field:', savedCode)
+          }
+          
           accountCreated.value = 'confirmed'
           successMessage.value = 'Please enter your password to complete registration.'
           errors.value = []
@@ -355,8 +395,21 @@ const onSubmit = async () => {
         console.log('🔄 About to call register function...')
         
         // Используем код из поля или из sessionStorage
-        const codeToUse = referralCode.value.trim() || sessionStorage.getItem(REFERRAL_CODE_STORAGE_KEY) || undefined
-        console.log('🔄 Using referral code:', codeToUse ? '***' : 'none')
+        // Важно: сначала проверяем sessionStorage, так как поле может быть пустым на ранних этапах
+        const savedCode = sessionStorage.getItem(REFERRAL_CODE_STORAGE_KEY)
+        const codeFromField = referralCode.value?.trim() || ''
+        const codeToUse = codeFromField || savedCode || undefined
+        
+        console.log('🔄 Step 3: Referral code check before registration:', {
+          fromField: codeFromField || 'empty',
+          fromStorage: savedCode || 'empty',
+          finalCode: codeToUse ? codeToUse : 'none',
+          willBeSent: !!codeToUse
+        })
+        
+        if (!codeToUse) {
+          console.warn('⚠️ Step 3: No referral code found! Check URL parameter and sessionStorage')
+        }
         
         const registerResult = await register({ 
           username: username.value, 
