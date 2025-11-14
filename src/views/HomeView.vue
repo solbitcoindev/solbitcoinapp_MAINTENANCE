@@ -261,7 +261,7 @@ const walletPanelClass = computed(() => {
 const walletAddressDisplay = computed(() => {
   const address = app.solanaWallet?.publicKey || app.user?.ton_wallet
   if (!address) return null
-  
+
   // Сокращаем адрес: первые 4 символа ... последние 4 символа
   if (address.length > 8) {
     return `${address.slice(0, 4)}...${address.slice(-4)}`
@@ -376,11 +376,11 @@ const copyUsername = async () => {
 
   // Формируем строку для копирования: "My username\nMy wallet"
   let textToCopy = ''
-  
+
   if (username) {
     textToCopy += `My username: ${username}`
   }
-  
+
   if (walletAddress) {
     if (textToCopy) {
       textToCopy += '\n'
@@ -421,6 +421,51 @@ const copyUsername = async () => {
     console.error('Failed to copy username and wallet:', error)
   }
 }
+
+const profileDropdownStyle = computed(() => {
+  if (typeof window === 'undefined' || !profileMenuRef.value || !profileMenuOpen.value) {
+    return {}
+  }
+
+  const buttonEl = profileMenuRef.value.querySelector('.profile-btn')
+  if (!buttonEl) {
+    return {}
+  }
+
+  const rect = buttonEl.getBoundingClientRect()
+  const viewportWidth = windowWidth.value || window.innerWidth || document.documentElement.clientWidth || 0
+  const safeMargin = 12
+
+  let left = rect.left
+  let top = rect.bottom + 12
+  let transform = 'translateX(0)'
+
+  if (!walletConnectedVisual.value) {
+    left = rect.left + rect.width / 2
+    transform = 'translateX(-50%)'
+  } else {
+    const minWidth = 200
+    const maxWidth = Math.min(280, viewportWidth - safeMargin * 2)
+    const widthLimitedByPosition = Math.max(160, viewportWidth - safeMargin - rect.left)
+    const finalWidth = Math.max(minWidth, Math.min(maxWidth, widthLimitedByPosition))
+
+    if (left < safeMargin) {
+      left = safeMargin
+    }
+    const rightOverflow = left + finalWidth - (viewportWidth - safeMargin)
+    if (rightOverflow > 0) {
+      left -= rightOverflow
+    }
+  }
+
+  return {
+    position: 'fixed',
+    left: `${left}px`,
+    top: `${top}px`,
+    transform: transform,
+    zIndex: 9999
+  }
+})
 
 const adjustProfileDropdownPosition = () => {
   if (typeof window === 'undefined') {
@@ -481,11 +526,12 @@ const adjustProfileDropdownPosition = () => {
   }
 }
 
+const windowWidth = ref(typeof window !== 'undefined' ? window.innerWidth : 0)
+
 const handleWindowResize = () => {
-  if (!profileMenuOpen.value) {
-    return
+  if (typeof window !== 'undefined') {
+    windowWidth.value = window.innerWidth
   }
-  nextTick(() => adjustProfileDropdownPosition())
 }
 
 const handlePointerDownOutside = (event) => {
@@ -708,12 +754,14 @@ onUnmounted(() => {
               <span v-if="walletConnectedVisual" class="profile-label">{{ profileButtonLabel }}</span>
               <component v-if="walletConnectedVisual" :is="profileActionIconComponent" class="profile-action-icon" />
             </button>
-            <Transition name="profile-fade">
-              <div
-                v-if="profileMenuOpen"
-                :class="['profile-dropdown', { 'profile-dropdown--centered': !walletConnectedVisual }]"
-                @click.stop
-              >
+            <Teleport to="body">
+              <Transition name="profile-fade">
+                <div
+                  v-if="profileMenuOpen"
+                  :class="['profile-dropdown', { 'profile-dropdown--centered': !walletConnectedVisual }]"
+                  @click.stop
+                  :style="profileDropdownStyle"
+                >
                 <button class="profile-dropdown-item profile-username" type="button" @click="copyUsername">
                   <div class="profile-username-content">
                     <span class="profile-username-label">Username</span>
@@ -760,6 +808,7 @@ onUnmounted(() => {
                 </div>
               </div>
             </Transition>
+            </Teleport>
           </div>
         </div>
         <div class="first-row-middle">
@@ -885,7 +934,7 @@ onUnmounted(() => {
   width: 90%;
   margin: 0 auto 1rem auto;
   position: relative;
-  z-index: 200;
+  z-index: 1;
 
   img {
     width: 50px;
@@ -1050,7 +1099,7 @@ onUnmounted(() => {
   align-items: center;
   justify-content: flex-start;
   min-width: 0;
-  z-index: 150;
+  z-index: 300;
 }
 
 .profile-btn {
@@ -1201,10 +1250,7 @@ onUnmounted(() => {
 }
 
 .profile-dropdown {
-  position: absolute;
-  top: calc(100% + 12px);
-  left: 0;
-  right: auto;
+  position: fixed;
   --profile-dropdown-shift: translateX(0);
   display: flex;
   flex-direction: column;
@@ -1218,7 +1264,7 @@ onUnmounted(() => {
   border: 1px solid rgba(255, 255, 255, 0.18);
   box-shadow: 0 18px 38px rgba(0, 0, 0, 0.55);
   backdrop-filter: blur(16px);
-  z-index: 250;
+  z-index: 9999;
   overflow: visible;
   transform: var(--profile-dropdown-shift) translateY(0) scale(1);
 }
@@ -1553,6 +1599,8 @@ onUnmounted(() => {
   width: 100%;
   gap: 0.5rem;
   justify-content: center;
+  position: relative;
+  z-index: 1;
 
   .energizer {
     display: flex;

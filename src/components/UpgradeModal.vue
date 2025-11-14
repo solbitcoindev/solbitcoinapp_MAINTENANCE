@@ -111,64 +111,66 @@ const emitClose = () => {
 </script>
 
 <template>
-  <ModalNew v-if="openModal" :status="modalStatus" :title="modalTitle" :body="modalBody" @close="openModal = false" />
-  <div class="modal-mask" name="modal">
-    <div class="modal-wrapper">
-      <div class="modal-container">
-        <button class="close" @click="emit('close')">
-          <Exit style="color: #fff" />
-        </button>
-        <div class="grouping">
-          <div class="modal-header">
-            <slot name="header">{{ props.title }}</slot>
-          </div>
-          <div v-if="props.body" class="modal-body">
-            <slot name="body"> {{ props.body }} </slot>
-          </div>
-          <div class="price">
-            <div v-if="props.price.kw && props.kind !== 'engineer'" class="kw-price">
-              <span v-if="props.kind == 'engineer'">{{ app.user?.engineer_level >= 49 ?
-                t('modals.upgrade_modal.cost_in_fbtc') : t('modals.upgrade_modal.cost_in_kw') }}</span>
-              <span v-if="props.kind !== 'engineer'">{{ t('modals.upgrade_modal.cost_in_kw') }}</span>
-              <span class="font-semibold flex justify-center items-center gap-1">
-                {{ +(+props?.price?.kw).toFixed(6) }}
-                <img v-if="props.kind !== 'engineer'" class="ml-1" src="@/assets/kW.png" width="16px" height="16px" />
-                <img v-if="props.kind == 'engineer' && app.user?.engineer_level < 49" class="ml-1" src="@/assets/kW.png"
-                  width="16px" height="16px" />
-                <img v-if="props.kind == 'engineer' && app.user?.engineer_level >= 49" class="ml-1"
-                  src="@/assets/sBTC.webp" width="14px" height="14px" />
-              </span>
+  <Teleport to="body">
+    <ModalNew v-if="openModal" :status="modalStatus" :title="modalTitle" :body="modalBody" @close="openModal = false" />
+    <div class="modal-mask" name="modal">
+      <div class="modal-wrapper">
+        <div class="modal-container">
+          <button class="close" @click="emit('close')">
+            <Exit style="color: #fff" />
+          </button>
+          <div class="grouping">
+            <div class="modal-header">
+              <slot name="header">{{ props.title }}</slot>
             </div>
-            <div v-if="props.price.tbtc && props.kind !== 'engineer'" class="tbtc-price">
-              <span>{{ t('modals.upgrade_modal.cost_in_tbtc') }}</span>
-              <span class="font-semibold flex gap-1">{{ +(+props?.price?.tbtc).toFixed(6)
-                }}<img class="ml-1" src="@/assets/sBTC.webp" width="16px" height="16px" /></span>
+            <div v-if="props.body" class="modal-body">
+              <slot name="body"> {{ props.body }} </slot>
             </div>
-            <div v-if="props.kind == 'engineer'" class="eng-container">
-              <div class="energy-side" :class="{ disabled: !props.price.kw }">
-                <img src="@/assets/kW.png" width="16px" height="16px" />
-                <span>{{ props?.price?.kw }}</span>
+            <div class="price">
+              <div v-if="props.price.kw && props.kind !== 'engineer'" class="kw-price">
+                <span v-if="props.kind == 'engineer'">{{ app.user?.engineer_level >= 49 ?
+                  t('modals.upgrade_modal.cost_in_fbtc') : t('modals.upgrade_modal.cost_in_kw') }}</span>
+                <span v-if="props.kind !== 'engineer'">{{ t('modals.upgrade_modal.cost_in_kw') }}</span>
+                <span class="font-semibold flex justify-center items-center gap-1">
+                  {{ +(+props?.price?.kw).toFixed(6) }}
+                  <img v-if="props.kind !== 'engineer'" class="ml-1" src="@/assets/kW.png" width="16px" height="16px" />
+                  <img v-if="props.kind == 'engineer' && app.user?.engineer_level < 49" class="ml-1" src="@/assets/kW.png"
+                    width="16px" height="16px" />
+                  <img v-if="props.kind == 'engineer' && app.user?.engineer_level >= 49" class="ml-1"
+                    src="@/assets/sBTC.webp" width="14px" height="14px" />
+                </span>
               </div>
-              <div class="fbtc-side" :class="{ disabled: !props.price.fbtc }">
-                <img src="@/assets/sBTC.webp" width="16px" height="16px" />
-                <span>{{ props?.price?.fbtc }}</span>
+              <div v-if="props.price.tbtc && props.kind !== 'engineer'" class="tbtc-price">
+                <span>{{ t('modals.upgrade_modal.cost_in_tbtc') }}</span>
+                <span class="font-semibold flex gap-1">{{ +(+props?.price?.tbtc).toFixed(6)
+                  }}<img class="ml-1" src="@/assets/sBTC.webp" width="16px" height="16px" /></span>
+              </div>
+              <div v-if="props.kind == 'engineer'" class="eng-container">
+                <div class="energy-side" :class="{ disabled: !props.price.kw }">
+                  <img src="@/assets/kW.png" width="16px" height="16px" />
+                  <span>{{ props?.price?.kw }}</span>
+                </div>
+                <div class="fbtc-side" :class="{ disabled: !props.price.fbtc }">
+                  <img src="@/assets/sBTC.webp" width="16px" height="16px" />
+                  <span>{{ props?.price?.fbtc }}</span>
+                </div>
               </div>
             </div>
-          </div>
-          <div class="buttons-group">
-            <button v-if="props.kind !== 'engineer'" class="confirm" @click="confirm">{{
-              t('modals.upgrade_modal.confirm') }}</button>
-            <button v-if="props.kind !== 'engineer'" class="cancel" @click="emitClose">{{
-              t('modals.upgrade_modal.cancel') }}</button>
-            <button v-if="props.kind == 'engineer'" class="eng-energy" :class="{ disabled: !props.price.kw }"
-              @click="upgrade('engineer', 1, 'energy')" :disabled="!props.price.kw">kW</button>
-            <button v-if="props.kind == 'engineer'" class="eng-fbtc" :class="{ disabled: !props.price.fbtc }"
-              @click="upgrade('engineer', 1, 'fbtc')" :disabled="!props.price.fbtc">fBTC</button>
+            <div class="buttons-group">
+              <button v-if="props.kind !== 'engineer'" class="confirm" @click="confirm">{{
+                t('modals.upgrade_modal.confirm') }}</button>
+              <button v-if="props.kind !== 'engineer'" class="cancel" @click="emitClose">{{
+                t('modals.upgrade_modal.cancel') }}</button>
+              <button v-if="props.kind == 'engineer'" class="eng-energy" :class="{ disabled: !props.price.kw }"
+                @click="upgrade('engineer', 1, 'energy')" :disabled="!props.price.kw">kW</button>
+              <button v-if="props.kind == 'engineer'" class="eng-fbtc" :class="{ disabled: !props.price.fbtc }"
+                @click="upgrade('engineer', 1, 'fbtc')" :disabled="!props.price.fbtc">fBTC</button>
+            </div>
           </div>
         </div>
       </div>
     </div>
-  </div>
+  </Teleport>
 </template>
 
 <style lang="scss" scoped>
@@ -176,7 +178,7 @@ $bar-height: 8px;
 
 .modal-mask {
   position: fixed;
-  z-index: 9998;
+  z-index: 99999;
   top: 0;
   left: 0;
   width: 100%;
@@ -184,6 +186,7 @@ $bar-height: 8px;
   display: table;
   background-color: #00000050;
   transition: opacity 0.3s ease;
+  isolation: isolate;
 }
 
 .modal-wrapper {
