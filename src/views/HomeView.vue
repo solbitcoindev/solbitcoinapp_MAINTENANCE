@@ -257,6 +257,23 @@ const walletPanelClass = computed(() => {
   return walletConnectedVisual.value ? 'wallet-connected' : 'wallet-disconnected'
 })
 
+// Форматированный адрес кошелька (сокращенный)
+const walletAddressDisplay = computed(() => {
+  const address = app.solanaWallet?.publicKey || app.user?.ton_wallet
+  if (!address) return null
+  
+  // Сокращаем адрес: первые 4 символа ... последние 4 символа
+  if (address.length > 8) {
+    return `${address.slice(0, 4)}...${address.slice(-4)}`
+  }
+  return address
+})
+
+// Проверка подключения кошелька для отображения статуса
+const walletConnectionStatus = computed(() => {
+  return walletConnected.value
+})
+
 const dashboardTailIcon = computed(() => {
   switch (tabs.category) {
     case 'miner':
@@ -321,6 +338,12 @@ const openDiscord = () => {
   }
 }
 
+const openVideoTutorials = () => {
+  if (typeof window !== 'undefined') {
+    window.open('https://x.com/i/status/1987829446292742508', '_blank', 'noopener,noreferrer')
+  }
+}
+
 const toggleProfileMenu = () => {
   cancelDropdownCleanup()
   profileMenuOpen.value = !profileMenuOpen.value
@@ -348,18 +371,33 @@ const handleClickOutside = (event) => {
 }
 
 const copyUsername = async () => {
-  const value = profileIdentifier.value
+  const username = profileIdentifier.value
+  const walletAddress = app.solanaWallet?.publicKey || app.user?.ton_wallet
 
-  if (!value) {
+  // Формируем строку для копирования: "My username\nMy wallet"
+  let textToCopy = ''
+  
+  if (username) {
+    textToCopy += `My username: ${username}`
+  }
+  
+  if (walletAddress) {
+    if (textToCopy) {
+      textToCopy += '\n'
+    }
+    textToCopy += `My wallet: ${walletAddress}`
+  }
+
+  if (!textToCopy) {
     return
   }
 
   try {
     if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(value)
+      await navigator.clipboard.writeText(textToCopy)
     } else if (typeof document !== 'undefined') {
       const textarea = document.createElement('textarea')
-      textarea.value = value
+      textarea.value = textToCopy
       textarea.setAttribute('readonly', '')
       textarea.style.position = 'absolute'
       textarea.style.left = '-9999px'
@@ -380,7 +418,7 @@ const copyUsername = async () => {
       copyTimeoutId = null
     }, 2000)
   } catch (error) {
-    console.error('Failed to copy username:', error)
+    console.error('Failed to copy username and wallet:', error)
   }
 }
 
@@ -680,6 +718,9 @@ onUnmounted(() => {
                   <div class="profile-username-content">
                     <span class="profile-username-label">Username</span>
                     <span class="profile-username-value">{{ profileDisplayName }}</span>
+                    <span class="profile-wallet-label">Wallet</span>
+                    <span v-if="walletAddressDisplay" class="profile-wallet-value">{{ walletAddressDisplay }}</span>
+                    <span v-else class="profile-wallet-value profile-wallet-value--not-connected">not connected</span>
                   </div>
                   <span class="profile-copy-state" :class="{ copied: copiedUsername }">
                     {{ copiedUsername ? 'Copied' : 'Copy' }}
@@ -692,7 +733,7 @@ onUnmounted(() => {
                 </button>
                 <div class="profile-divider"></div>
                 <div class="profile-section-title">Tutorials</div>
-                <button class="profile-dropdown-item" type="button" disabled>
+                <button class="profile-dropdown-item" type="button" @click="openVideoTutorials">
                   Video Tutorials
                 </button>
                 <!-- <button class="profile-dropdown-item" type="button" @click="openUiTutorial">
@@ -1277,6 +1318,29 @@ onUnmounted(() => {
   font-weight: 700;
   line-height: 1.2;
   word-break: break-word;
+}
+
+.profile-wallet-label {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  opacity: 0.55;
+  margin-top: 0.35rem;
+}
+
+.profile-wallet-value {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.2;
+  word-break: break-all;
+  color: #31cfff;
+  font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', monospace;
+}
+
+.profile-wallet-value--not-connected {
+  color: #f81042;
+  font-family: 'Inter', sans-serif;
+  text-transform: lowercase;
 }
 
 .profile-copy-state {
