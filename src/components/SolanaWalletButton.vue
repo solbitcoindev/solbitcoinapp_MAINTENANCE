@@ -158,6 +158,28 @@ const checkWalletStatusFromProfile = () => {
     console.log('🔍 Checking wallet status from user profile...')
     const tonWallet = app.user?.ton_wallet
 
+    // ДОПОЛНИТЕЛЬНАЯ ПРОВЕРКА: Если user profile еще не загружен, проверяем состояние из usePhantomWallet
+    // Это важно для случаев, когда пользователь подключил кошелек на мобильном, а на ПК открывает приложение
+    // localStorage уже содержит данные, но user profile может быть еще не загружен
+    if (!tonWallet && !app.user) {
+      // Проверяем состояние из localStorage напрямую (которое синхронизируется через usePhantomWallet)
+      const localStorageConnected = localStorage.getItem('solana_wallet_connected') === 'true'
+      const localStoragePublicKey = localStorage.getItem('solana_wallet_public_key')
+      
+      // Также проверяем состояние из usePhantomWallet composable
+      const phantomWalletConnected = connected.value && publicKey.value
+      
+      // Если есть состояние в localStorage или usePhantomWallet, но не в app.solanaWallet, синхронизируем
+      if ((localStorageConnected && localStoragePublicKey) || phantomWalletConnected) {
+        const walletToSync = phantomWalletConnected ? publicKey.value : localStoragePublicKey
+        if (walletToSync && (!app.solanaWallet?.publicKey || app.solanaWallet.publicKey !== walletToSync)) {
+          console.log('🔄 Syncing wallet state from localStorage/usePhantomWallet to app store:', walletToSync)
+          updateWalletState(walletToSync, true)
+          return // Синхронизировали из localStorage, дальше не проверяем user profile
+        }
+      }
+    }
+
     // Only update if there's a change
     const currentWallet = app.solanaWallet.publicKey
     if (tonWallet === currentWallet && app.solanaWallet.isConnected === !!tonWallet) {
@@ -168,12 +190,27 @@ const checkWalletStatusFromProfile = () => {
       console.log('✅ Wallet found in user profile:', tonWallet)
       updateWalletState(tonWallet, true)
     } else {
-      console.log('ℹ️ No wallet found in user profile')
+      // Если в user profile нет кошелька, но он есть в localStorage, не отключаем его
+      // Возможно, user profile еще не обновился после подключения на другом устройстве
+      const localStorageConnected = localStorage.getItem('solana_wallet_connected') === 'true'
+      const localStoragePublicKey = localStorage.getItem('solana_wallet_public_key')
+      
+      if (localStorageConnected && localStoragePublicKey && app.solanaWallet?.publicKey === localStoragePublicKey) {
+        console.log('ℹ️ No wallet in user profile, but wallet exists in localStorage - keeping current state')
+        return // Сохраняем текущее состояние из localStorage
+      }
+      
+      console.log('ℹ️ No wallet found in user profile and localStorage')
       updateWalletState(null, false)
     }
   } catch (error) {
     console.error('❌ Error checking wallet status from profile:', error)
-    updateWalletState(null, false)
+    // Не сбрасываем состояние при ошибке, если есть валидное состояние в localStorage
+    const localStorageConnected = localStorage.getItem('solana_wallet_connected') === 'true'
+    const localStoragePublicKey = localStorage.getItem('solana_wallet_public_key')
+    if (!localStorageConnected || !localStoragePublicKey) {
+      updateWalletState(null, false)
+    }
   }
 }
 

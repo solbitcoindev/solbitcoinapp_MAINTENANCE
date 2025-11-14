@@ -1121,7 +1121,7 @@ export function usePhantomWallet() {
   }
 
   // Check if wallet is already connected on mount
-  function checkExistingConnection() {
+  async function checkExistingConnection() {
     try {
       const isConnected = localStorage.getItem('solana_wallet_connected') === 'true';
       const storedPublicKey = localStorage.getItem('solana_wallet_public_key');
@@ -1129,6 +1129,22 @@ export function usePhantomWallet() {
       if (isConnected && storedPublicKey) {
         connected.value = true;
         publicKey.value = storedPublicKey;
+        
+        // Синхронизируем состояние с app store для консистентности между устройствами
+        // Это важно для случаев, когда кошелек подключен на мобильном, но пользователь открывает ПК
+        // Используем динамический импорт, чтобы избежать циклических зависимостей
+        try {
+          const { useAppStore } = await import('@/stores/app');
+          const appStore = useAppStore();
+          // Обновляем только если текущее состояние отличается - это предотвращает конфликты
+          if (!appStore.solanaWallet?.publicKey || appStore.solanaWallet.publicKey !== storedPublicKey) {
+            appStore.setSolanaWallet({ publicKey: storedPublicKey, isConnected: true });
+            console.log('✅ Wallet state synced to app store from localStorage:', storedPublicKey);
+          }
+        } catch (syncError) {
+          // Не критично, если синхронизация не удалась - основное состояние уже восстановлено
+          console.warn('⚠️ Could not sync wallet state to app store:', syncError);
+        }
       }
     } catch (error) {
       console.error('Error checking existing connection:', error);
@@ -1136,7 +1152,7 @@ export function usePhantomWallet() {
   }
 
   onMounted(async () => {
-    checkExistingConnection();
+    await checkExistingConnection();
 
     // Check for callback on mount with a small delay to ensure URL is ready
     setTimeout(async () => {
