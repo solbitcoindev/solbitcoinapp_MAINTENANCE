@@ -8,7 +8,9 @@
     "build": "vite build && echo \"\\033[32m✓ build created at: $(date)\\033[0m\"",
     "preview": "vite preview",
     "lint": "eslint . --fix",
-    "format": "prettier --write src/"
+    "format": "prettier --write src/",
+    "deploy": "vercel --prod",
+    "deploy:preview": "vercel"
   },
   "dependencies": {
     "@formkit/auto-animate": "^0.8.2",
