@@ -518,18 +518,20 @@ onUnmounted(() => {
   color: #fff !important;
   text-align: center !important;
   height: 40px;
-  padding: 0 !important;
+  padding: 0 1rem;
   min-width: 135px;
-  max-width: fit-content !important;
+  max-width: fit-content;
   cursor: pointer;
-  transition: all 0.3s ease;
+  transition: background-color 0.3s ease, border-color 0.3s ease, transform 0.3s ease, box-shadow 0.3s ease;
+  transition-property: background-color, border-color, transform, box-shadow;
   margin: 0 !important;
   box-sizing: border-box !important;
   gap: 0.55rem;
+  width: auto;
+  border-radius: 50px;
 
   &.disconnected {
     border-color: #f81042 !important;
-    animation: borderGlow 2s ease-in-out infinite alternate;
   }
 
   &:hover {
@@ -552,16 +554,27 @@ onUnmounted(() => {
     max-width: fit-content !important;
     justify-content: center;
     gap: 0.55rem;
+    width: auto !important;
+    height: 40px !important;
+    border-radius: 50px !important;
   }
 
   &.wallet-btn--compact {
-    width: 40px;
-    min-width: 40px;
-    height: 40px;
+    width: 40px !important;
+    min-width: 40px !important;
+    max-width: 40px !important;
+    height: 40px !important;
     padding: 0 !important;
     justify-content: center;
     gap: 0;
-    border-radius: 50%;
+    border-radius: 50% !important;
+  }
+  
+  // Явно отключаем transitions для размерных свойств
+  &.wallet-btn--full,
+  &.wallet-btn--compact {
+    transition: background-color 0.3s ease, border-color 0.3s ease, transform 0.3s ease, box-shadow 0.3s ease !important;
+    transition-property: background-color, border-color, transform, box-shadow !important;
   }
 }
 

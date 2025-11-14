@@ -995,7 +995,7 @@ onUnmounted(() => {
   height: 40px;
   min-width: 0;
   cursor: pointer;
-  transition: all 0.3s ease;
+  transition: background-color 0.3s ease, border-color 0.3s ease, transform 0.3s ease, box-shadow 0.3s ease;
   backdrop-filter: blur(6px);
   padding: 0 0.9rem 0 0.7rem;
   gap: 0.45rem;
@@ -1307,6 +1307,7 @@ onUnmounted(() => {
   padding: 0;
   position: relative;
   z-index: 200;
+  transition: none;
 }
 
 .first-row-left {
@@ -1314,6 +1315,7 @@ onUnmounted(() => {
   align-items: center;
   gap: 0.75rem;
   flex: 0 0 auto;
+  transition: none;
 }
 
 .first-row-middle {
@@ -1324,6 +1326,7 @@ onUnmounted(() => {
   min-width: 0;
   max-width: 360px;
   padding: 0 1rem;
+  transition: none;
 }
 
 .first-row-right {
@@ -1331,6 +1334,7 @@ onUnmounted(() => {
   align-items: center;
   gap: 0.75rem;
   flex: 0 0 auto;
+  transition: none;
 }
 
 .first-row-panel.wallet-disconnected {
