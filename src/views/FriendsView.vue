@@ -12,6 +12,7 @@ import ModalNew from '@/components/ModalNew.vue'
 import { host } from '../../axios.config'
 import { useI18n } from 'vue-i18n'
 import InfoModal from '@/components/InfoModal.vue'
+import { getReferralBaseUrl } from '@/config/maintenance'
 
 const app = useAppStore()
 const { t } = useI18n()
@@ -105,8 +106,9 @@ const shareInvite = async () => {
     await loadReferralCode()
   }
   if (referralCode.value) {
+    const referralLink = `${getReferralBaseUrl()}/register?ref=${referralCode.value}`
     const text = t('friends.share_message', {
-      site: 'https://www.sbtc.mn/',
+      site: referralLink,
       code: referralCode.value
     })
     if (navigator.share) {
@@ -151,8 +153,9 @@ const copyInvite = async () => {
     await loadReferralCode()
   }
   if (referralCode.value) {
+    const referralLink = `${getReferralBaseUrl()}/register?ref=${referralCode.value}`
     const text = t('friends.share_message', {
-      site: 'https://www.sbtc.mn/',
+      site: referralLink,
       code: referralCode.value
     })
     await navigator.clipboard.writeText(text)

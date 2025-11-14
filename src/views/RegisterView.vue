@@ -36,7 +36,7 @@
           </div>
         <div v-if="accountCreated === 'confirmed'" class="space-y-2">
             <label class="block text-xs text-white/70">Referral code (optional)</label>
-            <input v-model="referralCode" name="referral_code" autocomplete="off" class="w-full rounded-xl bg-white/10 outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400/60 transition px-4 py-3 placeholder:text-white/40" placeholder="Enter referral code" />
+            <input v-model="referralCode" @input="saveReferralCodeToStorage" name="referral_code" autocomplete="off" class="w-full rounded-xl bg-white/10 outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400/60 transition px-4 py-3 placeholder:text-white/40" placeholder="Enter referral code" />
             <div v-if="referralCodeError" class="text-xs text-red-400">{{ referralCodeError }}</div>
         </div>
         <div v-if="accountCreated === 'confirmed'" class="space-y-2">
@@ -109,12 +109,13 @@
 </template>
 
 <script setup>
-import { ref, watch, onBeforeUnmount, computed } from 'vue'
-import { useRouter } from 'vue-router'
+import { ref, watch, onBeforeUnmount, computed, onMounted } from 'vue'
+import { useRouter, useRoute } from 'vue-router'
 import { register, loginWithIdentifierPassword, confirmEmail, requestEmailCode } from '@/services/auth'
 import LoginModal from '@/components/LoginModal.vue'
 
 const router = useRouter()
+const route = useRoute()
 
 const username = ref('')
 const email = ref('')
@@ -145,6 +146,44 @@ const headerSubtitle = computed(() => {
   if (isLogin.value) return 'Continue your progress'
   if (accountCreated.value === 'confirmed') return ''
   return 'Start your journey'
+})
+
+// Константа для ключа sessionStorage
+const REFERRAL_CODE_STORAGE_KEY = 'referral_code_pending'
+
+// Функция для обработки реферального кода из URL и sessionStorage
+const processReferralCode = () => {
+  // Сначала проверяем URL параметр
+  const refFromUrl = route.query.ref
+  if (refFromUrl && typeof refFromUrl === 'string') {
+    const code = refFromUrl.trim()
+    if (code) {
+      referralCode.value = code
+      // Сохраняем в sessionStorage для сохранения между шагами
+      sessionStorage.setItem(REFERRAL_CODE_STORAGE_KEY, code)
+      console.log('📎 Referral code from URL:', code)
+      return
+    }
+  }
+  
+  // Если в URL нет, проверяем sessionStorage
+  const savedCode = sessionStorage.getItem(REFERRAL_CODE_STORAGE_KEY)
+  if (savedCode) {
+    referralCode.value = savedCode
+    console.log('📎 Referral code from sessionStorage:', savedCode)
+  }
+}
+
+// Функция для сохранения реферального кода в sessionStorage при ручном вводе
+const saveReferralCodeToStorage = () => {
+  if (referralCode.value && referralCode.value.trim()) {
+    sessionStorage.setItem(REFERRAL_CODE_STORAGE_KEY, referralCode.value.trim())
+  }
+}
+
+// Инициализация при монтировании компонента
+onMounted(() => {
+  processReferralCode()
 })
 
 const startTimer = (seconds = 60) => {
@@ -314,14 +353,23 @@ const onSubmit = async () => {
 
         console.log('🔄 Creating user with password:', { username: username.value, email: email.value })
         console.log('🔄 About to call register function...')
+        
+        // Используем код из поля или из sessionStorage
+        const codeToUse = referralCode.value.trim() || sessionStorage.getItem(REFERRAL_CODE_STORAGE_KEY) || undefined
+        console.log('🔄 Using referral code:', codeToUse ? '***' : 'none')
+        
         const registerResult = await register({ 
           username: username.value, 
           email: email.value.toLowerCase(), 
           password: password.value, 
           password2: password2.value,
-          referral_code: referralCode.value.trim() || undefined
+          referral_code: codeToUse
         })
         console.log('✅ Register function completed:', registerResult)
+
+        // Очищаем sessionStorage после успешной регистрации
+        sessionStorage.removeItem(REFERRAL_CODE_STORAGE_KEY)
+        console.log('🧹 Cleared referral code from sessionStorage')
 
         // Переключаемся на экран логина
         console.log('✅ Step 3 completed: Account created successfully')
@@ -383,7 +431,8 @@ watch(isLogin, (now) => {
     emailCode.value = ''
     password.value = ''
     password2.value = ''
-    referralCode.value = ''
+    // Не очищаем referralCode при переключении, восстанавливаем из sessionStorage
+    processReferralCode()
     referralCodeError.value = ''
     codeSentMessage.value = ''
     secondsLeft.value = 0

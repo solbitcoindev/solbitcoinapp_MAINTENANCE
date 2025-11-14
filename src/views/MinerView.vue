@@ -21,7 +21,7 @@ import { getAsicData } from '@/utils/asics'
 import { useI18n } from 'vue-i18n'
 import { solanaWalletService } from '@/services/solana-simple'
 import InfoModal from '@/components/InfoModal.vue'
-import { PHANTOM_VERIFICATION_NOTICE } from '@/config/maintenance'
+import { PHANTOM_VERIFICATION_NOTICE, getReferralBaseUrl } from '@/config/maintenance'
 
 import { useScreen } from '@/composables/useScreen'
 import SpeedUpModal from '@/components/SpeedUpModal.vue'
@@ -851,8 +851,9 @@ const copyInvite = async () => {
     return
   }
 
+  const referralLink = `${getReferralBaseUrl()}/register?ref=${referralCode.value}`
   const text = t('friends.share_message', {
-    site: 'https://www.sbtc.mn/',
+    site: referralLink,
     code: referralCode.value
   })
 
