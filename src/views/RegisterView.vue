@@ -38,6 +38,9 @@
             <label class="block text-xs text-white/70">Referral code (optional)</label>
             <input v-model="referralCode" @input="saveReferralCodeToStorage" name="referral_code" autocomplete="off" class="w-full rounded-xl bg-white/10 outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400/60 transition px-4 py-3 placeholder:text-white/40" placeholder="Enter referral code" />
             <div v-if="referralCodeError" class="text-xs text-red-400">{{ referralCodeError }}</div>
+            <div v-if="referralCode && !referralCodeError" class="text-xs text-green-400">
+              ✓ Referral code loaded
+            </div>
         </div>
         <div v-if="accountCreated === 'confirmed'" class="space-y-2">
             <label class="block text-xs text-white/70">Password</label>
@@ -183,20 +186,35 @@ const saveReferralCodeToStorage = () => {
 
 // Инициализация при монтировании компонента
 onMounted(() => {
+  console.log('🔍 RegisterView mounted, checking referral code...')
+  console.log('🔍 Current route.query.ref:', route.query.ref)
+  console.log('🔍 Current sessionStorage:', sessionStorage.getItem(REFERRAL_CODE_STORAGE_KEY))
+  
   processReferralCode()
+  
+  // Дополнительная проверка после монтирования
+  const finalCheck = sessionStorage.getItem(REFERRAL_CODE_STORAGE_KEY) || route.query.ref
+  if (finalCheck) {
+    const code = typeof finalCheck === 'string' ? finalCheck.trim() : String(finalCheck).trim()
+    if (code) {
+      referralCode.value = code
+      sessionStorage.setItem(REFERRAL_CODE_STORAGE_KEY, code)
+      console.log('📎 Final referral code check on mount:', code)
+    }
+  }
 })
 
-// Отслеживаем изменения в URL параметрах (на случай если пользователь переходит по ссылке после загрузки страницы)
+// Отслеживаем изменения в URL параметрах (включая первую загрузку)
 watch(() => route.query.ref, (newRef) => {
   if (newRef && typeof newRef === 'string') {
     const code = newRef.trim()
     if (code) {
       referralCode.value = code
       sessionStorage.setItem(REFERRAL_CODE_STORAGE_KEY, code)
-      console.log('📎 Referral code updated from URL change:', code)
+      console.log('📎 Referral code updated from URL (watch):', code)
     }
   }
-}, { immediate: false })
+}, { immediate: true })
 
 const startTimer = (seconds = 60) => {
   secondsLeft.value = seconds
@@ -343,10 +361,14 @@ const onSubmit = async () => {
           console.log('✅ confirmEmail result:', result)
 
           // Переходим к третьему шагу - вводу пароля
-          // Восстанавливаем реферальный код в поле, если он есть в sessionStorage
-          if (savedCode && !referralCode.value) {
-            referralCode.value = savedCode
-            console.log('📎 Step 2: Restored referral code to field:', savedCode)
+          // Восстанавливаем реферальный код в поле из всех возможных источников
+          const codeToRestore = referralCode.value?.trim() || savedCode || (route.query.ref ? String(route.query.ref).trim() : '')
+          if (codeToRestore) {
+            referralCode.value = codeToRestore
+            sessionStorage.setItem(REFERRAL_CODE_STORAGE_KEY, codeToRestore)
+            console.log('📎 Step 2: Restored referral code to field:', codeToRestore)
+          } else {
+            console.warn('⚠️ Step 2: No referral code found to restore')
           }
           
           accountCreated.value = 'confirmed'
@@ -394,21 +416,36 @@ const onSubmit = async () => {
         console.log('🔄 Creating user with password:', { username: username.value, email: email.value })
         console.log('🔄 About to call register function...')
         
-        // Используем код из поля или из sessionStorage
-        // Важно: сначала проверяем sessionStorage, так как поле может быть пустым на ранних этапах
+        // Используем код из поля или из sessionStorage или из URL
+        // Важно: проверяем все возможные источники
         const savedCode = sessionStorage.getItem(REFERRAL_CODE_STORAGE_KEY)
         const codeFromField = referralCode.value?.trim() || ''
-        const codeToUse = codeFromField || savedCode || undefined
+        const codeFromUrl = route.query.ref ? String(route.query.ref).trim() : ''
+        
+        // Приоритет: поле > sessionStorage > URL
+        let codeToUse = codeFromField || savedCode || codeFromUrl || undefined
+        
+        // Если нашли код, убеждаемся что он сохранен
+        if (codeToUse && !savedCode) {
+          sessionStorage.setItem(REFERRAL_CODE_STORAGE_KEY, codeToUse)
+          console.log('📎 Step 3: Saved referral code to storage:', codeToUse)
+        }
         
         console.log('🔄 Step 3: Referral code check before registration:', {
           fromField: codeFromField || 'empty',
           fromStorage: savedCode || 'empty',
-          finalCode: codeToUse ? codeToUse : 'none',
-          willBeSent: !!codeToUse
+          fromUrl: codeFromUrl || 'empty',
+          finalCode: codeToUse || 'none',
+          willBeSent: !!codeToUse,
+          routeQuery: route.query
         })
         
         if (!codeToUse) {
           console.warn('⚠️ Step 3: No referral code found! Check URL parameter and sessionStorage')
+          console.warn('⚠️ Full route object:', route)
+          console.warn('⚠️ Full query:', route.query)
+        } else {
+          console.log('✅ Step 3: Referral code will be sent:', codeToUse)
         }
         
         const registerResult = await register({ 
