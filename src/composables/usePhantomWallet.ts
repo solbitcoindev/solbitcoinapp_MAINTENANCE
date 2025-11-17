@@ -458,6 +458,17 @@ export function usePhantomWallet() {
     console.log('🔍 Callback path:', url.pathname);
     console.log('🔍 URL params:', Object.fromEntries(urlParams.entries()));
     console.log('🔍 Full URL search:', window.location.search);
+    
+    // CRITICAL: Log phantom_encryption_public_key specifically
+    const phantomEncryptionKeyFromUrl = urlParams.get('phantom_encryption_public_key');
+    console.log('🔍 phantom_encryption_public_key from URL:', phantomEncryptionKeyFromUrl ? 
+      `${phantomEncryptionKeyFromUrl.substring(0, 20)}... (length: ${phantomEncryptionKeyFromUrl.length})` : 
+      'NOT FOUND');
+    if (!phantomEncryptionKeyFromUrl) {
+      console.error('❌ CRITICAL: phantom_encryption_public_key is missing from callback URL!');
+      console.error('❌ All URL params:', Object.fromEntries(urlParams.entries()));
+      console.error('❌ Full URL:', window.location.href);
+    }
 
     // Check if we're on the phantom-connect callback path (following official example pattern)
     const isPhantomConnectCallback = url.pathname === '/phantom-connect';
@@ -697,6 +708,42 @@ export function usePhantomWallet() {
           const sharedSecretBase58 = sharedSecretDapp ? bs58.encode(sharedSecretDapp) : null;
           const phantomSession = decryptedData.session;
 
+          // CRITICAL: Save phantom_encryption_public_key FIRST, before any other operations
+          // This ensures it's saved even if something fails later
+          // Сохраняем ключ ПЕРВЫМ, чтобы он был сохранен даже если что-то пойдет не так
+          if (phantomEncryptionKey) {
+            try {
+              // Сохраняем в оба хранилища для iOS Safari (может очищать localStorage)
+              localStorage.setItem('phantom_encryption_public_key', phantomEncryptionKey);
+              sessionStorage.setItem('phantom_encryption_public_key', phantomEncryptionKey);
+              console.log('✅ CRITICAL: Saved Phantom encryption public key FIRST (both storages):', {
+                keyLength: phantomEncryptionKey.length,
+                keyPreview: phantomEncryptionKey.substring(0, 20) + '...',
+                savedToLocalStorage: !!localStorage.getItem('phantom_encryption_public_key'),
+                savedToSessionStorage: !!sessionStorage.getItem('phantom_encryption_public_key')
+              });
+              
+              // Verify immediately that it was saved
+              const verifyKey = localStorage.getItem('phantom_encryption_public_key') || sessionStorage.getItem('phantom_encryption_public_key');
+              if (!verifyKey) {
+                console.error('❌ CRITICAL: Key was not saved despite no error!');
+                console.error('❌ This is a critical storage issue');
+              } else {
+                console.log('✅ Verified: Key is saved and accessible');
+              }
+            } catch (persistErr) {
+              console.error('❌ CRITICAL: Could not persist phantom_encryption_public_key:', persistErr);
+              console.error('❌ Error details:', persistErr.message, persistErr.stack);
+              // Don't throw - continue with connection even if key save fails
+              // User will need to reconnect, but at least connection will complete
+            }
+          } else {
+            console.error('❌ CRITICAL: phantom_encryption_public_key not found in URL parameters!');
+            console.error('❌ This will cause transaction signing to fail!');
+            console.error('❌ URL params:', Object.fromEntries(urlParams.entries()));
+            console.error('❌ All URL params:', window.location.search);
+          }
+
           publicKey.value = walletPublicKey;
 
           console.log('🔐 Attempting to verify mobile wallet with backend...');
@@ -716,9 +763,10 @@ export function usePhantomWallet() {
             });
           }
 
-          connected.value = true;
-          loading.value = false;
-          error.value = null;
+          // Safe assignment with null check
+          if (connected) connected.value = true;
+          if (loading) loading.value = false;
+          if (error) error.value = null;
 
           localStorage.setItem('solana_wallet_connected', 'true');
           localStorage.setItem('solana_wallet_public_key', walletPublicKey);
@@ -730,27 +778,8 @@ export function usePhantomWallet() {
           if (phantomSession) {
             localStorage.setItem('phantom_session', phantomSession);
             localStorage.setItem('solana_wallet_session', phantomSession);
-          }
-
-          try {
-            if (phantomEncryptionKey) {
-              // Сохраняем в оба хранилища для iOS Safari (может очищать localStorage)
-              localStorage.setItem('phantom_encryption_public_key', phantomEncryptionKey);
-              sessionStorage.setItem('phantom_encryption_public_key', phantomEncryptionKey);
-              console.log('✅ Saved Phantom encryption public key (both storages):', {
-                keyLength: phantomEncryptionKey.length,
-                keyPreview: phantomEncryptionKey.substring(0, 20) + '...',
-                savedToLocalStorage: !!localStorage.getItem('phantom_encryption_public_key'),
-                savedToSessionStorage: !!sessionStorage.getItem('phantom_encryption_public_key')
-              });
-            } else {
-              console.error('❌ CRITICAL: phantom_encryption_public_key not found in URL parameters!');
-              console.error('❌ This will cause transaction signing to fail!');
-              console.error('❌ URL params:', Object.fromEntries(urlParams.entries()));
-            }
-          } catch (persistErr) {
-            console.error('❌ CRITICAL: Could not persist phantom_encryption_public_key:', persistErr);
-            console.error('❌ Error details:', persistErr.message, persistErr.stack);
+            sessionStorage.setItem('solana_wallet_session', phantomSession);
+            sessionStorage.setItem('phantom_session', phantomSession);
           }
 
           console.log('✅ Mobile wallet connected successfully with session:', !!phantomSession);
