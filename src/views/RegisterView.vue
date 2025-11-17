@@ -13,85 +13,105 @@
         </div>
 
         <template v-if="!isLogin">
-          <div v-if="accountCreated !== 'confirmed'" class="space-y-2">
-            <label class="block text-xs text-white/70">Username</label>
-            <input v-model="username" name="username" required autocomplete="username" class="w-full rounded-xl bg-white/10 outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400/60 transition px-4 py-3 placeholder:text-white/40" placeholder="your_username" />
-          </div>
-          <div class="space-y-2">
-            <div class="flex items-center justify-between">
-              <label class="block text-xs text-white/70">Email</label>
-              <span
-                v-if="accountCreated === 'confirmed'"
-                class="text-xs font-medium text-emerald-400"
-              >Confirmed</span>
-            </div>
-            <div class="relative">
-              <input 
-                v-model="email" 
-                name="email" 
-                type="email" 
-                required 
-                autocomplete="email" 
-                :class="['w-full rounded-xl bg-white/10 outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400/60 transition px-4 py-3 placeholder:text-white/40', email && !email.includes('@') ? 'pr-24' : '']" 
-                placeholder="you@example.com" 
-              />
-              <button
-                v-if="email && !email.includes('@')"
-                type="button"
-                @click="email += '@gmail.com'"
-                class="absolute inset-y-0 right-2 my-auto h-9 px-2 rounded-md text-white/40 hover:text-white/60 transition-colors text-sm"
-              >
-                @gmail.com
-              </button>
-            </div>
-            <div v-if="codeSentMessage" class="text-xs text-white/60">
-              {{ codeSentMessage }}
-            </div>
-          </div>
-          <div v-if="accountCreated === true" class="space-y-2">
-            <label class="block text-xs text-white/70">Email code</label>
-            <input 
-              v-model="emailCode" 
-              autocomplete="one-time-code" 
-              @input="handleCodeInput"
-              class="w-full rounded-xl bg-white/10 outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400/60 transition px-4 py-3 placeholder:text-white/40 text-center text-lg tracking-widest uppercase" 
-              placeholder="Enter code" 
-              maxlength="12"
-            />
-          </div>
-        <div v-if="accountCreated === 'confirmed'" class="space-y-2">
-            <label class="block text-xs text-white/70">Referral code (optional)</label>
-            <input v-model="referralCode" @input="saveReferralCodeToStorage" name="referral_code" autocomplete="off" class="w-full rounded-xl bg-white/10 outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400/60 transition px-4 py-3 placeholder:text-white/40" placeholder="Enter referral code" />
-            <div v-if="referralCodeError" class="text-xs text-red-400">{{ referralCodeError }}</div>
-            <div v-if="referralCode && !referralCodeError" class="text-xs text-green-400">
-              ✓ Referral code loaded
-            </div>
-        </div>
-        <div v-if="accountCreated === 'confirmed'" class="space-y-2">
-            <label class="block text-xs text-white/70">Password</label>
-            <div class="relative">
-              <input :type="showPassword ? 'text' : 'password'" v-model="password" name="password" required autocomplete="new-password" class="w-full rounded-xl bg-white/10 outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400/60 transition px-4 py-3 placeholder:text-white/40" placeholder="Enter a strong password" />
-              <button type="button" @click="showPassword = !showPassword" class="absolute inset-y-0 right-2 my-auto h-9 px-2 rounded-md text-white/70 hover:text-white hover:bg-white/10" :aria-label="showPassword ? 'Hide password' : 'Show password'">{{ showPassword ? 'Hide' : 'Show' }}</button>
-            </div>
-          <!-- Показываем ошибки валидации только если они есть -->
-          <div v-if="passwordValidationErrors.length > 0" class="text-xs text-red-400 space-y-1">
-            <div v-for="error in passwordValidationErrors" :key="error" class="flex items-center">
-              <span class="text-red-400 mr-1">•</span>
-              <span>{{ error }}</span>
-            </div>
-          </div>
+          <!-- Контейнер для плавной анимации высоты -->
+          <div ref="stepContainer" class="step-container">
+            <!-- Шаг 1: Username и Email -->
+            <Transition name="slide-fade" mode="out-in" @before-leave="measureCurrentHeight" @before-enter="measureNextHeight" @after-leave="animateHeightChange" @after-enter="() => { nextTick(() => { updateContainerHeight() }) }">
+              <div v-if="accountCreated !== 'confirmed' && accountCreated !== true" key="step1" class="space-y-4">
+                <div v-if="accountCreated !== 'confirmed'" class="space-y-2">
+                  <label class="block text-xs text-white/70">Username</label>
+                  <input v-model="username" name="username" required autocomplete="username" class="w-full rounded-xl bg-white/10 outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400/60 transition px-4 py-3 placeholder:text-white/40" placeholder="your_username" />
+                </div>
+                <div class="space-y-2">
+                  <div class="flex items-center justify-between">
+                    <label class="block text-xs text-white/70">Email</label>
+                    <span
+                      v-if="accountCreated === 'confirmed'"
+                      class="text-xs font-medium text-emerald-400"
+                    >Confirmed</span>
+                  </div>
+                  <div class="relative">
+                    <input 
+                      v-model="email" 
+                      name="email" 
+                      type="email" 
+                      required 
+                      autocomplete="email" 
+                      :class="['w-full rounded-xl bg-white/10 outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400/60 transition px-4 py-3 placeholder:text-white/40', email && !email.includes('@') ? 'pr-24' : '']" 
+                      placeholder="you@example.com" 
+                    />
+                    <button
+                      v-if="email && !email.includes('@')"
+                      type="button"
+                      @click="email += '@gmail.com'"
+                      class="absolute inset-y-0 right-2 my-auto h-9 px-2 rounded-md text-white/40 hover:text-white/60 transition-colors text-sm"
+                    >
+                      @gmail.com
+                    </button>
+                  </div>
+                  <div v-if="codeSentMessage" class="text-xs text-white/60">
+                    {{ codeSentMessage }}
+                  </div>
+                </div>
+              </div>
+            </Transition>
 
-          <!-- Показываем краткую подсказку только если пароль пустой -->
-          <div v-else-if="!password" class="text-xs text-white/60">
-            <div>Password must contain: 6+ chars, A-Z, a-z, 0-9, special chars</div>
-          </div>
-        </div>
-          <div v-if="accountCreated === 'confirmed'" class="space-y-2">
-            <label class="block text-xs text-white/70">Confirm password</label>
-            <div class="relative">
-              <input :type="showPassword2 ? 'text' : 'password'" v-model="password2" name="password2" required autocomplete="new-password" class="w-full rounded-xl bg-white/10 outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400/60 transition px-4 py-3 placeholder:text-white/40" placeholder="Repeat your password" />
-              <button type="button" @click="showPassword2 = !showPassword2" class="absolute inset-y-0 right-2 my-auto h-9 px-2 rounded-md text-white/70 hover:text-white hover:bg-white/10" :aria-label="showPassword2 ? 'Hide password' : 'Show password'">{{ showPassword2 ? 'Hide' : 'Show' }}</button>
-            </div>
+            <!-- Шаг 2: Код подтверждения -->
+            <Transition name="slide-fade" mode="out-in" @before-leave="measureCurrentHeight" @before-enter="measureNextHeight" @after-leave="animateHeightChange" @after-enter="() => { nextTick(() => { updateContainerHeight() }) }">
+              <div v-if="accountCreated === true" key="step2" class="space-y-4">
+                <div class="space-y-2">
+                  <label class="block text-xs text-white/70">Email code</label>
+                  <input 
+                    v-model="emailCode" 
+                    autocomplete="one-time-code" 
+                    @input="handleCodeInput"
+                    class="code-input w-full rounded-xl bg-white/10 outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400/60 transition px-4 py-3 placeholder:text-white/40 text-center text-lg tracking-widest uppercase" 
+                    placeholder="Enter code" 
+                    maxlength="12"
+                  />
+                </div>
+              </div>
+            </Transition>
+
+            <!-- Шаг 3: Пароль и реферальный код -->
+            <Transition name="slide-fade" mode="out-in" @before-leave="measureCurrentHeight" @before-enter="measureNextHeight" @after-leave="animateHeightChange" @after-enter="() => { nextTick(() => { nextTick(() => { updateContainerHeight() }) }) }">
+              <div v-if="accountCreated === 'confirmed'" key="step3" class="space-y-4">
+                <div class="space-y-2">
+                  <label class="block text-xs text-white/70">Referral code (optional)</label>
+                  <input v-model="referralCode" @input="saveReferralCodeToStorage" name="referral_code" autocomplete="off" class="w-full rounded-xl bg-white/10 outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400/60 transition px-4 py-3 placeholder:text-white/40" placeholder="Enter referral code" />
+                  <div v-if="referralCodeError" class="text-xs text-red-400">{{ referralCodeError }}</div>
+                  <div v-if="referralCode && !referralCodeError" class="text-xs text-green-400">
+                    ✓ Referral code loaded
+                  </div>
+                </div>
+                <div class="space-y-2">
+                  <label class="block text-xs text-white/70">Password</label>
+                  <div class="relative">
+                    <input :type="showPassword ? 'text' : 'password'" v-model="password" name="password" required autocomplete="new-password" class="w-full rounded-xl bg-white/10 outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400/60 transition px-4 py-3 placeholder:text-white/40" placeholder="Enter a strong password" />
+                    <button type="button" @click="showPassword = !showPassword" class="absolute inset-y-0 right-2 my-auto h-9 px-2 rounded-md text-white/70 hover:text-white hover:bg-white/10" :aria-label="showPassword ? 'Hide password' : 'Show password'">{{ showPassword ? 'Hide' : 'Show' }}</button>
+                  </div>
+                  <!-- Показываем ошибки валидации только если они есть -->
+                  <div v-if="passwordValidationErrors.length > 0" class="text-xs text-red-400 space-y-1">
+                    <div v-for="error in passwordValidationErrors" :key="error" class="flex items-center">
+                      <span class="text-red-400 mr-1">•</span>
+                      <span>{{ error }}</span>
+                    </div>
+                  </div>
+
+                  <!-- Показываем краткую подсказку только если пароль пустой -->
+                  <div v-else-if="!password" class="text-xs text-white/60">
+                    <div>Password must contain: 6+ chars, A-Z, a-z, 0-9, special chars</div>
+                  </div>
+                </div>
+                <div class="space-y-2">
+                  <label class="block text-xs text-white/70">Confirm password</label>
+                  <div class="relative">
+                    <input :type="showPassword2 ? 'text' : 'password'" v-model="password2" name="password2" required autocomplete="new-password" class="w-full rounded-xl bg-white/10 outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400/60 transition px-4 py-3 placeholder:text-white/40" placeholder="Repeat your password" />
+                    <button type="button" @click="showPassword2 = !showPassword2" class="absolute inset-y-0 right-2 my-auto h-9 px-2 rounded-md text-white/70 hover:text-white hover:bg-white/10" :aria-label="showPassword2 ? 'Hide password' : 'Show password'">{{ showPassword2 ? 'Hide' : 'Show' }}</button>
+                  </div>
+                </div>
+              </div>
+            </Transition>
           </div>
           <button :disabled="loading || isConfirmingEmail" class="w-full py-3 rounded-xl bg-gradient-to-r from-yellow-500 to-yellow-600 shadow-lg shadow-orange-500/30 text-black disabled:opacity-60 disabled:cursor-not-allowed font-medium">
             {{
@@ -137,13 +157,15 @@
 </template>
 
 <script setup>
-import { ref, watch, onBeforeUnmount, computed, onMounted } from 'vue'
+import { ref, watch, onBeforeUnmount, computed, onMounted, nextTick } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { register, loginWithIdentifierPassword, confirmEmail, requestEmailCode } from '@/services/auth'
 import LoginModal from '@/components/LoginModal.vue'
 
 const router = useRouter()
 const route = useRoute()
+
+const stepContainer = ref(null)
 
 const username = ref('')
 const email = ref('')
@@ -207,9 +229,120 @@ const saveReferralCodeToStorage = () => {
   }
 }
 
+// Функция для обновления высоты контейнера
+const updateContainerHeight = (immediate = false) => {
+  if (!stepContainer.value) return
+
+  const container = stepContainer.value
+  const activeStep = container.querySelector('.space-y-4')
+
+  if (!activeStep) return
+
+  // Для немедленного обновления (без анимации) - убираем transition
+  if (immediate) {
+    const currentTransition = container.style.transition
+    container.style.transition = 'none'
+    container.style.minHeight = 'auto'
+    container.style.height = 'auto'
+    void container.offsetHeight
+    const height = activeStep.scrollHeight
+    container.style.minHeight = `${height}px`
+    container.style.height = 'auto'
+    // Восстанавливаем transition в следующем кадре
+    requestAnimationFrame(() => {
+      container.style.transition = currentTransition || ''
+    })
+  } else {
+    // Для плавной анимации - используем requestAnimationFrame для синхронизации
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        const currentTransition = container.style.transition
+        container.style.transition = 'none'
+        container.style.minHeight = 'auto'
+        container.style.height = 'auto'
+        void container.offsetHeight
+        const height = activeStep.scrollHeight
+        container.style.transition = currentTransition || ''
+        container.style.minHeight = `${height}px`
+        container.style.height = 'auto'
+      })
+    })
+  }
+}
+
+// Переменные для управления высотой
+const currentHeight = ref(null)
+const nextHeight = ref(null)
+
+// Функция для измерения высоты перед исчезновением старого контента
+const measureCurrentHeight = (el) => {
+  if (!stepContainer.value || !el) return
+  currentHeight.value = el.scrollHeight
+}
+
+// Функция для измерения высоты нового контента
+const measureNextHeight = (el) => {
+  if (!stepContainer.value || !el) return
+  
+  const container = stepContainer.value
+  
+  // Сохраняем текущую высоту контейнера
+  if (!currentHeight.value && container.style.minHeight) {
+    currentHeight.value = parseInt(container.style.minHeight) || el.scrollHeight
+  }
+  
+  // Временно показываем элемент для измерения
+  const originalStyles = {
+    visibility: el.style.visibility,
+    position: el.style.position,
+    opacity: el.style.opacity,
+    height: el.style.height,
+    width: el.style.width
+  }
+  
+  el.style.visibility = 'hidden'
+  el.style.position = 'absolute'
+  el.style.opacity = '1'
+  el.style.height = 'auto'
+  el.style.width = '100%'
+  
+  // Принудительный reflow
+  void el.offsetHeight
+  
+  nextHeight.value = el.scrollHeight
+  
+  // Восстанавливаем стили
+  Object.assign(el.style, originalStyles)
+  
+  // Устанавливаем текущую высоту контейнера для плавного перехода
+  if (currentHeight.value) {
+    container.style.transition = 'none'
+    container.style.minHeight = `${currentHeight.value}px`
+    void container.offsetHeight
+  }
+}
+
+// Функция для изменения высоты после исчезновения старого контента
+const animateHeightChange = () => {
+  if (!stepContainer.value || !nextHeight.value) return
+  
+  const container = stepContainer.value
+  
+  // Восстанавливаем transition и анимируем к новой высоте
+  requestAnimationFrame(() => {
+    container.style.transition = ''
+    container.style.minHeight = `${nextHeight.value}px`
+  })
+}
+
 // Инициализация при монтировании компонента
 onMounted(() => {
   processReferralCode()
+  
+  // Инициализация высоты контейнера после монтирования
+  nextTick(() => {
+    updateContainerHeight(true)
+  })
   
   // Дополнительная проверка после монтирования
   const finalCheck = sessionStorage.getItem(REFERRAL_CODE_STORAGE_KEY) || route.query.ref
@@ -496,6 +629,21 @@ watch(isLogin, (now) => {
 // Watch password changes for real-time validation
 watch(password, () => {
   checkPasswordValidation()
+  // Обновляем высоту при изменении пароля (появляются/исчезают подсказки и ошибки)
+  if (accountCreated.value === 'confirmed') {
+    nextTick(() => {
+      updateContainerHeight()
+    })
+  }
+})
+
+// Watch password2 для обновления высоты
+watch(password2, () => {
+  if (accountCreated.value === 'confirmed') {
+    nextTick(() => {
+      updateContainerHeight()
+    })
+  }
 })
 
 // Watch accountCreated changes to reset validation
@@ -505,6 +653,16 @@ watch(accountCreated, () => {
   }
 })
 
+// Анимация высоты контейнера при смене шагов
+// Не обновляем здесь - только через @after-enter для плавности
+
+// Обновляем высоту при изменении содержимого (ошибки, сообщения)
+watch([errors, successMessage, passwordValidationErrors, codeSentMessage], () => {
+  nextTick(() => {
+    updateContainerHeight()
+  })
+})
+
 onBeforeUnmount(() => {
   clearInterval(timerId)
   timerId = null
@@ -512,5 +670,46 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+/* Контейнер для плавной анимации высоты */
+.step-container {
+  position: relative;
+  transition: min-height 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+  overflow: visible;
+}
+
+/* Плавные анимации переходов между шагами */
+.slide-fade-enter-active {
+  transition: opacity 0.5s ease-out, transform 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+  transition-delay: 0.9s; /* После исчезновения (0.4s) + изменения высоты (0.5s) */
+}
+
+.slide-fade-leave-active {
+  transition: opacity 0.4s ease-in, transform 0.4s cubic-bezier(0.7, 0, 0.84, 0);
+  position: absolute;
+  width: 100%;
+}
+
+.slide-fade-enter-from {
+  opacity: 0;
+  transform: translateY(10px);
+}
+
+.slide-fade-leave-to {
+  opacity: 0;
+  transform: translateY(-5px);
+}
+
+.slide-fade-enter-to,
+.slide-fade-leave-from {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* Placeholder в обычном регистре, ввод в верхнем */
+.code-input::placeholder {
+  text-transform: none;
+  font-size: 0.875rem;
+  letter-spacing: normal;
+}
 </style>
 
