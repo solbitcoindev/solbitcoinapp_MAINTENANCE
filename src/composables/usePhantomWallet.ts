@@ -1228,9 +1228,45 @@ export function usePhantomWallet() {
               
               // Очищаем несоответствие в localStorage
               if (backendWallet) {
+                // CRITICAL: Preserve encryption keys during sync - they are needed for transactions
+                // Сохраняем ключи шифрования при синхронизации - они нужны для транзакций
+                const existingPhantomEncryptionKey = localStorage.getItem('phantom_encryption_public_key') || 
+                                                    sessionStorage.getItem('phantom_encryption_public_key');
+                const existingDappEncryptionKey = localStorage.getItem('dapp_encryption_public_key');
+                const existingSession = localStorage.getItem('solana_wallet_session') || 
+                                       sessionStorage.getItem('solana_wallet_session');
+                
                 // Бекенд имеет кошелек - обновляем localStorage
                 localStorage.setItem('solana_wallet_connected', 'true');
                 localStorage.setItem('solana_wallet_public_key', backendWallet);
+                
+                // CRITICAL: Restore encryption keys if they exist (they are needed for mobile transactions)
+                if (existingPhantomEncryptionKey) {
+                  // Validate format before restoring
+                  if (!existingPhantomEncryptionKey.startsWith('{') && !existingPhantomEncryptionKey.startsWith('[')) {
+                    localStorage.setItem('phantom_encryption_public_key', existingPhantomEncryptionKey);
+                    sessionStorage.setItem('phantom_encryption_public_key', existingPhantomEncryptionKey);
+                    console.log('✅ Preserved phantom_encryption_public_key during sync (usePhantomWallet)');
+                  } else {
+                    console.warn('⚠️ Found invalid phantom_encryption_public_key format during sync, clearing...');
+                    localStorage.removeItem('phantom_encryption_public_key');
+                    sessionStorage.removeItem('phantom_encryption_public_key');
+                  }
+                }
+                
+                if (existingDappEncryptionKey) {
+                  localStorage.setItem('dapp_encryption_public_key', existingDappEncryptionKey);
+                  console.log('✅ Preserved dapp_encryption_public_key during sync (usePhantomWallet)');
+                }
+                
+                if (existingSession) {
+                  localStorage.setItem('solana_wallet_session', existingSession);
+                  sessionStorage.setItem('solana_wallet_session', existingSession);
+                  localStorage.setItem('phantom_session', existingSession);
+                  sessionStorage.setItem('phantom_session', existingSession);
+                  console.log('✅ Preserved session during sync (usePhantomWallet)');
+                }
+                
                 connected.value = true;
                 publicKey.value = backendWallet;
                 appStore.setSolanaWallet({ publicKey: backendWallet, isConnected: true });
