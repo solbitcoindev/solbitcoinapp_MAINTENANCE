@@ -2357,7 +2357,21 @@ export class SolanaWalletService {
         // We need dapp_encryption_public_key for signTransaction (this is our key from connect)
         // We also need phantom_encryption_public_key for creating shared secret (from callback)
         if (!dappEncryptionPublicKey) {
-          throw new Error('Wallet encryption key not found. Please reconnect your wallet.')
+          console.error('❌ dapp_encryption_public_key not found')
+          console.log('Available localStorage keys:', Object.keys(localStorage).filter(k => k.includes('phantom') || k.includes('solana') || k.includes('dapp')))
+          throw new Error('Wallet encryption key not found. Please disconnect and reconnect your wallet to establish a new encrypted connection.')
+        }
+
+        // Check for phantom_encryption_public_key early to provide better error message
+        if (!phantomEncryptionPublicKey) {
+          console.error('❌ phantom_encryption_public_key not found in localStorage or sessionStorage')
+          console.log('Available localStorage keys:', Object.keys(localStorage).filter(k => k.includes('phantom') || k.includes('solana')))
+          console.log('Available sessionStorage keys:', Object.keys(sessionStorage).filter(k => k.includes('phantom') || k.includes('solana')))
+          console.log('⚠️ Wallet appears to be connected but encryption key is missing. This may happen if:')
+          console.log('   1. Wallet was connected before encryption support was added')
+          console.log('   2. Storage was cleared or corrupted')
+          console.log('   3. Connection was not properly established with encryption')
+          throw new Error('Phantom encryption key not found. Please disconnect and reconnect your wallet. The connection may not have been properly established with encryption.')
         }
 
         console.log('✅ Mobile wallet state verified:', {
