@@ -342,10 +342,10 @@ async function sendTopUpToBackend(data) {
       await app.initUser()
       topUpAmount.value = ''
 
-      // Обновляем баланс SOL после успешного пополнения (без кеша, принудительно через Helius)
+      // Обновляем баланс SOL после успешного пополнения (без кеша, принудительно через бэкенд)
       // Это единственное место, где обновляем баланс после оплаты (не в watch)
       setTimeout(() => {
-        fetchBlockchainWalletSolBalance(false) // false = не использовать кеш, загрузить свежий баланс через Helius
+        fetchBlockchainWalletSolBalance(false) // false = не использовать кеш, загрузить свежий баланс через бэкенд
         isUpdatingAfterPayment.value = false // Сбрасываем флаг после обновления
       }, 3000) // Задержка 3 секунды, чтобы транзакция точно подтвердилась в блокчейне
     } else {
@@ -590,14 +590,14 @@ function loadBalanceFromCache(publicKey) {
     if (cached) {
       const { balance, timestamp, lastHeliusRequest } = JSON.parse(cached)
 
-      // Проверяем время последнего запроса к Helius
+      // Проверяем время последнего запроса к бэкенду
       const now = Date.now()
       const timeSinceLastRequest = lastHeliusRequest ? now - lastHeliusRequest : Infinity
 
-      // Если с последнего запроса к Helius прошло меньше 6 часов, используем кеш
+      // Если с последнего запроса к бэкенду прошло меньше 6 часов, используем кеш
       if (lastHeliusRequest && timeSinceLastRequest < BALANCE_UPDATE_INTERVAL) {
         const cacheAge = now - timestamp
-        console.log('📦 Loading balance from cache (Helius request was',
+        console.log('📦 Loading balance from cache (backend request was',
           Math.round(timeSinceLastRequest / 1000 / 60), 'minutes ago):',
           { balance, cacheAge: Math.round(cacheAge / 1000) + 's' })
         return balance
@@ -636,14 +636,14 @@ function saveBalanceToCache(publicKey, balance, fromHelius = false) {
     const cacheData = {
       balance,
       timestamp: now,
-      // Сохраняем timestamp последнего запроса к Helius
+      // Сохраняем timestamp последнего запроса к бэкенду
       lastHeliusRequest: fromHelius ? now : (existingCache?.lastHeliusRequest || null)
     }
     localStorage.setItem(cacheKey, JSON.stringify(cacheData))
     console.log('💾 Balance saved to cache:', {
       balance,
       publicKey: publicKey.substring(0, 8) + '...',
-      fromHelius: fromHelius ? 'Helius request' : 'from event/cache'
+      fromBackend: fromHelius ? 'backend request' : 'from event/cache'
     })
   } catch (e) {
     console.warn('⚠️ Failed to save balance to cache:', e)
@@ -664,27 +664,27 @@ async function fetchBlockchainWalletSolBalance(useCache = true) {
     return
   }
 
-  // Проверяем, нужно ли делать запрос к Helius
+  // Проверяем, нужно ли делать запрос к бэкенду
   if (useCache) {
     const cachedBalance = loadBalanceFromCache(publicKey)
     if (cachedBalance !== null) {
       blockchainWalletSolBalance.value = cachedBalance
       console.log('✅ Using cached balance:', cachedBalance / 10 ** 9, 'SOL')
 
-      // Проверяем, прошло ли 6 часов с последнего запроса к Helius
-      const shouldFetchFromHelius = shouldMakeHeliusRequest(publicKey)
-      if (!shouldFetchFromHelius) {
-        console.log('⏸️ Skipping Helius request: last request was less than 6 hours ago')
+      // Проверяем, прошло ли 6 часов с последнего запроса к бэкенду
+      const shouldFetchFromBackend = shouldMakeHeliusRequest(publicKey)
+      if (!shouldFetchFromBackend) {
+        console.log('⏸️ Skipping backend request: last request was less than 6 hours ago')
         return
       }
-      // Если прошло 6 часов, продолжаем делать запрос к Helius
-      console.log('🔄 Last Helius request was more than 6 hours ago, fetching fresh balance...')
+      // Если прошло 6 часов, продолжаем делать запрос к бэкенду
+      console.log('🔄 Last backend request was more than 6 hours ago, fetching fresh balance...')
     }
   }
 
   isLoadingBlockchainBalance.value = true
   try {
-    console.log('🔄 Fetching blockchain wallet SOL balance from Helius for:', publicKey.substring(0, 8) + '...')
+    console.log('🔄 Fetching blockchain wallet SOL balance from backend for:', publicKey.substring(0, 8) + '...')
     const balance = await solanaWalletService.getSolBalance(publicKey)
     const solAmount = balance / 10 ** 9
 
@@ -697,7 +697,7 @@ async function fetchBlockchainWalletSolBalance(useCache = true) {
         lamports: balance
       })
       blockchainWalletSolBalance.value = balance
-      // Сохраняем в кеш с пометкой, что это запрос к Helius
+      // Сохраняем в кеш с пометкой, что это запрос к бэкенду
       saveBalanceToCache(publicKey, balance, true)
     } else {
       console.log('✅ Balance unchanged:', solAmount, 'SOL')
@@ -720,7 +720,7 @@ async function fetchBlockchainWalletSolBalance(useCache = true) {
   }
 }
 
-// Проверить, нужно ли делать запрос к Helius (прошло ли 6 часов с последнего запроса)
+// Проверить, нужно ли делать запрос к бэкенду (прошло ли 6 часов с последнего запроса)
 function shouldMakeHeliusRequest(publicKey) {
   try {
     const cacheKey = getBalanceCacheKey(publicKey)
@@ -730,14 +730,14 @@ function shouldMakeHeliusRequest(publicKey) {
       if (lastHeliusRequest) {
         const timeSinceLastRequest = Date.now() - lastHeliusRequest
         const shouldFetch = timeSinceLastRequest >= BALANCE_UPDATE_INTERVAL
-        console.log('⏱️ Time since last Helius request:',
+        console.log('⏱️ Time since last backend request:',
           Math.round(timeSinceLastRequest / 1000 / 60), 'minutes',
           shouldFetch ? '(need to fetch)' : '(use cache)')
         return shouldFetch
       }
     }
   } catch (e) {
-    console.warn('⚠️ Failed to check last Helius request time:', e)
+    console.warn('⚠️ Failed to check last backend request time:', e)
   }
   // Если нет информации о последнем запросе, делаем запрос
   return true
@@ -757,9 +757,9 @@ function startBalanceUpdateInterval() {
 
   console.log('🔄 Starting balance update interval (6 hours)')
 
-  // Обновляем баланс каждые 6 часов (без использования кеша, через Helius)
+  // Обновляем баланс каждые 6 часов (без использования кеша, через бэкенд)
   balanceUpdateInterval = setInterval(() => {
-    fetchBlockchainWalletSolBalance(false) // false = не использовать кеш, загружать свежий баланс через Helius
+    fetchBlockchainWalletSolBalance(false) // false = не использовать кеш, загружать свежий баланс через бэкенд
   }, BALANCE_UPDATE_INTERVAL)
 }
 
@@ -920,9 +920,9 @@ async function handlePhantomTopupResult(e) {
           // Устанавливаем флаг, чтобы watch не обновлял баланс при app.initUser()
           isUpdatingAfterPayment.value = true
 
-          // Обновляем баланс SOL после успешного пополнения (принудительно через Helius)
+          // Обновляем баланс SOL после успешного пополнения (принудительно через бэкенд)
           setTimeout(() => {
-            fetchBlockchainWalletSolBalance(false) // false = не использовать кеш, загрузить свежий баланс через Helius
+            fetchBlockchainWalletSolBalance(false) // false = не использовать кеш, загрузить свежий баланс через бэкенд
             isUpdatingAfterPayment.value = false // Сбрасываем флаг после обновления
           }, 3000) // Задержка 3 секунды, чтобы транзакция точно подтвердилась в блокчейне
         } else {
@@ -992,9 +992,9 @@ async function handlePhantomTopupResult(e) {
 
           topUpAmount.value = ''
 
-          // Обновляем баланс SOL после успешного пополнения (idempotent, принудительно через Helius)
+          // Обновляем баланс SOL после успешного пополнения (idempotent, принудительно через бэкенд)
           setTimeout(() => {
-            fetchBlockchainWalletSolBalance(false) // false = не использовать кеш, загрузить свежий баланс через Helius
+            fetchBlockchainWalletSolBalance(false) // false = не использовать кеш, загрузить свежий баланс через бэкенд
           }, 3000) // Задержка 3 секунды, чтобы транзакция точно подтвердилась в блокчейне
         } else {
           // Реальная ошибка

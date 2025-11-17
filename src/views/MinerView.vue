@@ -49,7 +49,7 @@ const miningInterval = ref(null)
 
 const isProcessing = ref(false)
 
-// Функция для обновления баланса SOL после транзакции (использует Helius)
+// Функция для обновления баланса SOL после транзакции (использует бэкенд)
 async function updateSolBalanceAfterTransaction() {
   const publicKey = app.solanaWallet?.publicKey || app.user?.ton_wallet
   if (!publicKey) {
@@ -58,17 +58,17 @@ async function updateSolBalanceAfterTransaction() {
   }
 
   try {
-    console.log('🔄 Updating SOL balance after transaction (Helius):', publicKey.substring(0, 8) + '...')
+    console.log('🔄 Updating SOL balance after transaction (backend):', publicKey.substring(0, 8) + '...')
     const balance = await solanaWalletService.getSolBalance(publicKey)
     const solAmount = balance / 10 ** 9
     console.log('✅ Balance updated after transaction:', { lamports: balance, sol: solAmount })
-    
+
     // Обновляем баланс в store
     app.setSolBalance(balance)
-    
+
     // Отправляем событие для обновления баланса в WalletView (если он открыт)
-    window.dispatchEvent(new CustomEvent('sol-balance-updated', { 
-      detail: { balance, publicKey } 
+    window.dispatchEvent(new CustomEvent('sol-balance-updated', {
+      detail: { balance, publicKey }
     }))
   } catch (error) {
     console.error('❌ Error updating SOL balance after transaction:', error)
@@ -693,8 +693,8 @@ const buyAsics = async (item, price, link, sale, shop = true) => {
               }))
 
             await app.initUser()
-            
-            // Обновляем баланс SOL после успешной покупки ASIC (принудительно через Helius)
+
+            // Обновляем баланс SOL после успешной покупки ASIC (принудительно через бэкенд)
             setTimeout(() => {
               updateSolBalanceAfterTransaction()
             }, 3000) // Задержка 3 секунды, чтобы транзакция точно подтвердилась в блокчейне
@@ -938,8 +938,8 @@ async function handlePhantomTxResult(e) {
               signature: String(signature).substring(0, 8)
             }))
           await app.initUser()
-          
-          // Обновляем баланс SOL после успешной покупки ASIC (mobile, принудительно через Helius)
+
+          // Обновляем баланс SOL после успешной покупки ASIC (mobile, принудительно через бэкенд)
           setTimeout(() => {
             updateSolBalanceAfterTransaction()
           }, 3000) // Задержка 3 секунды, чтобы транзакция точно подтвердилась в блокчейне
