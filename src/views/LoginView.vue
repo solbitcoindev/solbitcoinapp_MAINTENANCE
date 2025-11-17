@@ -25,14 +25,32 @@
                 class="text-xs font-medium text-emerald-400"
               >Confirmed</span>
             </div>
-            <input v-model="email" name="email" type="email" required autocomplete="email" class="w-full rounded-xl bg-white/10 outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400/60 transition px-4 py-3 placeholder:text-white/40" placeholder="you@example.com" />
+            <div class="relative">
+              <input 
+                v-model="email" 
+                name="email" 
+                type="email" 
+                required 
+                autocomplete="email" 
+                :class="['w-full rounded-xl bg-white/10 outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400/60 transition px-4 py-3 placeholder:text-white/40', email && !email.includes('@') ? 'pr-24' : '']" 
+                placeholder="you@example.com" 
+              />
+              <button
+                v-if="email && !email.includes('@')"
+                type="button"
+                @click="email += '@gmail.com'"
+                class="absolute inset-y-0 right-2 my-auto h-9 px-2 rounded-md text-white/40 hover:text-white/60 transition-colors text-sm"
+              >
+                @gmail.com
+              </button>
+            </div>
             <div v-if="codeSentMessage" class="text-xs text-white/60">
               {{ codeSentMessage }}
             </div>
           </div>
           <div v-if="accountCreated === true" class="space-y-2">
             <label class="block text-xs text-white/70">Email code</label>
-            <input v-model="emailCode" inputmode="numeric" autocomplete="one-time-code" class="w-full rounded-xl bg-white/10 outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400/60 transition px-4 py-3 placeholder:text-white/40" placeholder="Enter verification code" />
+            <input v-model="emailCode" autocomplete="one-time-code" class="w-full rounded-xl bg-white/10 outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400/60 transition px-4 py-3 placeholder:text-white/40" placeholder="Enter verification code" />
           </div>
           <div v-if="accountCreated === 'confirmed'" class="space-y-2">
             <label class="block text-xs text-white/70">Referral code (optional)</label>
