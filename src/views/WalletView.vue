@@ -335,13 +335,18 @@ async function sendTopUpToBackend(data) {
           signature: sigStr.substring(0, 8)
         }))
 
+      // Устанавливаем флаг, чтобы watch не обновлял баланс при app.initUser()
+      isUpdatingAfterPayment.value = true
+
       // Обновляем данные пользователя
       await app.initUser()
       topUpAmount.value = ''
 
       // Обновляем баланс SOL после успешного пополнения (без кеша, принудительно через Helius)
+      // Это единственное место, где обновляем баланс после оплаты (не в watch)
       setTimeout(() => {
         fetchBlockchainWalletSolBalance(false) // false = не использовать кеш, загрузить свежий баланс через Helius
+        isUpdatingAfterPayment.value = false // Сбрасываем флаг после обновления
       }, 3000) // Задержка 3 секунды, чтобы транзакция точно подтвердилась в блокчейне
     } else {
       const errorMsg = response.data?.error || t('wallet.topup_error_unknown')
@@ -679,7 +684,7 @@ async function fetchBlockchainWalletSolBalance(useCache = true) {
 
   isLoadingBlockchainBalance.value = true
   try {
-    console.log('🔄 Fetching blockchain wallet SOL balance from Helius for:', publicKey)
+    console.log('🔄 Fetching blockchain wallet SOL balance from Helius for:', publicKey.substring(0, 8) + '...')
     const balance = await solanaWalletService.getSolBalance(publicKey)
     const solAmount = balance / 10 ** 9
 
@@ -912,9 +917,13 @@ async function handlePhantomTopupResult(e) {
 
           topUpAmount.value = ''
 
+          // Устанавливаем флаг, чтобы watch не обновлял баланс при app.initUser()
+          isUpdatingAfterPayment.value = true
+
           // Обновляем баланс SOL после успешного пополнения (принудительно через Helius)
           setTimeout(() => {
             fetchBlockchainWalletSolBalance(false) // false = не использовать кеш, загрузить свежий баланс через Helius
+            isUpdatingAfterPayment.value = false // Сбрасываем флаг после обновления
           }, 3000) // Задержка 3 секунды, чтобы транзакция точно подтвердилась в блокчейне
         } else {
           // Удаляем результат из localStorage даже при ошибке, чтобы не обрабатывать повторно
@@ -1053,8 +1062,18 @@ watch(isChecked, async () => {
 })
 
 // Отслеживаем изменения подключенного кошелька для обновления баланса SOL
+// Флаг для предотвращения обновления баланса из watch при обновлении после оплаты
+const isUpdatingAfterPayment = ref(false)
+
 watch(() => app.solanaWallet?.publicKey || app.user?.ton_wallet, (newPublicKey, oldPublicKey) => {
   console.log('🔄 Wallet public key changed:', { old: oldPublicKey, new: newPublicKey })
+
+  // Если это обновление после оплаты, пропускаем автоматическое обновление баланса
+  if (isUpdatingAfterPayment.value) {
+    console.log('⏸️ Skipping balance update from watch (updating after payment)')
+    isUpdatingAfterPayment.value = false
+    return
+  }
 
   // Останавливаем старый интервал
   stopBalanceUpdateInterval()

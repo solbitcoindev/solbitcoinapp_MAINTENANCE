@@ -3,7 +3,7 @@ import cors from 'cors'
 import express from 'express'
 import path from 'path'
 import fetch from 'node-fetch'
-import { Connection, clusterApiUrl } from '@solana/web3.js'
+import { Connection, PublicKey, clusterApiUrl } from '@solana/web3.js'
 
 const __dirname = path.resolve() // Додаємо цю лінію для отримання __dirname
 
@@ -42,6 +42,38 @@ app.post('/api/solana/broadcast', async (req, res) => {
     return res.json({ signature })
   } catch (e) {
     console.error('Broadcast error:', e)
+    return res.status(500).json({ error: e.message || String(e) })
+  }
+})
+
+// Получение баланса SOL через бэкенд (скрывает API ключ Helius от клиента)
+app.post('/api/solana/balance', async (req, res) => {
+  try {
+    const { publicKey, cluster } = req.body || {}
+    if (!publicKey) {
+      return res.status(400).json({ error: 'publicKey is required' })
+    }
+
+    const targetCluster = cluster === 'mainnet-beta' ? 'mainnet-beta' : 'devnet'
+    
+    // Используем Helius RPC с API ключом из переменных окружения (скрыт от клиента)
+    let endpoint
+    if (targetCluster === 'devnet') {
+      endpoint = process.env.SOLANA_RPC_URL || 'https://rpc.ankr.com/solana_devnet'
+    } else {
+      // Для mainnet используем Helius с API ключом из env
+      const heliusApiKey = process.env.HELIUS_API_KEY || '2d2a41e7-bd39-4729-889b-528c38714d84'
+      endpoint = `https://mainnet.helius-rpc.com/?api-key=${heliusApiKey}`
+    }
+
+    const connection = new Connection(endpoint)
+    const pubkeyObj = new PublicKey(publicKey)
+    
+    const balance = await connection.getBalance(pubkeyObj, 'confirmed')
+    
+    return res.json({ balance })
+  } catch (e) {
+    console.error('Balance fetch error:', e)
     return res.status(500).json({ error: e.message || String(e) })
   }
 })

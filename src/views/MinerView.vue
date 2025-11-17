@@ -58,7 +58,7 @@ async function updateSolBalanceAfterTransaction() {
   }
 
   try {
-    console.log('🔄 Updating SOL balance after transaction (Helius):', publicKey)
+    console.log('🔄 Updating SOL balance after transaction (Helius):', publicKey.substring(0, 8) + '...')
     const balance = await solanaWalletService.getSolBalance(publicKey)
     const solAmount = balance / 10 ** 9
     console.log('✅ Balance updated after transaction:', { lamports: balance, sol: solAmount })
