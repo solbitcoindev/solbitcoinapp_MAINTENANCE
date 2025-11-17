@@ -12,114 +12,323 @@
           <p v-if="headerSubtitle" class="text-sm text-white/60">{{ headerSubtitle }}</p>
         </div>
 
+        <!-- Индикатор прогресса регистрации -->
+        <div v-if="!isLogin" class="flex items-center justify-center gap-2 py-2">
+          <div 
+            v-for="step in 3" 
+            :key="step"
+            :class="[
+              'h-2 rounded-full transition-all duration-300',
+              getStepStatus(step) === 'completed' ? 'bg-emerald-400 w-8' :
+              getStepStatus(step) === 'active' ? 'bg-yellow-500 w-8' :
+              'bg-white/20 w-2'
+            ]"
+          />
+        </div>
+
         <template v-if="!isLogin">
-          <div v-if="accountCreated !== 'confirmed'" class="space-y-2">
-            <label class="block text-xs text-white/70">Username</label>
-            <input v-model="username" name="username" required autocomplete="username" class="w-full rounded-xl bg-white/10 outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400/60 transition px-4 py-3 placeholder:text-white/40" placeholder="your_username" />
-          </div>
-          <div class="space-y-2">
-            <div class="flex items-center justify-between">
-              <label class="block text-xs text-white/70">Email</label>
-              <span
-                v-if="accountCreated === 'confirmed'"
-                class="text-xs font-medium text-emerald-400"
-              >Confirmed</span>
-            </div>
-            <div class="relative">
-              <input 
-                v-model="email" 
-                name="email" 
-                type="email" 
-                required 
-                autocomplete="email" 
-                :class="['w-full rounded-xl bg-white/10 outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400/60 transition px-4 py-3 placeholder:text-white/40', email && !email.includes('@') ? 'pr-24' : '']" 
-                placeholder="you@example.com" 
-              />
-              <button
-                v-if="email && !email.includes('@')"
-                type="button"
-                @click="email += '@gmail.com'"
-                class="absolute inset-y-0 right-2 my-auto h-9 px-2 rounded-md text-white/40 hover:text-white/60 transition-colors text-sm"
-              >
-                @gmail.com
-              </button>
-            </div>
-            <div v-if="codeSentMessage" class="text-xs text-white/60">
-              {{ codeSentMessage }}
-            </div>
-          </div>
-          <div v-if="accountCreated === true" class="space-y-2">
-            <label class="block text-xs text-white/70">Email code</label>
-            <input v-model="emailCode" autocomplete="one-time-code" class="w-full rounded-xl bg-white/10 outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400/60 transition px-4 py-3 placeholder:text-white/40" placeholder="Enter verification code" />
-          </div>
-          <div v-if="accountCreated === 'confirmed'" class="space-y-2">
-            <label class="block text-xs text-white/70">Referral code (optional)</label>
-            <input v-model="referralCode" @input="saveReferralCodeToStorage" name="referral_code" autocomplete="off" class="w-full rounded-xl bg-white/10 outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400/60 transition px-4 py-3 placeholder:text-white/40" placeholder="Enter referral code" />
-            <div v-if="referralCodeError" class="text-xs text-red-400">{{ referralCodeError }}</div>
-            <div v-if="referralCode && !referralCodeError" class="text-xs text-green-400">
-              ✓ Referral code loaded
-            </div>
-          </div>
-          <div v-if="accountCreated === 'confirmed'" class="space-y-2">
-            <label class="block text-xs text-white/70">Password</label>
-            <div class="relative">
-              <input :type="showPassword ? 'text' : 'password'" v-model="password" name="password" required autocomplete="new-password" class="w-full rounded-xl bg-white/10 outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400/60 transition px-4 py-3 placeholder:text-white/40" placeholder="Enter a strong password" />
-              <button type="button" @click="showPassword = !showPassword" class="absolute inset-y-0 right-2 my-auto h-9 px-2 rounded-md text-white/70 hover:text-white hover:bg-white/10" :aria-label="showPassword ? 'Hide password' : 'Show password'">{{ showPassword ? 'Hide' : 'Show' }}</button>
-            </div>
-            <!-- Показываем ошибки валидации только если они есть -->
-            <div v-if="passwordValidationErrors.length > 0" class="text-xs text-red-400 space-y-1">
-              <div v-for="error in passwordValidationErrors" :key="error" class="flex items-center">
-                <span class="text-red-400 mr-1">•</span>
-                <span>{{ error }}</span>
+          <!-- Шаг 1: Username и Email -->
+          <Transition name="fade">
+            <div v-if="accountCreated !== 'confirmed' && accountCreated !== true" class="space-y-4">
+              <div class="space-y-2">
+                <label class="block text-xs text-white/70">Username</label>
+                <input 
+                  ref="usernameInput"
+                  v-model="username" 
+                  name="username" 
+                  required 
+                  autocomplete="username" 
+                  @blur="validateEmail"
+                  class="w-full rounded-xl bg-white/10 outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400/60 transition px-4 py-3 placeholder:text-white/40" 
+                  placeholder="your_username" 
+                />
+                <div v-if="emailValidationError" class="text-xs text-red-400">{{ emailValidationError }}</div>
+              </div>
+              <div class="space-y-2">
+                <div class="flex items-center justify-between">
+                  <label class="block text-xs text-white/70">Email</label>
+                  <span v-if="emailValid && email" class="text-xs text-emerald-400">✓ Valid</span>
+                </div>
+                <div class="relative">
+                  <input 
+                    ref="emailInput"
+                    v-model="email" 
+                    name="email" 
+                    type="email" 
+                    required 
+                    autocomplete="email" 
+                    @input="validateEmail"
+                    @blur="validateEmail"
+                    :class="[
+                      'w-full rounded-xl bg-white/10 outline-none ring-1 transition px-4 py-3 placeholder:text-white/40',
+                      emailValid && email ? 'ring-emerald-400/50 focus:ring-2 focus:ring-emerald-400/60' :
+                      emailValidationError ? 'ring-red-400/50 focus:ring-2 focus:ring-red-400/60' :
+                      'ring-white/10 focus:ring-2 focus:ring-cyan-400/60',
+                      email && !email.includes('@') ? 'pr-24' : ''
+                    ]" 
+                    placeholder="you@example.com" 
+                  />
+                  <button
+                    v-if="email && !email.includes('@')"
+                    type="button"
+                    @click="email += '@gmail.com'; validateEmail()"
+                    class="absolute inset-y-0 right-2 my-auto h-9 px-2 rounded-md text-white/40 hover:text-white/60 transition-colors text-sm"
+                  >
+                    @gmail.com
+                  </button>
+                </div>
+                <div v-if="codeSentMessage" class="text-xs text-white/60 flex items-center gap-1">
+                  <span class="text-emerald-400">✓</span>
+                  <span>{{ codeSentMessage }}</span>
+                </div>
               </div>
             </div>
+          </Transition>
 
-            <!-- Показываем краткую подсказку только если пароль пустой -->
-            <div v-else-if="!password" class="text-xs text-white/60">
-              <div>Password must contain: 6+ chars, A-Z, a-z, 0-9, special chars</div>
+          <!-- Шаг 2: Код подтверждения -->
+          <Transition name="fade">
+            <div v-if="accountCreated === true" class="space-y-4">
+              <div class="space-y-2">
+                <div class="flex items-center justify-between mb-2">
+                  <label class="block text-xs text-white/70">Verification code</label>
+                  <button
+                    v-if="secondsLeft === 0"
+                    type="button"
+                    @click="resendCode"
+                    :disabled="sendingCode"
+                    class="text-xs text-yellow-500 hover:text-yellow-300 transition-colors disabled:opacity-50"
+                  >
+                    Resend code
+                  </button>
+                  <span v-else class="text-xs text-white/60">Resend in {{ secondsLeft }}s</span>
+                </div>
+                <div class="bg-white/5 rounded-xl p-3 mb-2">
+                  <p class="text-xs text-white/60">Code sent to:</p>
+                  <p class="text-sm text-white font-medium">{{ email }}</p>
+                </div>
+                <input 
+                  ref="emailCodeInput"
+                  v-model="emailCode" 
+                  autocomplete="one-time-code" 
+                  @input="handleCodeInput"
+                  class="w-full rounded-xl bg-white/10 outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400/60 transition px-4 py-3 placeholder:text-white/40 text-center text-lg tracking-widest uppercase" 
+                  placeholder="Enter code" 
+                  maxlength="12"
+                />
+                <div v-if="codeSentMessage" class="text-xs text-white/60 flex items-center gap-1">
+                  <span class="text-emerald-400">✓</span>
+                  <span>{{ codeSentMessage }}</span>
+                </div>
+              </div>
             </div>
-          </div>
-          <div v-if="accountCreated === 'confirmed'" class="space-y-2">
-            <label class="block text-xs text-white/70">Confirm password</label>
-            <div class="relative">
-              <input :type="showPassword2 ? 'text' : 'password'" v-model="password2" name="password2" required autocomplete="new-password" class="w-full rounded-xl bg-white/10 outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400/60 transition px-4 py-3 placeholder:text-white/40" placeholder="Repeat your password" />
-              <button type="button" @click="showPassword2 = !showPassword2" class="absolute inset-y-0 right-2 my-auto h-9 px-2 rounded-md text-white/70 hover:text-white hover:bg-white/10" :aria-label="showPassword2 ? 'Hide password' : 'Show password'">{{ showPassword2 ? 'Hide' : 'Show' }}</button>
+          </Transition>
+
+          <!-- Шаг 3: Пароль и реферальный код -->
+          <Transition name="fade">
+            <div v-if="accountCreated === 'confirmed'" class="space-y-4">
+              <div class="space-y-2">
+                <label class="block text-xs text-white/70">Referral code (optional)</label>
+                <input 
+                  v-model="referralCode" 
+                  @input="saveReferralCodeToStorage" 
+                  name="referral_code" 
+                  autocomplete="off" 
+                  class="w-full rounded-xl bg-white/10 outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400/60 transition px-4 py-3 placeholder:text-white/40" 
+                  placeholder="Enter referral code" 
+                />
+                <div v-if="referralCodeError" class="text-xs text-red-400">{{ referralCodeError }}</div>
+                <div v-if="referralCode && !referralCodeError" class="text-xs text-green-400 flex items-center gap-1">
+                  <span>✓</span>
+                  <span>Referral code loaded</span>
+                </div>
+              </div>
+              <div class="space-y-2">
+                <label class="block text-xs text-white/70">Password</label>
+                <div class="relative">
+                  <input 
+                    ref="passwordInput"
+                    :type="showPassword ? 'text' : 'password'" 
+                    v-model="password" 
+                    name="password" 
+                    required 
+                    autocomplete="new-password" 
+                    @input="checkPasswordValidation"
+                    class="w-full rounded-xl bg-white/10 outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400/60 transition px-4 py-3 placeholder:text-white/40" 
+                    placeholder="Enter a strong password" 
+                  />
+                  <button 
+                    type="button" 
+                    @click="showPassword = !showPassword" 
+                    class="absolute inset-y-0 right-2 my-auto h-9 px-2 rounded-md text-white/70 hover:text-white hover:bg-white/10" 
+                    :aria-label="showPassword ? 'Hide password' : 'Show password'"
+                  >
+                    {{ showPassword ? 'Hide' : 'Show' }}
+                  </button>
+                </div>
+                
+                <!-- Улучшенная валидация пароля с визуальными индикаторами -->
+                <div v-if="password || passwordValidationErrors.length > 0" class="space-y-1.5 mt-2">
+                  <div 
+                    v-for="rule in passwordRules" 
+                    :key="rule.key"
+                    :class="[
+                      'flex items-center gap-2 text-xs transition-colors',
+                      rule.valid ? 'text-emerald-400' : 'text-white/40'
+                    ]"
+                  >
+                    <span :class="rule.valid ? 'text-emerald-400' : 'text-white/20'">
+                      {{ rule.valid ? '✓' : '○' }}
+                    </span>
+                    <span>{{ rule.label }}</span>
+                  </div>
+                </div>
+                <div v-else class="text-xs text-white/60 mt-2">
+                  Password must meet all requirements above
+                </div>
+              </div>
+              <div class="space-y-2">
+                <label class="block text-xs text-white/70">Confirm password</label>
+                <div class="relative">
+                  <input 
+                    ref="password2Input"
+                    :type="showPassword2 ? 'text' : 'password'" 
+                    v-model="password2" 
+                    name="password2" 
+                    required 
+                    autocomplete="new-password" 
+                    @input="checkPasswordMatch"
+                    :class="[
+                      'w-full rounded-xl bg-white/10 outline-none ring-1 transition px-4 py-3 placeholder:text-white/40',
+                      password2 && password === password2 ? 'ring-emerald-400/50 focus:ring-2 focus:ring-emerald-400/60' :
+                      password2 && password !== password2 ? 'ring-red-400/50 focus:ring-2 focus:ring-red-400/60' :
+                      'ring-white/10 focus:ring-2 focus:ring-cyan-400/60'
+                    ]" 
+                    placeholder="Repeat your password" 
+                  />
+                  <button 
+                    type="button" 
+                    @click="showPassword2 = !showPassword2" 
+                    class="absolute inset-y-0 right-2 my-auto h-9 px-2 rounded-md text-white/70 hover:text-white hover:bg-white/10" 
+                    :aria-label="showPassword2 ? 'Hide password' : 'Show password'"
+                  >
+                    {{ showPassword2 ? 'Hide' : 'Show' }}
+                  </button>
+                </div>
+                <div v-if="password2 && password !== password2" class="text-xs text-red-400 flex items-center gap-1">
+                  <span>✗</span>
+                  <span>Passwords do not match</span>
+                </div>
+                <div v-else-if="password2 && password === password2" class="text-xs text-emerald-400 flex items-center gap-1">
+                  <span>✓</span>
+                  <span>Passwords match</span>
+                </div>
+              </div>
             </div>
-          </div>
-          <button :disabled="loading || isConfirmingEmail" class="w-full py-3 rounded-xl bg-gradient-to-r from-yellow-500 to-yellow-600 shadow-lg shadow-orange-500/30 text-black disabled:opacity-60 disabled:cursor-not-allowed font-medium">
-            {{
-              !accountCreated ? 'Send Code' :
-              accountCreated === true ? (isConfirmingEmail ? 'Confirming...' : 'Confirm Email') :
-              'Create Account'
-            }}
+          </Transition>
+
+          <button 
+            :disabled="loading || isConfirmingEmail || !canProceed" 
+            class="w-full py-3 rounded-xl bg-gradient-to-r from-yellow-500 to-yellow-600 shadow-lg shadow-orange-500/30 text-black disabled:opacity-60 disabled:cursor-not-allowed font-medium transition-all"
+          >
+            <span v-if="loading || isConfirmingEmail" class="flex items-center justify-center gap-2">
+              <svg class="animate-spin h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+              </svg>
+              {{
+                !accountCreated ? 'Sending...' :
+                accountCreated === true ? 'Confirming...' :
+                'Creating Account...'
+              }}
+            </span>
+            <span v-else>
+              {{
+                !accountCreated ? 'Send Code' :
+                accountCreated === true ? 'Confirm Email' :
+                'Create Account'
+              }}
+            </span>
           </button>
         </template>
 
         <template v-else>
           <div class="space-y-2">
             <label class="block text-xs text-white/70">Email</label>
-            <input v-model="identifier" name="identifier" required autocomplete="username" class="w-full rounded-xl bg-white/10 outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400/60 transition px-4 py-3 placeholder:text-white/40" placeholder="you@example.com" />
+            <input 
+              ref="loginEmailInput"
+              v-model="identifier" 
+              name="identifier" 
+              required 
+              autocomplete="username" 
+              class="w-full rounded-xl bg-white/10 outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400/60 transition px-4 py-3 placeholder:text-white/40" 
+              placeholder="you@example.com" 
+            />
           </div>
           <div class="space-y-2">
             <label class="block text-xs text-white/70">Password</label>
             <div class="relative">
-              <input :type="showPassword ? 'text' : 'password'" v-model="password" name="password" required autocomplete="current-password" class="w-full rounded-xl bg-white/10 outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400/60 transition px-4 py-3 placeholder:text-white/40" placeholder="Enter your password" />
-              <button type="button" @click="showPassword = !showPassword" class="absolute inset-y-0 right-2 my-auto h-9 px-2 rounded-md text-white/70 hover:text-white hover:bg-white/10" :aria-label="showPassword ? 'Hide password' : 'Show password'">{{ showPassword ? 'Hide' : 'Show' }}</button>
+              <input 
+                ref="loginPasswordInput"
+                :type="showPassword ? 'text' : 'password'" 
+                v-model="password" 
+                name="password" 
+                required 
+                autocomplete="current-password" 
+                class="w-full rounded-xl bg-white/10 outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400/60 transition px-4 py-3 placeholder:text-white/40" 
+                placeholder="Enter your password" 
+              />
+              <button 
+                type="button" 
+                @click="showPassword = !showPassword" 
+                class="absolute inset-y-0 right-2 my-auto h-9 px-2 rounded-md text-white/70 hover:text-white hover:bg-white/10" 
+                :aria-label="showPassword ? 'Hide password' : 'Show password'"
+              >
+                {{ showPassword ? 'Hide' : 'Show' }}
+              </button>
             </div>
           </div>
-          <button :disabled="loading" class="w-full py-3 rounded-xl bg-gradient-to-r from-yellow-500 to-yellow-600 shadow-lg shadow-orange-500/30 text-black disabled:opacity-60 disabled:cursor-not-allowed font-medium">Sign in</button>
+          <button 
+            :disabled="loading" 
+            class="w-full py-3 rounded-xl bg-gradient-to-r from-yellow-500 to-yellow-600 shadow-lg shadow-orange-500/30 text-black disabled:opacity-60 disabled:cursor-not-allowed font-medium transition-all"
+          >
+            <span v-if="loading" class="flex items-center justify-center gap-2">
+              <svg class="animate-spin h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+              </svg>
+              Signing in...
+            </span>
+            <span v-else>Sign in</span>
+          </button>
         </template>
 
-        <div v-if="errors.length" class="text-red-400 text-sm space-y-1">
-          <div v-for="(e, i) in errors" :key="i">{{ e }}</div>
-        </div>
-        <div v-if="successMessage" class="text-green-400 text-sm">
-          {{ successMessage }}
-        </div>
+        <!-- Улучшенные сообщения об ошибках -->
+        <Transition name="fade">
+          <div v-if="errors.length" class="bg-red-500/10 border border-red-500/30 rounded-xl p-3 space-y-1">
+            <div v-for="(e, i) in errors" :key="i" class="text-red-400 text-sm flex items-start gap-2">
+              <span class="text-red-400 mt-0.5">✗</span>
+              <span>{{ e }}</span>
+            </div>
+          </div>
+        </Transition>
+
+        <!-- Улучшенные сообщения об успехе -->
+        <Transition name="fade">
+          <div v-if="successMessage" class="bg-emerald-500/10 border border-emerald-500/30 rounded-xl p-3">
+            <div class="text-emerald-400 text-sm flex items-start gap-2">
+              <span class="text-emerald-400 mt-0.5">✓</span>
+              <span>{{ successMessage }}</span>
+            </div>
+          </div>
+        </Transition>
 
         <!-- Кнопка переключения между логином и регистрацией -->
         <div class="text-center pt-2">
-          <button type="button" class="text-sm text-yellow-500 hover:text-yellow-300 transition-colors" @click="isLogin = !isLogin">
+          <button 
+            type="button" 
+            class="text-sm text-yellow-500 hover:text-yellow-300 transition-colors" 
+            @click="isLogin = !isLogin"
+          >
             {{ isLogin ? 'Need an account? Sign up' : 'Already have an account? Sign in' }}
           </button>
         </div>
@@ -129,7 +338,7 @@
 </template>
 
 <script setup>
-import { ref, watch, onBeforeUnmount, computed, onMounted } from 'vue'
+import { ref, watch, onBeforeUnmount, computed, onMounted, nextTick } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { register, loginWithIdentifierPassword, confirmEmail, requestEmailCode } from '@/services/auth'
 import { useAppStore } from '@/stores/app'
@@ -137,6 +346,15 @@ import { useAppStore } from '@/stores/app'
 const router = useRouter()
 const route = useRoute()
 const app = useAppStore()
+
+// Refs для полей ввода
+const usernameInput = ref(null)
+const emailInput = ref(null)
+const emailCodeInput = ref(null)
+const passwordInput = ref(null)
+const password2Input = ref(null)
+const loginEmailInput = ref(null)
+const loginPasswordInput = ref(null)
 
 const username = ref('')
 const email = ref('')
@@ -147,7 +365,7 @@ const referralCode = ref('')
 const referralCodeError = ref('')
 const loading = ref(false)
 const errors = ref([])
-const isLogin = ref(false) // По умолчанию показываем регистрацию
+const isLogin = ref(false)
 const identifier = ref('')
 const showPassword = ref(false)
 const showPassword2 = ref(false)
@@ -162,15 +380,109 @@ const successMessage = ref('')
 const isConfirmingEmail = ref(false)
 const passwordValidationErrors = ref([])
 
+// Валидация email
+const emailValid = ref(false)
+const emailValidationError = ref('')
+
 // Ключи для sessionStorage
 const REFERRAL_CODE_STORAGE_KEY = 'referral_code_pending'
 const REGISTRATION_CREDENTIALS_KEY = 'registration_credentials'
 
 const headerSubtitle = computed(() => {
   if (isLogin.value) return 'Continue your progress'
-  if (accountCreated.value === 'confirmed') return ''
+  if (accountCreated.value === 'confirmed') return 'Almost there!'
+  if (accountCreated.value === true) return 'Check your email'
   return 'Start your journey'
 })
+
+// Правила валидации пароля с визуальными индикаторами
+const passwordRules = computed(() => {
+  const pwd = password.value
+  return [
+    {
+      key: 'length',
+      label: 'At least 6 characters',
+      valid: pwd.length >= 6
+    },
+    {
+      key: 'uppercase',
+      label: 'One uppercase letter (A-Z)',
+      valid: /[A-Z]/.test(pwd)
+    },
+    {
+      key: 'lowercase',
+      label: 'One lowercase letter (a-z)',
+      valid: /[a-z]/.test(pwd)
+    },
+    {
+      key: 'number',
+      label: 'One number (0-9)',
+      valid: /\d/.test(pwd)
+    },
+    {
+      key: 'special',
+      label: 'One special character (!@#$%...)',
+      valid: /[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]/.test(pwd)
+    }
+  ]
+})
+
+// Проверка возможности продолжить
+const canProceed = computed(() => {
+  if (!accountCreated.value) {
+    return emailValid.value && email.value && username.value
+  }
+  if (accountCreated.value === true) {
+    return emailCode.value && emailCode.value.length >= 4 && emailCode.value.length <= 12
+  }
+  if (accountCreated.value === 'confirmed') {
+    const allRulesValid = passwordRules.value.every(rule => rule.valid)
+    return allRulesValid && password.value === password2.value && password.value
+  }
+  return false
+})
+
+// Получение статуса шага для индикатора прогресса
+const getStepStatus = (step) => {
+  if (!accountCreated.value) {
+    return step === 1 ? 'active' : 'pending'
+  }
+  if (accountCreated.value === true) {
+    return step === 1 ? 'completed' : step === 2 ? 'active' : 'pending'
+  }
+  if (accountCreated.value === 'confirmed') {
+    return step <= 2 ? 'completed' : 'active'
+  }
+  return 'pending'
+}
+
+// Валидация email
+const validateEmail = () => {
+  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+  if (!email.value) {
+    emailValid.value = false
+    emailValidationError.value = ''
+    return
+  }
+  if (emailRegex.test(email.value.toLowerCase())) {
+    emailValid.value = true
+    emailValidationError.value = ''
+  } else {
+    emailValid.value = false
+    emailValidationError.value = 'Please enter a valid email address'
+  }
+}
+
+// Обработка ввода кода (принимает буквы и цифры)
+const handleCodeInput = (e) => {
+  // Оставляем только буквы и цифры, преобразуем в верхний регистр
+  emailCode.value = e.target.value.replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 12)
+}
+
+// Проверка совпадения паролей
+const checkPasswordMatch = () => {
+  // Просто для визуальной обратной связи
+}
 
 // Функция для обработки реферального кода из URL и sessionStorage
 const processReferralCode = () => {
@@ -207,12 +519,15 @@ onMounted(() => {
     try {
       const { email: savedEmail, password: savedPassword } = JSON.parse(savedCredentials)
       if (savedEmail && savedPassword) {
-        // Переключаемся на режим логина и заполняем поля
         isLogin.value = true
         identifier.value = savedEmail
         password.value = savedPassword
-        // Очищаем сохраненные credentials после использования
         sessionStorage.removeItem(REGISTRATION_CREDENTIALS_KEY)
+        nextTick(() => {
+          if (loginPasswordInput.value) {
+            loginPasswordInput.value.focus()
+          }
+        })
       }
     } catch (e) {
       console.error('Error parsing saved credentials:', e)
@@ -255,23 +570,24 @@ const startTimer = (seconds = 60) => {
   }, 1000)
 }
 
-const onSendCode = async () => {
+// Повторная отправка кода
+const resendCode = async () => {
+  if (!email.value || sendingCode.value) return
   errors.value = []
-  if (!email.value) return
   try {
     sendingCode.value = true
     codeSentMessage.value = ''
-    const res = await requestEmailCode(email.value)
-    codeSentMessage.value = res?.message || 'Code sent'
+    const res = await requestEmailCode(email.value.toLowerCase())
+    codeSentMessage.value = res?.message || 'Code sent successfully!'
     startTimer(60)
+    successMessage.value = 'Verification code resent! Please check your email.'
   } catch (e) {
     const data = e?.response?.data
     if (data && typeof data === 'object') {
       errors.value = Object.entries(data).flatMap(([, v]) => Array.isArray(v) ? v : [String(v)])
     } else {
-      errors.value = [e?.message || 'Failed to send the code']
+      errors.value = [e?.message || 'Failed to resend the code']
     }
-    secondsLeft.value = 0
   } finally {
     sendingCode.value = false
   }
@@ -280,27 +596,21 @@ const onSendCode = async () => {
 // Функция валидации пароля
 const validatePassword = (password) => {
   const errors = []
-
   if (password.length < 6) {
     errors.push('Password must be at least 6 characters long')
   }
-
   if (!/[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]/.test(password)) {
-    errors.push('Password must contain at least one special character (!@#$%^&*()_+-=[]{}|;:,.<>?)')
+    errors.push('Password must contain at least one special character')
   }
-
   if (!/[A-Z]/.test(password)) {
     errors.push('Password must contain at least one uppercase letter')
   }
-
   if (!/[a-z]/.test(password)) {
     errors.push('Password must contain at least one lowercase letter')
   }
-
   if (!/\d/.test(password)) {
     errors.push('Password must contain at least one number')
   }
-
   return errors
 }
 
@@ -329,21 +639,34 @@ const onSubmit = async () => {
           }
         }
         
-        if (!email.value) {
-          errors.value = ['Please enter your email address']
+        if (!email.value || !emailValid.value) {
+          errors.value = ['Please enter a valid email address']
           return
         }
+        if (!username.value) {
+          errors.value = ['Please enter a username']
+          return
+        }
+        
         await requestEmailCode(email.value.toLowerCase())
         accountCreated.value = true
         successMessage.value = 'Confirmation code sent! Please check your email and enter the code.'
         errors.value = []
+        codeSentMessage.value = 'Code sent to ' + email.value.toLowerCase()
+        startTimer(60)
+        
+        // Автофокус на поле кода
+        await nextTick()
+        if (emailCodeInput.value) {
+          emailCodeInput.value.focus()
+        }
         return
       } else if (accountCreated.value === true) {
         // Второй шаг: подтверждаем код
         const savedCode = sessionStorage.getItem(REFERRAL_CODE_STORAGE_KEY)
         
-        if (!emailCode.value) {
-          errors.value = ['Please enter the confirmation code']
+        if (!emailCode.value || emailCode.value.length < 4) {
+          errors.value = ['Please enter the confirmation code (at least 4 characters)']
           return
         }
 
@@ -362,8 +685,14 @@ const onSubmit = async () => {
           }
           
           accountCreated.value = 'confirmed'
-          successMessage.value = 'Please enter your password to complete registration.'
+          successMessage.value = 'Email confirmed! Please create your password.'
           errors.value = []
+          
+          // Автофокус на поле пароля
+          await nextTick()
+          if (passwordInput.value) {
+            passwordInput.value.focus()
+          }
           return
         } catch (error) {
           if (error?.response?.data?.error === 'Invalid confirmation code') {
@@ -414,22 +743,34 @@ const onSubmit = async () => {
           referral_code: codeToUse
         })
 
-        // Сохраняем email и password для автоматического заполнения при логине
-        sessionStorage.setItem(REGISTRATION_CREDENTIALS_KEY, JSON.stringify({
-          email: email.value.toLowerCase(),
-          password: password.value
-        }))
-
-        // Очищаем sessionStorage после успешной регистрации
-        sessionStorage.removeItem(REFERRAL_CODE_STORAGE_KEY)
-        
-        // Переключаемся на режим логина
-        isLogin.value = true
-        successMessage.value = 'Account created successfully! Please sign in with your email and password.'
-
-        // Заполняем поля для логина
-        identifier.value = email.value.toLowerCase()
-        // password уже заполнен, не очищаем его
+        // Автоматический логин после регистрации
+        try {
+          await loginWithIdentifierPassword(email.value.toLowerCase(), password.value)
+          await app.initUser()
+          
+          // Очищаем sessionStorage
+          sessionStorage.removeItem(REFERRAL_CODE_STORAGE_KEY)
+          sessionStorage.removeItem(REGISTRATION_CREDENTIALS_KEY)
+          
+          // Переходим на прелоадер
+          router.push('/preload')
+          return
+        } catch (loginError) {
+          // Если автологин не удался, сохраняем credentials для ручного логина
+          sessionStorage.setItem(REGISTRATION_CREDENTIALS_KEY, JSON.stringify({
+            email: email.value.toLowerCase(),
+            password: password.value
+          }))
+          
+          isLogin.value = true
+          successMessage.value = 'Account created successfully! Please sign in with your email and password.'
+          identifier.value = email.value.toLowerCase()
+          
+          await nextTick()
+          if (loginPasswordInput.value) {
+            loginPasswordInput.value.focus()
+          }
+        }
         
         // Очищаем поля регистрации
         username.value = ''
@@ -439,15 +780,14 @@ const onSubmit = async () => {
         referralCode.value = ''
         referralCodeError.value = ''
         accountCreated.value = false
+        emailValid.value = false
       }
     } else {
       await loginWithIdentifierPassword(identifier.value.toLowerCase(), password.value)
       await app.initUser()
 
-      // Очищаем сохраненные credentials после успешного логина
       sessionStorage.removeItem(REGISTRATION_CREDENTIALS_KEY)
 
-      // Всегда переходим на прелоадер после логина
       router.push('/preload')
     }
   } catch (e) {
@@ -461,9 +801,9 @@ const onSubmit = async () => {
       }
     } else {
       if (isLogin.value) {
-        errors.value = [e?.message || 'Invalid email/username or password']
+        errors.value = [e?.message || 'Invalid email or password. Please check your credentials and try again.']
       } else {
-        errors.value = [e?.message || 'Request error']
+        errors.value = [e?.message || 'An error occurred. Please try again.']
       }
     }
   } finally {
@@ -477,18 +817,22 @@ watch(isLogin, (now) => {
   loading.value = false
   showPassword.value = false
   showPassword2.value = false
+  emailValidationError.value = ''
+  emailValid.value = false
 
   if (now) {
-    // Switched to Sign in
-    // Не очищаем identifier и password, если они уже заполнены
     if (!identifier.value) {
       identifier.value = ''
     }
     if (!password.value) {
       password.value = ''
     }
+    nextTick(() => {
+      if (loginEmailInput.value) {
+        loginEmailInput.value.focus()
+      }
+    })
   } else {
-    // Switched to Create account
     username.value = ''
     email.value = ''
     emailCode.value = ''
@@ -502,6 +846,12 @@ watch(isLogin, (now) => {
     successMessage.value = ''
     clearInterval(timerId)
     timerId = null
+    
+    nextTick(() => {
+      if (usernameInput.value) {
+        usernameInput.value.focus()
+      }
+    })
   }
 })
 
@@ -524,6 +874,18 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+.fade-enter-active,
+.fade-leave-active {
+  transition: opacity 0.3s ease, transform 0.3s ease;
+}
+
+.fade-enter-from {
+  opacity: 0;
+  transform: translateY(-10px);
+}
+
+.fade-leave-to {
+  opacity: 0;
+  transform: translateY(10px);
+}
 </style>
-
-

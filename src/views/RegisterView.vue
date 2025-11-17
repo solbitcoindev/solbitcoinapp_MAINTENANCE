@@ -50,7 +50,14 @@
           </div>
           <div v-if="accountCreated === true" class="space-y-2">
             <label class="block text-xs text-white/70">Email code</label>
-            <input v-model="emailCode" autocomplete="one-time-code" class="w-full rounded-xl bg-white/10 outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400/60 transition px-4 py-3 placeholder:text-white/40" placeholder="Enter verification code" />
+            <input 
+              v-model="emailCode" 
+              autocomplete="one-time-code" 
+              @input="handleCodeInput"
+              class="w-full rounded-xl bg-white/10 outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400/60 transition px-4 py-3 placeholder:text-white/40 text-center text-lg tracking-widest uppercase" 
+              placeholder="Enter code" 
+              maxlength="12"
+            />
           </div>
         <div v-if="accountCreated === 'confirmed'" class="space-y-2">
             <label class="block text-xs text-white/70">Referral code (optional)</label>
@@ -289,6 +296,12 @@ const validatePassword = (password) => {
   return errors
 }
 
+// Обработка ввода кода (принимает буквы и цифры)
+const handleCodeInput = (e) => {
+  // Оставляем только буквы и цифры, преобразуем в верхний регистр
+  emailCode.value = e.target.value.replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 12)
+}
+
 // Функция для проверки пароля в реальном времени
 const checkPasswordValidation = () => {
   if (password.value && accountCreated.value === 'confirmed') {
@@ -329,8 +342,8 @@ const onSubmit = async () => {
         // Проверяем, что реферальный код все еще в sessionStorage
         const savedCode = sessionStorage.getItem(REFERRAL_CODE_STORAGE_KEY)
         
-        if (!emailCode.value) {
-          errors.value = ['Please enter the confirmation code']
+        if (!emailCode.value || emailCode.value.length < 4) {
+          errors.value = ['Please enter the confirmation code (at least 4 characters)']
           return
         }
 
