@@ -52,6 +52,7 @@ export const useAppStore = defineStore('app', {
       publicKey: null,
       isConnected: false,
     },
+    userProfileErrorCount: 0, // Счетчик ошибок при запросе user-profile
   }),
   actions: {
     setBlocked(bool) {
@@ -192,6 +193,8 @@ export const useAppStore = defineStore('app', {
       const token = localStorage.getItem('auth_token')
       if (!token) {
         console.log('⚠️ No auth token found, skipping user initialization')
+        // Очищаем состояние кошелька, если нет токена
+        this.clearSolanaWallet()
         return
       }
 
@@ -224,6 +227,23 @@ export const useAppStore = defineStore('app', {
           last_withdrawal_date: null,
         }
         this.user = { ...defaultUser, ...(fetched || {}) }
+        
+        // Синхронизируем состояние кошелька сразу после загрузки user profile
+        // Бекенд является источником истины
+        const backendWallet = this.user?.ton_wallet
+        if (backendWallet) {
+          // Бекенд имеет кошелек - синхронизируем состояние
+          this.setSolanaWallet({ publicKey: backendWallet, isConnected: true })
+          localStorage.setItem('solana_wallet_connected', 'true')
+          localStorage.setItem('solana_wallet_public_key', backendWallet)
+          console.log('✅ Wallet state synced from backend after user profile load:', backendWallet)
+        } else {
+          // Бекенд не имеет кошелька - очищаем состояние
+          this.clearSolanaWallet()
+          localStorage.removeItem('solana_wallet_connected')
+          localStorage.removeItem('solana_wallet_public_key')
+          console.log('✅ Wallet state cleared - backend has no wallet')
+        }
       } catch (e) {
         console.error('❌ App store: Error getting user profile:', e)
         // Устанавливаем дефолтные значения пользователя при ошибке
@@ -241,6 +261,8 @@ export const useAppStore = defineStore('app', {
           overheated_until: null,
           last_withdrawal_date: null,
         }
+        // При ошибке загрузки профиля очищаем состояние кошелька
+        this.clearSolanaWallet()
       }
       this.score = this.user?.energy || 0
       this.power = this.user?.power || 0
@@ -408,6 +430,36 @@ export const useAppStore = defineStore('app', {
       this.solanaWallet = {
         publicKey: null,
         isConnected: false,
+      }
+    },
+    incrementUserProfileErrorCount() {
+      this.userProfileErrorCount += 1
+      console.log(`⚠️ User profile error count: ${this.userProfileErrorCount}/3`)
+      
+      // Если достигли 3 ошибок подряд - разлогиниваем пользователя
+      if (this.userProfileErrorCount >= 3) {
+        console.error('❌ User profile failed 3 times in a row, logging out user')
+        this.resetUserProfileErrorCount()
+        this.logoutUser()
+      }
+    },
+    resetUserProfileErrorCount() {
+      this.userProfileErrorCount = 0
+    },
+    async logoutUser() {
+      try {
+        const { logout } = await import('@/services/auth')
+        await logout()
+        console.log('✅ User logged out due to repeated user-profile errors')
+        // Редирект на страницу авторизации
+        router.push('/auth')
+      } catch (error) {
+        console.error('❌ Error during logout:', error)
+        // В любом случае очищаем токены и редиректим
+        localStorage.removeItem('auth_token')
+        localStorage.removeItem('refresh_token')
+        localStorage.removeItem('auth_scheme')
+        router.push('/auth')
       }
     },
   },

@@ -1125,6 +1125,17 @@ export function usePhantomWallet() {
   // localStorage используется только как кеш, источник истины - бекенд (user profile)
   async function checkExistingConnection() {
     try {
+      // КРИТИЧНО: Не восстанавливаем состояние кошелька, если нет токена аутентификации
+      // Это предотвращает восстановление состояния от предыдущего аккаунта после logout
+      const authToken = localStorage.getItem('auth_token');
+      if (!authToken) {
+        console.log('⚠️ No auth token found, skipping wallet state restoration (user not logged in)');
+        // Очищаем состояние кошелька, если нет токена
+        connected.value = false;
+        publicKey.value = null;
+        return;
+      }
+
       const isConnected = localStorage.getItem('solana_wallet_connected') === 'true';
       const storedPublicKey = localStorage.getItem('solana_wallet_public_key');
 
@@ -1174,10 +1185,14 @@ export function usePhantomWallet() {
               console.log('✅ Wallet in localStorage matches backend:', storedPublicKey);
             }
           }
-          // Если user profile еще не загружен, временно восстанавливаем из localStorage
-          // Но это состояние будет перезаписано после загрузки user profile через checkWalletStatusFromProfile
+          // Если user profile еще не загружен, НЕ восстанавливаем из localStorage
+          // Вместо этого ждем загрузки user profile, чтобы избежать показа неправильного состояния
           if (!hasUserProfile) {
-            console.log('ℹ️ User profile not loaded yet, temporarily restoring from localStorage (will sync with backend later):', storedPublicKey);
+            console.log('⏸️ User profile not loaded yet, skipping wallet restoration from localStorage (will sync with backend after profile loads)');
+            // Очищаем состояние, чтобы не показывать неправильное состояние
+            connected.value = false;
+            publicKey.value = null;
+            return;
           }
 
           connected.value = true;
@@ -1189,10 +1204,11 @@ export function usePhantomWallet() {
             console.log('✅ Wallet state restored from localStorage:', storedPublicKey);
           }
         } catch (syncError) {
-          // Если не удалось проверить бекенд, временно восстанавливаем из localStorage
-          console.warn('⚠️ Could not check backend wallet, temporarily using localStorage:', syncError);
-          connected.value = true;
-          publicKey.value = storedPublicKey;
+          // Если не удалось проверить бекенд, НЕ восстанавливаем из localStorage
+          // чтобы избежать показа неправильного состояния
+          console.warn('⚠️ Could not check backend wallet, skipping localStorage restoration to avoid incorrect state:', syncError);
+          connected.value = false;
+          publicKey.value = null;
         }
       }
     } catch (error) {

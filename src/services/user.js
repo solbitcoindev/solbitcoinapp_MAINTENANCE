@@ -3,6 +3,7 @@ import { useAppStore } from "@/stores/app";
 
 export async function getUserProfile(retryCount = 0) {
   const maxRetries = 2;
+  const appStore = useAppStore();
 
   try {
     const token = localStorage.getItem('auth_token')
@@ -21,6 +22,10 @@ export async function getUserProfile(retryCount = 0) {
     console.log('✅ User profile response:', response.data)
     console.log('✅ Response status:', response.status)
     console.log('=== getUserProfile SUCCESS ===')
+    
+    // Сбрасываем счетчик ошибок при успешном запросе
+    appStore.resetUserProfileErrorCount()
+    
     return response.data
   } catch (e) {
     console.error(`=== getUserProfile ERROR (attempt ${retryCount + 1}) ===`)
@@ -29,7 +34,7 @@ export async function getUserProfile(retryCount = 0) {
     console.error('Response status:', e?.response?.status)
 
     if (e?.response?.data?.error == 'User is blocked') {
-      useAppStore().setBlocked(true)
+      appStore.setBlocked(true)
     }
 
     // Специальная обработка для user_not_found с retry
@@ -43,11 +48,13 @@ export async function getUserProfile(retryCount = 0) {
       } else {
         console.log('⚠️ Max retries reached, returning empty user object instead of clearing tokens')
         console.error('=== getUserProfile ERROR END (user_not_found, max retries) ===')
+        // user_not_found после всех retry считается как ошибка для счетчика
+        appStore.incrementUserProfileErrorCount()
         return {}
       }
     }
 
-    // Обработка ошибок токена
+    // Обработка ошибок токена - не считаем их как ошибки для счетчика, так как они обрабатываются отдельно
     if (e?.response?.status === 401 || e?.response?.status === 403) {
       const isTokenError = e?.response?.data?.code === 'token_not_valid' ||
                           e?.response?.data?.detail?.includes('token') ||
@@ -58,10 +65,15 @@ export async function getUserProfile(retryCount = 0) {
         localStorage.removeItem('auth_token')
         localStorage.removeItem('refresh_token')
         localStorage.removeItem('auth_scheme')
+        // Ошибки токена не считаем для счетчика, так как они обрабатываются отдельно
         return {}
       }
     }
 
+    // Для всех остальных ошибок увеличиваем счетчик
+    // Это включает сетевые ошибки, 500, и другие ошибки бекенда
+    appStore.incrementUserProfileErrorCount()
+    
     console.error('=== getUserProfile ERROR END ===')
     return {}
   }

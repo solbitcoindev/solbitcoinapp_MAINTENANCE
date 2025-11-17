@@ -11,6 +11,12 @@ export async function loginWithIdentifierPassword(identifier, password) {
   localStorage.removeItem('auth_token')
   localStorage.removeItem('refresh_token')
   localStorage.removeItem('auth_scheme')
+  
+  // Очищаем состояние кошелька при логине, чтобы избежать конфликтов
+  // Состояние будет восстановлено из бекенда после загрузки user profile
+  console.log('🧹 Clearing wallet state on login (will be restored from backend)')
+  localStorage.removeItem('solana_wallet_connected')
+  localStorage.removeItem('solana_wallet_public_key')
 
   const payload = { email: identifier, password }
   console.log('Login payload:', payload)
@@ -103,6 +109,24 @@ export async function logout() {
   localStorage.removeItem('auth_token')
   localStorage.removeItem('refresh_token')
   localStorage.removeItem('auth_scheme')
+  
+  // Очищаем состояние кошелька при выходе из аккаунта
+  // чтобы предотвратить восстановление старого состояния при входе в новый аккаунт
+  console.log('🧹 Clearing wallet state on logout')
+  localStorage.removeItem('solana_wallet_connected')
+  localStorage.removeItem('solana_wallet_public_key')
+  localStorage.removeItem('solana_wallet_session')
+  localStorage.removeItem('solana_wallet_type')
+  localStorage.removeItem('phantom_session')
+  localStorage.removeItem('phantom_shared_secret')
+  localStorage.removeItem('phantom_encryption_keypair')
+  localStorage.removeItem('dapp_encryption_public_key')
+  localStorage.removeItem('phantom_encryption_public_key')
+  
+  // Очищаем sessionStorage
+  sessionStorage.removeItem('phantom_encryption_keypair')
+  sessionStorage.removeItem('phantom_callback_processed')
+  
   return true
 }
 
