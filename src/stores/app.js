@@ -348,6 +348,32 @@ export const useAppStore = defineStore('app', {
     setSolBalance(sol) {
       this.solBalance = sol
     },
+    // Получить SOL баланс из кеша localStorage
+    getSolBalanceFromCache() {
+      const publicKey = this.solanaWallet?.publicKey || this.user?.ton_wallet
+      if (!publicKey) {
+        return 0
+      }
+      
+      try {
+        const cacheKey = `sol_balance_cache_${publicKey}`
+        const cached = localStorage.getItem(cacheKey)
+        
+        if (cached) {
+          const { balance, timestamp } = JSON.parse(cached)
+          const cacheAge = Date.now() - timestamp
+          const maxCacheAge = 21600000 // 6 часов
+          
+          if (cacheAge < maxCacheAge && balance !== null && balance !== undefined) {
+            return balance / 10 ** 9 // Возвращаем в SOL, не lamports
+          }
+        }
+      } catch (e) {
+        console.warn('⚠️ Failed to get SOL balance from cache:', e)
+      }
+      
+      return 0
+    },
     setStationsNft(station_nft) {
       this.stationsNft = station_nft
     },

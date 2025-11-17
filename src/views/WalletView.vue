@@ -339,6 +339,11 @@ async function sendTopUpToBackend(data) {
       // Обновляем данные пользователя
       await app.initUser()
       topUpAmount.value = ''
+
+      // Обновляем баланс SOL после успешного пополнения (без кеша, принудительно через Helius)
+      setTimeout(() => {
+        fetchBlockchainWalletSolBalance(false) // false = не использовать кеш, загрузить свежий баланс через Helius
+      }, 3000) // Задержка 3 секунды, чтобы транзакция точно подтвердилась в блокчейне
     } else {
       const errorMsg = response.data?.error || t('wallet.topup_error_unknown')
       showModal('error', t('notification.st_error'), errorMsg)
@@ -449,9 +454,168 @@ const handleTopUpFocus = async () => {
 // Баланс SOL в подключенном кошельке (Blockchain Wallet)
 const blockchainWalletSolBalance = ref(0)
 const isLoadingBlockchainBalance = ref(false)
+let balanceUpdateInterval = null
+const BALANCE_CACHE_KEY_PREFIX = 'sol_balance_cache_'
+const BALANCE_UPDATE_INTERVAL = 21600000 // 6 часов (6 * 60 * 60 * 1000)
+
+// Курс SOL в долларах
+const solPriceUsd = ref(0)
+const SOL_PRICE_CACHE_KEY = 'sol_price_cache'
+const SOL_PRICE_UPDATE_INTERVAL = 300000 // 5 минут
+let solPriceUpdateInterval = null
+
+// Загрузить курс SOL из кеша
+function loadSolPriceFromCache() {
+  try {
+    const cached = localStorage.getItem(SOL_PRICE_CACHE_KEY)
+    if (cached) {
+      const { price, timestamp } = JSON.parse(cached)
+      // Используем кеш, если он не старше 10 минут
+      const cacheAge = Date.now() - timestamp
+      if (cacheAge < 600000) { // 10 минут
+        console.log('📦 Loading SOL price from cache:', { price, cacheAge: Math.round(cacheAge / 1000) + 's' })
+        return price
+      }
+    }
+  } catch (e) {
+    console.warn('⚠️ Failed to load SOL price from cache:', e)
+  }
+  return null
+}
+
+// Сохранить курс SOL в кеш
+function saveSolPriceToCache(price) {
+  try {
+    const cacheData = {
+      price,
+      timestamp: Date.now()
+    }
+    localStorage.setItem(SOL_PRICE_CACHE_KEY, JSON.stringify(cacheData))
+    console.log('💾 SOL price saved to cache:', price)
+  } catch (e) {
+    console.warn('⚠️ Failed to save SOL price to cache:', e)
+  }
+}
+
+// Функция для получения курса SOL из CoinGecko API
+async function fetchSolPrice(useCache = true) {
+  // Загружаем из кеша, если запрошено
+  if (useCache) {
+    const cachedPrice = loadSolPriceFromCache()
+    if (cachedPrice !== null) {
+      solPriceUsd.value = cachedPrice
+      console.log('✅ Using cached SOL price:', cachedPrice, 'USD')
+      return
+    }
+  }
+
+  try {
+    console.log('🔄 Fetching SOL price from CoinGecko...')
+    // Используем CoinGecko API для получения курса SOL
+    const response = await fetch('https://api.coingecko.com/api/v3/simple/price?ids=solana&vs_currencies=usd', {
+      method: 'GET',
+      headers: {
+        'Accept': 'application/json'
+      }
+    })
+
+    if (!response.ok) {
+      throw new Error(`CoinGecko API error: ${response.status}`)
+    }
+
+    const data = await response.json()
+    const price = data?.solana?.usd
+
+    if (price && price > 0) {
+      const oldPrice = solPriceUsd.value
+      solPriceUsd.value = price
+      saveSolPriceToCache(price)
+
+      if (oldPrice !== price) {
+        console.log('✅ SOL price updated:', { old: oldPrice, new: price })
+      } else {
+        console.log('✅ SOL price unchanged:', price, 'USD')
+      }
+    } else {
+      throw new Error('Invalid price data from CoinGecko')
+    }
+  } catch (error) {
+    console.error('❌ Error fetching SOL price:', error)
+    // При ошибке используем цену из app.prices как fallback
+    const fallbackPrice = app.prices?.['SOL'] || 0
+    if (fallbackPrice > 0) {
+      solPriceUsd.value = fallbackPrice
+      console.log('⚠️ Using fallback SOL price from app.prices:', fallbackPrice)
+    }
+  }
+}
+
+// Запустить периодическое обновление курса SOL
+function startSolPriceUpdateInterval() {
+  // Очищаем существующий интервал
+  if (solPriceUpdateInterval) {
+    clearInterval(solPriceUpdateInterval)
+  }
+
+  console.log('🔄 Starting SOL price update interval (5min)')
+
+  // Обновляем курс каждые 5 минут (без использования кеша)
+  solPriceUpdateInterval = setInterval(() => {
+    fetchSolPrice(false) // false = не использовать кеш, загружать свежий курс
+  }, SOL_PRICE_UPDATE_INTERVAL)
+}
+
+// Остановить периодическое обновление курса SOL
+function stopSolPriceUpdateInterval() {
+  if (solPriceUpdateInterval) {
+    clearInterval(solPriceUpdateInterval)
+    solPriceUpdateInterval = null
+    console.log('⏹️ Stopped SOL price update interval')
+  }
+}
+
+// Получить ключ для кеша баланса
+function getBalanceCacheKey(publicKey) {
+  return `${BALANCE_CACHE_KEY_PREFIX}${publicKey}`
+}
+
+// Загрузить баланс из кеша
+function loadBalanceFromCache(publicKey) {
+  try {
+    const cacheKey = getBalanceCacheKey(publicKey)
+    const cached = localStorage.getItem(cacheKey)
+    if (cached) {
+      const { balance, timestamp } = JSON.parse(cached)
+      // Используем кеш, если он не старше 5 минут
+      const cacheAge = Date.now() - timestamp
+      if (cacheAge < 300000) { // 5 минут
+        console.log('📦 Loading balance from cache:', { balance, cacheAge: Math.round(cacheAge / 1000) + 's' })
+        return balance
+      }
+    }
+  } catch (e) {
+    console.warn('⚠️ Failed to load balance from cache:', e)
+  }
+  return null
+}
+
+// Сохранить баланс в кеш
+function saveBalanceToCache(publicKey, balance) {
+  try {
+    const cacheKey = getBalanceCacheKey(publicKey)
+    const cacheData = {
+      balance,
+      timestamp: Date.now()
+    }
+    localStorage.setItem(cacheKey, JSON.stringify(cacheData))
+    console.log('💾 Balance saved to cache:', { balance, publicKey: publicKey.substring(0, 8) + '...' })
+  } catch (e) {
+    console.warn('⚠️ Failed to save balance to cache:', e)
+  }
+}
 
 // Функция для получения баланса SOL из подключенного кошелька
-async function fetchBlockchainWalletSolBalance() {
+async function fetchBlockchainWalletSolBalance(useCache = true) {
   const publicKey = app.solanaWallet?.publicKey || app.user?.ton_wallet
   if (!publicKey) {
     console.log('⏸️ Skipping balance fetch: no public key')
@@ -464,23 +628,76 @@ async function fetchBlockchainWalletSolBalance() {
     return
   }
 
+  // Загружаем из кеша, если запрошено
+  if (useCache) {
+    const cachedBalance = loadBalanceFromCache(publicKey)
+    if (cachedBalance !== null) {
+      blockchainWalletSolBalance.value = cachedBalance
+      console.log('✅ Using cached balance:', cachedBalance / 10 ** 9, 'SOL')
+      return
+    }
+  }
+
   isLoadingBlockchainBalance.value = true
   try {
     console.log('🔄 Fetching blockchain wallet SOL balance for:', publicKey)
     const balance = await solanaWalletService.getSolBalance(publicKey)
     const solAmount = balance / 10 ** 9
-    console.log('✅ Balance received:', {
-      lamports: balance,
-      sol: solAmount,
-      solFormatted: solAmount.toFixed(4)
-    })
-    blockchainWalletSolBalance.value = balance
-    console.log('✅ blockchainWalletSolBalance.value set to:', blockchainWalletSolBalance.value)
+
+    // Обновляем только если баланс изменился
+    const oldBalance = blockchainWalletSolBalance.value
+    if (oldBalance !== balance) {
+      console.log('✅ Balance updated:', {
+        old: oldBalance / 10 ** 9,
+        new: solAmount,
+        lamports: balance
+      })
+      blockchainWalletSolBalance.value = balance
+      // Сохраняем в кеш
+      saveBalanceToCache(publicKey, balance)
+    } else {
+      console.log('✅ Balance unchanged:', solAmount, 'SOL')
+      // Все равно обновляем кеш (обновляем timestamp)
+      saveBalanceToCache(publicKey, balance)
+    }
   } catch (error) {
     console.error('❌ Error fetching blockchain wallet SOL balance:', error)
-    blockchainWalletSolBalance.value = 0
+    // При ошибке не сбрасываем баланс, оставляем последнее известное значение
+    // Только если баланс еще не был загружен, устанавливаем 0
+    if (blockchainWalletSolBalance.value === 0) {
+      blockchainWalletSolBalance.value = 0
+    }
   } finally {
     isLoadingBlockchainBalance.value = false
+  }
+}
+
+// Запустить периодическое обновление баланса
+function startBalanceUpdateInterval() {
+  // Очищаем существующий интервал
+  if (balanceUpdateInterval) {
+    clearInterval(balanceUpdateInterval)
+  }
+
+  const publicKey = app.solanaWallet?.publicKey || app.user?.ton_wallet
+  if (!publicKey) {
+    return
+  }
+
+  console.log('🔄 Starting balance update interval (6 hours)')
+
+  // Обновляем баланс каждые 6 часов (без использования кеша, через Helius)
+  balanceUpdateInterval = setInterval(() => {
+    fetchBlockchainWalletSolBalance(false) // false = не использовать кеш, загружать свежий баланс через Helius
+  }, BALANCE_UPDATE_INTERVAL)
+}
+
+// Остановить периодическое обновление баланса
+function stopBalanceUpdateInterval() {
+  if (balanceUpdateInterval) {
+    clearInterval(balanceUpdateInterval)
+    balanceUpdateInterval = null
+    console.log('⏹️ Stopped balance update interval')
   }
 }
 
@@ -495,15 +712,6 @@ const blockchainWalletSolBalanceDisplay = computed(() => {
 
   const solAmount = balance / 10 ** 9
 
-  // Логируем для отладки
-  if (solAmount > 0) {
-    console.log('💰 Formatting balance:', {
-      lamports: balance,
-      sol: solAmount,
-      formatted: solAmount.toFixed(4)
-    })
-  }
-
   // Для значений меньше 1 SOL всегда показываем 4 знака после запятой
   if (solAmount < 1) {
     return solAmount.toFixed(4)
@@ -512,6 +720,25 @@ const blockchainWalletSolBalanceDisplay = computed(() => {
   // Для больших значений показываем 2 знака
   return solAmount.toFixed(2)
 })
+
+// Обработчик события обновления баланса после транзакций
+function handleSolBalanceUpdated(event) {
+  const { balance, publicKey } = event.detail || {}
+  const currentPublicKey = app.solanaWallet?.publicKey || app.user?.ton_wallet
+
+  // Обновляем баланс только если это наш кошелек
+  if (balance !== undefined && publicKey === currentPublicKey) {
+    console.log('🔄 Updating balance from event:', { balance, sol: balance / 10 ** 9 })
+
+    // Обновляем баланс только если он изменился
+    if (blockchainWalletSolBalance.value !== balance) {
+      blockchainWalletSolBalance.value = balance
+
+      // Сохраняем в кеш
+      saveBalanceToCache(publicKey, balance)
+    }
+  }
+}
 
 // Обработка результата мобильной транзакции пополнения (ТОЧНО КАК В MinerView)
 async function handlePhantomTopupResult(e) {
@@ -618,6 +845,11 @@ async function handlePhantomTopupResult(e) {
           setTimeout(restoreWalletState, 500)
 
           topUpAmount.value = ''
+
+          // Обновляем баланс SOL после успешного пополнения (принудительно через Helius)
+          setTimeout(() => {
+            fetchBlockchainWalletSolBalance(false) // false = не использовать кеш, загрузить свежий баланс через Helius
+          }, 3000) // Задержка 3 секунды, чтобы транзакция точно подтвердилась в блокчейне
         } else {
           // Удаляем результат из localStorage даже при ошибке, чтобы не обрабатывать повторно
           try {
@@ -685,6 +917,11 @@ async function handlePhantomTopupResult(e) {
           setTimeout(restoreWalletState, 500)
 
           topUpAmount.value = ''
+
+          // Обновляем баланс SOL после успешного пополнения (idempotent, принудительно через Helius)
+          setTimeout(() => {
+            fetchBlockchainWalletSolBalance(false) // false = не использовать кеш, загрузить свежий баланс через Helius
+          }, 3000) // Задержка 3 секунды, чтобы транзакция точно подтвердилась в блокчейне
         } else {
           // Реальная ошибка
           showModal('warning', t('notification.st_attention'),
@@ -749,8 +986,16 @@ watch(isChecked, async () => {
 // Отслеживаем изменения подключенного кошелька для обновления баланса SOL
 watch(() => app.solanaWallet?.publicKey || app.user?.ton_wallet, (newPublicKey, oldPublicKey) => {
   console.log('🔄 Wallet public key changed:', { old: oldPublicKey, new: newPublicKey })
+
+  // Останавливаем старый интервал
+  stopBalanceUpdateInterval()
+
   if (newPublicKey) {
-    fetchBlockchainWalletSolBalance()
+    // Загружаем баланс из кеша сразу (для быстрого отображения)
+    fetchBlockchainWalletSolBalance(true) // true = использовать кеш
+
+    // Запускаем периодическое обновление
+    startBalanceUpdateInterval()
   } else {
     blockchainWalletSolBalance.value = 0
   }
@@ -785,17 +1030,25 @@ onMounted(async () => {
   const walletPublicKey = app.solanaWallet?.publicKey || app.user?.ton_wallet
   if (walletPublicKey) {
     console.log('🔄 Mount: Loading blockchain wallet balance for:', walletPublicKey)
-    // Небольшая задержка, чтобы убедиться, что все данные загружены
-    setTimeout(() => {
-      fetchBlockchainWalletSolBalance()
-    }, 500)
+    // Загружаем из кеша сразу (для быстрого отображения без прыжков)
+    fetchBlockchainWalletSolBalance(true) // true = использовать кеш
+
+    // Запускаем периодическое обновление баланса
+    startBalanceUpdateInterval()
   } else {
     console.log('⚠️ Mount: No wallet public key found')
   }
 
+  // Загружаем курс SOL
+  fetchSolPrice(true) // true = использовать кеш
+  startSolPriceUpdateInterval()
+
   // Подписка на событие результата мобильной транзакции
   try {
     window.addEventListener('phantom-tx-result', handlePhantomTopupResult)
+
+    // Слушаем событие обновления баланса после транзакций (из MinerView или других компонентов)
+    window.addEventListener('sol-balance-updated', handleSolBalanceUpdated)
   } catch {}
 
   // Резервное чтение, если событие пришло до подписки
@@ -839,6 +1092,15 @@ onUnmounted(() => {
     timeoutId = null
   }
 
+  // Останавливаем обновление баланса
+  stopBalanceUpdateInterval()
+
+  // Останавливаем обновление курса SOL
+  stopSolPriceUpdateInterval()
+
+  // Удаляем обработчик события
+  window.removeEventListener('sol-balance-updated', handleSolBalanceUpdated)
+
   // Remove mobile Phantom result listener
   try {
     window.removeEventListener('phantom-tx-result', handlePhantomTopupResult)
@@ -870,7 +1132,7 @@ onUnmounted(() => {
             <span class="price">{{ blockchainWalletSolBalanceDisplay }} SOL</span>
           </div>
         </div>
-        <span class="current-val">{{ +(+(blockchainWalletSolBalanceDisplay) * +(app.prices?.['SOL'] || 0)).toFixed(2) }}
+        <span class="current-val">{{ +(+(blockchainWalletSolBalance / 10 ** 9) * +(solPriceUsd || app.prices?.['SOL'] || 0)).toFixed(2) }}
           $</span>
       </div>
       <div class="tbit">

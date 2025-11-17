@@ -1162,7 +1162,7 @@ onUnmounted(() => {
           <div class="ton currency">
             <!-- <Ton :width="22" :height="22" /> -->
             <img src="@/assets/SOL.png" width="22px" height="22px" />
-            <span>{{ +(+app?.solBalance / 10 ** 9).toFixed(2) || 0 }}</span>
+            <span>{{ +app.getSolBalanceFromCache().toFixed(2) || 0 }}</span>
           </div>
           <div class="coin currency">
             <!-- <TonBitcoin :width="22" :height="22" /> -->
@@ -1833,7 +1833,7 @@ onUnmounted(() => {
         <div class="currencies">
           <div class="ton currency">
             <img src="@/assets/SOL.png" width="22px" height="22px" />
-            <span>{{ +(+app?.solBalance / 10 ** 9).toFixed(2) || 0 }}</span>
+            <span>{{ +app.getSolBalanceFromCache().toFixed(2) || 0 }}</span>
           </div>
           <div class="coin currency">
             <img src="@/assets/sBTC.webp" width="22px" height="22px" />

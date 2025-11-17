@@ -49,6 +49,32 @@ const miningInterval = ref(null)
 
 const isProcessing = ref(false)
 
+// Функция для обновления баланса SOL после транзакции (использует Helius)
+async function updateSolBalanceAfterTransaction() {
+  const publicKey = app.solanaWallet?.publicKey || app.user?.ton_wallet
+  if (!publicKey) {
+    console.log('⏸️ Skipping balance update: no public key')
+    return
+  }
+
+  try {
+    console.log('🔄 Updating SOL balance after transaction (Helius):', publicKey)
+    const balance = await solanaWalletService.getSolBalance(publicKey)
+    const solAmount = balance / 10 ** 9
+    console.log('✅ Balance updated after transaction:', { lamports: balance, sol: solAmount })
+    
+    // Обновляем баланс в store
+    app.setSolBalance(balance)
+    
+    // Отправляем событие для обновления баланса в WalletView (если он открыт)
+    window.dispatchEvent(new CustomEvent('sol-balance-updated', { 
+      detail: { balance, publicKey } 
+    }))
+  } catch (error) {
+    console.error('❌ Error updating SOL balance after transaction:', error)
+  }
+}
+
 const openModal = ref(false)
 const modalStatus = ref('')
 const modalTitle = ref('')
@@ -667,6 +693,11 @@ const buyAsics = async (item, price, link, sale, shop = true) => {
               }))
 
             await app.initUser()
+            
+            // Обновляем баланс SOL после успешной покупки ASIC (принудительно через Helius)
+            setTimeout(() => {
+              updateSolBalanceAfterTransaction()
+            }, 3000) // Задержка 3 секунды, чтобы транзакция точно подтвердилась в блокчейне
           } else {
             showModal('warning', t('notification.st_attention'),
               t('wallet.topup_error_server'))
@@ -907,6 +938,11 @@ async function handlePhantomTxResult(e) {
               signature: String(signature).substring(0, 8)
             }))
           await app.initUser()
+          
+          // Обновляем баланс SOL после успешной покупки ASIC (mobile, принудительно через Helius)
+          setTimeout(() => {
+            updateSolBalanceAfterTransaction()
+          }, 3000) // Задержка 3 секунды, чтобы транзакция точно подтвердилась в блокчейне
         } else {
           showModal('warning', t('notification.st_attention'),
             t('wallet.topup_error_server'))
@@ -1110,7 +1146,7 @@ onUnmounted(() => {
       <div class="top-panel">
         <div class="ton">
           <img src="@/assets/SOL.png" width="22px" height="22px" />
-          <span class="amount">{{ (app?.solBalance / 10 ** 9).toFixed(3) || 0 }}</span>
+          <span class="amount">{{ app.getSolBalanceFromCache().toFixed(3) || 0 }}</span>
         </div>
         <h1>{{ t('asic_shop.title') }}</h1>
         <button class="close" @click="openAsics(false)">
@@ -1383,7 +1419,7 @@ onUnmounted(() => {
       <div class="ton currency">
         <!-- <Ton :width="22" :height="22" /> -->
         <img src="@/assets/SOL.png" width="22px" height="22px" />
-        <span>{{ (app?.solBalance / 10 ** 9).toFixed(3) || 0 }}</span>
+        <span>{{ app.getSolBalanceFromCache().toFixed(3) || 0 }}</span>
       </div>
       <RouterLink to="/wallet" @click="setNav('wallet')">
         <div class="coin currency">
