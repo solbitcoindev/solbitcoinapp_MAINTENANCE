@@ -2,20 +2,22 @@ import { createRouter, createWebHistory } from 'vue-router'
 import HomeView from '@/views/HomeView.vue'
 import PreLoader from '@/views/PreLoader.vue'
 import LoginView from '@/views/LoginView.vue'
-import RegisterView from '@/views/RegisterView.vue'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes: [
     {
-      path: '/login',
-      name: 'login',
+      path: '/auth',
+      name: 'auth',
       component: LoginView,
     },
     {
+      path: '/login',
+      redirect: '/auth',
+    },
+    {
       path: '/register',
-      name: 'register',
-      component: RegisterView,
+      redirect: '/auth',
     },
     {
       path: '/',
@@ -81,13 +83,13 @@ router.beforeEach((to, from, next) => {
   console.log('🔍 Router guard - Path:', to.path, 'Authenticated:', isAuthenticated)
 
   // Если пользователь не аутентифицирован и пытается попасть на защищенный маршрут
-  if (!isAuthenticated && to.path !== '/login' && to.path !== '/register' && to.path !== '/callback' && to.path !== '/phantom-connect') {
-    console.log('🚫 Unauthenticated access to protected route, redirecting to login')
-    return next({ path: '/login' })
+  if (!isAuthenticated && to.path !== '/auth' && to.path !== '/callback' && to.path !== '/phantom-connect') {
+    console.log('🚫 Unauthenticated access to protected route, redirecting to auth')
+    return next({ path: '/auth' })
   }
 
-  // Если пользователь аутентифицирован и находится на странице логина/регистрации
-  if (isAuthenticated && (to.path === '/login' || to.path === '/register')) {
+  // Если пользователь аутентифицирован и находится на странице авторизации
+  if (isAuthenticated && to.path === '/auth') {
     console.log('✅ Authenticated user on auth page, redirecting to preload')
     // Всегда переходим на прелоадер после логина
     return next({ path: '/preload' })

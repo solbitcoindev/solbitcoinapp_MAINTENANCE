@@ -802,7 +802,7 @@ onUnmounted(() => {
                 </button>
                 <div class="profile-divider"></div>
                 <div class="profile-footer">
-                  <button class="profile-logout-btn" type="button" @click="(async () => { try { await logout(); router.push('/login') } catch (_) {} })()">
+                  <button class="profile-logout-btn" type="button" @click="(async () => { try { await logout(); router.push('/auth') } catch (_) {} })()">
                     Log Out
                   </button>
                 </div>

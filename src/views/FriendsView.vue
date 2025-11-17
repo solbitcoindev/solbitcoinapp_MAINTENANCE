@@ -106,7 +106,7 @@ const shareInvite = async () => {
     await loadReferralCode()
   }
   if (referralCode.value) {
-    const referralLink = `${getReferralBaseUrl()}/register?ref=${referralCode.value}`
+    const referralLink = `${getReferralBaseUrl()}/auth?ref=${referralCode.value}`
     const text = t('friends.share_message', {
       link: referralLink,
       code: referralCode.value
@@ -153,7 +153,7 @@ const copyInvite = async () => {
     await loadReferralCode()
   }
   if (referralCode.value) {
-    const referralLink = `${getReferralBaseUrl()}/register?ref=${referralCode.value}`
+    const referralLink = `${getReferralBaseUrl()}/auth?ref=${referralCode.value}`
     const text = t('friends.share_message', {
       link: referralLink,
       code: referralCode.value

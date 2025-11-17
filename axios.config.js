@@ -158,10 +158,10 @@ host.interceptors.response.use(
         localStorage.removeItem('refresh_token')
         localStorage.removeItem('auth_scheme')
 
-        // Редирект на логин только если мы не на странице логина/регистрации
-        if (currentPath !== '/login' && currentPath !== '/register') {
-          console.log('🔄 Redirecting to login due to critical auth error')
-          router.push('/login')
+        // Редирект на авторизацию только если мы не на странице авторизации
+        if (currentPath !== '/auth') {
+          console.log('🔄 Redirecting to auth due to critical auth error')
+          router.push('/auth')
         } else {
           console.log('ℹ️ Already on auth page, skipping redirect')
         }
@@ -217,11 +217,11 @@ host.interceptors.response.use(
       localStorage.removeItem('refresh_token')
       localStorage.removeItem('auth_scheme')
 
-      // Редирект на логин только если мы не на странице логина/регистрации
+      // Редирект на авторизацию только если мы не на странице авторизации
       const currentPath = router?.currentRoute?.value?.path
-      if (currentPath !== '/login' && currentPath !== '/register') {
-        console.log('🔄 Redirecting to login due to token refresh failure')
-        router.push('/login')
+      if (currentPath !== '/auth') {
+        console.log('🔄 Redirecting to auth due to token refresh failure')
+        router.push('/auth')
       } else {
         console.log('ℹ️ Already on auth page, skipping redirect')
       }

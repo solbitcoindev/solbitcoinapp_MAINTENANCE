@@ -34,7 +34,7 @@ const { generatePayload } = useGeneratePayload()
 // const { tonConnectUI, setOptions } = useTonConnectUI()
 const route = useRoute()
 const router = useRouter()
-const isAuthRoute = computed(() => route.path === '/login' || route.path === '/register')
+const isAuthRoute = computed(() => route.path === '/auth')
 const isPreloadRoute = computed(() => route.path === '/preload')
 const isMaintenance = computed(() => TECH_MAINTENANCE)
 const { tg, initUpdate, setUpdate, fetchUpdateMarker, normalizeMarker } = useTelegram()
@@ -243,17 +243,17 @@ onMounted(async () => {
         localStorage.removeItem('auth_token')
         localStorage.removeItem('refresh_token')
         localStorage.removeItem('auth_scheme')
-        // Перенаправляем на логин только если мы не на странице логина
-        if (route.path !== '/login' && route.path !== '/register') {
-          router.push('/login')
+        // Перенаправляем на авторизацию только если мы не на странице авторизации
+        if (route.path !== '/auth') {
+          router.push('/auth')
         }
       }
     }
   } else {
     console.log('⚠️ No valid tokens found, checking if we need background data...')
 
-    // Загружаем данные для фонового прелоадера на страницах логина/регистрации
-    if (route.path === '/login' || route.path === '/register') {
+    // Загружаем данные для фонового прелоадера на странице авторизации
+    if (route.path === '/auth') {
       console.log('🔄 Loading background preloader data on mount...')
       try {
         await loadBackgroundPreloaderData()
@@ -275,7 +275,7 @@ onMounted(async () => {
   return
 })
 
-// Если попадаем на /login или /register — всегда выключаем прелоадер
+// Если попадаем на /auth — всегда выключаем прелоадер
 watch(() => route.path, async (newPath, oldPath) => {
   console.log('🔄 Route changed from', oldPath, 'to', newPath)
 
@@ -295,8 +295,8 @@ watch(() => route.path, async (newPath, oldPath) => {
     }
   }
 
-  // Если переходим на /login или /register, загружаем данные для фонового прелоадера
-  if (newPath === '/login' || newPath === '/register') {
+  // Если переходим на /auth, загружаем данные для фонового прелоадера
+  if (newPath === '/auth') {
     console.log('🔄 Loading background preloader data for auth page...')
     try {
       // Загружаем только роадмап для фонового прелоадера

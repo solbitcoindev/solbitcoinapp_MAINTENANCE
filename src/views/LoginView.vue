@@ -229,6 +229,14 @@
             </Transition>
           </div>
 
+          <!-- Улучшенные сообщения об успехе для регистрации -->
+          <div v-if="successMessage && !isLogin && !(accountCreated === 'confirmed' && password)" class="bg-emerald-500/10 border border-emerald-500/30 rounded-xl p-3 w-full max-w-full overflow-hidden">
+            <div class="text-emerald-400 text-sm flex items-start gap-2 break-words">
+              <span class="text-emerald-400 mt-0.5 flex-shrink-0">✓</span>
+              <span class="break-words">{{ successMessage }}</span>
+            </div>
+          </div>
+
           <button
             :disabled="loading || isConfirmingEmail || !canProceed"
             class="w-full py-3 rounded-xl bg-gradient-to-r from-yellow-500 to-yellow-600 shadow-lg shadow-orange-500/30 text-black disabled:opacity-60 disabled:cursor-not-allowed font-medium transition-all"
@@ -315,12 +323,12 @@
           </div>
         </Transition>
 
-        <!-- Улучшенные сообщения об успехе -->
+        <!-- Улучшенные сообщения об успехе для логина -->
         <Transition name="slide-fade">
-          <div v-if="successMessage" class="bg-emerald-500/10 border border-emerald-500/30 rounded-xl p-3">
-            <div class="text-emerald-400 text-sm flex items-start gap-2">
-              <span class="text-emerald-400 mt-0.5">✓</span>
-              <span>{{ successMessage }}</span>
+          <div v-if="successMessage && isLogin" class="bg-emerald-500/10 border border-emerald-500/30 rounded-xl p-3 w-full max-w-full overflow-hidden">
+            <div class="text-emerald-400 text-sm flex items-start gap-2 break-words">
+              <span class="text-emerald-400 mt-0.5 flex-shrink-0">✓</span>
+              <span class="break-words">{{ successMessage }}</span>
             </div>
           </div>
         </Transition>
@@ -800,8 +808,15 @@ const onSubmit = async () => {
           }
 
           accountCreated.value = 'confirmed'
-          successMessage.value = 'Email confirmed! Please create your password.'
           errors.value = []
+
+          // Показываем сообщение только на короткое время, затем скрываем
+          successMessage.value = 'Email confirmed! Please create your password.'
+          setTimeout(() => {
+            if (accountCreated.value === 'confirmed') {
+              successMessage.value = ''
+            }
+          }, 3000)
 
           // Автофокус на поле пароля
           await nextTick()
