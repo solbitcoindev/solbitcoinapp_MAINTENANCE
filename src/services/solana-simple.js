@@ -810,6 +810,21 @@ export class SolanaWalletService {
               this.publicKey = decryptedData.public_key
               this.isConnected = true
 
+              // CRITICAL: Save Phantom encryption public key BEFORE verification
+              // This ensures it's available even if verification fails
+              // Сохраняем в оба хранилища для iOS Safari
+              if (phantomEncryptionKey) {
+                try {
+                  localStorage.setItem('phantom_encryption_public_key', phantomEncryptionKey)
+                  sessionStorage.setItem('phantom_encryption_public_key', phantomEncryptionKey)
+                  console.log('✅ Saved Phantom encryption public key (both storages) before verification')
+                } catch (e) {
+                  console.error('❌ Failed to save phantom_encryption_public_key:', e)
+                }
+              } else {
+                console.error('❌ CRITICAL: phantom_encryption_public_key not found in URL parameters!')
+              }
+
               // Try to verify wallet with backend
               console.log('Attempting to verify mobile wallet with backend...')
               try {
@@ -821,10 +836,12 @@ export class SolanaWalletService {
                   localStorage.setItem('solana_wallet_connected', 'true')
                   localStorage.setItem('solana_wallet_public_key', this.publicKey)
                   localStorage.setItem('solana_wallet_type', 'Phantom')
-                  // Save Phantom encryption public key for future transactions
+                  // Ensure Phantom encryption public key is still saved (in case it was cleared)
                   // Сохраняем в оба хранилища для iOS Safari
-                  localStorage.setItem('phantom_encryption_public_key', phantomEncryptionKey)
-                  sessionStorage.setItem('phantom_encryption_public_key', phantomEncryptionKey)
+                  if (phantomEncryptionKey) {
+                    localStorage.setItem('phantom_encryption_public_key', phantomEncryptionKey)
+                    sessionStorage.setItem('phantom_encryption_public_key', phantomEncryptionKey)
+                  }
                   if (decryptedData.session) {
                     // Сохраняем session в оба хранилища для iOS Safari (может очищать localStorage)
                     localStorage.setItem('solana_wallet_session', decryptedData.session)
@@ -978,11 +995,27 @@ export class SolanaWalletService {
       const urlParams = new URLSearchParams(window.location.search)
       const phantomEncryptionKey = urlParams.get('phantom_encryption_public_key')
       if (phantomEncryptionKey) {
-        // Save Phantom encryption public key for future transactions
+        // CRITICAL: Save Phantom encryption public key for future transactions
         // Сохраняем в оба хранилища для iOS Safari
-        localStorage.setItem('phantom_encryption_public_key', phantomEncryptionKey)
-        sessionStorage.setItem('phantom_encryption_public_key', phantomEncryptionKey)
-        console.log('✅ Saved Phantom encryption public key from callback URL (both storages)')
+        // This must be saved BEFORE verification to ensure it's available
+        try {
+          localStorage.setItem('phantom_encryption_public_key', phantomEncryptionKey)
+          sessionStorage.setItem('phantom_encryption_public_key', phantomEncryptionKey)
+          console.log('✅ Saved Phantom encryption public key from callback URL (both storages) in handleUnencryptedCallback')
+        } catch (e) {
+          console.error('❌ Failed to save phantom_encryption_public_key:', e)
+        }
+      } else {
+        console.warn('⚠️ phantom_encryption_public_key not found in unencrypted callback URL')
+        // Try to get it from storage if it was saved earlier
+        const savedKey = sessionStorage.getItem('phantom_encryption_public_key') || 
+                        localStorage.getItem('phantom_encryption_public_key')
+        if (savedKey) {
+          console.log('✅ Found existing phantom_encryption_public_key in storage, keeping it')
+        } else {
+          console.error('❌ CRITICAL: phantom_encryption_public_key not found in URL and not in storage!')
+          console.error('❌ Transaction signing will fail without this key!')
+        }
       }
 
       // Update wallet state temporarily for verification
@@ -1828,10 +1861,20 @@ export class SolanaWalletService {
               this.publicKey = decryptedData.public_key
               this.isConnected = true
 
-              // Save Phantom encryption public key for future transactions
+              // CRITICAL: Save Phantom encryption public key for future transactions
               // Сохраняем в оба хранилища для iOS Safari
-              localStorage.setItem('phantom_encryption_public_key', phantomEncryptionKey)
-              sessionStorage.setItem('phantom_encryption_public_key', phantomEncryptionKey)
+              // This must be saved BEFORE any verification or cleanup
+              if (phantomEncryptionKey) {
+                try {
+                  localStorage.setItem('phantom_encryption_public_key', phantomEncryptionKey)
+                  sessionStorage.setItem('phantom_encryption_public_key', phantomEncryptionKey)
+                  console.log('✅ Saved Phantom encryption public key (both storages) in handlePhantomMobileCallback')
+                } catch (e) {
+                  console.error('❌ Failed to save phantom_encryption_public_key:', e)
+                }
+              } else {
+                console.error('❌ CRITICAL: phantom_encryption_public_key not found in URL parameters!')
+              }
 
               console.log('✅ Mobile wallet connected via encrypted callback:', this.publicKey)
 
@@ -1861,9 +1904,16 @@ export class SolanaWalletService {
       if (phantomEncryptionKey) {
         // Save Phantom encryption public key for future transactions
         // Сохраняем в оба хранилища для iOS Safari
-        localStorage.setItem('phantom_encryption_public_key', phantomEncryptionKey)
-        sessionStorage.setItem('phantom_encryption_public_key', phantomEncryptionKey)
-        console.log('✅ Saved Phantom encryption public key from callback URL (both storages)')
+        try {
+          localStorage.setItem('phantom_encryption_public_key', phantomEncryptionKey)
+          sessionStorage.setItem('phantom_encryption_public_key', phantomEncryptionKey)
+          console.log('✅ Saved Phantom encryption public key from callback URL (both storages)')
+        } catch (e) {
+          console.error('❌ Failed to save phantom_encryption_public_key:', e)
+        }
+      } else {
+        console.warn('⚠️ phantom_encryption_public_key not found in unencrypted callback URL')
+        console.warn('⚠️ This may cause issues with transaction signing')
       }
 
       this.publicKey = publicKey
@@ -1873,6 +1923,19 @@ export class SolanaWalletService {
       localStorage.setItem('solana_wallet_connected', 'true')
       localStorage.setItem('solana_wallet_public_key', this.publicKey)
       localStorage.setItem('solana_wallet_type', 'Phantom')
+      
+      // Ensure phantom_encryption_public_key is saved even if not in URL
+      // Try to get it from sessionStorage if it was saved earlier
+      if (!phantomEncryptionKey) {
+        const savedKey = sessionStorage.getItem('phantom_encryption_public_key') || 
+                        localStorage.getItem('phantom_encryption_public_key')
+        if (savedKey) {
+          console.log('✅ Found existing phantom_encryption_public_key in storage, keeping it')
+        } else {
+          console.error('❌ CRITICAL: phantom_encryption_public_key not found in URL and not in storage!')
+          console.error('❌ Transaction signing will fail without this key!')
+        }
+      }
 
       // Clean up URL parameters
       this.cleanupPhantomCallbackURL()
@@ -2352,7 +2415,7 @@ export class SolanaWalletService {
             }
           }
         }
-        const session = localStorage.getItem('solana_wallet_session')
+        const session = localStorage.getItem('solana_wallet_session') || sessionStorage.getItem('solana_wallet_session')
 
         // We need dapp_encryption_public_key for signTransaction (this is our key from connect)
         // We also need phantom_encryption_public_key for creating shared secret (from callback)
@@ -2371,7 +2434,39 @@ export class SolanaWalletService {
           console.log('   1. Wallet was connected before encryption support was added')
           console.log('   2. Storage was cleared or corrupted')
           console.log('   3. Connection was not properly established with encryption')
-          throw new Error('Phantom encryption key not found. Please disconnect and reconnect your wallet. The connection may not have been properly established with encryption.')
+          console.log('   4. Wallet was connected via a different method that did not save the key')
+          
+          // Try to recover from usePhantomWallet composable if it exists
+          // This is a fallback for cases where wallet was connected via composable
+          const walletPublicKey = this.publicKey || localStorage.getItem('solana_wallet_public_key')
+          if (walletPublicKey) {
+            console.log('⚠️ Attempting to recover encryption key from alternative sources...')
+            // Check if we can find it in any other storage location
+            const allKeys = [...Object.keys(localStorage), ...Object.keys(sessionStorage)]
+            const encryptionKeyKeys = allKeys.filter(k => k.includes('encryption') && k.includes('phantom'))
+            if (encryptionKeyKeys.length > 0) {
+              console.log('Found potential encryption key keys:', encryptionKeyKeys)
+              for (const key of encryptionKeyKeys) {
+                const value = localStorage.getItem(key) || sessionStorage.getItem(key)
+                if (value && value.length > 20) { // Likely a valid encryption key
+                  console.log(`Trying to use key from ${key}...`)
+                  phantomEncryptionPublicKey = value
+                  try {
+                    localStorage.setItem('phantom_encryption_public_key', value)
+                    sessionStorage.setItem('phantom_encryption_public_key', value)
+                    console.log('✅ Recovered phantom_encryption_public_key from alternative source')
+                    break
+                  } catch (e) {
+                    console.warn('Could not save recovered key:', e)
+                  }
+                }
+              }
+            }
+          }
+          
+          if (!phantomEncryptionPublicKey) {
+            throw new Error('Phantom encryption key not found. Please disconnect and reconnect your wallet. The connection may not have been properly established with encryption.')
+          }
         }
 
         console.log('✅ Mobile wallet state verified:', {
