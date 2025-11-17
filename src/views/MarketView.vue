@@ -2,8 +2,8 @@
 import { defineAsyncComponent, onMounted, onUnmounted, ref } from 'vue'
 // const UpTrend = defineAsyncComponent(() => import('@/assets/up-trend.svg'))
 // const DownTrend = defineAsyncComponent(() => import('@/assets/down-trend.svg'))
-const DeDust = defineAsyncComponent(() => import('@/assets/dedust.svg'))
-const Stonfi = defineAsyncComponent(() => import('@/assets/stonfi.svg'))
+const PancakeSwap = defineAsyncComponent(() => import('@/assets/dedust.svg'))
+const Raydium = defineAsyncComponent(() => import('@/assets/stonfi.svg'))
 import { useTelegram } from '@/services/telegram'
 import axios from 'axios'
 import { useI18n } from 'vue-i18n'
@@ -14,19 +14,12 @@ const app = useAppStore()
 const { tg } = useTelegram()
 const { t } = useI18n()
 
-const stonfiFBTCPrice = ref(0)
-const stonfiKwPrice = ref(0)
+const raydiumFBTCPrice = ref(0)
+const raydiumKwPrice = ref(0)
 let controller = null
 
 const direct = (link) => {
   return link.includes('t.me') ? tg?.openTelegramLink(link) : tg?.openLink(link)
-}
-
-function roundToFirstSignificantDecimal(num) {
-  if (num === 0) return 0 // Для 0 возвращаем 0
-
-  const magnitude = Math.pow(10, -Math.floor(Math.log10(Math.abs(num))))
-  return Math.round(num * magnitude) / magnitude
 }
 
 let intervalId
@@ -54,10 +47,10 @@ const fetchData = async () => {
     if (result.status === 'fulfilled') {
       switch (index) {
         case 0:
-          stonfiKwPrice.value = result.value?.data?.asset?.dex_usd_price
+          raydiumKwPrice.value = result.value?.data?.asset?.dex_usd_price
           break
         case 1:
-          stonfiFBTCPrice.value = result.value?.data?.asset?.dex_usd_price
+          raydiumFBTCPrice.value = result.value?.data?.asset?.dex_usd_price
           break
       }
     } else {
@@ -104,7 +97,7 @@ onUnmounted(() => {
         <span class="comm">{{ t('common.comming') }}</span>
         <div class="label-group" style="filter: blur(3px); opacity: 0.5">
           <span class="label-text">{{ t('market.rate', { pair: "kW/SOL" }) }}
-            <DeDust :width="14" /> DeDust
+            <PancakeSwap :width="14" /> PancakeSwap
           </span>
         </div>
         <div class="price-group" style="filter: blur(3px); opacity: 0.5">
@@ -122,13 +115,13 @@ onUnmounted(() => {
       <div class="item">
         <div class="label-group">
           <span class="label-text">{{ t('market.rate', { pair: "kW/SOL" }) }}
-            <Stonfi :width="14" />Stonfi
+            <Raydium :width="14" />Raydium
           </span>
         </div>
         <div class="price-group">
           <div class="indicator-row" style="line-height: 22px;">
             <!-- <DownTrend /> -->
-            <h3>${{ +(+stonfiKwPrice * 1000)?.toFixed(4) || +(+app?.stonfi_kw * 1000)?.toFixed(4) || '0.0000' }}</h3>
+            <h3>${{ +(+raydiumKwPrice * 1000)?.toFixed(4) || +(+app?.raydium_kw * 1000)?.toFixed(4) || '0.0000' }}</h3>
             <p>{{ t('market.per_k') }}</p>
           </div>
           <button class="trade-btn" @click="
@@ -143,7 +136,7 @@ onUnmounted(() => {
           <span class="comm">{{ t('common.comming') }}</span>
           <span class="label-text" style="filter: blur(3px); opacity: 0.5">
             {{ t('market.rate', { pair: "sBTC/SOL" }) }}
-            <DeDust :width="14" /> DeDust
+            <PancakeSwap :width="14" /> PancakeSwap
           </span>
         </div>
         <div class="price-group" style="filter: blur(3px); opacity: 0.5">
@@ -160,13 +153,13 @@ onUnmounted(() => {
       <div class="item">
         <div class="label-group">
           <span class="label-text">{{ t('market.rate', { pair: "sBTC/SOL" }) }}
-            <Stonfi :width="14" />Stonfi
+            <Raydium :width="14" />Raydium
           </span>
         </div>
         <div class="price-group">
           <div class="indicator-row">
             <!-- <UpTrend /> -->
-            <h3>${{ +(+stonfiFBTCPrice)?.toFixed(4) || +(+app?.stonfi_fbtc)?.toFixed(4) || '0.0000' }}</h3>
+            <h3>${{ +(+raydiumFBTCPrice)?.toFixed(4) || +(+app?.raydium_fbtc)?.toFixed(4) || '0.0000' }}</h3>
           </div>
           <button class="trade-btn"
             @click="direct('https://app.ston.fi/swap?chartVisible=true&ft=TON&tt=EQBOqBiArR45GUlifxdzZ40ZahdVhjtU7GjY-lVtqruHvQEc&chartInterval=1w')">{{

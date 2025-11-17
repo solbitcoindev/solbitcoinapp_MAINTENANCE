@@ -803,7 +803,7 @@ onUnmounted(() => {
             +(app.jettons?.find((el) => el?.jetton?.symbol == 'fBTC')
               ? app.jettons.find((el) => el.jetton.symbol == 'fBTC')?.balance /
               10 ** app.jettons.find((el) => el.jetton.symbol == 'fBTC')?.jetton.decimals
-              : '0') * (app.prices?.['FBTC'] || +app.stonfi_fbtc || 0)
+              : '0') * (app.prices?.['FBTC'] || +app.raydium_fbtc || 0)
           ).toFixed(2)
         }}
           $</span>
@@ -829,7 +829,7 @@ onUnmounted(() => {
             +(app.jettons?.find((el) => el?.jetton?.symbol == 'kW')
               ? app.jettons?.find((el) => el?.jetton?.symbol == 'kW')?.balance /
               10 ** app.jettons?.find((el) => el?.jetton?.symbol == 'kW')?.jetton?.decimals
-              : '0') * (app.prices?.['KW'] || +app.stonfi_kw || 0)
+              : '0') * (app.prices?.['KW'] || +app.raydium_kw || 0)
           ).toFixed(2)
         }}
           $</span>

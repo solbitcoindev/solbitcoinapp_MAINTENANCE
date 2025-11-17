@@ -549,7 +549,7 @@ watch(currFilter, async () => {
               <div class="stat-grouping">
                 <span class="stat-grouping-title">{{ t('dashboard.same_cost') }}</span>
                 <h1 class="stat-grouping-value">{{+((item.consumption * 24 * 30 / (item.speed * 30)) *
-                  app?.stonfi_kw).toFixed(5) }}$</h1>
+                  app?.raydium_kw).toFixed(5) }}$</h1>
               </div>
               <div class="stat-grouping">
                 <span class="stat-grouping-title">{{ t('dashboard.apr') }}
@@ -587,10 +587,10 @@ watch(currFilter, async () => {
                 <span class="stat-grouping-title">{{ t('dashboard.your_earn') }}</span>
                 <h1 class="stat-grouping-value">
                   <!--  {{+(app?.gen_config?.find(el => el.station_type == item && el.level ==
-                  1)?.generation_rate * 24 * 30 * app?.stonfi_kw).toFixed(2)}}$ - -->
+                  1)?.generation_rate * 24 * 30 * app?.raydium_kw).toFixed(2)}}$ - -->
                   {{ t('common.to') }} {{+(app?.gen_config?.find(el =>
                     el.station_type == item && el.level ==
-                    3)?.generation_rate * 24 * 30 * app?.stonfi_kw).toFixed(2)}}$
+                    3)?.generation_rate * 24 * 30 * app?.raydium_kw).toFixed(2)}}$
                 </h1>
               </div>
               <div class="stat-grouping">

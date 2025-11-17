@@ -43,9 +43,9 @@ export const useAppStore = defineStore('app', {
     showTutorial: false,
     blocked: false,
     kwPerTbtc: null,
-    dedust_tbtc: null,
-    stonfi_kw: null,
-    stonfi_fbtc: null,
+    pancakeswap_tbtc: null,
+    raydium_kw: null,
+    raydium_fbtc: null,
     all_fbtc_tokens: null,
     burned_tbtc: [],
     solanaWallet: {
@@ -394,14 +394,14 @@ export const useAppStore = defineStore('app', {
     addScore(score = 0.1) {
       this.score += score
     },
-    setStonfiKw(price) {
-      this.stonfi_kw = price
+    setRaydiumKw(price) {
+      this.raydium_kw = price
     },
-    setDeDustTbtc(price) {
-      this.dedust_tbtc = price
+    setPancakeSwapTbtc(price) {
+      this.pancakeswap_tbtc = price
     },
-    setStonfiFbtc(price) {
-      this.stonfi_fbtc = price
+    setRaydiumFbtc(price) {
+      this.raydium_fbtc = price
     },
     setKwPerTbtc(price) {
       this.kwPerTbtc = price
