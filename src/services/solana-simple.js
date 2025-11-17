@@ -307,7 +307,7 @@ export class SolanaWalletService {
     try {
       console.log('🔑 Creating shared secret with Phantom public key...')
       console.log('🔑 Phantom public key:', phantomPublicKey)
-      console.log('🔑 Phantom public key length:', phantomPublicKey.length)
+      console.log('🔑 Phantom public key length:', phantomPublicKey?.length)
       console.log('🔑 Our secret key length:', this.encryptionKeyPair?.secretKey?.length)
       console.log('🔑 Encryption keypair exists:', !!this.encryptionKeyPair)
 
@@ -315,8 +315,38 @@ export class SolanaWalletService {
         throw new Error('No encryption keypair available')
       }
 
-      // Convert base58 phantom public key to Uint8Array
-      const phantomPublicKeyBytes = bs58.decode(phantomPublicKey)
+      if (!phantomPublicKey) {
+        throw new Error('Phantom public key is required')
+      }
+
+      // Handle case where phantomPublicKey might be a JSON string (incorrectly saved)
+      let phantomPublicKeyBytes
+      try {
+        // First, try to parse as JSON (in case it was incorrectly saved as keypair object)
+        if (phantomPublicKey.startsWith('{') || phantomPublicKey.startsWith('[')) {
+          console.warn('⚠️ phantom_encryption_public_key appears to be JSON, attempting to parse...')
+          const parsed = JSON.parse(phantomPublicKey)
+          if (parsed.publicKey && Array.isArray(parsed.publicKey)) {
+            // This is a keypair object, extract the public key
+            phantomPublicKeyBytes = new Uint8Array(parsed.publicKey)
+            console.log('✅ Extracted public key from JSON keypair object')
+          } else {
+            throw new Error('Invalid JSON format for phantom public key')
+          }
+        } else {
+          // Normal case: base58 encoded string
+          phantomPublicKeyBytes = bs58.decode(phantomPublicKey)
+        }
+      } catch (parseError) {
+        // If JSON parsing fails, try base58 decode
+        try {
+          phantomPublicKeyBytes = bs58.decode(phantomPublicKey)
+        } catch (base58Error) {
+          console.error('❌ Failed to decode phantom public key as both JSON and base58')
+          throw new Error(`Invalid phantom public key format: ${parseError.message}`)
+        }
+      }
+
       console.log('🔑 Phantom public key bytes length:', phantomPublicKeyBytes.length)
 
       // Create shared secret using nacl.box.before for X25519 key exchange
@@ -329,6 +359,8 @@ export class SolanaWalletService {
         message: error.message,
         stack: error.stack,
         phantomPublicKey: phantomPublicKey,
+        phantomPublicKeyType: typeof phantomPublicKey,
+        phantomPublicKeyLength: phantomPublicKey?.length,
         encryptionKeyPairExists: !!this.encryptionKeyPair,
         secretKeyLength: this.encryptionKeyPair?.secretKey?.length
       })
@@ -2415,6 +2447,21 @@ export class SolanaWalletService {
             }
           }
         }
+        
+        // Validate that we have a proper base58 string, not a JSON object
+        if (phantomEncryptionPublicKey) {
+          // Check if it's incorrectly saved as JSON (keypair object)
+          if (phantomEncryptionPublicKey.startsWith('{') || phantomEncryptionPublicKey.startsWith('[')) {
+            console.error('❌ CRITICAL: phantom_encryption_public_key is saved as JSON object instead of base58 string!')
+            console.error('❌ This is incorrect - it should be Phantom\'s public key in base58 format')
+            console.error('❌ Clearing incorrect value...')
+            // Clear the incorrect value
+            localStorage.removeItem('phantom_encryption_public_key')
+            sessionStorage.removeItem('phantom_encryption_public_key')
+            phantomEncryptionPublicKey = null
+          }
+        }
+        
         const session = localStorage.getItem('solana_wallet_session') || sessionStorage.getItem('solana_wallet_session')
 
         // We need dapp_encryption_public_key for signTransaction (this is our key from connect)
@@ -2448,16 +2495,27 @@ export class SolanaWalletService {
               console.log('Found potential encryption key keys:', encryptionKeyKeys)
               for (const key of encryptionKeyKeys) {
                 const value = localStorage.getItem(key) || sessionStorage.getItem(key)
-                if (value && value.length > 20) { // Likely a valid encryption key
-                  console.log(`Trying to use key from ${key}...`)
-                  phantomEncryptionPublicKey = value
-                  try {
-                    localStorage.setItem('phantom_encryption_public_key', value)
-                    sessionStorage.setItem('phantom_encryption_public_key', value)
-                    console.log('✅ Recovered phantom_encryption_public_key from alternative source')
-                    break
-                  } catch (e) {
-                    console.warn('Could not save recovered key:', e)
+                if (value) {
+                  // Skip if it's a keypair JSON object (we need the actual public key from Phantom, not our dapp key)
+                  if (key === 'phantom_encryption_keypair') {
+                    console.log(`Skipping ${key} - this is our dapp keypair, not Phantom's public key`)
+                    continue
+                  }
+                  
+                  // Check if it's a valid base58 string (not JSON)
+                  if (value.length > 20 && !value.startsWith('{') && !value.startsWith('[')) {
+                    console.log(`Trying to use key from ${key}...`)
+                    phantomEncryptionPublicKey = value
+                    try {
+                      localStorage.setItem('phantom_encryption_public_key', value)
+                      sessionStorage.setItem('phantom_encryption_public_key', value)
+                      console.log('✅ Recovered phantom_encryption_public_key from alternative source')
+                      break
+                    } catch (e) {
+                      console.warn('Could not save recovered key:', e)
+                    }
+                  } else {
+                    console.log(`Skipping ${key} - appears to be JSON or invalid format`)
                   }
                 }
               }
@@ -2723,6 +2781,20 @@ export class SolanaWalletService {
           } catch (e) {
             console.warn('⚠️ Could not restore phantom_encryption_public_key to localStorage:', e)
           }
+        }
+      }
+
+      // Validate that we have a proper base58 string, not a JSON object
+      if (phantomEncryptionPublicKey) {
+        // Check if it's incorrectly saved as JSON (keypair object)
+        if (phantomEncryptionPublicKey.startsWith('{') || phantomEncryptionPublicKey.startsWith('[')) {
+          console.error('❌ CRITICAL: phantom_encryption_public_key is saved as JSON object instead of base58 string!')
+          console.error('❌ This is incorrect - it should be Phantom\'s public key in base58 format')
+          console.error('❌ Clearing incorrect value and requesting reconnection...')
+          // Clear the incorrect value
+          localStorage.removeItem('phantom_encryption_public_key')
+          sessionStorage.removeItem('phantom_encryption_public_key')
+          phantomEncryptionPublicKey = null
         }
       }
 
