@@ -5,14 +5,12 @@ import { host } from '../../axios.config'
 import ModalNew from '@/components/ModalNew.vue'
 import WithdrawModal from '@/components/WithdrawModal.vue'
 import InfoModal from '@/components/InfoModal.vue'
-import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { solanaWalletService } from '@/services/solana-simple'
 import { PHANTOM_VERIFICATION_NOTICE } from '@/config/maintenance'
 
 const app = useAppStore()
 const { t } = useI18n()
-const router = useRouter()
 let controller = null
 
 // Константы для токенов
@@ -31,7 +29,6 @@ const exchangeRate = ref(null) // Курс из админки (количест
 const minAmount = ref(0) // Минимальная сумма из админки
 const maxAmount = ref(null) // Максимальная сумма из админки
 const calculatedSolAmount = ref(0)
-const networkFeeEstimate = ref(0.000005) // Примерная комиссия сети
 
 // Модальные окна
 const modalStatus = ref('')
@@ -90,20 +87,21 @@ async function fetchExchangeRate() {
 // Расчет количества SOL на основе введенной суммы
 const calculateSolAmount = computed(() => {
   if (!topUpAmount.value || !exchangeRate.value) {
-    calculatedSolAmount.value = 0
     return 0
   }
 
   const amount = parseFloat(topUpAmount.value)
   if (isNaN(amount) || amount <= 0) {
-    calculatedSolAmount.value = 0
     return 0
   }
 
   // Расчет: количество токенов / курс = количество SOL
-  const solAmount = amount / exchangeRate.value
-  calculatedSolAmount.value = solAmount
-  return solAmount
+  return amount / exchangeRate.value
+})
+
+// Обновляем ref для использования в других местах
+watch(calculateSolAmount, (newValue) => {
+  calculatedSolAmount.value = newValue
 })
 
 // Обновление текста кнопки Buy SOL
@@ -126,7 +124,7 @@ const isAmountValid = computed(() => {
 })
 
 // Валидация суммы
-function validateAmount(amount, tokenType) {
+function validateAmount(amount) {
   if (!amount || amount === '') {
     return { valid: false, error: t('wallet.topup_placeholder') || 'Введите количество' }
   }
@@ -149,12 +147,13 @@ function validateAmount(amount, tokenType) {
   return { valid: true, error: null }
 }
 
-// Оплата своими SPL токенами
+// Оплата своими SPL токенами (зарезервировано для будущего использования)
+// eslint-disable-next-line no-unused-vars
 async function topupWithSPL() {
   if (isProcessing.value) return
 
   // Валидация
-  const validation = validateAmount(topUpAmount.value, isChecked.value)
+  const validation = validateAmount(topUpAmount.value)
   if (!validation.valid) {
     showModal('error', t('notification.st_error'), validation.error)
     return
@@ -376,23 +375,24 @@ async function sendTopUpToBackend(data) {
 }
 
 // Главная функция topup (для кнопки "Top Up" - оплата SPL токенами)
-async function topup(currency) {
+async function topup() {
   // Показываем модальное окно, что пополнение токенами недоступно
   showModal('warning', t('notification.st_attention'), t('wallet.topup_spl_unavailable'))
 }
 
+// eslint-disable-next-line no-unused-vars
 async function withdrawTBTC() {
   await app.initUser()
   showModal('warning', t('notification.st_attention'), t('wallet.ton_disabled'))
-  return
-  if (app.user.tbtc_wallet < app.withdraw_config?.min_tbtc) {
-    showModal(
-      'error',
-      t('notification.st_error'),
-      t('notification.min_withdraw_err', { value: app.withdraw_config?.min_tbtc }),
-    )
-    return
-  }
+  // Функция отключена, код ниже недостижим
+  // if (app.user.tbtc_wallet < app.withdraw_config?.min_tbtc) {
+  //   showModal(
+  //     'error',
+  //     t('notification.st_error'),
+  //     t('notification.min_withdraw_err', { value: app.withdraw_config?.min_tbtc }),
+  //   )
+  //   return
+  // }
 
   openWithdraw.value = true
 }
@@ -407,8 +407,6 @@ const getWithdrawResponse = (val) => {
 
 const isPaused = ref(false)
 const wasStopped = ref(false)
-
-const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 let timeoutId = null
 async function startInfoUpdate() {
@@ -585,11 +583,25 @@ function loadBalanceFromCache(publicKey) {
     const cacheKey = getBalanceCacheKey(publicKey)
     const cached = localStorage.getItem(cacheKey)
     if (cached) {
-      const { balance, timestamp } = JSON.parse(cached)
-      // Используем кеш, если он не старше 5 минут
-      const cacheAge = Date.now() - timestamp
+      const { balance, timestamp, lastHeliusRequest } = JSON.parse(cached)
+
+      // Проверяем время последнего запроса к Helius
+      const now = Date.now()
+      const timeSinceLastRequest = lastHeliusRequest ? now - lastHeliusRequest : Infinity
+
+      // Если с последнего запроса к Helius прошло меньше 6 часов, используем кеш
+      if (lastHeliusRequest && timeSinceLastRequest < BALANCE_UPDATE_INTERVAL) {
+        const cacheAge = now - timestamp
+        console.log('📦 Loading balance from cache (Helius request was',
+          Math.round(timeSinceLastRequest / 1000 / 60), 'minutes ago):',
+          { balance, cacheAge: Math.round(cacheAge / 1000) + 's' })
+        return balance
+      }
+
+      // Если кеш не старше 5 минут (для быстрого отображения при первой загрузке)
+      const cacheAge = now - timestamp
       if (cacheAge < 300000) { // 5 минут
-        console.log('📦 Loading balance from cache:', { balance, cacheAge: Math.round(cacheAge / 1000) + 's' })
+        console.log('📦 Loading balance from cache (fresh cache):', { balance, cacheAge: Math.round(cacheAge / 1000) + 's' })
         return balance
       }
     }
@@ -600,15 +612,34 @@ function loadBalanceFromCache(publicKey) {
 }
 
 // Сохранить баланс в кеш
-function saveBalanceToCache(publicKey, balance) {
+function saveBalanceToCache(publicKey, balance, fromHelius = false) {
   try {
     const cacheKey = getBalanceCacheKey(publicKey)
+    const now = Date.now()
+
+    // Загружаем существующий кеш, чтобы сохранить lastHeliusRequest если он есть
+    let existingCache = null
+    try {
+      const existing = localStorage.getItem(cacheKey)
+      if (existing) {
+        existingCache = JSON.parse(existing)
+      }
+    } catch {
+      // Игнорируем ошибки при чтении существующего кеша
+    }
+
     const cacheData = {
       balance,
-      timestamp: Date.now()
+      timestamp: now,
+      // Сохраняем timestamp последнего запроса к Helius
+      lastHeliusRequest: fromHelius ? now : (existingCache?.lastHeliusRequest || null)
     }
     localStorage.setItem(cacheKey, JSON.stringify(cacheData))
-    console.log('💾 Balance saved to cache:', { balance, publicKey: publicKey.substring(0, 8) + '...' })
+    console.log('💾 Balance saved to cache:', {
+      balance,
+      publicKey: publicKey.substring(0, 8) + '...',
+      fromHelius: fromHelius ? 'Helius request' : 'from event/cache'
+    })
   } catch (e) {
     console.warn('⚠️ Failed to save balance to cache:', e)
   }
@@ -628,19 +659,27 @@ async function fetchBlockchainWalletSolBalance(useCache = true) {
     return
   }
 
-  // Загружаем из кеша, если запрошено
+  // Проверяем, нужно ли делать запрос к Helius
   if (useCache) {
     const cachedBalance = loadBalanceFromCache(publicKey)
     if (cachedBalance !== null) {
       blockchainWalletSolBalance.value = cachedBalance
       console.log('✅ Using cached balance:', cachedBalance / 10 ** 9, 'SOL')
-      return
+
+      // Проверяем, прошло ли 6 часов с последнего запроса к Helius
+      const shouldFetchFromHelius = shouldMakeHeliusRequest(publicKey)
+      if (!shouldFetchFromHelius) {
+        console.log('⏸️ Skipping Helius request: last request was less than 6 hours ago')
+        return
+      }
+      // Если прошло 6 часов, продолжаем делать запрос к Helius
+      console.log('🔄 Last Helius request was more than 6 hours ago, fetching fresh balance...')
     }
   }
 
   isLoadingBlockchainBalance.value = true
   try {
-    console.log('🔄 Fetching blockchain wallet SOL balance for:', publicKey)
+    console.log('🔄 Fetching blockchain wallet SOL balance from Helius for:', publicKey)
     const balance = await solanaWalletService.getSolBalance(publicKey)
     const solAmount = balance / 10 ** 9
 
@@ -653,23 +692,50 @@ async function fetchBlockchainWalletSolBalance(useCache = true) {
         lamports: balance
       })
       blockchainWalletSolBalance.value = balance
-      // Сохраняем в кеш
-      saveBalanceToCache(publicKey, balance)
+      // Сохраняем в кеш с пометкой, что это запрос к Helius
+      saveBalanceToCache(publicKey, balance, true)
     } else {
       console.log('✅ Balance unchanged:', solAmount, 'SOL')
-      // Все равно обновляем кеш (обновляем timestamp)
-      saveBalanceToCache(publicKey, balance)
+      // Все равно обновляем кеш (обновляем timestamp и lastHeliusRequest)
+      saveBalanceToCache(publicKey, balance, true)
     }
   } catch (error) {
     console.error('❌ Error fetching blockchain wallet SOL balance:', error)
-    // При ошибке не сбрасываем баланс, оставляем последнее известное значение
-    // Только если баланс еще не был загружен, устанавливаем 0
-    if (blockchainWalletSolBalance.value === 0) {
+    // При ошибке используем кеш, если он есть
+    const cachedBalance = loadBalanceFromCache(publicKey)
+    if (cachedBalance !== null) {
+      blockchainWalletSolBalance.value = cachedBalance
+      console.log('⚠️ Using cached balance due to error:', cachedBalance / 10 ** 9, 'SOL')
+    } else if (blockchainWalletSolBalance.value === 0) {
+      // Только если баланс еще не был загружен и нет кеша, устанавливаем 0
       blockchainWalletSolBalance.value = 0
     }
   } finally {
     isLoadingBlockchainBalance.value = false
   }
+}
+
+// Проверить, нужно ли делать запрос к Helius (прошло ли 6 часов с последнего запроса)
+function shouldMakeHeliusRequest(publicKey) {
+  try {
+    const cacheKey = getBalanceCacheKey(publicKey)
+    const cached = localStorage.getItem(cacheKey)
+    if (cached) {
+      const { lastHeliusRequest } = JSON.parse(cached)
+      if (lastHeliusRequest) {
+        const timeSinceLastRequest = Date.now() - lastHeliusRequest
+        const shouldFetch = timeSinceLastRequest >= BALANCE_UPDATE_INTERVAL
+        console.log('⏱️ Time since last Helius request:',
+          Math.round(timeSinceLastRequest / 1000 / 60), 'minutes',
+          shouldFetch ? '(need to fetch)' : '(use cache)')
+        return shouldFetch
+      }
+    }
+  } catch (e) {
+    console.warn('⚠️ Failed to check last Helius request time:', e)
+  }
+  // Если нет информации о последнем запросе, делаем запрос
+  return true
 }
 
 // Запустить периодическое обновление баланса
@@ -734,8 +800,8 @@ function handleSolBalanceUpdated(event) {
     if (blockchainWalletSolBalance.value !== balance) {
       blockchainWalletSolBalance.value = balance
 
-      // Сохраняем в кеш
-      saveBalanceToCache(publicKey, balance)
+      // Сохраняем в кеш (не из Helius, поэтому fromHelius = false)
+      saveBalanceToCache(publicKey, balance, false)
     }
   }
 }
@@ -781,12 +847,12 @@ async function handlePhantomTopupResult(e) {
           // Удаляем результат из localStorage после успешной обработки, чтобы избежать повторной обработки
           try {
             localStorage.removeItem('phantom_tx_result')
-          } catch {}
+          } catch {
+            // Игнорируем ошибки при удалении из localStorage
+          }
 
           // Проверяем, не была ли транзакция уже обработана (идемпотентность)
           // Если уже обработана - это нормально, просто показываем успех
-          const ua = navigator.userAgent || navigator.vendor || ''
-          const isMobile = /android|iphone|ipad|ipod|mobile/i.test(ua)
 
           // Показываем модалку успеха на всех устройствах
           if (responseData.idempotent) {
@@ -854,10 +920,9 @@ async function handlePhantomTopupResult(e) {
           // Удаляем результат из localStorage даже при ошибке, чтобы не обрабатывать повторно
           try {
             localStorage.removeItem('phantom_tx_result')
-          } catch {}
-
-          const ua = navigator.userAgent || navigator.vendor || ''
-          const isMobile = /android|iphone|ipad|ipod|mobile/i.test(ua)
+          } catch {
+            // Игнорируем ошибки при удалении из localStorage
+          }
           showModal('warning', t('notification.st_attention'),
             t('wallet.topup_error_server'))
         }
@@ -931,13 +996,17 @@ async function handlePhantomTopupResult(e) {
         // Удаляем результат из localStorage после обработки (успех или ошибка)
         try {
           localStorage.removeItem('phantom_tx_result')
-        } catch {}
+        } catch {
+          // Игнорируем ошибки при удалении из localStorage
+        }
       }
     } else {
       // Удаляем результат из localStorage при ошибке подписи
       try {
         localStorage.removeItem('phantom_tx_result')
-      } catch {}
+      } catch {
+        // Игнорируем ошибки при удалении из localStorage
+      }
 
       showModal('error', t('notification.st_error'), t('wallet.topup_error_phantom'))
     }
@@ -1049,7 +1118,9 @@ onMounted(async () => {
 
     // Слушаем событие обновления баланса после транзакций (из MinerView или других компонентов)
     window.addEventListener('sol-balance-updated', handleSolBalanceUpdated)
-  } catch {}
+  } catch {
+    // Игнорируем ошибки при добавлении обработчика событий
+  }
 
   // Резервное чтение, если событие пришло до подписки
   tryConsumePhantomTopupResultFromStorage()
@@ -1104,7 +1175,9 @@ onUnmounted(() => {
   // Remove mobile Phantom result listener
   try {
     window.removeEventListener('phantom-tx-result', handlePhantomTopupResult)
-  } catch {}
+  } catch {
+    // Игнорируем ошибки при удалении обработчика событий
+  }
 })
 </script>
 
