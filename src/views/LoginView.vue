@@ -5,97 +5,504 @@
       <form
         class="relative w-full rounded-2xl border border-white/10 bg-white/5 backdrop-blur-xl p-6 text-white shadow-2xl space-y-4"
         @submit.prevent="onSubmit"
+        autocomplete="on"
       >
-        <div class="space-y-1">
-          <h1 class="text-2xl font-semibold tracking-tight">Sign in</h1>
-          <p class="text-sm text-white/60">Continue your progress</p>
+        <div class="text-center space-y-1">
+          <h1 class="text-2xl font-semibold tracking-tight">{{ isLogin ? 'Sign in' : 'Create account' }}</h1>
+          <p v-if="headerSubtitle" class="text-sm text-white/60">{{ headerSubtitle }}</p>
         </div>
 
-        <div class="space-y-2">
-          <label class="block text-xs text-white/70">Email</label>
-          <div class="relative">
-            <input
-              v-model="identifier"
-              required
-              autocomplete="username"
-              class="w-full rounded-xl bg-white/10 outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400/60 transition px-4 py-3 placeholder:text-white/40"
-              placeholder="you@example.com"
-            />
+        <template v-if="!isLogin">
+          <div v-if="accountCreated !== 'confirmed'" class="space-y-2">
+            <label class="block text-xs text-white/70">Username</label>
+            <input v-model="username" name="username" required autocomplete="username" class="w-full rounded-xl bg-white/10 outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400/60 transition px-4 py-3 placeholder:text-white/40" placeholder="your_username" />
           </div>
-        </div>
-
-        <div class="space-y-2">
-          <label class="block text-xs text-white/70">Password</label>
-          <div class="relative">
-            <input
-              :type="showPassword ? 'text' : 'password'"
-              v-model="password"
-              required
-              autocomplete="current-password"
-              class="w-full rounded-xl bg-white/10 outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400/60 transition px-4 py-3 placeholder:text-white/40"
-              placeholder="Enter your password"
-            />
-            <button
-              type="button"
-              @click="showPassword = !showPassword"
-              class="absolute inset-y-0 right-2 my-auto h-9 px-2 rounded-md text-white/70 hover:text-white hover:bg-white/10"
-              :aria-label="showPassword ? 'Hide password' : 'Show password'"
-            >
-              {{ showPassword ? 'Hide' : 'Show' }}
-            </button>
+          <div class="space-y-2">
+            <div class="flex items-center justify-between">
+              <label class="block text-xs text-white/70">Email</label>
+              <span
+                v-if="accountCreated === 'confirmed'"
+                class="text-xs font-medium text-emerald-400"
+              >Confirmed</span>
+            </div>
+            <input v-model="email" name="email" type="email" required autocomplete="email" class="w-full rounded-xl bg-white/10 outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400/60 transition px-4 py-3 placeholder:text-white/40" placeholder="you@example.com" />
+            <div v-if="codeSentMessage" class="text-xs text-white/60">
+              {{ codeSentMessage }}
+            </div>
           </div>
-        </div>
+          <div v-if="accountCreated === true" class="space-y-2">
+            <label class="block text-xs text-white/70">Email code</label>
+            <input v-model="emailCode" inputmode="numeric" autocomplete="one-time-code" class="w-full rounded-xl bg-white/10 outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400/60 transition px-4 py-3 placeholder:text-white/40" placeholder="Enter verification code" />
+          </div>
+          <div v-if="accountCreated === 'confirmed'" class="space-y-2">
+            <label class="block text-xs text-white/70">Referral code (optional)</label>
+            <input v-model="referralCode" @input="saveReferralCodeToStorage" name="referral_code" autocomplete="off" class="w-full rounded-xl bg-white/10 outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400/60 transition px-4 py-3 placeholder:text-white/40" placeholder="Enter referral code" />
+            <div v-if="referralCodeError" class="text-xs text-red-400">{{ referralCodeError }}</div>
+            <div v-if="referralCode && !referralCodeError" class="text-xs text-green-400">
+              ✓ Referral code loaded
+            </div>
+          </div>
+          <div v-if="accountCreated === 'confirmed'" class="space-y-2">
+            <label class="block text-xs text-white/70">Password</label>
+            <div class="relative">
+              <input :type="showPassword ? 'text' : 'password'" v-model="password" name="password" required autocomplete="new-password" class="w-full rounded-xl bg-white/10 outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400/60 transition px-4 py-3 placeholder:text-white/40" placeholder="Enter a strong password" />
+              <button type="button" @click="showPassword = !showPassword" class="absolute inset-y-0 right-2 my-auto h-9 px-2 rounded-md text-white/70 hover:text-white hover:bg-white/10" :aria-label="showPassword ? 'Hide password' : 'Show password'">{{ showPassword ? 'Hide' : 'Show' }}</button>
+            </div>
+            <!-- Показываем ошибки валидации только если они есть -->
+            <div v-if="passwordValidationErrors.length > 0" class="text-xs text-red-400 space-y-1">
+              <div v-for="error in passwordValidationErrors" :key="error" class="flex items-center">
+                <span class="text-red-400 mr-1">•</span>
+                <span>{{ error }}</span>
+              </div>
+            </div>
 
-        <div class="pt-2 space-y-3">
-          <button
-            :disabled="loading"
-            class="w-full py-3 rounded-xl bg-gradient-to-r from-yellow-500 to-yellow-600 shadow-lg shadow-orange-500/30 text-black disabled:opacity-60 disabled:cursor-not-allowed font-medium"
-          >
-            <span v-if="!loading">Sign in</span>
-            <span v-else>Signing in…</span>
+            <!-- Показываем краткую подсказку только если пароль пустой -->
+            <div v-else-if="!password" class="text-xs text-white/60">
+              <div>Password must contain: 6+ chars, A-Z, a-z, 0-9, special chars</div>
+            </div>
+          </div>
+          <div v-if="accountCreated === 'confirmed'" class="space-y-2">
+            <label class="block text-xs text-white/70">Confirm password</label>
+            <div class="relative">
+              <input :type="showPassword2 ? 'text' : 'password'" v-model="password2" name="password2" required autocomplete="new-password" class="w-full rounded-xl bg-white/10 outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400/60 transition px-4 py-3 placeholder:text-white/40" placeholder="Repeat your password" />
+              <button type="button" @click="showPassword2 = !showPassword2" class="absolute inset-y-0 right-2 my-auto h-9 px-2 rounded-md text-white/70 hover:text-white hover:bg-white/10" :aria-label="showPassword2 ? 'Hide password' : 'Show password'">{{ showPassword2 ? 'Hide' : 'Show' }}</button>
+            </div>
+          </div>
+          <button :disabled="loading || isConfirmingEmail" class="w-full py-3 rounded-xl bg-gradient-to-r from-yellow-500 to-yellow-600 shadow-lg shadow-orange-500/30 text-black disabled:opacity-60 disabled:cursor-not-allowed font-medium">
+            {{
+              !accountCreated ? 'Send Code' :
+              accountCreated === true ? (isConfirmingEmail ? 'Confirming...' : 'Confirm Email') :
+              'Create Account'
+            }}
           </button>
-          <p v-if="error" class="text-red-400 text-sm text-center">{{ error }}</p>
-          <p class="text-xs text-white/60 text-center">
-            Don't have an account?
-            <router-link to="/register" class="text-yellow-500 hover:text-yellow-300">Create account</router-link>
-          </p>
+        </template>
+
+        <template v-else>
+          <div class="space-y-2">
+            <label class="block text-xs text-white/70">Email</label>
+            <input v-model="identifier" name="identifier" required autocomplete="username" class="w-full rounded-xl bg-white/10 outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400/60 transition px-4 py-3 placeholder:text-white/40" placeholder="you@example.com" />
+          </div>
+          <div class="space-y-2">
+            <label class="block text-xs text-white/70">Password</label>
+            <div class="relative">
+              <input :type="showPassword ? 'text' : 'password'" v-model="password" name="password" required autocomplete="current-password" class="w-full rounded-xl bg-white/10 outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400/60 transition px-4 py-3 placeholder:text-white/40" placeholder="Enter your password" />
+              <button type="button" @click="showPassword = !showPassword" class="absolute inset-y-0 right-2 my-auto h-9 px-2 rounded-md text-white/70 hover:text-white hover:bg-white/10" :aria-label="showPassword ? 'Hide password' : 'Show password'">{{ showPassword ? 'Hide' : 'Show' }}</button>
+            </div>
+          </div>
+          <button :disabled="loading" class="w-full py-3 rounded-xl bg-gradient-to-r from-yellow-500 to-yellow-600 shadow-lg shadow-orange-500/30 text-black disabled:opacity-60 disabled:cursor-not-allowed font-medium">Sign in</button>
+        </template>
+
+        <div v-if="errors.length" class="text-red-400 text-sm space-y-1">
+          <div v-for="(e, i) in errors" :key="i">{{ e }}</div>
+        </div>
+        <div v-if="successMessage" class="text-green-400 text-sm">
+          {{ successMessage }}
+        </div>
+
+        <!-- Кнопка переключения между логином и регистрацией -->
+        <div class="text-center pt-2">
+          <button type="button" class="text-sm text-yellow-500 hover:text-yellow-300 transition-colors" @click="isLogin = !isLogin">
+            {{ isLogin ? 'Need an account? Sign up' : 'Already have an account? Sign in' }}
+          </button>
         </div>
       </form>
     </div>
   </div>
-
 </template>
 
 <script setup>
-import { ref } from 'vue'
-import { useRouter } from 'vue-router'
-import { loginWithIdentifierPassword } from '@/services/auth'
+import { ref, watch, onBeforeUnmount, computed, onMounted } from 'vue'
+import { useRouter, useRoute } from 'vue-router'
+import { register, loginWithIdentifierPassword, confirmEmail, requestEmailCode } from '@/services/auth'
 import { useAppStore } from '@/stores/app'
 
 const router = useRouter()
+const route = useRoute()
 const app = useAppStore()
 
-const identifier = ref('')
+const username = ref('')
+const email = ref('')
+const emailCode = ref('')
 const password = ref('')
+const password2 = ref('')
+const referralCode = ref('')
+const referralCodeError = ref('')
 const loading = ref(false)
-const error = ref('')
+const errors = ref([])
+const isLogin = ref(false) // По умолчанию показываем регистрацию
+const identifier = ref('')
 const showPassword = ref(false)
+const showPassword2 = ref(false)
+
+// resend code timer state
+const secondsLeft = ref(0)
+let timerId = null
+const sendingCode = ref(false)
+const codeSentMessage = ref('')
+const accountCreated = ref(false)
+const successMessage = ref('')
+const isConfirmingEmail = ref(false)
+const passwordValidationErrors = ref([])
+
+// Ключи для sessionStorage
+const REFERRAL_CODE_STORAGE_KEY = 'referral_code_pending'
+const REGISTRATION_CREDENTIALS_KEY = 'registration_credentials'
+
+const headerSubtitle = computed(() => {
+  if (isLogin.value) return 'Continue your progress'
+  if (accountCreated.value === 'confirmed') return ''
+  return 'Start your journey'
+})
+
+// Функция для обработки реферального кода из URL и sessionStorage
+const processReferralCode = () => {
+  const refFromUrl = route.query.ref
+  if (refFromUrl && typeof refFromUrl === 'string') {
+    const code = refFromUrl.trim()
+    if (code) {
+      referralCode.value = code
+      sessionStorage.setItem(REFERRAL_CODE_STORAGE_KEY, code)
+      return
+    }
+  }
+  
+  const savedCode = sessionStorage.getItem(REFERRAL_CODE_STORAGE_KEY)
+  if (savedCode) {
+    referralCode.value = savedCode
+  }
+}
+
+// Функция для сохранения реферального кода в sessionStorage при ручном вводе
+const saveReferralCodeToStorage = () => {
+  if (referralCode.value && referralCode.value.trim()) {
+    sessionStorage.setItem(REFERRAL_CODE_STORAGE_KEY, referralCode.value.trim())
+  }
+}
+
+// Загрузка сохраненных credentials при монтировании
+onMounted(() => {
+  processReferralCode()
+  
+  // Проверяем сохраненные credentials после регистрации
+  const savedCredentials = sessionStorage.getItem(REGISTRATION_CREDENTIALS_KEY)
+  if (savedCredentials) {
+    try {
+      const { email: savedEmail, password: savedPassword } = JSON.parse(savedCredentials)
+      if (savedEmail && savedPassword) {
+        // Переключаемся на режим логина и заполняем поля
+        isLogin.value = true
+        identifier.value = savedEmail
+        password.value = savedPassword
+        // Очищаем сохраненные credentials после использования
+        sessionStorage.removeItem(REGISTRATION_CREDENTIALS_KEY)
+      }
+    } catch (e) {
+      console.error('Error parsing saved credentials:', e)
+      sessionStorage.removeItem(REGISTRATION_CREDENTIALS_KEY)
+    }
+  }
+  
+  // Дополнительная проверка после монтирования
+  const finalCheck = sessionStorage.getItem(REFERRAL_CODE_STORAGE_KEY) || route.query.ref
+  if (finalCheck) {
+    const code = typeof finalCheck === 'string' ? finalCheck.trim() : String(finalCheck).trim()
+    if (code) {
+      referralCode.value = code
+      sessionStorage.setItem(REFERRAL_CODE_STORAGE_KEY, code)
+    }
+  }
+})
+
+// Отслеживаем изменения в URL параметрах
+watch(() => route.query.ref, (newRef) => {
+  if (newRef && typeof newRef === 'string') {
+    const code = newRef.trim()
+    if (code) {
+      referralCode.value = code
+      sessionStorage.setItem(REFERRAL_CODE_STORAGE_KEY, code)
+    }
+  }
+}, { immediate: true })
+
+const startTimer = (seconds = 60) => {
+  secondsLeft.value = seconds
+  clearInterval(timerId)
+  timerId = setInterval(() => {
+    if (secondsLeft.value > 0) {
+      secondsLeft.value -= 1
+    } else {
+      clearInterval(timerId)
+      timerId = null
+    }
+  }, 1000)
+}
+
+const onSendCode = async () => {
+  errors.value = []
+  if (!email.value) return
+  try {
+    sendingCode.value = true
+    codeSentMessage.value = ''
+    const res = await requestEmailCode(email.value)
+    codeSentMessage.value = res?.message || 'Code sent'
+    startTimer(60)
+  } catch (e) {
+    const data = e?.response?.data
+    if (data && typeof data === 'object') {
+      errors.value = Object.entries(data).flatMap(([, v]) => Array.isArray(v) ? v : [String(v)])
+    } else {
+      errors.value = [e?.message || 'Failed to send the code']
+    }
+    secondsLeft.value = 0
+  } finally {
+    sendingCode.value = false
+  }
+}
+
+// Функция валидации пароля
+const validatePassword = (password) => {
+  const errors = []
+
+  if (password.length < 6) {
+    errors.push('Password must be at least 6 characters long')
+  }
+
+  if (!/[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]/.test(password)) {
+    errors.push('Password must contain at least one special character (!@#$%^&*()_+-=[]{}|;:,.<>?)')
+  }
+
+  if (!/[A-Z]/.test(password)) {
+    errors.push('Password must contain at least one uppercase letter')
+  }
+
+  if (!/[a-z]/.test(password)) {
+    errors.push('Password must contain at least one lowercase letter')
+  }
+
+  if (!/\d/.test(password)) {
+    errors.push('Password must contain at least one number')
+  }
+
+  return errors
+}
+
+// Функция для проверки пароля в реальном времени
+const checkPasswordValidation = () => {
+  if (password.value && accountCreated.value === 'confirmed') {
+    passwordValidationErrors.value = validatePassword(password.value)
+  } else {
+    passwordValidationErrors.value = []
+  }
+}
 
 const onSubmit = async () => {
-  error.value = ''
+  errors.value = []
+  successMessage.value = ''
   loading.value = true
   try {
-    await loginWithIdentifierPassword(identifier.value, password.value)
-    await app.initUser()
+    if (!isLogin.value) {
+      if (!accountCreated.value) {
+        // Первый шаг: отправляем код подтверждения
+        if (route.query.ref && typeof route.query.ref === 'string') {
+          const code = route.query.ref.trim()
+          if (code) {
+            sessionStorage.setItem(REFERRAL_CODE_STORAGE_KEY, code)
+            referralCode.value = code
+          }
+        }
+        
+        if (!email.value) {
+          errors.value = ['Please enter your email address']
+          return
+        }
+        await requestEmailCode(email.value.toLowerCase())
+        accountCreated.value = true
+        successMessage.value = 'Confirmation code sent! Please check your email and enter the code.'
+        errors.value = []
+        return
+      } else if (accountCreated.value === true) {
+        // Второй шаг: подтверждаем код
+        const savedCode = sessionStorage.getItem(REFERRAL_CODE_STORAGE_KEY)
+        
+        if (!emailCode.value) {
+          errors.value = ['Please enter the confirmation code']
+          return
+        }
 
-    // Всегда переходим на прелоадер после логина
-    router.push('/preload')
+        if (isConfirmingEmail.value) {
+          return
+        }
+        isConfirmingEmail.value = true
+
+        try {
+          await confirmEmail({ code: emailCode.value })
+
+          const codeToRestore = referralCode.value?.trim() || savedCode || (route.query.ref ? String(route.query.ref).trim() : '')
+          if (codeToRestore) {
+            referralCode.value = codeToRestore
+            sessionStorage.setItem(REFERRAL_CODE_STORAGE_KEY, codeToRestore)
+          }
+          
+          accountCreated.value = 'confirmed'
+          successMessage.value = 'Please enter your password to complete registration.'
+          errors.value = []
+          return
+        } catch (error) {
+          if (error?.response?.data?.error === 'Invalid confirmation code') {
+            errors.value = ['This confirmation code has already been used or has expired. Please request a new code.']
+          } else {
+            errors.value = [error?.response?.data?.error || 'Email confirmation failed']
+          }
+          return
+        } finally {
+          setTimeout(() => {
+            isConfirmingEmail.value = false
+          }, 1000)
+        }
+      } else if (accountCreated.value === 'confirmed') {
+        // Третий шаг: создаем пользователя с паролем
+        if (!password.value || !password2.value) {
+          errors.value = ['Please enter password and confirm it']
+          return
+        }
+
+        if (password.value !== password2.value) {
+          errors.value = ['Passwords do not match']
+          return
+        }
+
+        const passwordErrors = validatePassword(password.value)
+        if (passwordErrors.length > 0) {
+          passwordValidationErrors.value = passwordErrors
+          errors.value = ['Please fix password requirements above']
+          return
+        }
+        
+        const savedCode = sessionStorage.getItem(REFERRAL_CODE_STORAGE_KEY)
+        const codeFromField = referralCode.value?.trim() || ''
+        const codeFromUrl = route.query.ref ? String(route.query.ref).trim() : ''
+        
+        let codeToUse = codeFromField || savedCode || codeFromUrl || undefined
+        
+        if (codeToUse && !savedCode) {
+          sessionStorage.setItem(REFERRAL_CODE_STORAGE_KEY, codeToUse)
+        }
+        
+        await register({ 
+          username: username.value, 
+          email: email.value.toLowerCase(), 
+          password: password.value, 
+          password2: password2.value,
+          referral_code: codeToUse
+        })
+
+        // Сохраняем email и password для автоматического заполнения при логине
+        sessionStorage.setItem(REGISTRATION_CREDENTIALS_KEY, JSON.stringify({
+          email: email.value.toLowerCase(),
+          password: password.value
+        }))
+
+        // Очищаем sessionStorage после успешной регистрации
+        sessionStorage.removeItem(REFERRAL_CODE_STORAGE_KEY)
+        
+        // Переключаемся на режим логина
+        isLogin.value = true
+        successMessage.value = 'Account created successfully! Please sign in with your email and password.'
+
+        // Заполняем поля для логина
+        identifier.value = email.value.toLowerCase()
+        // password уже заполнен, не очищаем его
+        
+        // Очищаем поля регистрации
+        username.value = ''
+        email.value = ''
+        emailCode.value = ''
+        password2.value = ''
+        referralCode.value = ''
+        referralCodeError.value = ''
+        accountCreated.value = false
+      }
+    } else {
+      await loginWithIdentifierPassword(identifier.value.toLowerCase(), password.value)
+      await app.initUser()
+
+      // Очищаем сохраненные credentials после успешного логина
+      sessionStorage.removeItem(REGISTRATION_CREDENTIALS_KEY)
+
+      // Всегда переходим на прелоадер после логина
+      router.push('/preload')
+    }
   } catch (e) {
-    error.value = 'Invalid email/username or password'
+    const data = e?.response?.data
+    if (data && typeof data === 'object') {
+      if (data.referral_code) {
+        referralCodeError.value = data.referral_code
+        errors.value = []
+      } else {
+        errors.value = Object.entries(data).flatMap(([, v]) => Array.isArray(v) ? v : [String(v)])
+      }
+    } else {
+      if (isLogin.value) {
+        errors.value = [e?.message || 'Invalid email/username or password']
+      } else {
+        errors.value = [e?.message || 'Request error']
+      }
+    }
   } finally {
     loading.value = false
   }
 }
+
+// Reset state when switching between Sign in and Create account
+watch(isLogin, (now) => {
+  errors.value = []
+  loading.value = false
+  showPassword.value = false
+  showPassword2.value = false
+
+  if (now) {
+    // Switched to Sign in
+    // Не очищаем identifier и password, если они уже заполнены
+    if (!identifier.value) {
+      identifier.value = ''
+    }
+    if (!password.value) {
+      password.value = ''
+    }
+  } else {
+    // Switched to Create account
+    username.value = ''
+    email.value = ''
+    emailCode.value = ''
+    password.value = ''
+    password2.value = ''
+    processReferralCode()
+    referralCodeError.value = ''
+    codeSentMessage.value = ''
+    secondsLeft.value = 0
+    accountCreated.value = false
+    successMessage.value = ''
+    clearInterval(timerId)
+    timerId = null
+  }
+})
+
+// Watch password changes for real-time validation
+watch(password, () => {
+  checkPasswordValidation()
+})
+
+// Watch accountCreated changes to reset validation
+watch(accountCreated, () => {
+  if (accountCreated.value !== 'confirmed') {
+    passwordValidationErrors.value = []
+  }
+})
+
+onBeforeUnmount(() => {
+  clearInterval(timerId)
+  timerId = null
+})
 </script>
 
 <style scoped>
