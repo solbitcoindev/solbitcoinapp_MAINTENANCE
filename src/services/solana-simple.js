@@ -2955,6 +2955,119 @@ export class SolanaWalletService {
       data,
     })
   }
+
+  // Получение баланса SOL через RPC метод getBalance
+  // Использует отдельный список RPC эндпоинтов, оптимизированных для чтения балансов
+  // НЕ затрагивает логику оплат и транзакций
+  async getSolBalance(publicKey, cluster = null) {
+    try {
+      if (!publicKey) {
+        throw new Error('Public key is required')
+      }
+
+      // Определяем кластер, если не передан
+      const targetCluster = cluster || await refreshSolanaClusterPreference()
+      
+      // Список RPC эндпоинтов, оптимизированных для чтения балансов из браузера
+      // Используем только те эндпоинты, которые точно работают из браузера
+      // НЕ затрагиваем логику оплат (getReliableConnection остается без изменений)
+      const balanceRpcEndpoints = []
+      
+      if (targetCluster === 'devnet') {
+        balanceRpcEndpoints.push('https://api.devnet.solana.com')
+        balanceRpcEndpoints.push('https://rpc.ankr.com/solana_devnet')
+      } else {
+        // Для mainnet: приоритет Helius (надежный, без ограничений, проверен через curl)
+        const HELIUS_RPC_URL = 'https://mainnet.helius-rpc.com/?api-key=2d2a41e7-bd39-4729-889b-528c38714d84'
+        
+        // Проверяем, есть ли Helius в localStorage
+        const heliusRpc = localStorage.getItem('solana_rpc_mainnet')
+        if (heliusRpc && heliusRpc.includes('helius')) {
+          // Используем Helius из localStorage (может быть с другим API ключом)
+          balanceRpcEndpoints.push(heliusRpc)
+        } else {
+          // Используем дефолтный Helius с API ключом
+          balanceRpcEndpoints.push(HELIUS_RPC_URL)
+          // Сохраняем в localStorage для использования в других местах
+          try {
+            localStorage.setItem('solana_rpc_mainnet', HELIUS_RPC_URL)
+          } catch (e) {
+            console.warn('⚠️ Failed to save Helius RPC to localStorage:', e)
+          }
+        }
+        
+        // Fallback на основной эндпоинт из настроек (если отличается от Helius)
+        const mainEndpoint = this.getClusterEndpoint(targetCluster)
+        if (mainEndpoint && !balanceRpcEndpoints.includes(mainEndpoint) && !mainEndpoint.includes('helius')) {
+          balanceRpcEndpoints.push(mainEndpoint)
+        }
+        
+        // Последний fallback - Alchemy demo (может давать 429, но работает как крайний вариант)
+        balanceRpcEndpoints.push('https://solana-mainnet.g.alchemy.com/v2/demo')
+      }
+      
+      // Пробуем каждый эндпоинт до первого рабочего
+      // Обрабатываем 429 (Too Many Requests) с повторной попыткой
+      let lastError = null
+      for (const rpcUrl of balanceRpcEndpoints) {
+        try {
+          const connection = new solanaWeb3.Connection(rpcUrl, 'confirmed')
+          const pubkeyObj = new solanaWeb3.PublicKey(publicKey)
+          
+          // Пробуем получить баланс с обработкой 429 ошибок
+          let balance
+          let retries = 2 // Максимум 2 повторные попытки для 429
+          
+          while (retries >= 0) {
+            try {
+              balance = await Promise.race([
+                connection.getBalance(pubkeyObj, 'confirmed'),
+                new Promise((_, reject) =>
+                  setTimeout(() => reject(new Error('timeout after 5000ms')), 5000)
+                )
+              ])
+              break // Успешно получили баланс
+            } catch (e) {
+              // Если это 429 ошибка и есть попытки - ждем и повторяем
+              if (retries > 0 && (e?.message?.includes('429') || e?.message?.includes('Too Many Requests'))) {
+                console.log(`⚠️ Rate limited (429), retrying in 1000ms... (${retries} attempts left)`)
+                await new Promise(resolve => setTimeout(resolve, 1000))
+                retries--
+                continue
+              }
+              throw e // Другая ошибка или закончились попытки
+            }
+          }
+          
+          console.log('✅ Balance fetched from RPC:', rpcUrl)
+          return balance
+        } catch (e) {
+          lastError = e
+          // Не логируем 403/429 как ошибки - это нормально для публичных RPC
+          if (!e?.message?.includes('403') && !e?.message?.includes('429')) {
+            console.warn('⚠️ Balance RPC failed:', rpcUrl, e?.message || e)
+          }
+          // Продолжаем пробовать следующий эндпоинт
+        }
+      }
+      
+      // Если все эндпоинты не сработали, пробуем через getReliableConnection как последний fallback
+      // Это НЕ затрагивает логику оплат, так как используется только для чтения баланса
+      console.warn('⚠️ All balance RPC endpoints failed, trying getReliableConnection as last fallback')
+      try {
+        const { connection } = await this.getReliableConnection(targetCluster)
+        const pubkeyObj = new solanaWeb3.PublicKey(publicKey)
+        const balance = await connection.getBalance(pubkeyObj, 'confirmed')
+        return balance
+      } catch (fallbackError) {
+        throw lastError || fallbackError
+      }
+      
+    } catch (error) {
+      console.error('❌ Error getting SOL balance:', error)
+      throw error
+    }
+  }
 }
 
 // Export the service instance

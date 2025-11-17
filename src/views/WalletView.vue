@@ -222,17 +222,17 @@ async function topupWithSOL() {
 
   // Проверка подключения кошелька (с проверкой localStorage для надежности)
   // После callback пополнения состояние может быть временно сброшено
-  const isWalletConnected = app.solanaWallet.isConnected || 
+  const isWalletConnected = app.solanaWallet.isConnected ||
                            localStorage.getItem('solana_wallet_connected') === 'true' ||
                            localStorage.getItem('phantom_session') !== null
-  const walletPublicKey = app.solanaWallet.publicKey || 
+  const walletPublicKey = app.solanaWallet.publicKey ||
                          localStorage.getItem('solana_wallet_public_key')
-  
+
   if (!isWalletConnected || !walletPublicKey) {
     // Если кошелек не подключен, попробуем восстановить состояние из localStorage
     const storedPublicKey = localStorage.getItem('solana_wallet_public_key')
     const storedConnected = localStorage.getItem('solana_wallet_connected') === 'true'
-    
+
     if (storedPublicKey && storedConnected) {
       // Восстанавливаем состояние кошелька из localStorage
       app.setSolanaWallet({
@@ -263,9 +263,9 @@ async function topupWithSOL() {
       const result = await solanaWalletService.sendSolanaTransaction(
         SOL_RECEIVER_ADDRESS,
         solAmount,
-        { 
-          type: 'topup', 
-          tokenType: isChecked.value, 
+        {
+          type: 'topup',
+          tokenType: isChecked.value,
           amount: parseFloat(topUpAmount.value),
           solAmount: solAmount,
           exchangeRate: exchangeRate.value
@@ -314,7 +314,7 @@ async function sendTopUpToBackend(data) {
 
     if (response.status === 200) {
       const responseData = response.data
-      
+
       // Проверяем, не была ли транзакция уже обработана (идемпотентность)
       if (responseData.idempotent) {
         showModal('warning', t('notification.st_attention'),
@@ -325,10 +325,10 @@ async function sendTopUpToBackend(data) {
       }
 
       // Успешное пополнение
-      const sigStr = typeof data.transaction_signature === 'string' 
-        ? data.transaction_signature 
+      const sigStr = typeof data.transaction_signature === 'string'
+        ? data.transaction_signature
         : data.transaction_signature?.signature || String(data.transaction_signature)
-      
+
       showModal('success', t('notification.st_success'),
         t('wallet.topup_success', {
           amount: data.amount,
@@ -345,10 +345,10 @@ async function sendTopUpToBackend(data) {
     }
   } catch (error) {
     console.error('Ошибка при отправке на бекенд:', error)
-    
+
     // Обработка ошибок от axios
     let errorMessage = t('wallet.topup_error_server')
-    
+
     if (error.response) {
       // Сервер ответил с кодом ошибки
       const errorData = error.response.data
@@ -365,7 +365,7 @@ async function sendTopUpToBackend(data) {
       // Запрос был отправлен, но ответа не получено
       errorMessage = t('wallet.topup_error_network')
     }
-    
+
     showModal('error', t('notification.st_error'), errorMessage)
   }
 }
@@ -446,6 +446,73 @@ const handleTopUpFocus = async () => {
   })
 }
 
+// Баланс SOL в подключенном кошельке (Blockchain Wallet)
+const blockchainWalletSolBalance = ref(0)
+const isLoadingBlockchainBalance = ref(false)
+
+// Функция для получения баланса SOL из подключенного кошелька
+async function fetchBlockchainWalletSolBalance() {
+  const publicKey = app.solanaWallet?.publicKey || app.user?.ton_wallet
+  if (!publicKey) {
+    console.log('⏸️ Skipping balance fetch: no public key')
+    blockchainWalletSolBalance.value = 0
+    return
+  }
+
+  if (isLoadingBlockchainBalance.value) {
+    console.log('⏸️ Balance fetch already in progress')
+    return
+  }
+
+  isLoadingBlockchainBalance.value = true
+  try {
+    console.log('🔄 Fetching blockchain wallet SOL balance for:', publicKey)
+    const balance = await solanaWalletService.getSolBalance(publicKey)
+    const solAmount = balance / 10 ** 9
+    console.log('✅ Balance received:', {
+      lamports: balance,
+      sol: solAmount,
+      solFormatted: solAmount.toFixed(4)
+    })
+    blockchainWalletSolBalance.value = balance
+    console.log('✅ blockchainWalletSolBalance.value set to:', blockchainWalletSolBalance.value)
+  } catch (error) {
+    console.error('❌ Error fetching blockchain wallet SOL balance:', error)
+    blockchainWalletSolBalance.value = 0
+  } finally {
+    isLoadingBlockchainBalance.value = false
+  }
+}
+
+// Форматированный баланс SOL для Blockchain Wallet
+const blockchainWalletSolBalanceDisplay = computed(() => {
+  const balance = blockchainWalletSolBalance.value
+
+  // Проверяем, что баланс существует и больше 0
+  if (balance === null || balance === undefined || balance === 0) {
+    return '0'
+  }
+
+  const solAmount = balance / 10 ** 9
+
+  // Логируем для отладки
+  if (solAmount > 0) {
+    console.log('💰 Formatting balance:', {
+      lamports: balance,
+      sol: solAmount,
+      formatted: solAmount.toFixed(4)
+    })
+  }
+
+  // Для значений меньше 1 SOL всегда показываем 4 знака после запятой
+  if (solAmount < 1) {
+    return solAmount.toFixed(4)
+  }
+
+  // Для больших значений показываем 2 знака
+  return solAmount.toFixed(2)
+})
+
 // Обработка результата мобильной транзакции пополнения (ТОЧНО КАК В MinerView)
 async function handlePhantomTopupResult(e) {
   // Skip showing modal on mobile devices (handled on other views after redirect)
@@ -454,13 +521,13 @@ async function handlePhantomTopupResult(e) {
   try {
     const { success, signature, asicData } = (e && e.detail) ? e.detail : {}
     console.log('🔍 WalletView: Extracted data:', { success, signature, asicData })
-    
+
     // Проверяем, что это транзакция пополнения (type: 'topup')
     if (!asicData || asicData.type !== 'topup') {
       console.log('🔍 WalletView: Not a topup transaction, returning. asicData:', asicData)
       return
     }
-    
+
     if (success) {
       try {
         // Ensure signature is a string
@@ -468,7 +535,7 @@ async function handlePhantomTopupResult(e) {
         if (typeof sigStr !== 'string') {
           sigStr = sigStr.signature || sigStr.toString()
         }
-        
+
         const topupData = {
           token_type: asicData.tokenType,
           amount: asicData.amount,
@@ -477,23 +544,23 @@ async function handlePhantomTopupResult(e) {
           sol_amount: asicData.solAmount,
           exchange_rate: asicData.exchangeRate,
         }
-        
+
         console.log('Topup data (mobile/desktop):', topupData)
         const backendResponse = await host.post('wallet-topup-success/', topupData)
-        
+
         if (backendResponse.status === 200) {
           const responseData = backendResponse.data
-          
+
           // Удаляем результат из localStorage после успешной обработки, чтобы избежать повторной обработки
           try {
             localStorage.removeItem('phantom_tx_result')
           } catch {}
-          
+
           // Проверяем, не была ли транзакция уже обработана (идемпотентность)
           // Если уже обработана - это нормально, просто показываем успех
           const ua = navigator.userAgent || navigator.vendor || ''
           const isMobile = /android|iphone|ipad|ipod|mobile/i.test(ua)
-          
+
           // Показываем модалку успеха на всех устройствах
           if (responseData.idempotent) {
             // Транзакция уже была обработана ранее - это нормально, показываем успех
@@ -512,16 +579,16 @@ async function handlePhantomTopupResult(e) {
                 signature: sigStr.substring(0, 8)
               }))
           }
-          
+
           // Сохраняем состояние кошелька перед обновлением пользователя
           // Сохраняем из нескольких источников для надежности
           const savedWalletState = {
             publicKey: app.solanaWallet.publicKey || localStorage.getItem('solana_wallet_public_key'),
             isConnected: app.solanaWallet.isConnected || localStorage.getItem('solana_wallet_connected') === 'true'
           }
-          
+
           await app.initUser()
-          
+
           // Восстанавливаем состояние кошелька после обновления пользователя
           // Используем несколько попыток для надежности
           const restoreWalletState = () => {
@@ -544,19 +611,19 @@ async function handlePhantomTopupResult(e) {
               }
             }
           }
-          
+
           // Восстанавливаем сразу и с задержкой для надежности
           restoreWalletState()
           setTimeout(restoreWalletState, 100)
           setTimeout(restoreWalletState, 500)
-          
+
           topUpAmount.value = ''
         } else {
           // Удаляем результат из localStorage даже при ошибке, чтобы не обрабатывать повторно
           try {
             localStorage.removeItem('phantom_tx_result')
           } catch {}
-          
+
           const ua = navigator.userAgent || navigator.vendor || ''
           const isMobile = /android|iphone|ipad|ipod|mobile/i.test(ua)
           showModal('warning', t('notification.st_attention'),
@@ -564,7 +631,7 @@ async function handlePhantomTopupResult(e) {
         }
       } catch (backendError) {
         console.error('Backend topup submit failed:', backendError)
-        
+
         // Проверяем, может быть транзакция уже была обработана (идемпотентность)
         // Если это идемпотентная транзакция, показываем успех
         if (backendError.response && backendError.response.data && backendError.response.data.idempotent) {
@@ -579,16 +646,16 @@ async function handlePhantomTopupResult(e) {
               tokenType: asicData.tokenType === 'kw' ? 'kW' : 'sBTC',
               signature: sigStr.substring(0, 8)
             }))
-          
+
           // Сохраняем состояние кошелька перед обновлением пользователя
           // Сохраняем из нескольких источников для надежности
           const savedWalletState = {
             publicKey: app.solanaWallet.publicKey || localStorage.getItem('solana_wallet_public_key'),
             isConnected: app.solanaWallet.isConnected || localStorage.getItem('solana_wallet_connected') === 'true'
           }
-          
+
           await app.initUser()
-          
+
           // Восстанавливаем состояние кошелька после обновления пользователя
           // Используем несколько попыток для надежности
           const restoreWalletState = () => {
@@ -611,19 +678,19 @@ async function handlePhantomTopupResult(e) {
               }
             }
           }
-          
+
           // Восстанавливаем сразу и с задержкой для надежности
           restoreWalletState()
           setTimeout(restoreWalletState, 100)
           setTimeout(restoreWalletState, 500)
-          
+
           topUpAmount.value = ''
         } else {
           // Реальная ошибка
           showModal('warning', t('notification.st_attention'),
             t('wallet.topup_error_server'))
         }
-        
+
         // Удаляем результат из localStorage после обработки (успех или ошибка)
         try {
           localStorage.removeItem('phantom_tx_result')
@@ -634,7 +701,7 @@ async function handlePhantomTopupResult(e) {
       try {
         localStorage.removeItem('phantom_tx_result')
       } catch {}
-      
+
       showModal('error', t('notification.st_error'), t('wallet.topup_error_phantom'))
     }
   } catch (err) {
@@ -660,7 +727,7 @@ function tryConsumePhantomTopupResultFromStorage() {
     }
     console.log('🔍 WalletView: Parsed result:', parsed)
     console.log('🔍 WalletView: asicData:', parsed.asicData)
-    
+
     // Проверяем, что это транзакция пополнения
     if (parsed.asicData && parsed.asicData.type === 'topup') {
       console.log('🔍 WalletView: This is a topup transaction, calling handlePhantomTopupResult')
@@ -679,21 +746,31 @@ watch(isChecked, async () => {
   await fetchExchangeRate()
 })
 
+// Отслеживаем изменения подключенного кошелька для обновления баланса SOL
+watch(() => app.solanaWallet?.publicKey || app.user?.ton_wallet, (newPublicKey, oldPublicKey) => {
+  console.log('🔄 Wallet public key changed:', { old: oldPublicKey, new: newPublicKey })
+  if (newPublicKey) {
+    fetchBlockchainWalletSolBalance()
+  } else {
+    blockchainWalletSolBalance.value = 0
+  }
+}, { immediate: false })
+
 onMounted(async () => {
   startInfoUpdate()
   await fetchExchangeRate()
-  
+
   // Восстанавливаем состояние кошелька из localStorage при монтировании
   // Только если пользователь авторизован и user profile загружен
   // Это важно после возврата из Phantom callback
   const authToken = localStorage.getItem('auth_token')
   const hasUserProfile = app.user && Object.keys(app.user).length > 0
-  
+
   if (authToken && hasUserProfile) {
     const storedPublicKey = localStorage.getItem('solana_wallet_public_key')
     const storedConnected = localStorage.getItem('solana_wallet_connected') === 'true'
     const backendWallet = app.user?.ton_wallet
-    
+
     // Восстанавливаем только если состояние соответствует бекенду
     if (storedPublicKey && storedConnected && storedPublicKey === backendWallet && !app.solanaWallet.isConnected) {
       app.setSolanaWallet({
@@ -703,30 +780,42 @@ onMounted(async () => {
       console.log('✅ Wallet state restored from localStorage on mount:', storedPublicKey)
     }
   }
-  
+
+  // Загружаем баланс SOL из подключенного кошелька
+  const walletPublicKey = app.solanaWallet?.publicKey || app.user?.ton_wallet
+  if (walletPublicKey) {
+    console.log('🔄 Mount: Loading blockchain wallet balance for:', walletPublicKey)
+    // Небольшая задержка, чтобы убедиться, что все данные загружены
+    setTimeout(() => {
+      fetchBlockchainWalletSolBalance()
+    }, 500)
+  } else {
+    console.log('⚠️ Mount: No wallet public key found')
+  }
+
   // Подписка на событие результата мобильной транзакции
-  try { 
-    window.addEventListener('phantom-tx-result', handlePhantomTopupResult) 
+  try {
+    window.addEventListener('phantom-tx-result', handlePhantomTopupResult)
   } catch {}
-  
+
   // Резервное чтение, если событие пришло до подписки
   tryConsumePhantomTopupResultFromStorage()
-  
+
   // И при возврате на страницу
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') {
       tryConsumePhantomTopupResultFromStorage()
-      
+
       // Восстанавливаем состояние кошелька при возврате на страницу
       // Только если пользователь авторизован и user profile загружен
       const authToken = localStorage.getItem('auth_token')
       const hasUserProfile = app.user && Object.keys(app.user).length > 0
-      
+
       if (authToken && hasUserProfile) {
         const storedPublicKey = localStorage.getItem('solana_wallet_public_key')
         const storedConnected = localStorage.getItem('solana_wallet_connected') === 'true'
         const backendWallet = app.user?.ton_wallet
-        
+
         // Восстанавливаем только если состояние соответствует бекенду
         if (storedPublicKey && storedConnected && storedPublicKey === backendWallet && !app.solanaWallet.isConnected) {
           app.setSolanaWallet({
@@ -749,7 +838,7 @@ onUnmounted(() => {
     clearTimeout(timeoutId)
     timeoutId = null
   }
-  
+
   // Remove mobile Phantom result listener
   try {
     window.removeEventListener('phantom-tx-result', handlePhantomTopupResult)
@@ -778,10 +867,10 @@ onUnmounted(() => {
           <img src="@/assets/SOL.png" width="35px" height="35px" />
           <div class="grouping">
             <h2 class="label">SOL</h2>
-            <span class="price">{{ app?.solBalance / 10 ** 9 }} SOL</span>
+            <span class="price">{{ blockchainWalletSolBalanceDisplay }} SOL</span>
           </div>
         </div>
-        <span class="current-val">{{ +(+(app?.solBalance / 10 ** 9) * +(app.prices?.['SOL'] || 0)).toFixed(2) }}
+        <span class="current-val">{{ +(+(blockchainWalletSolBalanceDisplay) * +(app.prices?.['SOL'] || 0)).toFixed(2) }}
           $</span>
       </div>
       <div class="tbit">
@@ -1123,12 +1212,12 @@ onUnmounted(() => {
         border-radius: 5px;
         background: linear-gradient(270deg, rgba(188, 9, 195, 1) 0%, rgba(18, 60, 210, 1) 100%);
         z-index: -1;
-        mask: 
-          linear-gradient(#fff 0 0) content-box, 
+        mask:
+          linear-gradient(#fff 0 0) content-box,
           linear-gradient(#fff 0 0);
         mask-composite: exclude;
-        -webkit-mask: 
-          linear-gradient(#fff 0 0) content-box, 
+        -webkit-mask:
+          linear-gradient(#fff 0 0) content-box,
           linear-gradient(#fff 0 0);
         -webkit-mask-composite: destination-out;
         padding: 1px;
