@@ -1056,6 +1056,13 @@ watch(
   { immediate: true },
 )
 
+// Сбрасываем состояние плашки при деактивации акции
+watch(asicsSaleActive, (isActive) => {
+  if (!isActive) {
+    promoBannerClosed.value = false
+  }
+})
+
 onUnmounted(() => {
   stopAndResetTimer()
   app.setPauseUpdate(false)
@@ -1945,15 +1952,24 @@ onUnmounted(() => {
       justify-content: center;
       cursor: pointer;
       z-index: 10;
-      transition: all 0.2s ease;
+      transition: background 0.3s ease,
+                  transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+      will-change: transform, background;
+      backface-visibility: hidden;
+      transform: translateZ(0);
 
       &:hover {
         background: rgba(0, 0, 0, 0.5);
-        transform: scale(1.1);
+        transform: translateZ(0) scale(1.15);
       }
 
       &:active {
-        transform: scale(0.9);
+        transform: translateZ(0) scale(0.95);
+        transition: transform 0.1s ease;
+      }
+
+      &:not(:hover):not(:active) {
+        transform: translateZ(0) scale(1);
       }
     }
 
