@@ -556,6 +556,47 @@ export function usePhantomWallet() {
     // If we have pending connection but no proper callback params, try to handle anyway
     if (hasPendingConnection && !hasCallbackParams) {
       console.log('⚠️ Pending connection found but improper callback parameters - this might be a different callback type');
+      console.log('⚠️ Phantom may have redirected to main page without URL params');
+      console.log('⚠️ Checking if connection was already processed and keys were saved...');
+      
+      // CRITICAL: Check if we already have the encryption key saved (Phantom might have redirected after saving)
+      // Проверяем, не был ли ключ уже сохранен до редиректа
+      const savedPhantomKey = sessionStorage.getItem('phantom_encryption_public_key') || 
+                            localStorage.getItem('phantom_encryption_public_key');
+      const savedPublicKey = localStorage.getItem('solana_wallet_public_key');
+      const savedSession = sessionStorage.getItem('solana_wallet_session') || 
+                         localStorage.getItem('solana_wallet_session');
+      
+      if (savedPhantomKey && savedPublicKey) {
+        console.log('✅ Found saved encryption key and public key - connection was likely successful before redirect');
+        console.log('✅ Restoring wallet state from saved data');
+        
+        // Restore wallet state
+        publicKey.value = savedPublicKey;
+        if (connected) connected.value = true;
+        if (loading) loading.value = false;
+        if (error) error.value = null;
+        
+        // Ensure keys are in both storages
+        if (!localStorage.getItem('phantom_encryption_public_key') && savedPhantomKey) {
+          localStorage.setItem('phantom_encryption_public_key', savedPhantomKey);
+        }
+        if (!sessionStorage.getItem('phantom_encryption_public_key') && savedPhantomKey) {
+          sessionStorage.setItem('phantom_encryption_public_key', savedPhantomKey);
+        }
+        
+        if (savedSession) {
+          localStorage.setItem('solana_wallet_session', savedSession);
+          sessionStorage.setItem('solana_wallet_session', savedSession);
+          localStorage.setItem('phantom_session', savedSession);
+          sessionStorage.setItem('phantom_session', savedSession);
+        }
+        
+        clearPending();
+        console.log('✅ Wallet state restored from saved data after redirect');
+        return;
+      }
+      
       // Check if we have any phantom-related params that might indicate success
       const publicKeyParam = urlParams.get('public_key') || urlParams.get('publicKey');
       if (publicKeyParam) {
@@ -711,11 +752,21 @@ export function usePhantomWallet() {
           // CRITICAL: Save phantom_encryption_public_key FIRST, before any other operations
           // This ensures it's saved even if something fails later
           // Сохраняем ключ ПЕРВЫМ, чтобы он был сохранен даже если что-то пойдет не так
+          // Also save to sessionStorage FIRST to prevent loss during redirect
           if (phantomEncryptionKey) {
             try {
-              // Сохраняем в оба хранилища для iOS Safari (может очищать localStorage)
-              localStorage.setItem('phantom_encryption_public_key', phantomEncryptionKey);
+              // CRITICAL: Save to sessionStorage FIRST (before localStorage) to prevent loss during redirect
+              // Сохраняем в sessionStorage ПЕРВЫМ, чтобы ключ не потерялся при редиректе
               sessionStorage.setItem('phantom_encryption_public_key', phantomEncryptionKey);
+              localStorage.setItem('phantom_encryption_public_key', phantomEncryptionKey);
+              
+              // Also save public key and session immediately to prevent loss
+              sessionStorage.setItem('solana_wallet_public_key_temp', walletPublicKey);
+              if (phantomSession) {
+                sessionStorage.setItem('solana_wallet_session_temp', phantomSession);
+                sessionStorage.setItem('phantom_session_temp', phantomSession);
+              }
+              
               console.log('✅ CRITICAL: Saved Phantom encryption public key FIRST (both storages):', {
                 keyLength: phantomEncryptionKey.length,
                 keyPreview: phantomEncryptionKey.substring(0, 20) + '...',
@@ -1301,12 +1352,44 @@ export function usePhantomWallet() {
                 appStore.setSolanaWallet({ publicKey: backendWallet, isConnected: true });
                 console.log('✅ Wallet state synced from backend to localStorage:', backendWallet);
               } else {
+                // CRITICAL: Check if we have a pending connection before clearing
+                // If there's a pending connection, the wallet might be in the process of connecting
+                // Не очищаем состояние, если есть pending connection - кошелек может быть в процессе подключения
+                const hasPendingConnection = localStorage.getItem(PENDING_KEY) === "1";
+                if (hasPendingConnection) {
+                  console.log('⚠️ Backend has no wallet, but pending connection detected - preserving state during connection');
+                  console.log('⚠️ Wallet state will be synced after connection completes');
+                  // Don't clear state - let the connection process complete
+                  return;
+                }
+                
                 // Бекенд не имеет кошелька - очищаем localStorage
+                // Но сохраняем encryption keys на случай, если они нужны для будущего подключения
+                const existingPhantomKey = sessionStorage.getItem('phantom_encryption_public_key') || 
+                                         localStorage.getItem('phantom_encryption_public_key');
+                const existingDappKey = localStorage.getItem('dapp_encryption_public_key');
+                const existingSession = sessionStorage.getItem('solana_wallet_session') || 
+                                       localStorage.getItem('solana_wallet_session');
+                
                 localStorage.removeItem('solana_wallet_connected');
                 localStorage.removeItem('solana_wallet_public_key');
                 connected.value = false;
                 publicKey.value = null;
                 appStore.setSolanaWallet({ publicKey: null, isConnected: false });
+                
+                // Preserve encryption keys in sessionStorage (they might be needed for reconnection)
+                if (existingPhantomKey) {
+                  sessionStorage.setItem('phantom_encryption_public_key', existingPhantomKey);
+                  console.log('✅ Preserved phantom_encryption_public_key in sessionStorage during wallet clear');
+                }
+                if (existingDappKey) {
+                  sessionStorage.setItem('dapp_encryption_public_key', existingDappKey);
+                }
+                if (existingSession) {
+                  sessionStorage.setItem('solana_wallet_session', existingSession);
+                  sessionStorage.setItem('phantom_session', existingSession);
+                }
+                
                 console.log('✅ Wallet cleared - backend has no wallet');
               }
               return; // Не восстанавливаем из localStorage, используем бекенд
