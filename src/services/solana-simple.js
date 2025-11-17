@@ -1910,6 +1910,20 @@ export class SolanaWalletService {
 
               console.log('✅ Mobile wallet connected via encrypted callback:', this.publicKey)
 
+              // CRITICAL: Save session token for signTransaction (required by Phantom docs)
+              // According to docs: "dapps should send this with any other deeplinks after connect"
+              if (decryptedData.session) {
+                // Сохраняем session в оба хранилища для iOS Safari (может очищать localStorage)
+                localStorage.setItem('solana_wallet_session', decryptedData.session)
+                sessionStorage.setItem('solana_wallet_session', decryptedData.session)
+                // Также сохраняем под ключом phantom_session для совместимости
+                localStorage.setItem('phantom_session', decryptedData.session)
+                sessionStorage.setItem('phantom_session', decryptedData.session)
+                console.log('✅ Session saved to both localStorage and sessionStorage (handlePhantomMobileCallback)')
+              } else {
+                console.warn('⚠️ No session token received from Phantom - signTransaction may fail!')
+              }
+
               // Clean up URL parameters
               this.cleanupPhantomCallbackURL()
 
