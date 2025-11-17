@@ -2,8 +2,8 @@
 import { defineAsyncComponent, onMounted, onUnmounted, ref } from 'vue'
 // const UpTrend = defineAsyncComponent(() => import('@/assets/up-trend.svg'))
 // const DownTrend = defineAsyncComponent(() => import('@/assets/down-trend.svg'))
-const PancakeSwap = defineAsyncComponent(() => import('@/assets/dedust.svg'))
-const Raydium = defineAsyncComponent(() => import('@/assets/stonfi.svg'))
+const PancakeSwap = defineAsyncComponent(() => import('@/assets/pancakeswap.svg'))
+const Raydium = defineAsyncComponent(() => import('@/assets/raydium.svg'))
 import { useTelegram } from '@/services/telegram'
 import axios from 'axios'
 import { useI18n } from 'vue-i18n'
