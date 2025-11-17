@@ -9,7 +9,7 @@ export const USE_PRODUCTION_REFERRAL_DOMAIN = true
 
 // Базовые URL для реферальных ссылок
 export const REFERRAL_DOMAIN_TEST = 'https://testapp-gray-beta.vercel.app'
-export const REFERRAL_DOMAIN_PROD = 'https://www.app.sbtc.mn'
+export const REFERRAL_DOMAIN_PROD = 'https://app.sbtc.mn'
 
 // Функция для получения базового URL реферальных ссылок
 export const getReferralBaseUrl = () => {
