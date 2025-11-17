@@ -2048,6 +2048,9 @@ onUnmounted(() => {
           width: 100%;
           display: block;
           text-align: center;
+          will-change: auto;
+          backface-visibility: hidden;
+          transform: translateZ(0);
         }
       }
     }
@@ -2092,57 +2095,48 @@ onUnmounted(() => {
   .promo-banner-enter-active {
     transition: opacity 0.6s cubic-bezier(0.34, 1.56, 0.64, 1),
                 transform 0.6s cubic-bezier(0.34, 1.56, 0.64, 1),
-                filter 0.6s ease-out,
-                max-height 0.6s cubic-bezier(0.34, 1.56, 0.64, 1),
-                margin-bottom 0.6s cubic-bezier(0.34, 1.56, 0.64, 1),
-                padding 0.6s cubic-bezier(0.34, 1.56, 0.64, 1);
+                filter 0.6s ease-out;
   }
 
   .promo-banner-leave-active {
-    transition: opacity 0.4s cubic-bezier(0.55, 0.055, 0.675, 0.19),
-                transform 0.4s cubic-bezier(0.55, 0.055, 0.675, 0.19),
-                filter 0.4s ease-in,
-                max-height 0.4s cubic-bezier(0.55, 0.055, 0.675, 0.19),
-                margin-bottom 0.4s cubic-bezier(0.55, 0.055, 0.675, 0.19),
-                padding 0.4s cubic-bezier(0.55, 0.055, 0.675, 0.19);
+    transition: opacity 0.3s ease-out,
+                transform 0.3s ease-out,
+                filter 0.3s ease-out,
+                margin-bottom 0.3s ease-out,
+                height 0.3s ease-out,
+                padding 0.3s ease-out;
+    pointer-events: none;
   }
 
   .promo-banner-enter-from {
     opacity: 0;
-    transform: translateY(-20px) scale(0.95);
-    max-height: 0;
-    margin-bottom: 0;
-    padding-top: 0;
-    padding-bottom: 0;
-    filter: blur(6px);
+    transform: translateY(-15px);
+    filter: blur(4px);
   }
 
   .promo-banner-enter-to {
     opacity: 1;
-    transform: translateY(0) scale(1);
-    max-height: 500px;
-    margin-bottom: 1rem;
-    padding: 1.2rem 1rem;
+    transform: translateY(0);
     filter: blur(0);
   }
 
   .promo-banner-leave-from {
     opacity: 1;
-    transform: translateY(0) scale(1);
-    max-height: 500px;
-    margin-bottom: 1rem;
-    padding: 1.2rem 1rem;
+    transform: translateY(0);
     filter: blur(0);
+    margin-bottom: 1rem;
+    height: auto;
+    padding: 1.2rem 1rem;
   }
 
   .promo-banner-leave-to {
     opacity: 0;
-    transform: translateY(-15px) scale(0.95);
-    max-height: 0;
+    transform: translateY(-10px);
+    filter: blur(3px);
     margin-bottom: 0;
-    padding-top: 0;
-    padding-bottom: 0;
-    filter: blur(4px);
+    height: 0;
+    padding: 0;
+    overflow: hidden;
   }
 
   .asics-list {
