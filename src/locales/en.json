@@ -574,7 +574,9 @@
     "buy_first_asic": "Buy your first ASIC",
     "purchase_success": "ASIC {name} successfully purchased! Transaction: {signature}...",
     "purchase_error": "Payment error: {error}",
-    "purchase_error_phantom": "Payment error when signing in Phantom"
+    "purchase_error_phantom": "Payment error when signing in Phantom",
+    "promo_banner_title": "Special Offer: 50% OFF!",
+    "promo_banner_text": "Only the first 100 ASICs with an incredible discount for early project believers!"
   },
   "miner": {
     "start_mine_btn": "Start mining",

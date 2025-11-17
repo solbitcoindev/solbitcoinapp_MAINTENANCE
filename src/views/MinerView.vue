@@ -38,6 +38,9 @@ const premiumActive = computed(() => new Date(app.user?.premium_sub_expires) >= 
 // Состояние для переключения между магазином и купленными асиками
 const showOwnedAsics = ref(false)
 
+// Состояние для закрытия промо-плашки
+const promoBannerClosed = ref(false)
+
 let controller = null
 
 const miningTime = ref(0)
@@ -1110,6 +1113,10 @@ onUnmounted(() => {
 
       <!-- Кнопка переключения между магазином и купленными асиками -->
       <div class="toggle-panel">
+        <!-- Левая часть (пустая для баланса) -->
+        <div class="toggle-panel-spacer"></div>
+
+        <!-- Переключатель по центру -->
         <div class="toggle-container">
           <button
             class="toggle-btn"
@@ -1126,7 +1133,48 @@ onUnmounted(() => {
             {{ t('asic_shop.your') }}
           </button>
         </div>
+
+        <!-- Правая часть (кнопка уведомления) -->
+        <div class="toggle-panel-right">
+          <Transition name="promo-button">
+            <button
+              v-if="!showOwnedAsics && asicsSaleActive && promoBannerClosed"
+              class="promo-button-compact"
+              @click="promoBannerClosed = false"
+              :title="t('asic_shop.promo_banner_title')"
+            >
+              <svg class="promo-button-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                <path d="M13.73 21a2 2 0 0 1-3.46 0" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                <circle cx="18" cy="5" r="3" fill="#fcd909" stroke="currentColor" stroke-width="1.5"/>
+              </svg>
+            </button>
+          </Transition>
+        </div>
       </div>
+
+      <!-- Маркетинговая плашка с акцией -->
+      <Transition name="promo-banner">
+        <div v-if="!showOwnedAsics && asicsSaleActive && !promoBannerClosed" class="promo-banner">
+          <div class="promo-banner-shine-wrapper">
+            <div class="promo-banner-shine"></div>
+          </div>
+          <button class="promo-banner-close" @click="promoBannerClosed = true">
+            <Exit :width="14" style="color: rgba(255, 255, 255, 0.8)" />
+          </button>
+          <div class="promo-banner-content">
+            <div class="promo-banner-text">
+              <div class="promo-banner-title">
+                <span class="promo-banner-icon-inline">🔥</span>
+                {{ t('asic_shop.promo_banner_title') }}
+                <span class="promo-banner-icon-inline">🔥</span>
+              </div>
+              <div class="promo-banner-description">{{ t('asic_shop.promo_banner_text') }}</div>
+            </div>
+          </div>
+        </div>
+      </Transition>
+
       <div class="asics-list" ref="asicsList">
         <!-- Магазин асиков -->
         <template v-if="!showOwnedAsics">
@@ -1620,10 +1668,18 @@ onUnmounted(() => {
   }
 
   .toggle-panel {
-    display: flex;
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
     width: 90%;
-    justify-content: center;
+    align-items: center;
+    gap: 0.75rem;
     margin-bottom: 1rem;
+    position: relative;
+
+    .toggle-panel-spacer {
+      // Пустой спейсер для баланса - обеспечивает симметрию
+      min-width: 48px;
+    }
 
     .toggle-container {
       display: flex;
@@ -1631,6 +1687,8 @@ onUnmounted(() => {
       border-radius: 20px;
       padding: 2px;
       border: 1px solid rgba(255, 255, 255, 0.1);
+      grid-column: 2;
+      justify-self: center;
 
       .toggle-btn {
         padding: 8px 20px;
@@ -1654,6 +1712,437 @@ onUnmounted(() => {
         }
       }
     }
+
+    .toggle-panel-right {
+      grid-column: 3;
+      display: flex;
+      justify-content: flex-end;
+      align-items: center;
+    }
+
+    .promo-button-compact {
+      width: 48px;
+      height: 48px;
+      border-radius: 50%;
+      border: none;
+      background: linear-gradient(135deg,
+        rgba(252, 217, 9, 0.2) 0%,
+        rgba(254, 164, 0, 0.2) 50%,
+        rgba(226, 249, 116, 0.15) 100%);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(252, 217, 9, 0.4);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow:
+        0 4px 15px rgba(252, 217, 9, 0.3),
+        inset 0 1px 0 rgba(255, 255, 255, 0.1);
+      transition: all 0.3s ease;
+      z-index: 10;
+      flex-shrink: 0;
+
+      &:hover {
+        transform: scale(1.1);
+        box-shadow:
+          0 6px 20px rgba(252, 217, 9, 0.4),
+          inset 0 1px 0 rgba(255, 255, 255, 0.2);
+        border-color: rgba(252, 217, 9, 0.6);
+      }
+
+      &:active {
+        transform: scale(0.95);
+      }
+
+      .promo-button-icon {
+        color: #ffffff;
+        filter: drop-shadow(0 2px 4px rgba(255, 255, 255, 0.3));
+        animation: iconPulse 2.5s ease-in-out infinite,
+                   iconShake 3s ease-in-out infinite;
+
+        @keyframes iconPulse {
+          0%, 100% {
+            transform: scale(1);
+            opacity: 1;
+          }
+          50% {
+            transform: scale(1.15);
+            opacity: 0.95;
+          }
+        }
+
+        @keyframes iconShake {
+          0%, 100% {
+            transform: rotate(0deg);
+          }
+          10%, 30%, 50%, 70%, 90% {
+            transform: rotate(-3deg);
+          }
+          20%, 40%, 60%, 80% {
+            transform: rotate(3deg);
+          }
+        }
+      }
+    }
+  }
+
+  // Анимации для круглой кнопки
+  .promo-button-enter-active {
+    transition: all 0.6s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+
+  .promo-button-leave-active {
+    transition: all 0.4s cubic-bezier(0.55, 0.055, 0.675, 0.19);
+  }
+
+  .promo-button-enter-from {
+    opacity: 0;
+    transform: scale(0) rotate(-180deg);
+    filter: blur(4px);
+  }
+
+  .promo-button-enter-to {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+    filter: blur(0);
+  }
+
+  .promo-button-leave-from {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+    filter: blur(0);
+  }
+
+  .promo-button-leave-to {
+    opacity: 0;
+    transform: scale(0.8) rotate(180deg);
+    filter: blur(4px);
+  }
+
+  .promo-banner {
+    position: relative;
+    width: 90%;
+    margin-bottom: 1rem;
+    background: linear-gradient(135deg,
+      rgba(252, 217, 9, 0.15) 0%,
+      rgba(254, 164, 0, 0.15) 50%,
+      rgba(226, 249, 116, 0.1) 100%);
+    backdrop-filter: blur(10px);
+    border: 1px solid rgba(252, 217, 9, 0.3);
+    border-radius: 1rem;
+    padding: 1.2rem 1rem;
+    min-height: auto;
+    height: auto;
+    max-height: none;
+    overflow: visible;
+    display: flex;
+    align-items: flex-start;
+    gap: 0.75rem;
+    animation: promoPulse 4s ease-in-out infinite;
+    box-shadow:
+      0 4px 20px rgba(252, 217, 9, 0.2),
+      inset 0 1px 0 rgba(255, 255, 255, 0.1);
+
+    .promo-banner-shine-wrapper {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      border-radius: 1rem;
+      z-index: 0;
+      pointer-events: none;
+    }
+
+    &::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background: linear-gradient(135deg,
+        rgba(252, 217, 9, 0.2) 0%,
+        rgba(254, 164, 0, 0.2) 50%,
+        rgba(226, 249, 116, 0.15) 100%);
+      border-radius: 1rem;
+      opacity: 0;
+      z-index: -1;
+      animation: promoGlow 3s ease-in-out infinite;
+      transition: opacity 0.3s ease;
+    }
+
+    @keyframes promoPulse {
+      0%, 100% {
+        box-shadow:
+          0 4px 20px rgba(252, 217, 9, 0.2),
+          inset 0 1px 0 rgba(255, 255, 255, 0.1);
+        border-color: rgba(252, 217, 9, 0.3);
+      }
+      50% {
+        box-shadow:
+          0 8px 35px rgba(252, 217, 9, 0.5),
+          inset 0 1px 0 rgba(255, 255, 255, 0.2);
+        border-color: rgba(252, 217, 9, 0.6);
+      }
+    }
+
+    @keyframes promoGlow {
+      0%, 100% {
+        opacity: 0;
+      }
+      50% {
+        opacity: 0.4;
+      }
+    }
+
+    .promo-banner-shine {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: linear-gradient(
+        90deg,
+        transparent 0%,
+        transparent 30%,
+        rgba(255, 255, 255, 0.25) 50%,
+        transparent 70%,
+        transparent 100%
+      );
+      animation: shine 4s ease-in-out infinite;
+      pointer-events: none;
+      transform: translateX(-100%);
+
+      @keyframes shine {
+        0% {
+          transform: translateX(-100%) skewX(-15deg);
+        }
+        50% {
+          transform: translateX(200%) skewX(-15deg);
+        }
+        100% {
+          transform: translateX(200%) skewX(-15deg);
+        }
+      }
+    }
+
+    .promo-banner-close {
+      position: absolute;
+      top: 0.75rem;
+      right: 0.75rem;
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      border: none;
+      background: rgba(0, 0, 0, 0.3);
+      backdrop-filter: blur(5px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      z-index: 10;
+      transition: all 0.2s ease;
+
+      &:hover {
+        background: rgba(0, 0, 0, 0.5);
+        transform: scale(1.1);
+      }
+
+      &:active {
+        transform: scale(0.9);
+      }
+    }
+
+    .promo-banner-icon-inline {
+      display: inline-block;
+      font-size: 1.2rem;
+      margin: 0 0.3rem;
+      animation: iconBounce 2.5s cubic-bezier(0.68, -0.55, 0.265, 1.55) infinite,
+                 iconGlow 2s ease-in-out infinite;
+      vertical-align: middle;
+      filter: drop-shadow(0 0 4px rgba(252, 217, 9, 0.6));
+
+      @keyframes iconBounce {
+        0%, 100% {
+          transform: translateY(0) scale(1) rotate(0deg);
+        }
+        25% {
+          transform: translateY(-5px) scale(1.15) rotate(-5deg);
+        }
+        50% {
+          transform: translateY(-8px) scale(1.2) rotate(0deg);
+        }
+        75% {
+          transform: translateY(-5px) scale(1.15) rotate(5deg);
+        }
+      }
+
+      @keyframes iconGlow {
+        0%, 100% {
+          filter: drop-shadow(0 0 4px rgba(252, 217, 9, 0.6));
+        }
+        50% {
+          filter: drop-shadow(0 0 8px rgba(252, 217, 9, 0.9));
+        }
+      }
+
+      &:last-child {
+        animation-delay: 0.4s;
+      }
+    }
+
+    .promo-banner-content {
+      position: relative;
+      display: flex;
+      align-items: flex-start;
+      gap: 0.75rem;
+      z-index: 2;
+      width: 100%;
+      flex: 1;
+      padding: 0 0.5rem;
+      min-height: 100%;
+
+      .promo-banner-text {
+        display: flex;
+        flex-direction: column;
+        gap: 0.5rem;
+        flex: 1;
+        min-width: 0;
+        width: 100%;
+        word-wrap: break-word;
+        overflow-wrap: break-word;
+        overflow: visible;
+
+        .promo-banner-title {
+          color: #fcd909;
+          font-family: 'Inter' !important;
+          font-weight: 700;
+          font-size: clamp(14px, 4vw, 18px);
+          line-height: 1.4;
+          text-shadow: 0 2px 8px rgba(252, 217, 9, 0.4);
+          letter-spacing: 0.02em;
+          word-wrap: break-word;
+          overflow-wrap: break-word;
+          white-space: normal;
+          width: 100%;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          flex-wrap: wrap;
+          gap: 0.2rem;
+        }
+
+        .promo-banner-description {
+          color: rgba(255, 255, 255, 0.9);
+          font-family: 'Inter' !important;
+          font-weight: 500;
+          font-size: clamp(11px, 3vw, 13px);
+          line-height: 1.6;
+          word-wrap: break-word;
+          overflow-wrap: break-word;
+          white-space: normal;
+          width: 100%;
+          display: block;
+          text-align: center;
+        }
+      }
+    }
+
+    @media (max-width: 420px) {
+      padding: 1rem 0.75rem;
+
+      .promo-banner-close {
+        top: 0.5rem;
+        right: 0.5rem;
+        width: 24px;
+        height: 24px;
+      }
+
+      .promo-banner-icon-inline {
+        font-size: 1rem;
+        margin: 0 0.2rem;
+      }
+
+      .promo-banner-content {
+        gap: 0.5rem;
+        align-items: flex-start;
+        padding: 0 0.5rem;
+
+        .promo-banner-text {
+          gap: 0.4rem;
+
+          .promo-banner-title {
+            line-height: 1.3;
+            font-size: clamp(13px, 3.5vw, 16px);
+          }
+
+          .promo-banner-description {
+            line-height: 1.5;
+          }
+        }
+      }
+    }
+  }
+
+  // Анимации для плашки
+  .promo-banner-enter-active {
+    transition: opacity 0.6s cubic-bezier(0.34, 1.56, 0.64, 1),
+                transform 0.6s cubic-bezier(0.34, 1.56, 0.64, 1),
+                filter 0.6s ease-out,
+                max-height 0.6s cubic-bezier(0.34, 1.56, 0.64, 1),
+                margin-bottom 0.6s cubic-bezier(0.34, 1.56, 0.64, 1),
+                padding 0.6s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+
+  .promo-banner-leave-active {
+    transition: opacity 0.4s cubic-bezier(0.55, 0.055, 0.675, 0.19),
+                transform 0.4s cubic-bezier(0.55, 0.055, 0.675, 0.19),
+                filter 0.4s ease-in,
+                max-height 0.4s cubic-bezier(0.55, 0.055, 0.675, 0.19),
+                margin-bottom 0.4s cubic-bezier(0.55, 0.055, 0.675, 0.19),
+                padding 0.4s cubic-bezier(0.55, 0.055, 0.675, 0.19);
+  }
+
+  .promo-banner-enter-from {
+    opacity: 0;
+    transform: translateY(-20px) scale(0.95);
+    max-height: 0;
+    margin-bottom: 0;
+    padding-top: 0;
+    padding-bottom: 0;
+    filter: blur(6px);
+  }
+
+  .promo-banner-enter-to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    max-height: 500px;
+    margin-bottom: 1rem;
+    padding: 1.2rem 1rem;
+    filter: blur(0);
+  }
+
+  .promo-banner-leave-from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    max-height: 500px;
+    margin-bottom: 1rem;
+    padding: 1.2rem 1rem;
+    filter: blur(0);
+  }
+
+  .promo-banner-leave-to {
+    opacity: 0;
+    transform: translateY(-15px) scale(0.95);
+    max-height: 0;
+    margin-bottom: 0;
+    padding-top: 0;
+    padding-bottom: 0;
+    filter: blur(4px);
   }
 
   .asics-list {
