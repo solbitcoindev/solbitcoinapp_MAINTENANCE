@@ -450,24 +450,22 @@ export function usePhantomWallet() {
 
   // Handle return from Phantom callback
   async function handleReturnFromPhantom() {
-    console.log('🚀 handleReturnFromPhantom called');
     const url = new URL(window.location.href);
     const urlParams = new URLSearchParams(window.location.search);
 
-    console.log('🔍 Processing callback URL:', url.href);
-    console.log('🔍 Callback path:', url.pathname);
-    console.log('🔍 URL params:', Object.fromEntries(urlParams.entries()));
-    console.log('🔍 Full URL search:', window.location.search);
+    // Reduced logging - only log if there are actual callback params
+    if (urlParams.toString()) {
+      console.log('🔍 Processing callback:', url.pathname, Object.keys(Object.fromEntries(urlParams.entries())));
+    }
     
-    // CRITICAL: Log phantom_encryption_public_key specifically
+    // Check if key is in URL or already saved (Phantom may redirect without params)
     const phantomEncryptionKeyFromUrl = urlParams.get('phantom_encryption_public_key');
-    console.log('🔍 phantom_encryption_public_key from URL:', phantomEncryptionKeyFromUrl ? 
-      `${phantomEncryptionKeyFromUrl.substring(0, 20)}... (length: ${phantomEncryptionKeyFromUrl.length})` : 
-      'NOT FOUND');
-    if (!phantomEncryptionKeyFromUrl) {
-      console.error('❌ CRITICAL: phantom_encryption_public_key is missing from callback URL!');
-      console.error('❌ All URL params:', Object.fromEntries(urlParams.entries()));
-      console.error('❌ Full URL:', window.location.href);
+    const savedKey = sessionStorage.getItem('phantom_encryption_public_key') || 
+                    localStorage.getItem('phantom_encryption_public_key');
+    
+    // Only log error if key is missing from URL AND not already saved
+    if (!phantomEncryptionKeyFromUrl && !savedKey) {
+      console.warn('⚠️ phantom_encryption_public_key not in URL and not saved - connection may fail');
     }
 
     // Check if we're on the phantom-connect callback path (following official example pattern)
@@ -481,39 +479,17 @@ export function usePhantomWallet() {
                             urlParams.has('nonce') || urlParams.has('public_key') || urlParams.has('publicKey') ||
                             urlParams.has('phantom_sign_callback') || urlParams.has('session');
 
-    console.log('🔍 Callback parameter check:', {
-      isPhantomConnectCallback,
-      hasCallbackParams,
-      isSigningCallback,
-      hasError,
-      hasPhantomParams,
-      allParams: Object.fromEntries(urlParams.entries())
-    });
+    // Only log callback check if we have params or pending connection
+    if (hasCallbackParams || hasPhantomParams || hasPendingConnection) {
+      console.log('🔍 Processing callback:', { hasCallbackParams, isSigningCallback, hasError });
+    }
 
     // Process callback if we have callback parameters, regardless of path
     // Phantom might redirect to main page instead of the specified redirect_link
     if (!hasCallbackParams && !isSigningCallback && !hasError && !hasPhantomParams) {
-      console.log('⚠️ No callback parameters found, skipping handleReturnFromPhantom');
-      console.log('⚠️ Callback check details:', {
-        hasCallbackParams,
-        isSigningCallback,
-        hasError,
-        hasPhantomParams,
-        allParams: Object.fromEntries(urlParams.entries())
-      });
-
       clearPendingWithNotice(CANCELLED_MESSAGE);
       return;
     }
-
-    // Log which path we're processing on
-    if (isPhantomConnectCallback) {
-      console.log('✅ Processing callback on phantom-connect path');
-    } else {
-      console.log('⚠️ Processing callback on main page (Phantom redirected to main instead of phantom-connect)');
-    }
-
-    console.log('✅ Found callback parameters, processing...');
 
     // Check for errors first (following official example pattern)
     if (urlParams.get("errorCode")) {
@@ -555,10 +531,6 @@ export function usePhantomWallet() {
 
     // If we have pending connection but no proper callback params, try to handle anyway
     if (hasPendingConnection && !hasCallbackParams) {
-      console.log('⚠️ Pending connection found but improper callback parameters - this might be a different callback type');
-      console.log('⚠️ Phantom may have redirected to main page without URL params');
-      console.log('⚠️ Checking if connection was already processed and keys were saved...');
-      
       // CRITICAL: Check if we already have the encryption key saved (Phantom might have redirected after saving)
       // Проверяем, не был ли ключ уже сохранен до редиректа
       const savedPhantomKey = sessionStorage.getItem('phantom_encryption_public_key') || 
@@ -568,9 +540,6 @@ export function usePhantomWallet() {
                          localStorage.getItem('solana_wallet_session');
       
       if (savedPhantomKey && savedPublicKey) {
-        console.log('✅ Found saved encryption key and public key - connection was likely successful before redirect');
-        console.log('✅ Restoring wallet state from saved data');
-        
         // Restore wallet state
         publicKey.value = savedPublicKey;
         if (connected) connected.value = true;
@@ -593,7 +562,6 @@ export function usePhantomWallet() {
         }
         
         clearPending();
-        console.log('✅ Wallet state restored from saved data after redirect');
         return;
       }
       
@@ -635,9 +603,8 @@ export function usePhantomWallet() {
             // Сохраняем в оба хранилища для iOS Safari (может очищать localStorage)
             localStorage.setItem('phantom_encryption_public_key', phantomEncryptionKeyParam);
             sessionStorage.setItem('phantom_encryption_public_key', phantomEncryptionKeyParam);
-            console.log('✅ Saved Phantom encryption public key (unencrypted path, both storages)');
           } catch (e) {
-            console.warn('⚠️ Could not persist phantom_encryption_public_key (unencrypted path):', e);
+            console.warn('⚠️ Could not persist phantom_encryption_public_key:', e);
           }
         }
 
@@ -767,32 +734,18 @@ export function usePhantomWallet() {
                 sessionStorage.setItem('phantom_session_temp', phantomSession);
               }
               
-              console.log('✅ CRITICAL: Saved Phantom encryption public key FIRST (both storages):', {
-                keyLength: phantomEncryptionKey.length,
-                keyPreview: phantomEncryptionKey.substring(0, 20) + '...',
-                savedToLocalStorage: !!localStorage.getItem('phantom_encryption_public_key'),
-                savedToSessionStorage: !!sessionStorage.getItem('phantom_encryption_public_key')
-              });
-              
               // Verify immediately that it was saved
               const verifyKey = localStorage.getItem('phantom_encryption_public_key') || sessionStorage.getItem('phantom_encryption_public_key');
               if (!verifyKey) {
                 console.error('❌ CRITICAL: Key was not saved despite no error!');
-                console.error('❌ This is a critical storage issue');
-              } else {
-                console.log('✅ Verified: Key is saved and accessible');
               }
             } catch (persistErr) {
-              console.error('❌ CRITICAL: Could not persist phantom_encryption_public_key:', persistErr);
-              console.error('❌ Error details:', persistErr.message, persistErr.stack);
+              console.error('❌ Could not persist phantom_encryption_public_key:', persistErr);
               // Don't throw - continue with connection even if key save fails
               // User will need to reconnect, but at least connection will complete
             }
           } else {
-            console.error('❌ CRITICAL: phantom_encryption_public_key not found in URL parameters!');
-            console.error('❌ This will cause transaction signing to fail!');
-            console.error('❌ URL params:', Object.fromEntries(urlParams.entries()));
-            console.error('❌ All URL params:', window.location.search);
+            console.warn('⚠️ phantom_encryption_public_key not found in URL parameters - transaction signing may fail');
           }
 
           publicKey.value = walletPublicKey;
@@ -833,17 +786,10 @@ export function usePhantomWallet() {
             sessionStorage.setItem('phantom_session', phantomSession);
           }
 
-          console.log('✅ Mobile wallet connected successfully with session:', !!phantomSession);
-
           // Verify that phantom_encryption_public_key was saved
           const savedKey = localStorage.getItem('phantom_encryption_public_key') || sessionStorage.getItem('phantom_encryption_public_key');
           if (!savedKey) {
-            console.error('❌ CRITICAL: phantom_encryption_public_key was not saved after connection!');
-            console.error('❌ This will cause transaction signing to fail!');
-            console.error('❌ Connection may have succeeded, but encryption key is missing.');
-            console.error('❌ User needs to reconnect wallet to fix this issue.');
-          } else {
-            console.log('✅ Verified: phantom_encryption_public_key is saved and available');
+            console.warn('⚠️ phantom_encryption_public_key was not saved - transaction signing may fail');
           }
 
           sessionStorage.removeItem('phantom_callback_processed');
@@ -862,13 +808,7 @@ export function usePhantomWallet() {
         });
         
         if (!phantomEncryptionKey) {
-          console.error('❌ CRITICAL: phantom_encryption_public_key is missing from URL parameters!');
-          console.error('❌ This means Phantom did not send the encryption key in the callback.');
-          console.error('❌ This could happen if:');
-          console.error('   1. Phantom version is too old');
-          console.error('   2. Connection was not properly established');
-          console.error('   3. URL parameters were lost or corrupted');
-          console.error('❌ User needs to reconnect wallet to fix this issue.');
+          console.warn('⚠️ phantom_encryption_public_key is missing from URL - connection may fail');
         }
         
         throw new Error("Missing encryption data or keypair");
@@ -1326,9 +1266,8 @@ export function usePhantomWallet() {
                   if (!existingPhantomEncryptionKey.startsWith('{') && !existingPhantomEncryptionKey.startsWith('[')) {
                     localStorage.setItem('phantom_encryption_public_key', existingPhantomEncryptionKey);
                     sessionStorage.setItem('phantom_encryption_public_key', existingPhantomEncryptionKey);
-                    console.log('✅ Preserved phantom_encryption_public_key during sync (usePhantomWallet)');
                   } else {
-                    console.warn('⚠️ Found invalid phantom_encryption_public_key format during sync, clearing...');
+                    console.warn('⚠️ Invalid phantom_encryption_public_key format, clearing...');
                     localStorage.removeItem('phantom_encryption_public_key');
                     sessionStorage.removeItem('phantom_encryption_public_key');
                   }
@@ -1336,7 +1275,6 @@ export function usePhantomWallet() {
                 
                 if (existingDappEncryptionKey) {
                   localStorage.setItem('dapp_encryption_public_key', existingDappEncryptionKey);
-                  console.log('✅ Preserved dapp_encryption_public_key during sync (usePhantomWallet)');
                 }
                 
                 if (existingSession) {
@@ -1380,7 +1318,6 @@ export function usePhantomWallet() {
                 // Preserve encryption keys in sessionStorage (they might be needed for reconnection)
                 if (existingPhantomKey) {
                   sessionStorage.setItem('phantom_encryption_public_key', existingPhantomKey);
-                  console.log('✅ Preserved phantom_encryption_public_key in sessionStorage during wallet clear');
                 }
                 if (existingDappKey) {
                   sessionStorage.setItem('dapp_encryption_public_key', existingDappKey);
