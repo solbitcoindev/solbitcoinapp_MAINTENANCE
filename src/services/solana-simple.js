@@ -2354,9 +2354,43 @@ export class SolanaWalletService {
       if (isConnected && publicKey) {
         this.publicKey = publicKey
         this.isConnected = true
+        
+        // CRITICAL: Ensure phantom_encryption_public_key is available
+        // It might have been saved by usePhantomWallet composable
+        let phantomEncryptionKey = localStorage.getItem('phantom_encryption_public_key')
+        if (!phantomEncryptionKey) {
+          phantomEncryptionKey = sessionStorage.getItem('phantom_encryption_public_key')
+          if (phantomEncryptionKey) {
+            // Restore to localStorage if found in sessionStorage
+            try {
+              localStorage.setItem('phantom_encryption_public_key', phantomEncryptionKey)
+              console.log('✅ Restored phantom_encryption_public_key from sessionStorage to localStorage')
+            } catch (e) {
+              console.warn('⚠️ Could not restore phantom_encryption_public_key to localStorage:', e)
+            }
+          }
+        }
+        
+        // Validate the key format if it exists
+        if (phantomEncryptionKey) {
+          if (phantomEncryptionKey.startsWith('{') || phantomEncryptionKey.startsWith('[')) {
+            console.error('❌ CRITICAL: phantom_encryption_public_key is saved as JSON object! Clearing...')
+            localStorage.removeItem('phantom_encryption_public_key')
+            sessionStorage.removeItem('phantom_encryption_public_key')
+            phantomEncryptionKey = null
+          }
+        }
+        
+        if (!phantomEncryptionKey) {
+          console.warn('⚠️ phantom_encryption_public_key not found after loading wallet state')
+          console.warn('⚠️ Transaction signing will fail without this key')
+          console.warn('⚠️ User may need to reconnect wallet')
+        }
+        
         console.log('✅ Wallet state loaded from localStorage:', {
           publicKey: publicKey,
-          isConnected: isConnected
+          isConnected: isConnected,
+          hasPhantomEncryptionKey: !!phantomEncryptionKey
         })
         return true
       }
@@ -2522,7 +2556,12 @@ export class SolanaWalletService {
             }
           }
           
+          // Final check: if still not found, this is a critical error
           if (!phantomEncryptionPublicKey) {
+            console.error('❌ CRITICAL: Cannot proceed without phantom_encryption_public_key')
+            console.error('❌ The wallet connection is incomplete - encryption key was never saved')
+            console.error('❌ This means the connection callback did not properly save the key')
+            console.error('❌ User MUST disconnect and reconnect wallet to fix this')
             throw new Error('Phantom encryption key not found. Please disconnect and reconnect your wallet. The connection may not have been properly established with encryption.')
           }
         }
