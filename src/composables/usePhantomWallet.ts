@@ -580,7 +580,10 @@ export function usePhantomWallet() {
         const phantomEncryptionKeyParam = urlParams.get('phantom_encryption_public_key');
         if (phantomEncryptionKeyParam) {
           try {
+            // Сохраняем в оба хранилища для iOS Safari (может очищать localStorage)
             localStorage.setItem('phantom_encryption_public_key', phantomEncryptionKeyParam);
+            sessionStorage.setItem('phantom_encryption_public_key', phantomEncryptionKeyParam);
+            console.log('✅ Saved Phantom encryption public key (unencrypted path, both storages)');
           } catch (e) {
             console.warn('⚠️ Could not persist phantom_encryption_public_key (unencrypted path):', e);
           }
@@ -714,7 +717,12 @@ export function usePhantomWallet() {
 
           try {
             if (phantomEncryptionKey) {
+              // Сохраняем в оба хранилища для iOS Safari (может очищать localStorage)
               localStorage.setItem('phantom_encryption_public_key', phantomEncryptionKey);
+              sessionStorage.setItem('phantom_encryption_public_key', phantomEncryptionKey);
+              console.log('✅ Saved Phantom encryption public key (both storages)');
+            } else {
+              console.warn('⚠️ phantom_encryption_public_key not found in URL parameters');
             }
           } catch (persistErr) {
             console.warn('⚠️ Could not persist phantom_encryption_public_key:', persistErr);
@@ -1107,10 +1115,13 @@ export function usePhantomWallet() {
       localStorage.removeItem('solana_wallet_type');
       localStorage.removeItem('phantom_session');
       localStorage.removeItem('phantom_shared_secret');
+      localStorage.removeItem('phantom_encryption_public_key');
+      localStorage.removeItem('dapp_encryption_public_key');
 
       // Clear session storage
       sessionStorage.removeItem('phantom_encryption_keypair');
       sessionStorage.removeItem('phantom_callback_processed');
+      sessionStorage.removeItem('phantom_encryption_public_key');
       localStorage.removeItem('phantom_encryption_keypair');
 
       console.log('✅ Wallet disconnected successfully');

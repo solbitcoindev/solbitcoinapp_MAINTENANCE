@@ -2339,7 +2339,19 @@ export class SolanaWalletService {
 
         // Verify that we have all required data for mobile transaction
         const dappEncryptionPublicKey = localStorage.getItem('dapp_encryption_public_key')
-        const phantomEncryptionPublicKey = localStorage.getItem('phantom_encryption_public_key')
+        // Check both localStorage and sessionStorage for phantom_encryption_public_key (iOS Safari may clear localStorage)
+        let phantomEncryptionPublicKey = localStorage.getItem('phantom_encryption_public_key')
+        if (!phantomEncryptionPublicKey) {
+          phantomEncryptionPublicKey = sessionStorage.getItem('phantom_encryption_public_key')
+          if (phantomEncryptionPublicKey) {
+            console.log('⚠️ phantom_encryption_public_key found in sessionStorage, restoring to localStorage...')
+            try {
+              localStorage.setItem('phantom_encryption_public_key', phantomEncryptionPublicKey)
+            } catch (e) {
+              console.warn('⚠️ Could not restore phantom_encryption_public_key to localStorage:', e)
+            }
+          }
+        }
         const session = localStorage.getItem('solana_wallet_session')
 
         // We need dapp_encryption_public_key for signTransaction (this is our key from connect)
@@ -2591,11 +2603,24 @@ export class SolanaWalletService {
 
       // We need Phantom's encryption public key for creating shared secret
       // It should have been saved during connection callback
-      const phantomEncryptionPublicKey = localStorage.getItem('phantom_encryption_public_key')
+      // Check both localStorage and sessionStorage (iOS Safari may clear localStorage)
+      let phantomEncryptionPublicKey = localStorage.getItem('phantom_encryption_public_key')
+      if (!phantomEncryptionPublicKey) {
+        phantomEncryptionPublicKey = sessionStorage.getItem('phantom_encryption_public_key')
+        if (phantomEncryptionPublicKey) {
+          console.log('⚠️ phantom_encryption_public_key found in sessionStorage, restoring to localStorage...')
+          try {
+            localStorage.setItem('phantom_encryption_public_key', phantomEncryptionPublicKey)
+          } catch (e) {
+            console.warn('⚠️ Could not restore phantom_encryption_public_key to localStorage:', e)
+          }
+        }
+      }
 
       if (!phantomEncryptionPublicKey) {
-        console.error('❌ phantom_encryption_public_key not found in localStorage')
+        console.error('❌ phantom_encryption_public_key not found in localStorage or sessionStorage')
         console.log('Available localStorage keys:', Object.keys(localStorage).filter(k => k.includes('phantom') || k.includes('solana')))
+        console.log('Available sessionStorage keys:', Object.keys(sessionStorage).filter(k => k.includes('phantom') || k.includes('solana')))
         throw new Error('Phantom encryption key not found. Please disconnect and reconnect your wallet. The connection may not have been properly established with encryption.')
       }
 
