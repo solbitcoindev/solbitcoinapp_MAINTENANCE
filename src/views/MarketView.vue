@@ -8,11 +8,30 @@ import { useTelegram } from '@/services/telegram'
 import axios from 'axios'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'
+import InfoModal from '@/components/InfoModal.vue'
 
 
 const app = useAppStore()
 const { tg } = useTelegram()
 const { t } = useI18n()
+
+// Модальное окно для Trade кнопок
+const showTradeModal = ref(false)
+
+// Ссылки на соцсети из переменных окружения (как в HomeView)
+const twitterLink = import.meta.env.VITE_SOCIAL_TWITTER_URL || 'https://x.com/sBTC_x'
+const discordLink = import.meta.env.VITE_SOCIAL_DISCORD_URL || 'https://discord.gg/vqyG2r2G'
+
+// Обработчик закрытия модального окна
+const handleTradeModalClose = (e) => {
+  if (e?.check) {
+    // Нажата кнопка Discord - открываем ссылку
+    if (typeof window !== 'undefined') {
+      window.open(discordLink, '_blank', 'noopener,noreferrer')
+    }
+  }
+  showTradeModal.value = false
+}
 
 const raydiumFBTCPrice = ref(0)
 const raydiumKwPrice = ref(0)
@@ -155,7 +174,13 @@ const sbtcPriceUsd = computed(() => {
 })
 
 const direct = (link) => {
-  return link.includes('t.me') ? tg?.openTelegramLink(link) : tg?.openLink(link)
+  if (link.includes('t.me')) {
+    return tg?.openTelegramLink(link)
+  }
+  // Для внешних ссылок (Twitter, Discord) используем window.open
+  if (typeof window !== 'undefined') {
+    window.open(link, '_blank', 'noopener,noreferrer')
+  }
 }
 
 let intervalId
@@ -265,11 +290,7 @@ onUnmounted(() => {
             <h3>${{ kwPriceUsd.toFixed(4) || '0.0000' }}</h3>
             <p>{{ t('market.per_k') }}</p>
           </div>
-          <button class="trade-btn" @click="
-            direct(
-              'https://app.ston.fi/swap?chartVisible=true&ft=TON&tt=EQBhF8jWase_Cn1dNTTe_3KMWQQzDbVw_lUUkvW5k6s61ikb&chartInterval=1w',
-            )
-            ">{{ t('market.trade_btn') }}<img src="@/assets/kW_token.png" width="18px" height="18px" /></button>
+          <button class="trade-btn" @click="showTradeModal = true">{{ t('market.trade_btn') }}<img src="@/assets/kW_token.png" width="18px" height="18px" /></button>
         </div>
       </div>
       <div class="item">
@@ -302,30 +323,35 @@ onUnmounted(() => {
             <!-- <UpTrend /> -->
             <h3>${{ sbtcPriceUsd.toFixed(4) || '0.0000' }}</h3>
           </div>
-          <button class="trade-btn"
-            @click="direct('https://app.ston.fi/swap?chartVisible=true&ft=TON&tt=EQBOqBiArR45GUlifxdzZ40ZahdVhjtU7GjY-lVtqruHvQEc&chartInterval=1w')">{{
+          <button class="trade-btn" @click="showTradeModal = true">{{
               t('market.trade_btn') }} <img src="@/assets/sBTC.webp" width="18px" height="18px" /></button>
         </div>
       </div>
-      <button class="view-btn" @click="
-        direct(
-          'https://www.geckoterminal.com/ton/pools/EQDRJ6wZJeaYYcR3FrqaShDgV2SyDtKBwoGI_wChiTrXL9mr',
-        )
-        ">
+      <button class="view-btn" disabled>
         {{ t('market.look_chart_btn', { pair: "sBTC/SOL" }) }}
       </button>
-      <button class="view-btn" @click="
-        direct(
-          'https://www.geckoterminal.com/ton/pools/EQAHxCJBgyH8aXBizy3zLnHfZPYBQ4DAlkVXYZ3yrKNHcrX2',
-        )
-        ">
+      <button class="view-btn" disabled>
         {{ t('market.look_chart_btn', { pair: "kW/SOL" }) }}
       </button>
       <div class="item comming">
         <span>{{ t('market.more_dex') }}</span>
       </div>
-      <button class="check-news" @click="direct('https://t.me/ton4btc')">{{ t('market.check_news_btn') }}</button>
+      <button class="check-news" @click="direct(twitterLink)">{{ t('market.check_news_btn') }}</button>
     </div>
+
+    <!-- Модальное окно для Trade кнопок -->
+    <InfoModal
+      v-if="showTradeModal"
+      @close="handleTradeModalClose"
+      confirm-label="Discord"
+    >
+      <template #header>
+        Coming Soon
+      </template>
+      <template #modal-body>
+        Listing will be available soon, stay tuned for project updates.
+      </template>
+    </InfoModal>
   </div>
 </template>
 
