@@ -39,7 +39,7 @@ let controller = null
 
 // Соотношения для расчета цен (только Raydium)
 const KW_PER_SOL = 457000 // 1 SOL = 457000 kW
-const SBTC_PER_SOL = 1600 // 1 SOL = 1600 sBTC
+// const SBTC_PER_SOL = 1600 // 1 SOL = 1600 sBTC (временно не используется - статичная цена)
 
 // Курс SOL/USD
 const solPriceUsd = ref(0)
@@ -167,10 +167,14 @@ const kwPriceUsd = computed(() => {
 })
 
 // Рассчитываем цену за 1 sBTC в долларах (Raydium)
+// Временно закомментировано - используем статичное значение
+// const sbtcPriceUsd = computed(() => {
+//   if (!solPriceUsd.value || solPriceUsd.value === 0) return 0
+//   // (1 sBTC / 1600 sBTC) * цена_SOL_USD = цена за 1 sBTC в USD
+//   return (1 / SBTC_PER_SOL) * solPriceUsd.value
+// })
 const sbtcPriceUsd = computed(() => {
-  if (!solPriceUsd.value || solPriceUsd.value === 0) return 0
-  // (1 sBTC / 1600 sBTC) * цена_SOL_USD = цена за 1 sBTC в USD
-  return (1 / SBTC_PER_SOL) * solPriceUsd.value
+  return 0.10 // Статичное значение
 })
 
 const direct = (link) => {
