@@ -27,11 +27,13 @@
 
 
     <!-- Wallet disconnect confirmation modal -->
-    <WalletDisconnectModal
-      :is-open="showDisconnectModal"
-      @close="showDisconnectModal = false"
-      @confirm="handleDisconnectConfirm"
-    />
+    <Teleport to="body">
+      <WalletDisconnectModal
+        :is-open="showDisconnectModal"
+        @close="showDisconnectModal = false"
+        @confirm="handleDisconnectConfirm"
+      />
+    </Teleport>
 
     <!-- Wallet button -->
     <div
@@ -160,7 +162,7 @@ const checkWalletStatusFromProfile = () => {
     }
 
     console.log('🔍 Checking wallet status from user profile...')
-    
+
     // Если user profile еще не загружен, откладываем синхронизацию
     if (!app.user || Object.keys(app.user).length === 0) {
       console.log('⏸️ User profile not loaded yet, skipping wallet sync (will retry after profile loads)')
@@ -169,7 +171,6 @@ const checkWalletStatusFromProfile = () => {
 
     const tonWallet = app.user?.ton_wallet
     const currentWallet = app.solanaWallet?.publicKey
-    const localStoragePublicKey = localStorage.getItem('solana_wallet_public_key')
 
     // БЕКЕНД ЯВЛЯЕТСЯ ИСТОЧНИКОМ ИСТИНЫ - всегда используем его, если он загружен
     if (tonWallet) {
@@ -179,22 +180,22 @@ const checkWalletStatusFromProfile = () => {
           current: currentWallet,
           backend: tonWallet
         })
-        
+
         // Обновляем состояние из бекенда
         updateWalletState(tonWallet, true)
-        
+
         // CRITICAL: Preserve encryption keys during sync - they are needed for transactions
         // Сохраняем ключи шифрования при синхронизации - они нужны для транзакций
-        const existingPhantomEncryptionKey = localStorage.getItem('phantom_encryption_public_key') || 
+        const existingPhantomEncryptionKey = localStorage.getItem('phantom_encryption_public_key') ||
                                             sessionStorage.getItem('phantom_encryption_public_key')
         const existingDappEncryptionKey = localStorage.getItem('dapp_encryption_public_key')
-        const existingSession = localStorage.getItem('solana_wallet_session') || 
+        const existingSession = localStorage.getItem('solana_wallet_session') ||
                                sessionStorage.getItem('solana_wallet_session')
-        
+
         // Обновляем localStorage, чтобы он соответствовал бекенду
         localStorage.setItem('solana_wallet_connected', 'true')
         localStorage.setItem('solana_wallet_public_key', tonWallet)
-        
+
         // CRITICAL: Restore encryption keys if they exist (they are needed for mobile transactions)
         if (existingPhantomEncryptionKey) {
           // Validate format before restoring
@@ -208,12 +209,12 @@ const checkWalletStatusFromProfile = () => {
             sessionStorage.removeItem('phantom_encryption_public_key')
           }
         }
-        
+
         if (existingDappEncryptionKey) {
           localStorage.setItem('dapp_encryption_public_key', existingDappEncryptionKey)
           console.log('✅ Preserved dapp_encryption_public_key during sync')
         }
-        
+
         if (existingSession) {
           localStorage.setItem('solana_wallet_session', existingSession)
           sessionStorage.setItem('solana_wallet_session', existingSession)
@@ -221,13 +222,13 @@ const checkWalletStatusFromProfile = () => {
           sessionStorage.setItem('phantom_session', existingSession)
           console.log('✅ Preserved session during sync')
         }
-        
+
         // Также обновляем usePhantomWallet composable
         if (publicKey.value !== tonWallet) {
           publicKey.value = tonWallet
           connected.value = true
         }
-        
+
         console.log('✅ Wallet synced from backend:', tonWallet)
       } else {
         console.log('✅ Wallet already in sync with backend:', tonWallet)
@@ -237,15 +238,15 @@ const checkWalletStatusFromProfile = () => {
       if (currentWallet || app.solanaWallet.isConnected) {
         console.log('🔄 Backend has no wallet, clearing current state')
         updateWalletState(null, false)
-        
+
         // Очищаем localStorage, так как бекенд является источником истины
         localStorage.removeItem('solana_wallet_connected')
         localStorage.removeItem('solana_wallet_public_key')
-        
+
         // Также очищаем usePhantomWallet composable
         publicKey.value = null
         connected.value = false
-        
+
         console.log('✅ Wallet state cleared - backend has no wallet')
       }
     }
@@ -663,7 +664,7 @@ onUnmounted(() => {
     gap: 0;
     border-radius: 50% !important;
   }
-  
+
   // Явно отключаем transitions для размерных свойств
   &.wallet-btn--full,
   &.wallet-btn--compact {

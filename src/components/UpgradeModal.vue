@@ -164,7 +164,7 @@ const emitClose = () => {
               <button v-if="props.kind == 'engineer'" class="eng-energy" :class="{ disabled: !props.price.kw }"
                 @click="upgrade('engineer', 1, 'energy')" :disabled="!props.price.kw">kW</button>
               <button v-if="props.kind == 'engineer'" class="eng-fbtc" :class="{ disabled: !props.price.fbtc }"
-                @click="upgrade('engineer', 1, 'fbtc')" :disabled="!props.price.fbtc">fBTC</button>
+                @click="upgrade('engineer', 1, 'fbtc')" :disabled="!props.price.fbtc">sBTC</button>
             </div>
           </div>
         </div>

@@ -403,6 +403,7 @@
     "no_available_asics": "Failed to load available ASICs",
     "rental_off": "ASIC equipment rental is temporarily unavailable.",
     "no_asics": "Mining equipment not detected!\nSelect equipment in ASICs Shop.",
+    "no_asics_to_start": "You don't have any ASICs yet. Purchase mining equipment in the ASICs Shop to start mining.",
     "no_energy_for_mining": "To start mining, top up User wallet with {value} kW.",
     "ref_load_err": "Failed to load referrals",
     "connect_for_mine": "Connect Wallet to enable mining",

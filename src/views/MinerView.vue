@@ -82,12 +82,22 @@ const modalBody = ref('')
 const phantomConfirmOpen = ref(false)
 const phantomPendingAction = ref(null)
 const referralCode = ref(null)
+const shouldOpenAsicsShopOnClose = ref(false)
 
-const showModal = (status, title, body) => {
+const showModal = (status, title, body, openShopOnClose = false) => {
   modalStatus.value = status
   modalTitle.value = title
   modalBody.value = body
+  shouldOpenAsicsShopOnClose.value = openShopOnClose
   openModal.value = true
+}
+
+const handleModalClose = () => {
+  openModal.value = false
+  if (shouldOpenAsicsShopOnClose.value) {
+    shouldOpenAsicsShopOnClose.value = false
+    openAsics(true)
+  }
 }
 
 const openPhantomConfirmation = (action) => {
@@ -786,13 +796,19 @@ const startMine = async () => {
       return
     }
   }
-  // if (app.user?.kw_wallet < 500) {
-  //   modalStatus.value = "error"
-  //   modalTitle.value = "Ошибка"
-  //   modalBody.value = "У вас недостаточно kW"
-  //   openModal.value = true
-  //   return
-  // }
+  
+  // Проверяем наличие асиков перед запросом
+  const hasAsics = ownedAsicsDisplay.value && ownedAsicsDisplay.value.length > 0
+  if (!hasAsics) {
+    showModal(
+      'warning',
+      t('notification.st_attention'),
+      t('notification.no_asics_to_start'),
+      true // открыть ASICs Shop после закрытия
+    )
+    return
+  }
+  
   if (app.isMining == false) {
     try {
       const res = await host.post('start-mining/')
@@ -805,12 +821,11 @@ const startMine = async () => {
       }
       return
     } catch (e) {
+      // Если асики есть, но не хватает kW - показываем сообщение о пополнении
       showModal(
         'error',
         t('notification.st_error'),
-        e.response.data.error == 'No NFT'
-          ? t('notification.no_asics')
-          : t('notification.no_energy_for_mining', { value: booostedFarmConsumtion.value }),
+        t('notification.no_energy_for_mining', { value: booostedFarmConsumtion.value }),
       )
       return
     }
@@ -1130,7 +1145,7 @@ onUnmounted(() => {
     <template #modal-body>{{ t('wallet.phantom_verification_message') }}</template>
   </InfoModal>
 
-  <ModalNew v-if="openModal" :status="modalStatus" :title="modalTitle" :body="modalBody" @close="openModal = false" />
+  <ModalNew v-if="openModal" :status="modalStatus" :title="modalTitle" :body="modalBody" @close="handleModalClose" />
   <!-- <InfoModal v-if="openMiningStopped" @close="openMiningStopped = false">
     <template #modal-body>
       {{ t('modals.mining_stopped.message') }}
