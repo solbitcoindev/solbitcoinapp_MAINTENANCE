@@ -1,5 +1,4 @@
 <script setup>
-import { defineProps } from 'vue'
 import { computed, onMounted, ref, defineAsyncComponent, nextTick, watch } from 'vue'
 import { useAppStore } from '@/stores/app'
 import bg1 from '@/assets/loading_1.webp'

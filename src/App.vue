@@ -363,7 +363,16 @@ onUnmounted(() => {
     <!-- <main v-if="!loading" class="game"> -->
     <!-- <main class="game"> -->
     <div class="page">
-      <RouterView />
+      <RouterView v-slot="{ Component, route }">
+        <Suspense>
+          <component :is="Component" :key="route.path" />
+          <template #fallback>
+            <div style="display: flex; justify-content: center; align-items: center; height: 100vh; color: white;">
+              Loading...
+            </div>
+          </template>
+        </Suspense>
+      </RouterView>
     </div>
     <MainNav />
   </main>

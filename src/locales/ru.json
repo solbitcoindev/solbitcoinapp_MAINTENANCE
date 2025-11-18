@@ -383,6 +383,7 @@
       "title": "Выберите кошелек",
       "description": "Выберите кошелек для подключения к приложению:",
       "connect_via_phantom": "Подключиться через Phantom",
+      "connect_via_walletconnect": "Подключиться через WalletConnect",
       "footer_text": "Не установлен кошелек? Скачайте Phantom из App Store или Google Play."
     }
   },

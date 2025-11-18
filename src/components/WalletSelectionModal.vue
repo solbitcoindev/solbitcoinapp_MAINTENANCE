@@ -61,8 +61,9 @@ import { useI18n } from 'vue-i18n'
 
 const { t } = useI18n()
 
-// Импорт иконки Phantom
+// Импорт иконок кошельков
 const phantomIcon = new URL('/src/assets/phantom_icon.svg', import.meta.url).href
+const walletConnectIcon = new URL('/src/assets/walletconnect_icon.svg', import.meta.url).href
 
 defineProps({
   isOpen: {
@@ -80,6 +81,12 @@ const wallets = computed(() => [
     description: t('modals.wallet_selection.connect_via_phantom'),
     icon: phantomIcon,
     type: 'phantom'
+  },
+  {
+    name: 'WalletConnect',
+    description: t('modals.wallet_selection.connect_via_walletconnect'),
+    icon: walletConnectIcon,
+    type: 'walletconnect'
   }
 ])
 
@@ -265,6 +272,7 @@ const handleImageError = (event, wallet) => {
   }
 
   &:nth-child(1) { animation-delay: 0.1s; }
+  &:nth-child(2) { animation-delay: 0.2s; }
 
   &:hover {
     background: #08150a;

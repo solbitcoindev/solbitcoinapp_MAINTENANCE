@@ -14,6 +14,8 @@
   },
   "dependencies": {
     "@formkit/auto-animate": "^0.8.2",
+    "@reown/appkit": "^1.8.14",
+    "@reown/appkit-adapter-solana": "^1.8.14",
     "@solana/wallet-adapter-base": "^0.9.27",
     "@solana/wallet-adapter-phantom": "^0.9.28",
     "@solana/wallet-adapter-vue": "^0.4.5",

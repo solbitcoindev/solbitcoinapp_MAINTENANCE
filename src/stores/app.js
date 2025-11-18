@@ -51,6 +51,7 @@ export const useAppStore = defineStore('app', {
     solanaWallet: {
       publicKey: null,
       isConnected: false,
+      walletType: null, // 'phantom' | 'walletconnect' | null
     },
     userProfileErrorCount: 0, // Счетчик ошибок при запросе user-profile
   }),
@@ -450,12 +451,14 @@ export const useAppStore = defineStore('app', {
       this.solanaWallet = {
         publicKey: walletInfo.publicKey,
         isConnected: walletInfo.isConnected,
+        walletType: walletInfo.walletType || null,
       }
     },
     clearSolanaWallet() {
       this.solanaWallet = {
         publicKey: null,
         isConnected: false,
+        walletType: null,
       }
     },
     incrementUserProfileErrorCount() {

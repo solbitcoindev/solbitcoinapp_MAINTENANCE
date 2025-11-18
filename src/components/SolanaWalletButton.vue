@@ -72,6 +72,7 @@ import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'
 import { useTabsStore } from '@/stores/tabs'
 import { usePhantomWallet } from '@/composables/usePhantomWallet'
+import { useWalletConnect } from '@/composables/useWalletConnect'
 import ModalNew from '@/components/ModalNew.vue'
 import MobileWalletModal from '@/components/MobileWalletModal.vue'
 import WalletSelectionModal from '@/components/WalletSelectionModal.vue'
@@ -90,6 +91,23 @@ const {
   connectPhantom,
   disconnect: phantomDisconnect
 } = usePhantomWallet()
+
+const {
+  connected: wcConnected,
+  publicKey: wcPublicKey,
+  isAppKitReady: wcAppKitReady,
+  connectWalletConnect,
+  disconnect: wcDisconnect
+} = useWalletConnect()
+
+// Log AppKit readiness status for debugging
+watch(wcAppKitReady, (ready) => {
+  if (ready) {
+    console.log('✅ WalletConnect AppKit is ready')
+  } else {
+    console.log('⏳ WalletConnect AppKit is not ready yet')
+  }
+}, { immediate: true })
 
 const isConnecting = ref(false)
 const error = ref('')
@@ -182,7 +200,9 @@ const checkWalletStatusFromProfile = () => {
         })
 
         // Обновляем состояние из бекенда
-        updateWalletState(tonWallet, true)
+        // Сохраняем walletType из текущего состояния, если он есть
+        const currentWalletType = app.solanaWallet?.walletType || localStorage.getItem('solana_wallet_type')
+        updateWalletState(tonWallet, true, currentWalletType)
 
         // CRITICAL: Preserve encryption keys during sync - they are needed for transactions
         // Сохраняем ключи шифрования при синхронизации - они нужны для транзакций
@@ -237,7 +257,7 @@ const checkWalletStatusFromProfile = () => {
       // Бекенд не имеет кошелька - очищаем состояние
       if (currentWallet || app.solanaWallet.isConnected) {
         console.log('🔄 Backend has no wallet, clearing current state')
-        updateWalletState(null, false)
+        updateWalletState(null, false, null)
 
         // Очищаем localStorage, так как бекенд является источником истины
         localStorage.removeItem('solana_wallet_connected')
@@ -258,11 +278,11 @@ const checkWalletStatusFromProfile = () => {
 }
 
 // Centralized function to update wallet state
-const updateWalletState = (publicKey, isConnected) => {
+const updateWalletState = (publicKey, isConnected, walletType = null) => {
   // Update app store
-  app.setSolanaWallet({ publicKey, isConnected })
+  app.setSolanaWallet({ publicKey, isConnected, walletType })
 
-  // localStorage is managed by usePhantomWallet composable
+  // localStorage is managed by composables
 }
 
 // Periodic wallet state synchronization
@@ -316,6 +336,8 @@ const handleWalletSelected = async (wallet) => {
 
   if (wallet.type === 'phantom') {
     await connectPhantomWallet()
+  } else if (wallet.type === 'walletconnect') {
+    await connectWalletConnectWallet()
   }
 }
 
@@ -325,14 +347,49 @@ const connectPhantomWallet = async () => {
   error.value = ''
 
   try {
-    console.log('=== USER CLICKED CONNECT WALLET ===')
+    console.log('=== USER CLICKED CONNECT WALLET (PHANTOM) ===')
 
     // Use new Phantom wallet composable
     await connectPhantom()
 
     // Update app state with new wallet data
     if (publicKey.value && connected.value) {
-      updateWalletState(publicKey.value, true)
+      updateWalletState(publicKey.value, true, 'phantom')
+      showNotification(
+        'success',
+        t('wallet.notifications.connectSuccessTitle'),
+        t('wallet.notifications.connectSuccessBody')
+      )
+    }
+
+  } catch (err) {
+    error.value = err.message
+    console.error('❌ Unexpected error:', err)
+    showNotification(
+      'error',
+      t('wallet.notifications.connectErrorTitle'),
+      err?.message || t('wallet.notifications.connectErrorBody')
+    )
+  } finally {
+    isConnecting.value = false
+    document.body.classList.remove('modal-open')
+  }
+}
+
+// Connect WalletConnect wallet
+const connectWalletConnectWallet = async () => {
+  isConnecting.value = true
+  error.value = ''
+
+  try {
+    console.log('=== USER CLICKED CONNECT WALLET (WALLETCONNECT) ===')
+
+    // Use WalletConnect composable
+    await connectWalletConnect()
+
+    // Update app state with new wallet data
+    if (wcPublicKey.value && wcConnected.value) {
+      updateWalletState(wcPublicKey.value, true, 'walletconnect')
       showNotification(
         'success',
         t('wallet.notifications.connectSuccessTitle'),
@@ -403,11 +460,17 @@ const handleDisconnectConfirm = async () => {
   try {
     console.log('=== USER CONFIRMED DISCONNECT WALLET ===')
 
-    // Use new Phantom wallet composable disconnect
-    await phantomDisconnect()
+    // Disconnect based on wallet type
+    const walletType = app.solanaWallet?.walletType
+    if (walletType === 'walletconnect') {
+      await wcDisconnect()
+    } else {
+      // Default to Phantom (for backward compatibility)
+      await phantomDisconnect()
+    }
 
     // Use centralized state update
-    updateWalletState(null, false)
+    updateWalletState(null, false, null)
     console.log('✅ Solana wallet disconnected successfully')
 
     // Close disconnect modal
@@ -450,8 +513,11 @@ const handleWalletChange = () => {
     // Listen for disconnect events from Phantom wallet
     window.solana.on('disconnect', () => {
       console.log('🔌 Wallet disconnected by Phantom')
-      updateWalletState(null, false)
-      console.log('🗑️ Wallet state cleared due to external disconnect')
+      // Only clear if it was a Phantom wallet
+      if (app.solanaWallet?.walletType === 'phantom' || !app.solanaWallet?.walletType) {
+        updateWalletState(null, false, null)
+        console.log('🗑️ Wallet state cleared due to external disconnect')
+      }
     })
 
     // Listen for account changes (user switches wallet)
@@ -465,10 +531,12 @@ const handleWalletChange = () => {
       }
 
       if (publicKey) {
-        updateWalletState(publicKey.toString(), true)
+        // Preserve walletType when account changes
+        const currentWalletType = app.solanaWallet?.walletType || 'phantom'
+        updateWalletState(publicKey.toString(), true, currentWalletType)
         console.log('💾 Wallet state updated for new account')
       } else {
-        updateWalletState(null, false)
+        updateWalletState(null, false, null)
         console.log('🗑️ Wallet state cleared due to account change')
       }
     })
@@ -479,7 +547,9 @@ const handleWalletChange = () => {
       // Only update if different from current state
       const currentWallet = app.solanaWallet.publicKey
       if (currentWallet !== window.solana.publicKey.toString()) {
-        updateWalletState(window.solana.publicKey.toString(), true)
+        // Preserve walletType or default to phantom
+        const currentWalletType = app.solanaWallet?.walletType || 'phantom'
+        updateWalletState(window.solana.publicKey.toString(), true, currentWalletType)
         console.log('💾 Wallet state updated for already connected wallet')
       }
     }

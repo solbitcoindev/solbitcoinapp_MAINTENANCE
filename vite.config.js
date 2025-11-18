@@ -62,6 +62,8 @@ export default defineConfig({
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),
+      '@reown/appkit/vue': fileURLToPath(new URL('./node_modules/@reown/appkit/dist/esm/exports/vue.js', import.meta.url)),
     },
+    dedupe: ['@reown/appkit', '@reown/appkit-adapter-solana'],
   },
 })

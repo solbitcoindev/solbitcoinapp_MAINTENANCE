@@ -12,6 +12,11 @@ import i18n from './utils/i18n'
 import { startTokenAutoRefresh } from './services/auth'
 import { setupMobileErrorHandling } from './utils/mobileErrorHandler'
 import { solanaWalletService } from './services/solana-simple'
+import { createAppKit } from '@reown/appkit/vue'
+import { SolanaAdapter } from '@reown/appkit-adapter-solana'
+import { solana, solanaTestnet, solanaDevnet } from '@reown/appkit/networks'
+import { walletConnectConfig } from './config/walletconnect'
+import { refreshSolanaClusterPreference } from './services/solana-simple'
 
 const app = createApp(App)
 app.use(createPinia())
@@ -20,7 +25,86 @@ app.use(autoAnimatePlugin)
 app.use(router)
 app.use(i18n)
 
-app.mount('#app')
+// Initialize Reown AppKit for WalletConnect
+async function initializeAppKit() {
+  try {
+    // Get Solana network preference
+    const cluster = await refreshSolanaClusterPreference()
+    
+    // Map cluster to AppKit network format
+    // AppKit uses network objects, not strings
+    const networks = cluster === 'devnet' 
+      ? [solanaDevnet, solanaTestnet, solana] // devnet first
+      : [solana, solanaTestnet, solanaDevnet] // mainnet first
+
+    console.log('🔧 Initializing Reown AppKit with cluster:', cluster)
+    console.log('🔧 Using networks:', networks.map(n => n.id))
+
+    // Create Solana adapter (according to docs, no parameters needed)
+    const solanaAdapter = new SolanaAdapter()
+
+    // Create AppKit instance - this MUST be called before app.mount()
+    // createAppKit registers AppKit globally via getAppKit() so useAppKit() can access it
+    const appKitInstance = createAppKit({
+      adapters: [solanaAdapter],
+      networks: networks,
+      projectId: walletConnectConfig.projectId,
+      metadata: walletConnectConfig.metadata,
+      features: {
+        analytics: false, // Disable analytics for privacy
+      }
+    })
+
+    console.log('✅ Reown AppKit instance created:', appKitInstance)
+
+    // Give AppKit a moment to register globally
+    // getAppKit() is called inside createAppKit() to register the instance
+    await new Promise(resolve => setTimeout(resolve, 100))
+
+    // Verify AppKit is registered by trying to access it
+    try {
+      // Import useAppKit to test if it's available
+      const { useAppKit: testUseAppKit } = await import('@reown/appkit/vue')
+      // This will throw if AppKit is not initialized
+      const testInstance = testUseAppKit()
+      console.log('✅ AppKit verified - useAppKit() is accessible:', !!testInstance)
+    } catch (verifyError) {
+      console.warn('⚠️ AppKit verification failed (may still work):', verifyError.message)
+    }
+
+    console.log('✅ Reown AppKit initialized successfully')
+    return appKitInstance
+  } catch (error) {
+    console.error('❌ Failed to initialize Reown AppKit:', error)
+    // Don't throw - allow app to continue without WalletConnect
+    return null
+  }
+}
+
+// Initialize AppKit BEFORE mounting app
+// This is CRITICAL - useAppKit() requires createAppKit() to be called first
+// We must wait for initialization to complete before mounting
+(async () => {
+  try {
+    const appKitInstance = await initializeAppKit()
+    if (appKitInstance) {
+      console.log('✅ AppKit initialized successfully before app mount')
+      console.log('✅ AppKit instance:', appKitInstance)
+    } else {
+      console.warn('⚠️ AppKit initialization returned null, but continuing...')
+    }
+  } catch (err) {
+    console.error('❌ AppKit initialization error (app will continue without WalletConnect):', err)
+    console.error('❌ Error details:', err?.message, err?.stack)
+    // App can continue without WalletConnect
+  }
+  
+  // Mount app AFTER AppKit initialization (successful or not)
+  // This ensures createAppKit() was called before any component tries to use useAppKit()
+  console.log('🚀 Mounting Vue app...')
+  app.mount('#app')
+  console.log('✅ Vue app mounted')
+})()
 
 // Запускаем периодическое обновление токена после монтирования приложения
 startTokenAutoRefresh()

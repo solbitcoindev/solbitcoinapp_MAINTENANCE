@@ -376,6 +376,7 @@
       "title": "Виберіть гаманець",
       "description": "Виберіть гаманець для підключення до додатку:",
       "connect_via_phantom": "Підключитися через Phantom",
+      "connect_via_walletconnect": "Підключитися через WalletConnect",
       "footer_text": "Не встановлено гаманець? Завантажте Phantom з App Store або Google Play."
     }
   },

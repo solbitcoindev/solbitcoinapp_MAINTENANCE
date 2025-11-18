@@ -383,6 +383,7 @@
       "title": "Select wallet",
       "description": "Select a wallet to connect to the application:",
       "connect_via_phantom": "Connect via Phantom",
+      "connect_via_walletconnect": "Connect via WalletConnect",
       "footer_text": "Don't have a wallet? Download Phantom from App Store or Google Play."
     }
   },
