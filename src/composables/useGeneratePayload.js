@@ -1,9 +1,17 @@
-import { randomBytes } from 'crypto';
-
 export function useGeneratePayload() {
-    function generatePayload(ttl = 3600) {
-        // Generate 8 random bytes
-        const randomBytesArray = new Uint8Array(randomBytes(8));
+    async function generatePayload(ttl = 3600) {
+        // Generate 8 random bytes using Web Crypto API (works in browser)
+        const randomBytesArray = new Uint8Array(8);
+        if (typeof window !== 'undefined' && window.crypto && window.crypto.getRandomValues) {
+            window.crypto.getRandomValues(randomBytesArray);
+        } else if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+            crypto.getRandomValues(randomBytesArray);
+        } else {
+            // Fallback for Node.js environment
+            const { randomBytes } = await import('crypto');
+            const nodeBytes = randomBytes(8);
+            randomBytesArray.set(nodeBytes);
+        }
         
         // Get current timestamp in seconds and add TTL
         const ts = Math.floor(Date.now() / 1000) + ttl;

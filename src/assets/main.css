@@ -238,10 +238,50 @@ w3m-modal [class*="social"] {
 
 /* Filter wallets - show only popular Solana wallets (Phantom first) */
 /* Фильтруем кошельки - показываем только популярные Solana кошельки (Phantom первым) */
-/* Popular Solana wallets to show: phantom, solflare, backpack, trust, coinbase_wallet, ledger, glow, mathwallet */
-/* Популярные Solana кошельки для отображения: phantom, solflare, backpack, trust, coinbase_wallet, ledger, glow, mathwallet */
+/* Popular Solana wallets to show: phantom, solflare, backpack, trust, ledger, glow, coinbase */
+/* Популярные Solana кошельки для отображения: phantom, solflare, backpack, trust, ledger, glow, coinbase */
+/* All other wallets (MetaMask, Magic Eden, 1inch, etc.) are hidden */
+/* Все остальные кошельки (MetaMask, Magic Eden, 1inch и т.д.) скрыты */
 
 /* Filter wallets - JavaScript filtering is in useWalletConnect.ts */
 /* Фильтрация кошельков - JavaScript фильтрация находится в useWalletConnect.ts */
 /* CSS cannot filter by text content, so we rely on JavaScript */
 /* CSS не может фильтровать по текстовому содержимому, поэтому полагаемся на JavaScript */
+
+/* Hide search wallet input field in AppKit modal */
+/* Скрываем поле поиска кошельков в модалке AppKit */
+w3m-search,
+w3m-input[type="search"],
+w3m-input[placeholder*="Search"],
+w3m-input[placeholder*="Поиск"],
+input[type="search"][placeholder*="Search"],
+input[type="search"][placeholder*="Поиск"],
+[data-testid="w3m-search"],
+[class*="w3m-search"],
+[class*="search-input"],
+w3m-modal input[type="search"],
+w3m-modal input[placeholder*="Search"],
+w3m-modal input[placeholder*="Поиск"],
+w3m-connect-view input[type="search"],
+w3m-connect-view input[placeholder*="Search"],
+w3m-connect-view input[placeholder*="Поиск"] {
+  display: none !important;
+  visibility: hidden !important;
+  opacity: 0 !important;
+  height: 0 !important;
+  width: 0 !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  border: none !important;
+  position: absolute !important;
+  pointer-events: none !important;
+}
+
+/* Hide search container/wrapper if exists */
+/* Скрываем контейнер поиска, если он существует */
+w3m-modal > div:has(input[type="search"]),
+w3m-connect-view > div:has(input[type="search"]),
+[class*="search-container"],
+[class*="search-wrapper"] {
+  display: none !important;
+}

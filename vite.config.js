@@ -68,5 +68,18 @@ export default defineConfig({
   },
   optimizeDeps: {
     include: ['@solana/wallet-adapter-wallets'],
+    exclude: [
+      '@fractalwagmi/popup-connection',
+      '@keystonehq/sdk',
+      'react-qr-reader',
+      'qrcode.react',
+      'react-modal',
+    ],
+  },
+  build: {
+    commonjsOptions: {
+      include: [/node_modules/],
+      transformMixedEsModules: true,
+    },
   },
 })
