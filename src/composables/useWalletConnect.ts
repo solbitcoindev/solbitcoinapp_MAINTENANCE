@@ -5,8 +5,10 @@ import { ref, onMounted, onUnmounted, computed } from 'vue'
 // Но если этот пакет не установлен, можно использовать @reown/appkit/vue
 import { useAppKit, useAppKitAccount, useAppKitProvider } from '@reown/appkit/vue'
 import bs58 from 'bs58'
+import nacl from 'tweetnacl'
 import { host } from '../../axios.config'
 import { useAppStore } from '@/stores/app'
+import { refreshSolanaClusterPreference } from '@/services/solana-simple'
 
 export function useWalletConnect() {
   const connected = ref(false)
@@ -14,6 +16,28 @@ export function useWalletConnect() {
   const loading = ref(false)
   const error = ref<string | null>(null)
   const app = useAppStore()
+  const encryptionKeyPair = ref<{ publicKey: Uint8Array; secretKey: Uint8Array } | null>(null)
+
+  // Helper functions for mobile detection (same as usePhantomWallet)
+  // Вспомогательные функции для определения мобильных устройств (как в usePhantomWallet)
+  function isMobile() {
+    return /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)
+  }
+
+  function isInAppBrowser() {
+    return /FBAN|FBAV|Instagram|Telegram|Line|Messenger/i.test(navigator.userAgent)
+  }
+
+  // Generate encryption keypair for mobile Phantom connection
+  // Генерируем пару ключей шифрования для мобильного подключения Phantom
+  function generateEncryptionKeyPair() {
+    const keypair = nacl.box.keyPair()
+    encryptionKeyPair.value = {
+      publicKey: keypair.publicKey,
+      secretKey: keypair.secretKey
+    }
+    console.log('✅ Generated encryption keypair for mobile connection')
+  }
 
   // AppKit composables - MUST be called at setup() level, not inside functions
   // These composables use Vue lifecycle hooks and must be called during setup()
@@ -98,6 +122,104 @@ export function useWalletConnect() {
     try {
       console.log('🔗 Connecting via WalletConnect...')
 
+      // Mobile flow: use Phantom deeplink directly (same as usePhantomWallet)
+      // Мобильный поток: используем прямой deeplink Phantom (как в usePhantomWallet)
+      if (isMobile()) {
+        console.log('📱 Mobile device detected, using Phantom deeplink approach...')
+
+        try {
+          // Clean up previous mobile wallet artifacts
+          // Очищаем предыдущие артефакты мобильного кошелька
+          sessionStorage.removeItem('phantom_encryption_keypair')
+          sessionStorage.removeItem('phantom_callback_processed')
+          localStorage.removeItem('phantom_encryption_keypair')
+          localStorage.removeItem('phantom_shared_secret')
+          localStorage.removeItem('phantom_session')
+          localStorage.removeItem('solana_wallet_session')
+        } catch (cleanupErr) {
+          console.warn('⚠️ Failed to clear previous mobile wallet artifacts:', cleanupErr)
+        }
+
+        // Generate encryption keypair for mobile connection
+        // Генерируем пару ключей шифрования для мобильного подключения
+        generateEncryptionKeyPair()
+
+        // Convert public key to base58 for Phantom and persist for later signTransaction calls
+        // Конвертируем публичный ключ в base58 для Phantom и сохраняем для последующих вызовов signTransaction
+        const dappEncryptionKey = bs58.encode(encryptionKeyPair.value!.publicKey)
+        try {
+          localStorage.setItem('dapp_encryption_public_key', dappEncryptionKey)
+        } catch (e) {
+          console.warn('⚠️ Failed saving dapp_encryption_public_key:', e)
+        }
+
+        // Prepare keypair data for storage
+        // Подготавливаем данные keypair для хранения
+        const keypairData = {
+          publicKey: Array.from(encryptionKeyPair.value!.publicKey),
+          secretKey: Array.from(encryptionKeyPair.value!.secretKey),
+          timestamp: Date.now()
+        }
+
+        // Store encryption keypair in both sessionStorage and localStorage
+        // Сохраняем пару ключей шифрования в sessionStorage и localStorage
+        sessionStorage.setItem('phantom_encryption_keypair', JSON.stringify(keypairData))
+        localStorage.setItem('phantom_encryption_keypair', JSON.stringify(keypairData))
+
+        // Build redirect URL following official React Native example
+        // Создаем redirect URL следуя официальному примеру React Native
+        // Use a specific path that Phantom will redirect to
+        // Используем конкретный путь, на который Phantom будет редиректить
+        const redirectPath = "/phantom-connect"
+        const callbackUrl = `${location.origin}${redirectPath}`
+
+        // Sync Solana network preference with backend and build deeplink URL
+        // Синхронизируем предпочтения сети Solana с бэкендом и создаем deeplink URL
+        const resolvedCluster = await refreshSolanaClusterPreference()
+        const selectedCluster = resolvedCluster === 'devnet' ? 'devnet' : 'mainnet-beta'
+        const params = new URLSearchParams({
+          dapp_encryption_public_key: dappEncryptionKey,
+          cluster: selectedCluster,
+          app_url: location.origin,
+          redirect_link: callbackUrl,
+        })
+
+        const deepLink = `https://phantom.app/ul/v1/connect?${params.toString()}`
+
+        console.log('🔗 Mobile deeplink URL:', deepLink)
+        console.log('🔗 Redirect URL:', callbackUrl)
+
+        // Mark as pending connection for callback handling
+        // Помечаем как ожидающее подключение для обработки callback
+        // Use same keys as usePhantomWallet for compatibility
+        // Используем те же ключи, что и usePhantomWallet для совместимости
+        localStorage.setItem('phantom_connect_pending', '1')
+        localStorage.setItem('phantom_connect_meta', JSON.stringify({
+          ts: Date.now(),
+          origin: location.origin,
+          walletType: 'WalletConnect'
+        }))
+
+        // If in-app browser likely to block deep links, open in new tab
+        // Если in-app браузер может блокировать deep links, открываем в новой вкладке
+        if (isInAppBrowser()) {
+          const opened = window.open(deepLink, "_blank")
+          if (!opened) {
+            window.location.href = deepLink
+          }
+        } else {
+          window.location.href = deepLink
+        }
+
+        // Return early - callback will handle the rest
+        // Возвращаемся раньше - callback обработает остальное
+        return
+      }
+
+      // Desktop flow: use WalletConnect modal
+      // Десктопный поток: используем модальное окно WalletConnect
+      console.log('🖥️ Desktop device detected, using WalletConnect modal...')
+
       // Wait for AppKit to be ready before connecting
       const appKitReady = await waitForAppKit()
       if (!appKitReady || !open) {
@@ -127,7 +249,7 @@ export function useWalletConnect() {
           // Fallback to simple open() if options not supported
           // Откат к простому open() если опции не поддерживаются
           if (typeof open === 'function') {
-      open()
+            open()
           }
         }
         console.log('✅ Opened WalletConnect modal with Solana namespace')

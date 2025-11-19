@@ -792,6 +792,37 @@ export function usePhantomWallet() {
             console.warn('⚠️ phantom_encryption_public_key was not saved - transaction signing may fail');
           }
 
+          // Check connection metadata to determine walletType (for WalletConnect mobile connections)
+          // Проверяем метаданные подключения для определения walletType (для мобильных подключений WalletConnect)
+          let walletType: string | null = 'phantom'
+          try {
+            const pendingMeta = localStorage.getItem(PENDING_META)
+            if (pendingMeta) {
+              const meta = JSON.parse(pendingMeta)
+              if (meta.walletType === 'WalletConnect') {
+                walletType = 'WalletConnect'
+                console.log('✅ Detected WalletConnect mobile connection from metadata')
+              }
+            }
+          } catch (e) {
+            console.warn('⚠️ Failed to read connection metadata:', e)
+          }
+
+          // Update store with wallet information and walletType
+          // Обновляем store с информацией о кошельке и walletType
+          try {
+            const { useAppStore } = await import('@/stores/app')
+            const appStore = useAppStore()
+            appStore.setSolanaWallet({
+              publicKey: walletPublicKey,
+              isConnected: true,
+              walletType: walletType
+            })
+            console.log('✅ Updated store with wallet info, walletType:', walletType)
+          } catch (e) {
+            console.warn('⚠️ Failed to update store:', e)
+          }
+
           sessionStorage.removeItem('phantom_callback_processed');
           clearPending();
           return;
