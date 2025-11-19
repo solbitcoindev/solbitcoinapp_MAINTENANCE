@@ -66,4 +66,7 @@ export default defineConfig({
     },
     dedupe: ['@reown/appkit', '@reown/appkit-adapter-solana'],
   },
+  optimizeDeps: {
+    include: ['@solana/wallet-adapter-wallets'],
+  },
 })

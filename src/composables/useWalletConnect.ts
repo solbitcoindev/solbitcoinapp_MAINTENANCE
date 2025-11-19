@@ -77,6 +77,277 @@ export function useWalletConnect() {
     return false
   }
 
+  // Filter wallets in AppKit modal - show only popular Solana wallets (Phantom first)
+  // Фильтруем кошельки в модалке AppKit - показываем только популярные Solana кошельки (Phantom первым)
+  function filterWalletsInModal() {
+    // List of approved Solana wallets (Phantom should be first)
+    // Список одобренных Solana кошельков (Phantom должен быть первым)
+    const approvedWallets = [
+      'phantom',
+      'solflare',
+      'backpack',
+      'trust',
+      'coinbase',
+      'ledger',
+      'glow',
+      'mathwallet'
+    ]
+
+    // Wallets to hide
+    // Кошельки для скрытия
+    const walletsToHide = [
+      'metamask',
+      'magic eden',
+      'magiceden',
+      '1inch',
+      'rainbow',
+      'zerion',
+      'walletconnect',
+      'safe',
+      'argent',
+      'brave'
+    ]
+
+    // Function to get wallet name from various possible structures
+    // Функция для получения имени кошелька из различных возможных структур
+    function getWalletName(element: Element): string | null {
+      // Try w3m-text element
+      const textElement = element.querySelector('w3m-text')
+      if (textElement) {
+        const text = textElement.textContent?.trim()
+        if (text) return text
+      }
+
+      // Try button text
+      const button = element.querySelector('button')
+      if (button) {
+        const buttonText = button.textContent?.trim() || button.getAttribute('title') || button.getAttribute('aria-label')
+        if (buttonText) return buttonText
+      }
+
+      // Try all text content
+      const allText = element.textContent?.trim()
+      if (allText && allText.length < 50) return allText
+
+      // Try data attributes
+      const walletId = element.getAttribute('data-wallet-id') || 
+                      element.getAttribute('data-testid') ||
+                      element.getAttribute('id')
+      if (walletId) return walletId
+
+      // Try img alt
+      const img = element.querySelector('img')
+      if (img?.alt) return img.alt
+
+      return null
+    }
+
+    // Function to filter wallets - more aggressive approach
+    // Функция для фильтрации кошельков - более агрессивный подход
+    function performFiltering() {
+      const modal = document.querySelector('w3m-modal')
+      if (!modal) {
+        console.log('⚠️ Modal not found')
+        return
+      }
+
+      // Log modal structure for debugging
+      console.log('🔍 Modal structure:', {
+        hasConnectorView: !!modal.querySelector('w3m-connector-view'),
+        hasRouterContainer: !!modal.querySelector('w3m-router-container'),
+        allButtons: modal.querySelectorAll('button').length,
+        allW3mElements: modal.querySelectorAll('[class*="w3m"], [id*="w3m"]').length
+      })
+
+      // Try multiple selectors for wallet buttons
+      // Пробуем несколько селекторов для кнопок кошельков
+      let walletButtons = modal.querySelectorAll('w3m-wallet-button')
+      
+      // If no w3m-wallet-button found, try other selectors
+      if (walletButtons.length === 0) {
+        walletButtons = modal.querySelectorAll('button[data-testid*="wallet"]')
+      }
+      if (walletButtons.length === 0) {
+        walletButtons = modal.querySelectorAll('button[aria-label*="wallet"]')
+      }
+      if (walletButtons.length === 0) {
+        // Try to find any clickable wallet items in connector view
+        const connectorView = modal.querySelector('w3m-connector-view')
+        if (connectorView) {
+          console.log('🔍 Found connector-view, searching inside...')
+          walletButtons = connectorView.querySelectorAll('button, [role="button"], w3m-wallet-button, [class*="wallet"]')
+          console.log('🔍 Found in connector-view:', walletButtons.length)
+        }
+      }
+      
+      // Try to find all buttons in modal and filter by content
+      const allButtons = modal.querySelectorAll('button')
+      console.log('🔍 Found all buttons in modal:', allButtons.length)
+      
+      // Filter buttons that look like wallet buttons (have text content with wallet names)
+      const walletLikeButtons: Element[] = []
+      allButtons.forEach(btn => {
+        const text = btn.textContent?.toLowerCase() || ''
+        const hasWalletName = approvedWallets.some(name => text.includes(name)) || 
+                             walletsToHide.some(name => text.includes(name))
+        if (hasWalletName || text.includes('wallet') || text.includes('connect') || text.includes('metamask') || text.includes('phantom')) {
+          walletLikeButtons.push(btn)
+        }
+      })
+      
+      // Use walletLikeButtons if we found any, otherwise use walletButtons from selectors
+      const buttonsToFilter = walletLikeButtons.length > 0 ? walletLikeButtons : Array.from(walletButtons)
+      
+      if (buttonsToFilter.length === 0) {
+        console.log('⚠️ No wallet buttons found, trying again...')
+        // Log modal HTML structure for debugging
+        const connectorView = modal.querySelector('w3m-connector-view')
+        if (connectorView) {
+          console.log('🔍 Connector view children:', connectorView.children.length)
+          console.log('🔍 Connector view first child:', connectorView.firstElementChild?.tagName)
+        }
+        return
+      }
+
+      console.log('🔍 Filtering wallets in AppKit modal...')
+      console.log('🔍 Found wallet buttons:', buttonsToFilter.length)
+
+      const approvedButtons: Element[] = []
+      const walletButtonsArray = buttonsToFilter
+
+      // First, collect approved wallets and hide others
+      // Сначала собираем одобренные кошельки и скрываем остальные
+      walletButtonsArray.forEach((walletButton, index) => {
+        const walletName = getWalletName(walletButton)
+        
+        if (!walletName) {
+          console.log(`⚠️ Wallet button ${index}: Could not determine name, hiding`)
+          const parent = walletButton.closest('w3m-wallet-button') || walletButton.parentElement
+          if (parent) {
+            ;(parent as HTMLElement).style.display = 'none'
+          }
+          ;(walletButton as HTMLElement).style.display = 'none'
+          return
+        }
+
+        const walletNameLower = walletName.toLowerCase()
+        const shouldHide = walletsToHide.some(name => 
+          walletNameLower.includes(name.toLowerCase())
+        )
+
+        const isApproved = approvedWallets.some(name => 
+          walletNameLower.includes(name.toLowerCase())
+        )
+
+        if (shouldHide) {
+          console.log('🚫 Hiding wallet:', walletName)
+          const parent = walletButton.closest('w3m-wallet-button') || walletButton.parentElement
+          if (parent) {
+            ;(parent as HTMLElement).style.display = 'none'
+            ;(parent as HTMLElement).style.visibility = 'hidden'
+          }
+          ;(walletButton as HTMLElement).style.display = 'none'
+          ;(walletButton as HTMLElement).style.visibility = 'hidden'
+        } else if (isApproved) {
+          console.log('✅ Showing wallet:', walletName)
+          approvedButtons.push(walletButton)
+          const parent = walletButton.closest('w3m-wallet-button') || walletButton.parentElement
+          if (parent) {
+            ;(parent as HTMLElement).style.display = ''
+            ;(parent as HTMLElement).style.visibility = 'visible'
+          }
+          ;(walletButton as HTMLElement).style.display = ''
+          ;(walletButton as HTMLElement).style.visibility = 'visible'
+        } else {
+          // Unknown wallet - hide it
+          console.log('🚫 Hiding unknown wallet:', walletName)
+          const parent = walletButton.closest('w3m-wallet-button') || walletButton.parentElement
+          if (parent) {
+            ;(parent as HTMLElement).style.display = 'none'
+            ;(parent as HTMLElement).style.visibility = 'hidden'
+          }
+          ;(walletButton as HTMLElement).style.display = 'none'
+          ;(walletButton as HTMLElement).style.visibility = 'hidden'
+        }
+      })
+
+      // Reorder wallets to put Phantom first
+      // Переупорядочиваем кошельки, чтобы Phantom был первым
+      if (approvedButtons.length > 0) {
+        const connectorView = modal.querySelector('w3m-connector-view')
+        if (connectorView) {
+          // Find Phantom wallet button
+          const phantomButton = approvedButtons.find(btn => {
+            const name = getWalletName(btn)
+            return name && name.toLowerCase().includes('phantom')
+          })
+
+          if (phantomButton) {
+            const phantomParent = phantomButton.closest('w3m-wallet-button') || phantomButton.parentElement
+            if (phantomParent && phantomParent.parentElement === connectorView) {
+              connectorView.insertBefore(phantomParent, connectorView.firstChild)
+              console.log('✅ Phantom moved to first position')
+            }
+          }
+        }
+      }
+
+      console.log('✅ Wallet filtering completed. Approved wallets:', approvedButtons.length)
+    }
+
+    // Use MutationObserver to watch for modal content changes
+    const observer = new MutationObserver(() => {
+      performFiltering()
+    })
+
+    // Start observing when modal appears - more aggressive checking
+    let checkCount = 0
+    const maxChecks = 100 // Check for 10 seconds (100 * 100ms)
+    
+    const checkModal = setInterval(() => {
+      checkCount++
+      const modal = document.querySelector('w3m-modal')
+      if (modal) {
+        clearInterval(checkModal)
+        console.log('✅ Modal found, starting filtering...')
+        performFiltering()
+        
+        // Observe changes in modal
+        observer.observe(modal, {
+          childList: true,
+          subtree: true,
+          attributes: true,
+          attributeFilter: ['style', 'class']
+        })
+
+        // Also perform filtering more frequently
+        const filterInterval = setInterval(() => {
+          if (document.querySelector('w3m-modal')) {
+            performFiltering()
+          } else {
+            clearInterval(filterInterval)
+            observer.disconnect()
+          }
+        }, 200) // Check every 200ms
+
+        // Cleanup after modal closes
+        setTimeout(() => {
+          clearInterval(filterInterval)
+          observer.disconnect()
+        }, 60000) // 60 seconds
+      } else if (checkCount >= maxChecks) {
+        clearInterval(checkModal)
+        console.warn('⚠️ Modal not found after', maxChecks, 'checks')
+      }
+    }, 100)
+
+    // Cleanup after 60 seconds
+    setTimeout(() => {
+      clearInterval(checkModal)
+      observer.disconnect()
+    }, 60000)
+  }
+
   // Connect wallet through WalletConnect
   async function connectWalletConnect() {
     loading.value = true
@@ -92,7 +363,26 @@ export function useWalletConnect() {
       }
 
       console.log('✅ AppKit is ready, opening connection modal...')
+      
+      // Start filtering wallets BEFORE opening modal
+      // Начинаем фильтрацию кошельков ДО открытия модалки
+      filterWalletsInModal()
+      
       open()
+
+      // Also start filtering after modal opens (in case it wasn't ready before)
+      // Также начинаем фильтрацию после открытия модалки (на случай, если она не была готова раньше)
+      setTimeout(() => {
+        filterWalletsInModal()
+      }, 100)
+      
+      setTimeout(() => {
+        filterWalletsInModal()
+      }, 500)
+      
+      setTimeout(() => {
+        filterWalletsInModal()
+      }, 1000)
 
       // Wait for connection using AppKit reactive state
       // Use the actual refs from AppKit instance to preserve reactivity

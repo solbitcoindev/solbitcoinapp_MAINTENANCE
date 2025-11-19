@@ -17,6 +17,13 @@ import { SolanaAdapter } from '@reown/appkit-adapter-solana'
 import { solana, solanaTestnet, solanaDevnet } from '@reown/appkit/networks'
 import { walletConnectConfig } from './config/walletconnect'
 import { refreshSolanaClusterPreference } from './services/solana-simple'
+// Import wallet adapters for Solana wallets filtering
+// Импортируем адаптеры кошельков для фильтрации Solana кошельков
+// Using only Phantom - most popular Solana wallet
+// Используем только Phantom - самый популярный Solana кошелек
+// Other wallets (Solflare, Backpack, Trust, Coinbase, Ledger) will be available via WalletConnect protocol
+// Другие кошельки (Solflare, Backpack, Trust, Coinbase, Ledger) будут доступны через протокол WalletConnect
+import { PhantomWalletAdapter } from '@solana/wallet-adapter-phantom'
 
 const app = createApp(App)
 app.use(createPinia())
@@ -40,8 +47,21 @@ async function initializeAppKit() {
     console.log('🔧 Initializing Reown AppKit with cluster:', cluster)
     console.log('🔧 Using networks:', networks.map(n => n.id))
 
-    // Create Solana adapter (according to docs, no parameters needed)
-    const solanaAdapter = new SolanaAdapter()
+    // Create Solana adapter with only Phantom wallet
+    // Создаем адаптер Solana только с кошельком Phantom
+    // Using only Phantom - most popular Solana wallet
+    // Используем только Phantom - самый популярный Solana кошелек
+    // Other wallets (Solflare, Backpack, Trust, Coinbase, Ledger) will be available via WalletConnect protocol
+    // Другие кошельки (Solflare, Backpack, Trust, Coinbase, Ledger) будут доступны через протокол WalletConnect
+    // JavaScript filtering in useWalletConnect.ts will hide unwanted wallets (MetaMask, etc.)
+    // JavaScript фильтрация в useWalletConnect.ts скроет нежелательные кошельки (MetaMask и т.д.)
+    const solanaAdapter = new SolanaAdapter({
+      wallets: [
+        new PhantomWalletAdapter()      // Phantom - самый популярный Solana кошелек
+      ]
+    })
+    
+    console.log('✅ Created Solana adapter with', solanaAdapter.wallets?.length || 'default', 'wallets')
 
     // Create AppKit instance - this MUST be called before app.mount()
     // createAppKit registers AppKit globally via getAppKit() so useAppKit() can access it
@@ -52,7 +72,15 @@ async function initializeAppKit() {
       metadata: walletConnectConfig.metadata,
       features: {
         analytics: false, // Disable analytics for privacy
-      }
+        email: false, // Hide email login option
+        socials: false, // Hide social login options (Google, Discord, etc.)
+      },
+      // Filter to show only popular Solana wallets (Phantom first)
+      // Фильтруем, чтобы показывать только популярные Solana кошельки (Phantom первым)
+      // Note: AppKit may not support wallet filtering via config, so we use CSS instead
+      // Примечание: AppKit может не поддерживать фильтрацию кошельков через конфигурацию, поэтому используем CSS
+      // Email and social login are also hidden via CSS in main.css
+      // Email и социальные входы также скрыты через CSS в main.css
     })
 
     console.log('✅ Reown AppKit instance created:', appKitInstance)

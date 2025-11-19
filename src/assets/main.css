@@ -182,3 +182,66 @@ body {
   align-items: center;
   justify-content: center;
 }
+
+/* Hide email and social login options in Reown AppKit modal */
+/* Скрываем email и социальные входы в модалке AppKit, оставляем только выбор кошелька */
+w3m-modal,
+w3m-connect-view,
+w3m-account-view {
+  /* Hide "or" divider and everything below it */
+  /* Скрываем разделитель "or" и всё что ниже */
+}
+
+/* Hide email input and social login buttons in AppKit modal */
+/* Скрываем поле ввода email и кнопки социальных входов */
+w3m-email-view,
+w3m-social-login,
+w3m-socials,
+[data-testid="w3m-email-view"],
+[data-testid="w3m-social-login"],
+button[data-testid="w3m-email-button"],
+button[data-testid="w3m-social-button"],
+.w3m-email-view,
+.w3m-social-login,
+.w3m-socials,
+.w3m-email-button,
+.w3m-social-button {
+  display: none !important;
+}
+
+/* Hide "or" divider text */
+/* Скрываем текст "or" */
+w3m-connector-view w3m-text[data-testid="w3m-or-divider"],
+w3m-connector-view .w3m-or-divider,
+.w3m-or-divider,
+[data-testid="w3m-or-divider"] {
+  display: none !important;
+}
+
+/* Hide email and social sections in connector view */
+/* Скрываем секции email и социальных входов в представлении коннекторов */
+w3m-connector-view > div:has(button[data-testid="w3m-email-button"]),
+w3m-connector-view > div:has(button[data-testid="w3m-social-button"]),
+w3m-connector-view > div:has(.w3m-email-button),
+w3m-connector-view > div:has(.w3m-social-button) {
+  display: none !important;
+}
+
+/* Alternative selectors for AppKit modal elements */
+/* Альтернативные селекторы для элементов модалки AppKit */
+w3m-modal w3m-email-view,
+w3m-modal w3m-social-login,
+w3m-modal [class*="email"],
+w3m-modal [class*="social"] {
+  display: none !important;
+}
+
+/* Filter wallets - show only popular Solana wallets (Phantom first) */
+/* Фильтруем кошельки - показываем только популярные Solana кошельки (Phantom первым) */
+/* Popular Solana wallets to show: phantom, solflare, backpack, trust, coinbase_wallet, ledger, glow, mathwallet */
+/* Популярные Solana кошельки для отображения: phantom, solflare, backpack, trust, coinbase_wallet, ledger, glow, mathwallet */
+
+/* Filter wallets - JavaScript filtering is in useWalletConnect.ts */
+/* Фильтрация кошельков - JavaScript фильтрация находится в useWalletConnect.ts */
+/* CSS cannot filter by text content, so we rely on JavaScript */
+/* CSS не может фильтровать по текстовому содержимому, поэтому полагаемся на JavaScript */
