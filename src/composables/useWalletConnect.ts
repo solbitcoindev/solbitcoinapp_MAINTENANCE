@@ -114,6 +114,96 @@ export function useWalletConnect() {
   // All DOM filtering code has been removed - AppKit handles filtering via configuration
   // Весь код фильтрации через DOM удален - AppKit обрабатывает фильтрацию через конфигурацию
 
+  // Helper function to handle Phantom mobile deeplink connection
+  // Вспомогательная функция для обработки мобильного подключения Phantom через deeplink
+  async function connectPhantomMobile() {
+    console.log('📱 Mobile device detected, using Phantom deeplink approach...')
+
+    try {
+      // Clean up previous mobile wallet artifacts
+      // Очищаем предыдущие артефакты мобильного кошелька
+      sessionStorage.removeItem('phantom_encryption_keypair')
+      sessionStorage.removeItem('phantom_callback_processed')
+      localStorage.removeItem('phantom_encryption_keypair')
+      localStorage.removeItem('phantom_shared_secret')
+      localStorage.removeItem('phantom_session')
+      localStorage.removeItem('solana_wallet_session')
+    } catch (cleanupErr) {
+      console.warn('⚠️ Failed to clear previous mobile wallet artifacts:', cleanupErr)
+    }
+
+    // Generate encryption keypair for mobile connection
+    // Генерируем пару ключей шифрования для мобильного подключения
+    generateEncryptionKeyPair()
+
+    // Convert public key to base58 for Phantom and persist for later signTransaction calls
+    // Конвертируем публичный ключ в base58 для Phantom и сохраняем для последующих вызовов signTransaction
+    const dappEncryptionKey = bs58.encode(encryptionKeyPair.value!.publicKey)
+    try {
+      localStorage.setItem('dapp_encryption_public_key', dappEncryptionKey)
+    } catch (e) {
+      console.warn('⚠️ Failed saving dapp_encryption_public_key:', e)
+    }
+
+    // Prepare keypair data for storage
+    // Подготавливаем данные keypair для хранения
+    const keypairData = {
+      publicKey: Array.from(encryptionKeyPair.value!.publicKey),
+      secretKey: Array.from(encryptionKeyPair.value!.secretKey),
+      timestamp: Date.now()
+    }
+
+    // Store encryption keypair in both sessionStorage and localStorage
+    // Сохраняем пару ключей шифрования в sessionStorage и localStorage
+    sessionStorage.setItem('phantom_encryption_keypair', JSON.stringify(keypairData))
+    localStorage.setItem('phantom_encryption_keypair', JSON.stringify(keypairData))
+
+    // Build redirect URL following official React Native example
+    // Создаем redirect URL следуя официальному примеру React Native
+    // Use a specific path that Phantom will redirect to
+    // Используем конкретный путь, на который Phantom будет редиректить
+    const redirectPath = "/phantom-connect"
+    const callbackUrl = `${location.origin}${redirectPath}`
+
+    // Sync Solana network preference with backend and build deeplink URL
+    // Синхронизируем предпочтения сети Solana с бэкендом и создаем deeplink URL
+    const resolvedCluster = await refreshSolanaClusterPreference()
+    const selectedCluster = resolvedCluster === 'devnet' ? 'devnet' : 'mainnet-beta'
+    const params = new URLSearchParams({
+      dapp_encryption_public_key: dappEncryptionKey,
+      cluster: selectedCluster,
+      app_url: location.origin,
+      redirect_link: callbackUrl,
+    })
+
+    const deepLink = `https://phantom.app/ul/v1/connect?${params.toString()}`
+
+    console.log('🔗 Mobile deeplink URL:', deepLink)
+    console.log('🔗 Redirect URL:', callbackUrl)
+
+    // Mark as pending connection for callback handling
+    // Помечаем как ожидающее подключение для обработки callback
+    // Use same keys as usePhantomWallet for compatibility
+    // Используем те же ключи, что и usePhantomWallet для совместимости
+    localStorage.setItem('phantom_connect_pending', '1')
+    localStorage.setItem('phantom_connect_meta', JSON.stringify({
+      ts: Date.now(),
+      origin: location.origin,
+      walletType: 'WalletConnect'
+    }))
+
+    // If in-app browser likely to block deep links, open in new tab
+    // Если in-app браузер может блокировать deep links, открываем в новой вкладке
+    if (isInAppBrowser()) {
+      const opened = window.open(deepLink, "_blank")
+      if (!opened) {
+        window.location.href = deepLink
+      }
+    } else {
+      window.location.href = deepLink
+    }
+  }
+
   // Connect wallet through WalletConnect
   async function connectWalletConnect() {
     loading.value = true
@@ -122,103 +212,10 @@ export function useWalletConnect() {
     try {
       console.log('🔗 Connecting via WalletConnect...')
 
-      // Mobile flow: use Phantom deeplink directly (same as usePhantomWallet)
-      // Мобильный поток: используем прямой deeplink Phantom (как в usePhantomWallet)
-      if (isMobile()) {
-        console.log('📱 Mobile device detected, using Phantom deeplink approach...')
-
-        try {
-          // Clean up previous mobile wallet artifacts
-          // Очищаем предыдущие артефакты мобильного кошелька
-          sessionStorage.removeItem('phantom_encryption_keypair')
-          sessionStorage.removeItem('phantom_callback_processed')
-          localStorage.removeItem('phantom_encryption_keypair')
-          localStorage.removeItem('phantom_shared_secret')
-          localStorage.removeItem('phantom_session')
-          localStorage.removeItem('solana_wallet_session')
-        } catch (cleanupErr) {
-          console.warn('⚠️ Failed to clear previous mobile wallet artifacts:', cleanupErr)
-        }
-
-        // Generate encryption keypair for mobile connection
-        // Генерируем пару ключей шифрования для мобильного подключения
-        generateEncryptionKeyPair()
-
-        // Convert public key to base58 for Phantom and persist for later signTransaction calls
-        // Конвертируем публичный ключ в base58 для Phantom и сохраняем для последующих вызовов signTransaction
-        const dappEncryptionKey = bs58.encode(encryptionKeyPair.value!.publicKey)
-        try {
-          localStorage.setItem('dapp_encryption_public_key', dappEncryptionKey)
-        } catch (e) {
-          console.warn('⚠️ Failed saving dapp_encryption_public_key:', e)
-        }
-
-        // Prepare keypair data for storage
-        // Подготавливаем данные keypair для хранения
-        const keypairData = {
-          publicKey: Array.from(encryptionKeyPair.value!.publicKey),
-          secretKey: Array.from(encryptionKeyPair.value!.secretKey),
-          timestamp: Date.now()
-        }
-
-        // Store encryption keypair in both sessionStorage and localStorage
-        // Сохраняем пару ключей шифрования в sessionStorage и localStorage
-        sessionStorage.setItem('phantom_encryption_keypair', JSON.stringify(keypairData))
-        localStorage.setItem('phantom_encryption_keypair', JSON.stringify(keypairData))
-
-        // Build redirect URL following official React Native example
-        // Создаем redirect URL следуя официальному примеру React Native
-        // Use a specific path that Phantom will redirect to
-        // Используем конкретный путь, на который Phantom будет редиректить
-        const redirectPath = "/phantom-connect"
-        const callbackUrl = `${location.origin}${redirectPath}`
-
-        // Sync Solana network preference with backend and build deeplink URL
-        // Синхронизируем предпочтения сети Solana с бэкендом и создаем deeplink URL
-        const resolvedCluster = await refreshSolanaClusterPreference()
-        const selectedCluster = resolvedCluster === 'devnet' ? 'devnet' : 'mainnet-beta'
-        const params = new URLSearchParams({
-          dapp_encryption_public_key: dappEncryptionKey,
-          cluster: selectedCluster,
-          app_url: location.origin,
-          redirect_link: callbackUrl,
-        })
-
-        const deepLink = `https://phantom.app/ul/v1/connect?${params.toString()}`
-
-        console.log('🔗 Mobile deeplink URL:', deepLink)
-        console.log('🔗 Redirect URL:', callbackUrl)
-
-        // Mark as pending connection for callback handling
-        // Помечаем как ожидающее подключение для обработки callback
-        // Use same keys as usePhantomWallet for compatibility
-        // Используем те же ключи, что и usePhantomWallet для совместимости
-        localStorage.setItem('phantom_connect_pending', '1')
-        localStorage.setItem('phantom_connect_meta', JSON.stringify({
-          ts: Date.now(),
-          origin: location.origin,
-          walletType: 'WalletConnect'
-        }))
-
-        // If in-app browser likely to block deep links, open in new tab
-        // Если in-app браузер может блокировать deep links, открываем в новой вкладке
-        if (isInAppBrowser()) {
-          const opened = window.open(deepLink, "_blank")
-          if (!opened) {
-            window.location.href = deepLink
-          }
-        } else {
-          window.location.href = deepLink
-        }
-
-        // Return early - callback will handle the rest
-        // Возвращаемся раньше - callback обработает остальное
-        return
-      }
-
-      // Desktop flow: use WalletConnect modal
-      // Десктопный поток: используем модальное окно WalletConnect
-      console.log('🖥️ Desktop device detected, using WalletConnect modal...')
+      // Always show WalletConnect modal to let user choose wallet
+      // Всегда показываем модальное окно WalletConnect, чтобы пользователь мог выбрать кошелек
+      // For Phantom on mobile, we'll intercept the connection and use deeplink
+      // Для Phantom на мобильных мы перехватим подключение и используем deeplink
 
       // Wait for AppKit to be ready before connecting
       const appKitReady = await waitForAppKit()
@@ -227,6 +224,121 @@ export function useWalletConnect() {
       }
 
       console.log('✅ AppKit is ready, opening connection modal...')
+
+      // On mobile, intercept Phantom wallet selection and use deeplink
+      // На мобильных перехватываем выбор Phantom кошелька и используем deeplink
+      if (isMobile()) {
+        console.log('📱 Mobile device detected, setting up Phantom deeplink interceptor...')
+
+        // Set up interceptor for Phantom wallet clicks in modal
+        // Настраиваем перехватчик для кликов на Phantom кошелек в модальном окне
+        const interceptPhantomClick = () => {
+          // Wait for modal to render
+          // Ждем рендеринга модального окна
+          setTimeout(() => {
+            try {
+              // Find all wallet buttons in the modal (including shadow DOM)
+              // Находим все кнопки кошельков в модальном окне (включая shadow DOM)
+              const modal = document.querySelector('w3m-modal')
+              if (!modal) {
+                console.log('⚠️ Modal not found, retrying...')
+                setTimeout(interceptPhantomClick, 500)
+                return
+              }
+
+              // Access shadow DOM
+              // Доступ к shadow DOM
+              const shadowRoot = modal.shadowRoot
+              if (!shadowRoot) {
+                console.log('⚠️ Shadow root not found, retrying...')
+                setTimeout(interceptPhantomClick, 500)
+                return
+              }
+
+              // Find all wallet buttons (they might be in nested shadow DOMs)
+              // Находим все кнопки кошельков (они могут быть во вложенных shadow DOM)
+              const findAllWalletButtons = (root: Document | ShadowRoot): Element[] => {
+                const buttons: Element[] = []
+
+                // Look for buttons with wallet-related attributes or text
+                // Ищем кнопки с атрибутами или текстом, связанными с кошельками
+                const allButtons = root.querySelectorAll('button, w3m-wallet-button, [data-testid*="wallet"], [class*="wallet"]')
+                allButtons.forEach(btn => {
+                  const text = btn.textContent?.toLowerCase() || ''
+                  const id = btn.id?.toLowerCase() || ''
+                  const className = btn.className?.toLowerCase() || ''
+
+                  // Check if this is a Phantom wallet button
+                  // Проверяем, является ли это кнопкой Phantom кошелька
+                  if (text.includes('phantom') || id.includes('phantom') || className.includes('phantom')) {
+                    buttons.push(btn)
+                  }
+                })
+
+                // Also check nested shadow DOMs
+                // Также проверяем вложенные shadow DOM
+                const allElements = root.querySelectorAll('*')
+                allElements.forEach(el => {
+                  if (el.shadowRoot) {
+                    buttons.push(...findAllWalletButtons(el.shadowRoot))
+                  }
+                })
+
+                return buttons
+              }
+
+              const phantomButtons = findAllWalletButtons(shadowRoot)
+              console.log(`🔍 Found ${phantomButtons.length} Phantom wallet button(s)`)
+
+              if (phantomButtons.length > 0) {
+                // Intercept click on Phantom button
+                // Перехватываем клик на кнопку Phantom
+                phantomButtons.forEach(btn => {
+                  // Remove existing listeners and add our interceptor
+                  // Удаляем существующие слушатели и добавляем наш перехватчик
+                  const newBtn = btn.cloneNode(true) as Element
+                  btn.parentNode?.replaceChild(newBtn, btn)
+
+                  newBtn.addEventListener('click', async (e) => {
+                    e.preventDefault()
+                    e.stopPropagation()
+                    e.stopImmediatePropagation()
+
+                    console.log('📱 Phantom selected on mobile, using deeplink instead of WalletConnect...')
+
+                    // Close modal first
+                    // Сначала закрываем модальное окно
+                    if (close) {
+                      try {
+                        close()
+                      } catch (err) {
+                        console.warn('⚠️ Failed to close modal:', err)
+                      }
+                    }
+
+                    // Use Phantom deeplink
+                    // Используем Phantom deeplink
+                    await connectPhantomMobile()
+                  }, true) // Use capture phase to intercept early
+                })
+
+                console.log('✅ Phantom click interceptor set up')
+              } else {
+                // Retry if buttons not found yet
+                // Повторяем, если кнопки еще не найдены
+                console.log('⚠️ Phantom buttons not found yet, retrying...')
+                setTimeout(interceptPhantomClick, 500)
+              }
+            } catch (err) {
+              console.warn('⚠️ Error setting up Phantom interceptor:', err)
+            }
+          }, 300) // Wait 300ms for modal to render
+        }
+
+        // Set up interceptor after opening modal
+        // Настраиваем перехватчик после открытия модального окна
+        interceptPhantomClick()
+      }
 
       // For Solana, we need to specify namespace: "solana" to show only Solana wallets
       // Для Solana нужно указать namespace: "solana", чтобы показывать только Solana кошельки
