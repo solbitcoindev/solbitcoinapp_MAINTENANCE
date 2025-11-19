@@ -117,7 +117,19 @@ export function useWalletConnect() {
         // Это дает AppKit время полностью инициализироваться перед открытием модалки
         await new Promise(resolve => setTimeout(resolve, 50))
 
-        open({ view: 'Connect', namespace: 'solana' })
+        // Open modal with Solana namespace
+        // Открываем модалку с namespace Solana
+        // Try with options first (for newer AppKit versions)
+        // Пробуем сначала с опциями (для новых версий AppKit)
+        try {
+          (open as any)({ view: 'Connect', namespace: 'solana' })
+        } catch (e) {
+          // Fallback to simple open() if options not supported
+          // Откат к простому open() если опции не поддерживаются
+          if (typeof open === 'function') {
+      open()
+          }
+        }
         console.log('✅ Opened WalletConnect modal with Solana namespace')
       } else {
         throw new Error('AppKit open function is not available')
@@ -219,27 +231,112 @@ export function useWalletConnect() {
       connected.value = true
       publicKey.value = walletAddress
 
-      // Verify wallet on backend
+      // Verify wallet on backend with proper challenge-response flow
+      // Верифицируем кошелек на бэкенде с правильным challenge-response процессом
       try {
-        const response = await fetch(`${host}/api/solana/verify-wallet`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json'
-          },
-          body: JSON.stringify({ walletAddress }),
-          credentials: 'include'
-        })
+        // Step 1: Get nonce from backend
+        // Шаг 1: Получаем nonce от бэкенда
+      const authToken = localStorage.getItem('auth_token')
+      if (!authToken) {
+          throw new Error('User must be logged in to connect wallet')
+      }
 
-        if (!response.ok) {
-          throw new Error('Failed to verify wallet on backend')
+        const baseURL = host.defaults?.baseURL || (typeof host === 'string' ? host : '')
+      const challengeRes = await fetch(`${baseURL}solana-challenge/`, {
+          method: 'GET',
+          headers: {
+            'Authorization': `Bearer ${authToken}`
+          }
+      })
+
+      if (!challengeRes.ok) {
+          throw new Error('Failed to get nonce from backend')
+      }
+
+      const { nonce } = await challengeRes.json()
+        console.log('✅ Nonce received from backend:', nonce)
+
+        // Step 2: Create challenge message
+        // Шаг 2: Создаем challenge сообщение
+      const timestamp = Date.now()
+        const challenge = `Connect to SolBitcoin\nPublicKey: ${walletAddress}\nNonce: ${nonce}\nTimestamp: ${timestamp}`
+        console.log('📝 Challenge message created:', challenge)
+
+        // Step 3: Sign the challenge message using WalletConnect provider
+        // Шаг 3: Подписываем challenge сообщение используя WalletConnect provider
+        if (!appKitProvider || !appKitProvider.walletProvider) {
+          throw new Error('WalletConnect provider not available for signing')
         }
 
-        const data = await response.json()
+        const walletProvider = appKitProvider.walletProvider
+        if (!walletProvider.signMessage) {
+          throw new Error('Wallet does not support message signing')
+        }
+
+        console.log('📝 Signing challenge message via WalletConnect...')
+        const encodedMessage = new TextEncoder().encode(challenge)
+        const signed = await walletProvider.signMessage(encodedMessage)
+
+        // Extract signature from signed result
+        // Извлекаем подпись из результата
+        let signature: Uint8Array
+        if (signed && typeof signed === 'object' && 'signature' in signed) {
+          signature = signed.signature
+        } else if (signed instanceof Uint8Array) {
+          signature = signed
+        } else {
+          throw new Error('Invalid signature format from wallet')
+        }
+
+        // Encode signature to base58
+        // Кодируем подпись в base58
+      const signatureBase58 = bs58.encode(signature)
+        console.log('✅ Message signed successfully, signature length:', signatureBase58.length)
+
+      // Step 4: Send verification to backend
+        // Шаг 4: Отправляем верификацию на бэкенд
+      const verificationData = {
+          publicKey: walletAddress,
+        signatureBase58,
+        challenge,
+          nonce
+      }
+
+        console.log('📤 Sending verification to backend:', {
+        endpoint: `${baseURL}add-solana-wallet/`,
+        publicKey: verificationData.publicKey,
+        challenge: verificationData.challenge.substring(0, 100) + '...',
+        nonce: verificationData.nonce,
+        signatureLength: signatureBase58.length
+      })
+
+      const verifyRes = await fetch(`${baseURL}add-solana-wallet/`, {
+          method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+          'Authorization': `Bearer ${authToken}`
+        },
+          body: JSON.stringify(verificationData)
+      })
+
+      if (!verifyRes.ok) {
+          const errorData = await verifyRes.json().catch(() => ({}))
+          const errorMessage = errorData?.error || errorData?.message || 'Failed to verify wallet on backend'
+          throw new Error(errorMessage)
+        }
+
+        const data = await verifyRes.json()
         console.log('✅ Wallet verified on backend:', data)
 
-        app.setWalletAddress(walletAddress)
+        // Update store with wallet information
+        // Обновляем store с информацией о кошельке
+        app.setSolanaWallet({
+          publicKey: walletAddress,
+          isConnected: true,
+          walletType: 'WalletConnect'
+        })
         return walletAddress
-      } catch (verifyError) {
+      } catch (verifyError: any) {
         console.error('❌ Failed to verify wallet:', verifyError)
         throw new Error(`Failed to verify wallet: ${verifyError.message}`)
       }
@@ -298,7 +395,9 @@ export function useWalletConnect() {
 
       connected.value = false
       publicKey.value = null
-      app.setWalletAddress(null)
+      // Clear wallet from store
+      // Очищаем кошелек из store
+      app.clearSolanaWallet()
 
       console.log('✅ Wallet disconnected')
     } catch (err) {
