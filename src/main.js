@@ -121,7 +121,14 @@ async function initializeAppKit() {
         // Примечание: Больше wallet IDs можно найти на https://explorer.walletconnect.com/
         // To find wallet IDs: go to https://explorer.walletconnect.com/, search for wallet name, copy the wallet ID
         // Чтобы найти wallet IDs: перейдите на https://explorer.walletconnect.com/, найдите кошелек, скопируйте wallet ID
-      ]
+      ],
+      // Hide "All Wallets" button - this should also hide the search input field
+      // Скрываем кнопку "All Wallets" - это также должно скрыть поле поиска
+      // According to Reown docs: allWallets: 'HIDE' removes the "All Wallets" button
+      // Согласно документации Reown: allWallets: 'HIDE' удаляет кнопку "All Wallets"
+      // The search input is typically shown in the "All Wallets" view
+      // Поле поиска обычно показывается в представлении "All Wallets"
+      allWallets: 'HIDE'
       // Note: AppKit will automatically show only Solana wallets when namespace: "solana" is used in open()
       // Примечание: AppKit автоматически покажет только Solana кошельки, когда используется namespace: "solana" в open()
     })

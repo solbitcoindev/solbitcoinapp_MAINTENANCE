@@ -29,7 +29,7 @@ export function useWalletConnect() {
     appKitModal = useAppKit()
     appKitAccount = useAppKitAccount()
     appKitProvider = useAppKitProvider('solana')
-    
+
     if (appKitModal) {
       open = appKitModal.open
       close = appKitModal.close
@@ -47,7 +47,7 @@ export function useWalletConnect() {
     if (isAppKitReady.value && appKitModal && appKitAccount && appKitProvider) {
       return true
     }
-    
+
     // If composables were initialized at setup but not marked as ready
     if (appKitModal && appKitAccount && appKitProvider) {
       open = appKitModal.open
@@ -55,7 +55,7 @@ export function useWalletConnect() {
       isAppKitReady.value = true
       return true
     }
-    
+
     return false
   }
 
@@ -105,7 +105,7 @@ export function useWalletConnect() {
       }
 
       console.log('✅ AppKit is ready, opening connection modal...')
-      
+
       // For Solana, we need to specify namespace: "solana" to show only Solana wallets
       // Для Solana нужно указать namespace: "solana", чтобы показывать только Solana кошельки
       // AppKit will automatically filter wallets based on namespace and excludeWalletIds configuration
@@ -116,7 +116,7 @@ export function useWalletConnect() {
         // This gives AppKit time to fully initialize before opening the modal
         // Это дает AppKit время полностью инициализироваться перед открытием модалки
         await new Promise(resolve => setTimeout(resolve, 50))
-        
+
         open({ view: 'Connect', namespace: 'solana' })
         console.log('✅ Opened WalletConnect modal with Solana namespace')
       } else {
@@ -137,16 +137,16 @@ export function useWalletConnect() {
         const checkConnection = () => {
           try {
             checkCount++
-            
+
             // Use AppKit account composable to get reactive state
             // appKitAccount is a RefImpl, so we need to access .value first
             let isConnected: boolean | undefined
             let walletAddress: string | null | undefined
-            
+
             if (appKitAccount) {
               // appKitAccount is a ref, so access its value first
               const accountValue = appKitAccount.value || appKitAccount
-              
+
               // Now access properties from the account object
               if (accountValue) {
                 isConnected = accountValue.isConnected
@@ -236,7 +236,7 @@ export function useWalletConnect() {
 
         const data = await response.json()
         console.log('✅ Wallet verified on backend:', data)
-        
+
         app.setWalletAddress(walletAddress)
         return walletAddress
       } catch (verifyError) {
@@ -246,11 +246,11 @@ export function useWalletConnect() {
     } catch (err) {
       console.error('❌ WalletConnect connection error:', err)
       error.value = err.message || 'Failed to connect wallet'
-      
+
       // Reset state on error
       connected.value = false
       publicKey.value = null
-      
+
       throw err
     } finally {
       loading.value = false
@@ -291,15 +291,15 @@ export function useWalletConnect() {
   async function disconnectWallet() {
     try {
       console.log('🔌 Disconnecting wallet...')
-      
+
         if (close) {
         await close()
       }
-      
+
       connected.value = false
       publicKey.value = null
       app.setWalletAddress(null)
-      
+
       console.log('✅ Wallet disconnected')
     } catch (err) {
       console.error('❌ Error disconnecting wallet:', err)
