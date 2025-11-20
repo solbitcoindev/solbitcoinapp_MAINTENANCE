@@ -338,11 +338,12 @@ const handleWalletConnect = async () => {
     
     // If connected via WalletConnect, open WalletConnect modal for disconnect
     // Если подключен через WalletConnect, открываем модалку WalletConnect для отключения
-    // Only check walletType from store - don't use wcConnected as it might be true for Phantom too
-    // Проверяем только walletType из store - не используем wcConnected, так как он может быть true и для Phantom
+    // Check walletType from store first, then check wcConnected as fallback
+    // Проверяем сначала walletType из store, затем wcConnected как резервный вариант
     // Also check if walletType is explicitly 'phantom' to avoid false positives
     // Также проверяем, является ли walletType явно 'phantom', чтобы избежать ложных срабатываний
-    const isWalletConnect = walletType === 'WalletConnect' || walletType === 'walletconnect'
+    const isWalletConnect = walletType === 'WalletConnect' || walletType === 'walletconnect' ||
+                           (wcConnected.value && !(walletType === 'phantom' || walletType === 'Phantom'))
     const isPhantom = walletType === 'phantom' || walletType === 'Phantom'
     
     // If walletType is explicitly Phantom, always show standard disconnect modal
@@ -513,11 +514,17 @@ const handleDisconnectConfirm = async () => {
     console.log('=== USER CONFIRMED DISCONNECT WALLET ===')
 
     // Disconnect based on wallet type
+    // Отключаемся в зависимости от типа кошелька
     const walletType = app.solanaWallet?.walletType
-    if (walletType === 'walletconnect') {
+    const isWalletConnect = walletType === 'WalletConnect' || walletType === 'walletconnect'
+    
+    if (isWalletConnect) {
+      console.log('🔌 Disconnecting WalletConnect wallet via standard modal...')
       await wcDisconnect()
     } else {
       // Default to Phantom (for backward compatibility)
+      // По умолчанию используем Phantom (для обратной совместимости)
+      console.log('🔌 Disconnecting Phantom wallet via standard modal...')
       await phantomDisconnect()
     }
 

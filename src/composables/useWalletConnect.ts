@@ -3,7 +3,7 @@ import { ref, onMounted, onUnmounted, computed } from 'vue'
 // Согласно документации Reown, для Solana в Vue нужно использовать @reown/appkit-solana/vue
 // But if that package is not installed, we can use @reown/appkit/vue
 // Но если этот пакет не установлен, можно использовать @reown/appkit/vue
-import { useAppKit, useAppKitAccount, useAppKitProvider } from '@reown/appkit/vue'
+import { useAppKit, useAppKitAccount, useAppKitProvider, useDisconnect } from '@reown/appkit/vue'
 import bs58 from 'bs58'
 import nacl from 'tweetnacl'
 import { host } from '../../axios.config'
@@ -44,6 +44,7 @@ export function useWalletConnect() {
   let appKitModal: any = null
   let appKitAccount: any = null
   let appKitProvider: any = null
+  let appKitDisconnect: any = null
   let open: (() => void) | null = null
   let close: (() => void) | null = null
   const isAppKitReady = ref(false)
@@ -53,6 +54,7 @@ export function useWalletConnect() {
     appKitModal = useAppKit()
     appKitAccount = useAppKitAccount()
     appKitProvider = useAppKitProvider('solana')
+    appKitDisconnect = useDisconnect()
 
     if (appKitModal) {
       open = appKitModal.open
@@ -211,6 +213,54 @@ export function useWalletConnect() {
 
     try {
       console.log('🔗 Connecting via WalletConnect...')
+
+      // Check if there's an existing connection that might be invalid
+      // Проверяем, есть ли существующее подключение, которое может быть недействительным
+      if (appKitAccount) {
+        try {
+          const accountValue = appKitAccount.value || appKitAccount
+          const isConnected = accountValue?.isConnected || (appKitAccount.isConnected?.value ?? appKitAccount.isConnected)
+          const address = accountValue?.address || (appKitAccount.address?.value ?? appKitAccount.address)
+
+          if (isConnected && address) {
+            console.log('⚠️ Found existing WalletConnect session, checking validity...')
+            // Try to verify session is still valid by attempting to sign a test message
+            // Пытаемся проверить, действительна ли сессия, пытаясь подписать тестовое сообщение
+            if (appKitProvider?.walletProvider && appKitProvider.walletProvider.signMessage) {
+              try {
+                // Try to sign a small test message - if this fails, session is invalid
+                // Пытаемся подписать небольшое тестовое сообщение - если это не удается, сессия недействительна
+                const testMessage = new TextEncoder().encode('test')
+                await appKitProvider.walletProvider.signMessage(testMessage)
+                console.log('✅ Existing session is valid, will reuse it')
+              } catch (sessionError: any) {
+                console.log('⚠️ Existing session is invalid, clearing it...', sessionError)
+                // Clear invalid session using disconnect
+                // Очищаем недействительную сессию используя disconnect
+                if (appKitDisconnect?.disconnect) {
+                  try {
+                    await appKitDisconnect.disconnect({ namespace: 'solana' })
+                    console.log('✅ Disconnected invalid session')
+                  } catch (disconnectError) {
+                    console.warn('⚠️ Failed to disconnect invalid session:', disconnectError)
+                  }
+                }
+                // Clear local state
+                // Очищаем локальное состояние
+                connected.value = false
+                publicKey.value = null
+                app.clearSolanaWallet()
+              }
+            }
+          }
+        } catch (checkError) {
+          console.warn('⚠️ Error checking existing session:', checkError)
+          // Clear state on error
+          // Очищаем состояние при ошибке
+          connected.value = false
+          publicKey.value = null
+        }
+      }
 
       // Always show WalletConnect modal to let user choose wallet
       // Всегда показываем модальное окно WalletConnect, чтобы пользователь мог выбрать кошелек
@@ -655,9 +705,23 @@ export function useWalletConnect() {
         // Продолжаем локальное отключение, даже если бэкенд не ответил
       }
 
-      // Disconnect from WalletConnect
-      // Отключаемся от WalletConnect
-      if (close) {
+      // Disconnect from WalletConnect using proper disconnect method
+      // Отключаемся от WalletConnect используя правильный метод disconnect
+      if (appKitDisconnect?.disconnect) {
+        try {
+          await appKitDisconnect.disconnect({ namespace: 'solana' })
+          console.log('✅ Disconnected from WalletConnect session')
+        } catch (disconnectError) {
+          console.warn('⚠️ Failed to disconnect via useDisconnect, trying close():', disconnectError)
+          // Fallback to close() if disconnect fails
+          // Откат к close() если disconnect не удался
+          if (close) {
+            await close()
+          }
+        }
+      } else if (close) {
+        // Fallback if useDisconnect is not available
+        // Откат если useDisconnect недоступен
         await close()
       }
 
