@@ -416,24 +416,29 @@ export function useWalletConnect() {
 
                   newBtn.addEventListener('click', async (e) => {
                     // Don't prevent default for Solflare - let WalletConnect handle it
-                    // But log the issue for user awareness
+                    // WalletConnect will use the redirect URL from metadata to open our site in Solflare browser
                     // Не предотвращаем по умолчанию для Solflare - позволяем WalletConnect обработать это
-                    // Но логируем проблему для осведомленности пользователя
+                    // WalletConnect будет использовать redirect URL из metadata для открытия нашего сайта в браузере Solflare
                     console.log('📱 Solflare selected on mobile')
-                    console.log('⚠️ Known issue: WalletConnect may redirect to Solflare browser instead of app')
-                    console.log('💡 Workaround: Open this dApp directly in Solflare app browser (tap browser icon in Solflare app)')
+                    console.log('ℹ️ WalletConnect will redirect to Solflare browser with our site URL')
+                    console.log('ℹ️ Our site should open automatically in Solflare browser')
 
-                    // The issue is that WalletConnect on mobile for Solflare opens browser tab
-                    // instead of triggering the app's connection flow
-                    // This is a limitation of how WalletConnect works with Solflare mobile
-                    // Проблема в том, что WalletConnect на мобильных для Solflare открывает вкладку браузера
-                    // вместо запуска потока подключения приложения
-                    // Это ограничение того, как WalletConnect работает с Solflare mobile
+                    // The redirect URL is configured in walletConnectConfig.metadata.redirect
+                    // When Solflare opens its browser, it should navigate to our site
+                    // Redirect URL настроен в walletConnectConfig.metadata.redirect
+                    // Когда Solflare откроет свой браузер, он должен перейти на наш сайт
 
-                    // We can't easily fix this without implementing a custom deeplink for Solflare
-                    // But Solflare doesn't have a documented deeplink format like Phantom
-                    // Мы не можем легко исправить это без реализации кастомного deeplink для Solflare
-                    // Но у Solflare нет задокументированного формата deeplink, как у Phantom
+                    // Store current URL to ensure we can redirect back to the exact page
+                    // Сохраняем текущий URL, чтобы убедиться, что можем вернуться на точную страницу
+                    if (typeof window !== 'undefined') {
+                      const currentUrl = window.location.href
+                      try {
+                        sessionStorage.setItem('solflare_redirect_url', currentUrl)
+                        console.log('✅ Stored redirect URL:', currentUrl)
+                      } catch (err) {
+                        console.warn('⚠️ Failed to store redirect URL:', err)
+                      }
+                    }
                   }, true)
                 })
 
