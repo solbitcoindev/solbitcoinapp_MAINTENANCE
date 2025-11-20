@@ -291,3 +291,12 @@ class SolBalanceRequestSerializer(serializers.Serializer):
         default='mainnet-beta',
         help_text="Сеть Solana: 'mainnet-beta' или 'devnet'"
     )
+
+
+class SolBlockhashRequestSerializer(serializers.Serializer):
+    """Сериализатор для запроса latest blockhash"""
+    cluster = serializers.CharField(
+        required=False,
+        default='mainnet-beta',
+        help_text="Сеть Solana: 'mainnet-beta' или 'devnet'"
+    )

@@ -320,6 +320,7 @@ export function usePhantomWallet() {
       // Save to localStorage
       localStorage.setItem('solana_wallet_connected', 'true');
       localStorage.setItem('solana_wallet_public_key', pk);
+      localStorage.setItem('solana_wallet_type', 'phantom');
 
       return result;
     } catch (err: any) {
@@ -595,6 +596,14 @@ export function usePhantomWallet() {
 
         localStorage.setItem('solana_wallet_connected', 'true');
         localStorage.setItem('solana_wallet_public_key', walletPublicKey);
+        // IMPORTANT: Don't overwrite WalletConnect walletType if wallet is connected via WalletConnect
+        // ВАЖНО: Не перезаписываем walletType WalletConnect, если кошелек подключен через WalletConnect
+        const currentWalletType = localStorage.getItem('solana_wallet_type')
+        if (currentWalletType !== 'WalletConnect' && currentWalletType !== 'walletconnect') {
+          localStorage.setItem('solana_wallet_type', 'phantom');
+        } else {
+          console.log('⚠️ Preserving WalletConnect walletType, not overwriting with phantom')
+        }
 
         // Persist Phantom encryption public key if provided even in unencrypted callback
         const phantomEncryptionKeyParam = urlParams.get('phantom_encryption_public_key');
@@ -774,6 +783,14 @@ export function usePhantomWallet() {
 
           localStorage.setItem('solana_wallet_connected', 'true');
           localStorage.setItem('solana_wallet_public_key', walletPublicKey);
+          // IMPORTANT: Don't overwrite WalletConnect walletType if wallet is connected via WalletConnect
+          // ВАЖНО: Не перезаписываем walletType WalletConnect, если кошелек подключен через WalletConnect
+          const currentWalletType = localStorage.getItem('solana_wallet_type')
+          if (currentWalletType !== 'WalletConnect' && currentWalletType !== 'walletconnect') {
+            localStorage.setItem('solana_wallet_type', 'phantom');
+          } else {
+            console.log('⚠️ Preserving WalletConnect walletType, not overwriting with phantom')
+          }
 
           if (sharedSecretBase58) {
             localStorage.setItem('phantom_shared_secret', sharedSecretBase58);
@@ -818,6 +835,21 @@ export function usePhantomWallet() {
               isConnected: true,
               walletType: walletType
             })
+            
+            // Also save walletType to localStorage for use in solana-simple.js
+            // Также сохраняем walletType в localStorage для использования в solana-simple.js
+            // IMPORTANT: Don't overwrite WalletConnect walletType if wallet is connected via WalletConnect
+            // ВАЖНО: Не перезаписываем walletType WalletConnect, если кошелек подключен через WalletConnect
+            if (walletType) {
+              const currentWalletType = localStorage.getItem('solana_wallet_type')
+              // Only set walletType if it's not already WalletConnect
+              // Устанавливаем walletType только если он еще не WalletConnect
+              if (currentWalletType !== 'WalletConnect' && currentWalletType !== 'walletconnect') {
+                localStorage.setItem('solana_wallet_type', walletType)
+              } else {
+                console.log('⚠️ Preserving WalletConnect walletType, not overwriting with:', walletType)
+              }
+            }
             console.log('✅ Updated store with wallet info, walletType:', walletType)
           } catch (e) {
             console.warn('⚠️ Failed to update store:', e)
@@ -1318,7 +1350,18 @@ export function usePhantomWallet() {
                 
                 connected.value = true;
                 publicKey.value = backendWallet;
-                appStore.setSolanaWallet({ publicKey: backendWallet, isConnected: true });
+                // IMPORTANT: Check if wallet is connected via WalletConnect before setting walletType to phantom
+                // ВАЖНО: Проверяем, подключен ли кошелек через WalletConnect перед установкой walletType в phantom
+                const currentWalletType = localStorage.getItem('solana_wallet_type')
+                const walletType = (currentWalletType === 'WalletConnect' || currentWalletType === 'walletconnect') 
+                  ? 'WalletConnect' 
+                  : 'phantom'
+                appStore.setSolanaWallet({ publicKey: backendWallet, isConnected: true, walletType });
+                if (currentWalletType !== 'WalletConnect' && currentWalletType !== 'walletconnect') {
+                  localStorage.setItem('solana_wallet_type', 'phantom');
+                } else {
+                  console.log('⚠️ Preserving WalletConnect walletType during backend sync')
+                }
                 console.log('✅ Wallet state synced from backend to localStorage:', backendWallet);
               } else {
                 // CRITICAL: Check if we have a pending connection before clearing
@@ -1344,7 +1387,8 @@ export function usePhantomWallet() {
                 localStorage.removeItem('solana_wallet_public_key');
                 connected.value = false;
                 publicKey.value = null;
-                appStore.setSolanaWallet({ publicKey: null, isConnected: false });
+                appStore.setSolanaWallet({ publicKey: null, isConnected: false, walletType: null });
+                localStorage.removeItem('solana_wallet_type');
                 
                 // Preserve encryption keys in sessionStorage (they might be needed for reconnection)
                 if (existingPhantomKey) {
@@ -1381,7 +1425,18 @@ export function usePhantomWallet() {
           
           // Обновляем только если текущее состояние отличается
           if (!appStore.solanaWallet?.publicKey || appStore.solanaWallet.publicKey !== storedPublicKey) {
-            appStore.setSolanaWallet({ publicKey: storedPublicKey, isConnected: true });
+            // IMPORTANT: Check if wallet is connected via WalletConnect before setting walletType to phantom
+            // ВАЖНО: Проверяем, подключен ли кошелек через WalletConnect перед установкой walletType в phantom
+            const currentWalletType = localStorage.getItem('solana_wallet_type')
+            const walletType = (currentWalletType === 'WalletConnect' || currentWalletType === 'walletconnect') 
+              ? 'WalletConnect' 
+              : 'phantom'
+            appStore.setSolanaWallet({ publicKey: storedPublicKey, isConnected: true, walletType });
+            if (currentWalletType !== 'WalletConnect' && currentWalletType !== 'walletconnect') {
+              localStorage.setItem('solana_wallet_type', 'phantom');
+            } else {
+              console.log('⚠️ Preserving WalletConnect walletType during localStorage restoration')
+            }
             console.log('✅ Wallet state restored from localStorage:', storedPublicKey);
           }
         } catch (syncError) {

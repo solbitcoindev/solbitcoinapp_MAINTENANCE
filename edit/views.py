@@ -20,7 +20,7 @@ from django.core.cache import cache
 from django.shortcuts import render
 from rest_framework.viewsets import ReadOnlyModelViewSet
 
-from core.utils import add_chart_kw, verify_signature, is_signature_confirmed, get_solana_client, verify_transaction_amount, verify_spl_transaction_amount, detect_transaction_network, get_sol_balance
+from core.utils import add_chart_kw, verify_signature, is_signature_confirmed, get_solana_client, verify_transaction_amount, verify_spl_transaction_amount, detect_transaction_network, get_sol_balance, get_sol_latest_blockhash
 from tasks.models import Booster
 from tasks.serializers import UserStakingSerializer
 
@@ -74,6 +74,7 @@ from .serializers import (
     WithdrawConfigSerializer,
     UserBurnedTBTCSerializer,  # Import the missing serializer
     SolBalanceRequestSerializer,  # API для получения баланса SOL
+    SolBlockhashRequestSerializer,  # API для получения blockhash
 )
 
 
@@ -2697,6 +2698,72 @@ class SolBalanceView(APIView):
             )
         except Exception as e:
             action_logger.error(f"Unexpected error getting balance: {e}")
+            return Response(
+                {"error": "Internal server error"},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR
+            )
+
+
+class SolBlockhashView(APIView):
+    """Получение latest blockhash через бэкенд (скрывает API ключ Helius)"""
+    
+    @swagger_auto_schema(
+        tags=["wallet", "solana"],
+        operation_description="Получить latest blockhash для указанной сети Solana",
+        request_body=SolBlockhashRequestSerializer,
+        responses={
+            200: openapi.Response(
+                description="Latest blockhash и lastValidBlockHeight",
+                schema=openapi.Schema(
+                    type=openapi.TYPE_OBJECT,
+                    properties={
+                        "blockhash": openapi.Schema(type=openapi.TYPE_STRING, description="Latest blockhash"),
+                        "lastValidBlockHeight": openapi.Schema(type=openapi.TYPE_INTEGER, description="Last valid block height"),
+                    }
+                )
+            ),
+            400: "Ошибка валидации",
+            500: "Ошибка RPC запроса",
+        },
+    )
+    def post(self, request):
+        """
+        Получить latest blockhash
+        
+        Body:
+        {
+            "cluster": "mainnet-beta"  # опционально, по умолчанию mainnet-beta
+        }
+        
+        Response:
+        {
+            "blockhash": "5Z...",
+            "lastValidBlockHeight": 123456789
+        }
+        """
+        serializer = SolBlockhashRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        
+        data = serializer.validated_data
+        cluster = data.get("cluster", "mainnet-beta")
+        
+        try:
+            # Получаем blockhash через утилиту (использует Helius с API ключом)
+            result = get_sol_latest_blockhash(cluster)
+            
+            return Response(
+                result,
+                status=status.HTTP_200_OK
+            )
+            
+        except requests.RequestException as e:
+            action_logger.error(f"RPC error getting blockhash for cluster {cluster}: {e}")
+            return Response(
+                {"error": "Failed to fetch blockhash from RPC"},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR
+            )
+        except Exception as e:
+            action_logger.error(f"Unexpected error getting blockhash: {e}")
             return Response(
                 {"error": "Internal server error"},
                 status=status.HTTP_500_INTERNAL_SERVER_ERROR

@@ -216,6 +216,11 @@ const checkWalletStatusFromProfile = () => {
         // Обновляем localStorage, чтобы он соответствовал бекенду
         localStorage.setItem('solana_wallet_connected', 'true')
         localStorage.setItem('solana_wallet_public_key', tonWallet)
+        // ВАЖНО: Сохраняем walletType в localStorage, если он есть
+        // IMPORTANT: Save walletType to localStorage if it exists
+        if (currentWalletType) {
+          localStorage.setItem('solana_wallet_type', currentWalletType)
+        }
 
         // CRITICAL: Restore encryption keys if they exist (they are needed for mobile transactions)
         if (existingPhantomEncryptionKey) {

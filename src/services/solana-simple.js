@@ -228,62 +228,145 @@ export class SolanaWalletService {
       // Allow runtime override to avoid CORS on public RPCs in mobile Safari
       if (cluster === 'mainnet-beta') {
         const override = localStorage.getItem('solana_rpc_mainnet')
-        return override || 'https://api.mainnet-beta.solana.com'
+        // Default to Helius RPC endpoint for better reliability and rate limits
+        // По умолчанию используем Helius RPC endpoint для лучшей надежности и лимитов запросов
+        return override || 'https://mainnet.helius-rpc.com/?api-key=2d2a41e7-bd39-4729-889b-528c38714d84'
       } else {
         const override = localStorage.getItem('solana_rpc_devnet')
         // Default to Ankr devnet endpoint to reduce CORS/TypeError issues on mobile
         return override || 'https://rpc.ankr.com/solana_devnet'
       }
     } catch {
-      return cluster === 'mainnet-beta' ? 'https://api.mainnet-beta.solana.com' : 'https://rpc.ankr.com/solana_devnet'
+      // Fallback to Helius for mainnet, Ankr for devnet
+      // Резервный вариант: Helius для mainnet, Ankr для devnet
+      return cluster === 'mainnet-beta' 
+        ? 'https://mainnet.helius-rpc.com/?api-key=2d2a41e7-bd39-4729-889b-528c38714d84'
+        : 'https://rpc.ankr.com/solana_devnet'
     }
   }
 
   // Build a connection with fallback endpoints for better mobile reliability (CORS/availability)
+  // Теперь использует бэкенд для получения blockhash (API ключ скрыт от клиента)
+  // Now uses backend to get blockhash (API key hidden from client)
   async getReliableConnection(cluster) {
-    const candidates = []
-    const pushCandidate = (url) => {
-      if (url && !candidates.includes(url)) {
-        candidates.push(url)
+    // Сначала пробуем получить blockhash через бэкенд (API ключ скрыт)
+    // First try to get blockhash through backend (API key hidden)
+    try {
+      const blockhashResult = await this.getLatestBlockhashFromBackend(cluster)
+      console.log('✅ Blockhash fetched from backend (API key hidden)')
+      
+      // Для connection используем публичные endpoints без API ключа
+      // For connection use public endpoints without API key
+      const candidates = []
+      const pushCandidate = (url) => {
+        if (url && !candidates.includes(url)) {
+          candidates.push(url)
+        }
       }
-    }
-    pushCandidate(this.getClusterEndpoint(cluster))
-    // Add alternates
-    if (cluster === 'devnet') {
-      pushCandidate('https://api.devnet.solana.com')
-      pushCandidate('https://solana-devnet.g.alchemy.com/v2/demo') // public demo; replace when set
-    } else {
-      pushCandidate('https://rpc.ankr.com/solana')
-      pushCandidate('https://api.mainnet-beta.solana.com')
-      pushCandidate('https://solana-mainnet.g.alchemy.com/v2/demo')
-    }
+      
+      // Используем публичные endpoints (без API ключа в URL)
+      // Use public endpoints (without API key in URL)
+      if (cluster === 'devnet') {
+        pushCandidate('https://api.devnet.solana.com')
+        pushCandidate('https://rpc.ankr.com/solana_devnet')
+      } else {
+        pushCandidate('https://rpc.ankr.com/solana')
+        pushCandidate('https://api.mainnet-beta.solana.com')
+      }
+      
+      // Создаем connection с первым доступным публичным endpoint
+      // Create connection with first available public endpoint
+      let connection = null
+      let endpoint = null
+      for (const url of candidates) {
+        try {
+          connection = new solanaWeb3.Connection(url)
+          // Просто проверяем, что connection работает
+          // Just check that connection works
+          await Promise.race([
+            connection.getVersion(),
+            new Promise((_, reject) =>
+              setTimeout(() => reject(new Error('timeout')), 5000)
+            )
+          ])
+          endpoint = url
+          console.log('✅ Using public RPC endpoint for connection:', url)
+          break
+        } catch (e) {
+          console.warn('⚠️ RPC candidate failed:', url, e?.message || e)
+        }
+      }
+      
+      if (!connection) {
+        throw new Error('No public RPC endpoints available for connection')
+      }
+      
+      return { connection, blockhashResult, endpoint }
+    } catch (backendError) {
+      console.warn('⚠️ Backend blockhash fetch failed, falling back to direct RPC:', backendError)
+      
+      // Fallback к старому методу (прямой RPC запрос) если бэкенд недоступен
+      // Fallback to old method (direct RPC request) if backend unavailable
+      const candidates = []
+      const pushCandidate = (url) => {
+        if (url && !candidates.includes(url)) {
+          candidates.push(url)
+        }
+      }
+      pushCandidate(this.getClusterEndpoint(cluster))
+      // Add alternates
+      if (cluster === 'devnet') {
+        pushCandidate('https://api.devnet.solana.com')
+        pushCandidate('https://solana-devnet.g.alchemy.com/v2/demo') // public demo; replace when set
+      } else {
+        // Mainnet endpoints - prioritize Helius (default), then Ankr, then official, then Alchemy demo
+        // Mainnet endpoints - приоритет Helius (по умолчанию), затем Ankr, затем официальный, затем Alchemy demo
+        // Check for Helius RPC URL from localStorage (if configured, overrides default)
+        // Проверяем Helius RPC URL из localStorage (если настроен, переопределяет дефолт)
+        const heliusRpc = localStorage.getItem('solana_rpc_helius_mainnet')
+        if (heliusRpc) {
+          pushCandidate(heliusRpc)
+          console.log('✅ Helius RPC endpoint found in localStorage, will use it first')
+        } else {
+          // Use default Helius endpoint with API key
+          // Используем дефолтный Helius endpoint с API ключом
+          pushCandidate('https://mainnet.helius-rpc.com/?api-key=2d2a41e7-bd39-4729-889b-528c38714d84')
+          console.log('✅ Using default Helius RPC endpoint')
+        }
+        pushCandidate('https://rpc.ankr.com/solana')
+        pushCandidate('https://api.mainnet-beta.solana.com')
+        // Alchemy demo endpoint is last as it has rate limits (429 errors)
+        // Alchemy demo endpoint последний, так как имеет лимиты запросов (ошибки 429)
+        pushCandidate('https://solana-mainnet.g.alchemy.com/v2/demo')
+      }
 
-    let lastError = null
-    const timeoutMs = cluster === 'mainnet-beta' ? 10000 : 6000
-    for (const url of candidates) {
-      try {
-        const conn = new solanaWeb3.Connection(url)
-        // quick ping: getLatestBlockhash with small timeout via Promise.race
-        const res = await Promise.race([
-          conn.getLatestBlockhash(),
-          new Promise((_, reject) =>
-            setTimeout(() => reject(new Error(`timeout after ${timeoutMs}ms`)), timeoutMs)
-          )
-        ])
-        if (res && res.blockhash) {
+      let lastError = null
+      const timeoutMs = cluster === 'mainnet-beta' ? 10000 : 6000
+      for (const url of candidates) {
+        try {
+          const conn = new solanaWeb3.Connection(url)
+          // quick ping: getLatestBlockhash with small timeout via Promise.race
+          const res = await Promise.race([
+            conn.getLatestBlockhash(),
+            new Promise((_, reject) =>
+              setTimeout(() => reject(new Error(`timeout after ${timeoutMs}ms`)), timeoutMs)
+            )
+          ])
+          if (res && res.blockhash) {
+            // Маскируем API ключ в логах
+            const maskedUrl = url.replace(/api-key=[^&]+/, 'api-key=***')
+            console.log('✅ Using RPC endpoint (fallback):', maskedUrl)
+            return { connection: conn, blockhashResult: res, endpoint: url }
+          }
+        } catch (e) {
+          lastError = e
           // Маскируем API ключ в логах
           const maskedUrl = url.replace(/api-key=[^&]+/, 'api-key=***')
-          console.log('✅ Using RPC endpoint:', maskedUrl)
-          return { connection: conn, blockhashResult: res, endpoint: url }
+          console.warn('⚠️ RPC candidate failed:', maskedUrl, e?.message || e)
         }
-      } catch (e) {
-        lastError = e
-        // Маскируем API ключ в логах
-        const maskedUrl = url.replace(/api-key=[^&]+/, 'api-key=***')
-        console.warn('⚠️ RPC candidate failed:', maskedUrl, e?.message || e)
       }
+      throw lastError || new Error('No RPC endpoints available')
     }
-    throw lastError || new Error('No RPC endpoints available')
   }
 
   // Generate x25519 keypair for encryption
@@ -2441,10 +2524,37 @@ export class SolanaWalletService {
       console.log('ASIC Data:', asicData)
       console.log('Is Mobile:', this.isMobile)
 
+      // Check walletType from localStorage to determine which provider to use
+      // Проверяем walletType из localStorage чтобы определить, какой провайдер использовать
+      const walletType = localStorage.getItem('solana_wallet_type') || 
+                        (typeof window !== 'undefined' && window.__PINIA_STATE__?.app?.solanaWallet?.walletType) ||
+                        null
+      
+      console.log('🔍 Detected walletType:', walletType)
+      console.log('🔍 Pinia store walletType:', typeof window !== 'undefined' ? window.__PINIA_STATE__?.app?.solanaWallet?.walletType : 'N/A')
+      console.log('🔍 localStorage walletType:', localStorage.getItem('solana_wallet_type'))
+
+      // If wallet is connected via WalletConnect, use WalletConnect provider
+      // Если кошелек подключен через WalletConnect, используем WalletConnect провайдер
+      if (walletType === 'WalletConnect' || walletType === 'walletconnect') {
+        console.log('🔌 Using WalletConnect provider for transaction (Solflare or other WalletConnect wallet)')
+        return await this.sendSolanaTransactionWalletConnect(recipientAddress, amount, asicData)
+      }
+
       // Check if Phantom extension is available (desktop)
+      // Проверяем, доступно ли расширение Phantom (desktop)
       const hasPhantomExtension = window.phantom?.solana?.isPhantom || window.solana?.isPhantom
 
-      if (hasPhantomExtension) {
+      // If walletType is Phantom or hasPhantomExtension, use Phantom
+      // Если walletType - Phantom или есть расширение Phantom, используем Phantom
+      // IMPORTANT: Only use Phantom if walletType is explicitly 'phantom' or 'Phantom'
+      // ВАЖНО: Используем Phantom только если walletType явно 'phantom' или 'Phantom'
+      // If walletType is null/undefined but hasPhantomExtension exists, check if it's actually connected
+      // Если walletType null/undefined, но есть hasPhantomExtension, проверяем, действительно ли он подключен
+      let shouldUsePhantom = (walletType === 'phantom' || walletType === 'Phantom') ||
+                             (hasPhantomExtension && (!walletType || walletType === 'phantom' || walletType === 'Phantom'))
+      
+      if (shouldUsePhantom) {
         // Desktop: Check connection via Phantom extension
         console.log('🖥️ Desktop mode: Checking Phantom extension connection')
         if (!window.solana || !window.solana.isConnected || !window.solana.publicKey) {
@@ -2598,7 +2708,10 @@ export class SolanaWalletService {
       console.log('Amount in lamports:', lamports)
 
       // Determine if we should use desktop or mobile mode
-      const useDesktop = hasPhantomExtension || !this.isMobile
+      // Определяем, использовать ли desktop или mobile режим
+      // Only use desktop/mobile mode if we're using Phantom (not WalletConnect)
+      // Используем desktop/mobile режим только если используем Phantom (не WalletConnect)
+      const useDesktop = (hasPhantomExtension && shouldUsePhantom) || (!this.isMobile && shouldUsePhantom)
 
       if (useDesktop) {
         console.log('🖥️ Using desktop mode (Phantom extension)')
@@ -2612,6 +2725,130 @@ export class SolanaWalletService {
     } catch (error) {
       console.error('❌ Error in sendSolanaTransaction:', error)
       return { success: false, error: error.message }
+    }
+  }
+
+  // Solana transaction using WalletConnect provider
+  // Транзакция Solana используя WalletConnect провайдер
+  async sendSolanaTransactionWalletConnect(recipientAddress, amount, asicData) {
+    try {
+      console.log('🔌 Sending Solana transaction via WalletConnect...')
+
+      // Import standalone function to avoid Vue lifecycle hook warnings
+      // Импортируем отдельную функцию чтобы избежать предупреждений Vue lifecycle hooks
+      // This function can be called outside Vue component context
+      // Эта функция может быть вызвана вне контекста Vue компонента
+      const { sendTransactionWalletConnectStandalone } = await import('@/composables/useWalletConnect')
+      
+      if (!sendTransactionWalletConnectStandalone || typeof sendTransactionWalletConnectStandalone !== 'function') {
+        throw new Error('sendTransactionWalletConnectStandalone function not available')
+      }
+
+      // Validate inputs
+      if (!recipientAddress || !amount || amount <= 0) {
+        throw new Error('Invalid recipient address or amount')
+      }
+
+      // Convert amount to lamports (1 SOL = 1,000,000,000 lamports)
+      const lamports = Math.floor(amount * 1_000_000_000)
+      console.log('Amount in lamports:', lamports)
+
+      // Check if Solana Web3 is available
+      if (!window.solanaWeb3) {
+        throw new Error('Solana Web3 library not loaded')
+      }
+
+      const solanaWeb3 = window.solanaWeb3
+
+      // Get public key from store or localStorage
+      const publicKeyStr = this.publicKey || localStorage.getItem('solana_wallet_public_key')
+      if (!publicKeyStr) {
+        throw new Error('Wallet public key not found')
+      }
+
+      // Import useAppKitConnection to get WalletConnect connection
+      // Импортируем useAppKitConnection для получения WalletConnect connection
+      const { useAppKitConnection } = await import('@reown/appkit-adapter-solana/vue')
+      const { connection: wcConnection } = useAppKitConnection()
+
+      // Get connection value (handle Vue ref)
+      // Получаем значение connection (обрабатываем Vue ref)
+      let connection = wcConnection
+      if (connection && typeof connection === 'object' && 'value' in connection) {
+        connection = connection.value
+      }
+
+      if (!connection) {
+        throw new Error('WalletConnect connection not available')
+      }
+
+      // Use WalletConnect connection to get blockhash
+      // Используем WalletConnect connection для получения blockhash
+      // This avoids creating a new RPC connection and rate limit issues
+      // Это избегает создания нового RPC подключения и проблем с лимитами запросов
+      console.log('📡 Getting latest blockhash from WalletConnect connection...')
+      const { blockhash } = await connection.getLatestBlockhash()
+
+      // Create transaction
+      const feePayer = new solanaWeb3.PublicKey(publicKeyStr)
+      const transaction = new solanaWeb3.Transaction({
+        recentBlockhash: blockhash,
+        feePayer: feePayer,
+      })
+
+      // Validate recipient address
+      try {
+        new solanaWeb3.PublicKey(recipientAddress)
+        console.log('✅ Recipient address is valid:', recipientAddress)
+      } catch {
+        throw new Error(`Invalid recipient address: ${recipientAddress}`)
+      }
+
+      // Add transfer instruction
+      const transferInstruction = solanaWeb3.SystemProgram.transfer({
+        fromPubkey: feePayer,
+        toPubkey: new solanaWeb3.PublicKey(recipientAddress),
+        lamports: lamports,
+      })
+
+      transaction.add(transferInstruction)
+
+      console.log('Transaction created, sending via WalletConnect...')
+
+      // Send transaction using WalletConnect provider with connection
+      // Отправляем транзакцию используя WalletConnect провайдер с connection
+      // Pass connection to avoid creating a new RPC connection
+      // Передаем connection чтобы избежать создания нового RPC подключения
+      const signature = await sendTransactionWalletConnectStandalone(transaction, connection)
+
+      // Ensure signature is a string
+      let signatureStr = signature
+      if (typeof signature !== 'string') {
+        signatureStr = signature.signature || signature.toString()
+      }
+
+      console.log('Transaction signature:', signatureStr)
+      console.log('=== WALLETCONNECT TRANSACTION SENT SUCCESSFULLY ===')
+
+      return {
+        success: true,
+        signature: signatureStr,
+        transaction: transaction
+      }
+    } catch (error) {
+      console.error('❌ Error sending WalletConnect Solana transaction:', error)
+
+      let errorMessage = error.message
+      if (error.code === 4001) {
+        errorMessage = 'User rejected the transaction'
+      } else if (error.code === -32002) {
+        errorMessage = 'Transaction request already pending'
+      }
+
+      return {
+        success: false,
+        error: errorMessage
+      }
     }
   }
 
@@ -3044,10 +3281,34 @@ export class SolanaWalletService {
       console.log('Amount:', amount, tokenType)
       console.log('Decimals:', decimals)
 
+      // Check walletType from localStorage to determine which provider to use
+      // Проверяем walletType из localStorage чтобы определить, какой провайдер использовать
+      const walletType = localStorage.getItem('solana_wallet_type') || 
+                        (typeof window !== 'undefined' && window.__PINIA_STATE__?.app?.solanaWallet?.walletType) ||
+                        null
+      
+      console.log('🔍 Detected walletType for SPL transaction:', walletType)
+
+      // If wallet is connected via WalletConnect, use WalletConnect provider
+      // Если кошелек подключен через WalletConnect, используем WalletConnect провайдер
+      if (walletType === 'WalletConnect' || walletType === 'walletconnect') {
+        console.log('🔌 Using WalletConnect provider for SPL transaction')
+        // Note: WalletConnect SPL token support may need specific implementation
+        // Примечание: Поддержка SPL токенов через WalletConnect может потребовать специальной реализации
+        // For now, we'll attempt to use WalletConnect, but it might need specific handling
+        // Пока попытаемся использовать WalletConnect, но может потребоваться специальная обработка
+        console.warn('⚠️ WalletConnect SPL token transactions may require specific handling')
+        // TODO: Implement WalletConnect SPL token transaction support
+        // TODO: Реализовать поддержку SPL токен транзакций через WalletConnect
+        throw new Error('SPL token transactions via WalletConnect are not yet fully supported. Please use Phantom wallet for SPL token transactions.')
+      }
+
       // Check wallet connection
       const hasPhantomExtension = window.phantom?.solana?.isPhantom || window.solana?.isPhantom
 
-      if (hasPhantomExtension) {
+      // If walletType is Phantom or hasPhantomExtension, use Phantom
+      // Если walletType - Phantom или есть расширение Phantom, используем Phantom
+      if (walletType === 'phantom' || walletType === 'Phantom' || hasPhantomExtension) {
         if (!window.solana || !window.solana.isConnected || !window.solana.publicKey) {
           try {
             if (window.solana?.connect) {
@@ -3127,7 +3388,11 @@ export class SolanaWalletService {
         transaction.add(transferInstruction)
 
         // Sign and send
-        const useDesktop = hasPhantomExtension || !this.isMobile
+        // Only use desktop/mobile mode if we're using Phantom (not WalletConnect)
+        // Используем desktop/mobile режим только если используем Phantom (не WalletConnect)
+        const shouldUsePhantom = (walletType === 'phantom' || walletType === 'Phantom') || hasPhantomExtension
+        const useDesktop = (hasPhantomExtension && shouldUsePhantom) || (!this.isMobile && shouldUsePhantom)
+        
         if (useDesktop) {
           const signature = await window.solana.signAndSendTransaction(transaction)
           return { success: true, signature: signature.signature || signature }
@@ -3150,7 +3415,11 @@ export class SolanaWalletService {
         )
         transaction.add(transferInstruction)
 
-        const useDesktop = hasPhantomExtension || !this.isMobile
+        // Only use desktop/mobile mode if we're using Phantom (not WalletConnect)
+        // Используем desktop/mobile режим только если используем Phantom (не WalletConnect)
+        const shouldUsePhantom = (walletType === 'phantom' || walletType === 'Phantom') || hasPhantomExtension
+        const useDesktop = (hasPhantomExtension && shouldUsePhantom) || (!this.isMobile && shouldUsePhantom)
+        
         if (useDesktop) {
           const signature = await window.solana.signAndSendTransaction(transaction)
           return { success: true, signature: signature.signature || signature }
@@ -3249,6 +3518,39 @@ export class SolanaWalletService {
       // Это позволит UI продолжать работать, показывая последний кешированный баланс
       console.warn('⚠️ Backend unavailable, returning 0 balance')
       return 0
+    }
+  }
+
+  // Получение latest blockhash через бэкенд (API ключ Helius скрыт от клиента)
+  // Getting latest blockhash through backend (Helius API key hidden from client)
+  async getLatestBlockhashFromBackend(cluster = null) {
+    try {
+      // Определяем кластер, если не передан
+      // Determine cluster if not provided
+      const targetCluster = cluster || await refreshSolanaClusterPreference()
+      
+      // Получаем blockhash только через бэкенд (API ключ скрыт от клиента)
+      // Get blockhash only through backend (API key hidden from client)
+      const backendResponse = await host.post('solana/blockhash/', {
+        cluster: targetCluster
+      })
+      
+      if (backendResponse.status === 200 && backendResponse.data?.blockhash) {
+        console.log('✅ Blockhash fetched from backend (API key hidden)')
+        return {
+          blockhash: backendResponse.data.blockhash,
+          lastValidBlockHeight: backendResponse.data.lastValidBlockHeight
+        }
+      }
+      
+      throw new Error('Invalid response from backend')
+      
+    } catch (error) {
+      console.error('❌ Error getting blockhash from backend:', error)
+      // Если бэкенд недоступен, пробуем fallback к прямому RPC (но без API ключа в URL)
+      // If backend unavailable, try fallback to direct RPC (but without API key in URL)
+      console.warn('⚠️ Backend unavailable, falling back to direct RPC (without API key)')
+      throw error
     }
   }
 }

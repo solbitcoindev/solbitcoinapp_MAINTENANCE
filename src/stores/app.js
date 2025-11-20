@@ -234,15 +234,31 @@ export const useAppStore = defineStore('app', {
         const backendWallet = this.user?.ton_wallet
         if (backendWallet) {
           // Бекенд имеет кошелек - синхронизируем состояние
-          this.setSolanaWallet({ publicKey: backendWallet, isConnected: true })
+          // ВАЖНО: Сохраняем walletType из localStorage, если он есть, чтобы не потерять тип подключения
+          // IMPORTANT: Preserve walletType from localStorage if it exists, to not lose connection type
+          const existingWalletType = localStorage.getItem('solana_wallet_type') || this.solanaWallet?.walletType || null
+          this.setSolanaWallet({ 
+            publicKey: backendWallet, 
+            isConnected: true,
+            walletType: existingWalletType // Сохраняем walletType при синхронизации
+          })
           localStorage.setItem('solana_wallet_connected', 'true')
           localStorage.setItem('solana_wallet_public_key', backendWallet)
-          console.log('✅ Wallet state synced from backend after user profile load:', backendWallet)
+          // Сохраняем walletType в localStorage, если он еще не сохранен
+          if (existingWalletType && !localStorage.getItem('solana_wallet_type')) {
+            localStorage.setItem('solana_wallet_type', existingWalletType)
+          }
+          console.log('✅ Wallet state synced from backend after user profile load:', {
+            publicKey: backendWallet,
+            walletType: existingWalletType
+          })
         } else {
           // Бекенд не имеет кошелька - очищаем состояние
           this.clearSolanaWallet()
           localStorage.removeItem('solana_wallet_connected')
           localStorage.removeItem('solana_wallet_public_key')
+          // НЕ удаляем walletType при очистке, так как он может быть нужен для следующего подключения
+          // DON'T remove walletType on clear, as it may be needed for next connection
           console.log('✅ Wallet state cleared - backend has no wallet')
         }
       } catch (e) {

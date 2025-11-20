@@ -478,3 +478,57 @@ def get_sol_balance(public_key: str, network: str = None) -> int:
     except requests.RequestException as e:
         action_logger.error(f"Error fetching balance for {public_key[:8]}...: {e}")
         raise
+
+
+def get_sol_latest_blockhash(network: str = None) -> dict:
+    """
+    Получить latest blockhash через RPC
+    
+    Args:
+        network: Сеть ('mainnet-beta' или 'devnet'), если None - используется SOLANA_RPC_URL
+        
+    Returns:
+        dict с ключами 'blockhash' и 'lastValidBlockHeight'
+        
+    Raises:
+        requests.RequestException: При ошибке RPC запроса
+    """
+    rpc_url = get_solana_client(network)
+    
+    payload = {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "getLatestBlockhash",
+        "params": [{"commitment": "finalized"}],
+    }
+    
+    try:
+        response = requests.post(rpc_url, json=payload, timeout=10)
+        response.raise_for_status()
+        
+        result = response.json()
+        if "error" in result:
+            action_logger.error(f"RPC error getting blockhash: {result['error']}")
+            raise requests.RequestException(f"RPC error: {result['error']}")
+        
+        blockhash_data = result.get("result", {}).get("value", {})
+        if not blockhash_data:
+            action_logger.error("No blockhash data in RPC response")
+            raise requests.RequestException("No blockhash data in RPC response")
+        
+        blockhash = blockhash_data.get("blockhash")
+        last_valid_block_height = blockhash_data.get("lastValidBlockHeight")
+        
+        if not blockhash:
+            action_logger.error("No blockhash in RPC response")
+            raise requests.RequestException("No blockhash in RPC response")
+        
+        action_logger.info(f"Blockhash fetched for network {network or 'default'}: {blockhash[:16]}...")
+        return {
+            "blockhash": blockhash,
+            "lastValidBlockHeight": last_valid_block_height
+        }
+        
+    except requests.RequestException as e:
+        action_logger.error(f"Error fetching blockhash for network {network or 'default'}: {e}")
+        raise

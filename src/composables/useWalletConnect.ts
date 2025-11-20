@@ -1,9 +1,10 @@
-import { ref, onMounted, onUnmounted, computed, toRaw, unref } from 'vue'
+import { ref, onMounted, onUnmounted, computed, toRaw, unref, watchEffect } from 'vue'
 // According to Reown docs, for Solana in Vue we should use @reown/appkit-solana/vue
 // Согласно документации Reown, для Solana в Vue нужно использовать @reown/appkit-solana/vue
 // But if that package is not installed, we can use @reown/appkit/vue
 // Но если этот пакет не установлен, можно использовать @reown/appkit/vue
-import { useAppKit, useAppKitAccount, useAppKitProvider, useDisconnect } from '@reown/appkit/vue'
+import { useAppKit, useAppKitAccount, useAppKitProvider, useDisconnect, useAppKitEvents } from '@reown/appkit/vue'
+import { useAppKitConnection } from '@reown/appkit-adapter-solana/vue'
 import bs58 from 'bs58'
 import nacl from 'tweetnacl'
 import { host } from '../../axios.config'
@@ -44,7 +45,9 @@ export function useWalletConnect() {
   let appKitModal: any = null
   let appKitAccount: any = null
   let appKitProvider: any = null
+  let appKitConnection: any = null
   let appKitDisconnect: any = null
+  let appKitEvents: any = null
   let open: (() => void) | null = null
   let close: (() => void) | null = null
   const isAppKitReady = ref(false)
@@ -54,7 +57,11 @@ export function useWalletConnect() {
     appKitModal = useAppKit()
     appKitAccount = useAppKitAccount()
     appKitProvider = useAppKitProvider('solana')
+    // useAppKitConnection doesn't need namespace parameter - it uses the same namespace as useAppKitProvider
+    // useAppKitConnection не требует параметр namespace - он использует тот же namespace, что и useAppKitProvider
+    appKitConnection = useAppKitConnection()
     appKitDisconnect = useDisconnect()
+    appKitEvents = useAppKitEvents()
 
     if (appKitModal) {
       open = appKitModal.open
@@ -302,8 +309,8 @@ export function useWalletConnect() {
               if (!shadowRoot) {
                 console.log('⚠️ Shadow root not found, retrying...')
                 setTimeout(interceptPhantomClick, 500)
-                return
-              }
+          return
+        }
 
               // Find all wallet buttons (they might be in nested shadow DOMs)
               // Находим все кнопки кошельков (они могут быть во вложенных shadow DOM)
@@ -373,7 +380,7 @@ export function useWalletConnect() {
                 })
 
                 console.log('✅ Phantom click interceptor set up')
-              } else {
+          } else {
                 // Retry if buttons not found yet
                 // Повторяем, если кнопки еще не найдены
                 console.log('⚠️ Phantom buttons not found yet, retrying...')
@@ -596,7 +603,7 @@ export function useWalletConnect() {
 
         // Get walletProvider - handle Vue reactive wrapper properly
         // Получаем walletProvider - правильно обрабатываем реактивную обертку Vue
-        let walletProvider: any = null
+      let walletProvider: any = null
 
         // Check if appKitProvider is a Vue ref (has .value property)
         // Проверяем, является ли appKitProvider Vue ref (имеет свойство .value)
@@ -724,6 +731,11 @@ export function useWalletConnect() {
           isConnected: true,
           walletType: 'WalletConnect'
         })
+
+        // Also save walletType to localStorage for use in solana-simple.js
+        // Также сохраняем walletType в localStorage для использования в solana-simple.js
+        localStorage.setItem('solana_wallet_type', 'WalletConnect')
+
         return walletAddress
       } catch (verifyError: any) {
         console.error('❌ Failed to verify wallet:', verifyError)
@@ -756,14 +768,22 @@ export function useWalletConnect() {
         throw new Error('WalletConnect provider not available')
       }
 
-      const provider = appKitProvider.walletProvider
-      if (!provider.signMessage) {
+      // Get walletProvider - handle Vue reactive wrapper properly
+      const providerValue = unref(appKitProvider) || appKitProvider
+      if (!providerValue || !providerValue.walletProvider) {
+        throw new Error('WalletConnect provider not available')
+      }
+
+      let walletProvider = unref(providerValue.walletProvider) || providerValue.walletProvider
+      const rawProvider = toRaw(walletProvider)
+
+      if (!rawProvider || typeof rawProvider.signMessage !== 'function') {
         throw new Error('Wallet does not support message signing')
       }
 
       // Sign the message
       const messageBytes = new TextEncoder().encode(message)
-      const signature = await provider.signMessage(messageBytes)
+      const signature = await rawProvider.signMessage(messageBytes)
 
       console.log('✅ Message signed successfully')
       return bs58.encode(signature)
@@ -773,10 +793,130 @@ export function useWalletConnect() {
     }
   }
 
+  // Send transaction function for WalletConnect
+  // Функция отправки транзакции для WalletConnect
+  // Accepts either a transaction object or transaction + connection
+  // Принимает либо объект транзакции, либо транзакцию + connection
+  async function sendTransactionWalletConnect(transaction: any, connection?: any): Promise<string> {
+    // Check connection state from multiple sources (not just composable refs)
+    // Проверяем состояние подключения из нескольких источников (не только refs composable)
+    const isConnectedFromStore = app.solanaWallet?.isConnected || false
+    const publicKeyFromStore = app.solanaWallet?.publicKey || null
+    const isConnectedFromLocalStorage = localStorage.getItem('solana_wallet_connected') === 'true'
+    const publicKeyFromLocalStorage = localStorage.getItem('solana_wallet_public_key')
+    const walletType = localStorage.getItem('solana_wallet_type')
+
+    const isWalletConnected = (connected.value && publicKey.value) ||
+                            (isConnectedFromStore && publicKeyFromStore) ||
+                            (isConnectedFromLocalStorage && publicKeyFromLocalStorage)
+    const walletPublicKey = publicKey.value || publicKeyFromStore || publicKeyFromLocalStorage
+
+    if (!isWalletConnected || !walletPublicKey) {
+      console.error('❌ Wallet not connected:', {
+        connectedValue: connected.value,
+        publicKeyValue: publicKey.value,
+        storeConnected: isConnectedFromStore,
+        storePublicKey: publicKeyFromStore,
+        localStorageConnected: isConnectedFromLocalStorage,
+        localStoragePublicKey: publicKeyFromLocalStorage,
+        walletType
+      })
+        throw new Error('Wallet not connected')
+      }
+
+    console.log('✅ Wallet connection verified:', {
+      walletType,
+      publicKey: walletPublicKey.substring(0, 8) + '...'
+    })
+
+    try {
+      console.log('📤 Sending transaction via WalletConnect...')
+
+      if (!appKitProvider || !appKitProvider.walletProvider) {
+        throw new Error('WalletConnect provider not available')
+      }
+
+      // Get walletProvider - handle Vue reactive wrapper properly
+      // Получаем walletProvider - правильно обрабатываем реактивную обертку Vue
+      const providerValue = unref(appKitProvider) || appKitProvider
+
+      if (!providerValue || !providerValue.walletProvider) {
+        throw new Error('WalletConnect provider not available')
+      }
+
+      let walletProvider = unref(providerValue.walletProvider) || providerValue.walletProvider
+
+      // Get connection - use provided connection or get from appKitConnection
+      // Получаем connection - используем предоставленный connection или получаем из appKitConnection
+      let wcConnection = connection
+      if (!wcConnection) {
+        if (!appKitConnection || !appKitConnection.connection) {
+          throw new Error('WalletConnect connection not available')
+        }
+
+        const connectionValue = unref(appKitConnection) || appKitConnection
+        if (!connectionValue || !connectionValue.connection) {
+          throw new Error('WalletConnect connection not available')
+        }
+        wcConnection = connectionValue.connection
+      }
+
+      // Use toRaw() to bypass Vue Proxy
+      // Используем toRaw() чтобы обойти Vue Proxy
+      const rawProvider = toRaw(walletProvider)
+
+      if (!rawProvider || typeof rawProvider.sendTransaction !== 'function') {
+        throw new Error('Wallet does not support transaction sending')
+      }
+
+      // Send transaction using WalletConnect provider
+      // Отправляем транзакцию используя WalletConnect provider
+      const signature = await rawProvider.sendTransaction(transaction, wcConnection)
+
+      console.log('✅ Transaction sent successfully, signature:', signature)
+      return signature
+    } catch (err) {
+      console.error('❌ Failed to send transaction:', err)
+      throw err
+    }
+  }
+
   // Disconnect function
   async function disconnectWallet() {
     try {
       console.log('🔌 Disconnecting wallet via WalletConnect...')
+
+      // Check if already disconnected by AppKit (when user clicks disconnect in modal)
+      // Проверяем, не отключен ли уже кошелек AppKit'ом (когда пользователь нажимает disconnect в модалке)
+      let alreadyDisconnected = false
+      if (appKitAccount) {
+        const accountValue = unref(appKitAccount) || appKitAccount
+        let isConnected = false
+        let address: string | null = null
+
+        if (accountValue) {
+          if (typeof accountValue.isConnected === 'boolean') {
+            isConnected = accountValue.isConnected
+          } else if (accountValue.isConnected?.value !== undefined) {
+            isConnected = accountValue.isConnected.value
+          } else if (appKitAccount.isConnected?.value !== undefined) {
+            isConnected = appKitAccount.isConnected.value
+          }
+
+          if (accountValue.address) {
+            address = accountValue.address
+          } else if (accountValue.address?.value) {
+            address = accountValue.address.value
+          } else if (appKitAccount.address?.value) {
+            address = appKitAccount.address.value
+          }
+        }
+
+        alreadyDisconnected = !isConnected || !address
+        if (alreadyDisconnected) {
+          console.log('ℹ️ Wallet already disconnected by AppKit, skipping WalletConnect disconnect, only notifying backend')
+        }
+      }
 
       // First, try to disconnect from backend API (same as Phantom disconnect)
       // Сначала пытаемся отключиться от бэкенд API (как при отключении Phantom)
@@ -810,24 +950,26 @@ export function useWalletConnect() {
         // Продолжаем локальное отключение, даже если бэкенд не ответил
       }
 
-      // Disconnect from WalletConnect using proper disconnect method
-      // Отключаемся от WalletConnect используя правильный метод disconnect
-      if (appKitDisconnect?.disconnect) {
-        try {
-          await appKitDisconnect.disconnect({ namespace: 'solana' })
-          console.log('✅ Disconnected from WalletConnect session')
-        } catch (disconnectError) {
-          console.warn('⚠️ Failed to disconnect via useDisconnect, trying close():', disconnectError)
-          // Fallback to close() if disconnect fails
-          // Откат к close() если disconnect не удался
-          if (close) {
-            await close()
+      // Disconnect from WalletConnect using proper disconnect method (only if not already disconnected)
+      // Отключаемся от WalletConnect используя правильный метод disconnect (только если еще не отключен)
+      if (!alreadyDisconnected) {
+        if (appKitDisconnect?.disconnect) {
+          try {
+            await appKitDisconnect.disconnect({ namespace: 'solana' })
+            console.log('✅ Disconnected from WalletConnect session')
+          } catch (disconnectError) {
+            console.warn('⚠️ Failed to disconnect via useDisconnect, trying close():', disconnectError)
+            // Fallback to close() if disconnect fails
+            // Откат к close() если disconnect не удался
+        if (close) {
+              await close()
+            }
           }
+        } else if (close) {
+          // Fallback if useDisconnect is not available
+          // Откат если useDisconnect недоступен
+          await close()
         }
-      } else if (close) {
-        // Fallback if useDisconnect is not available
-        // Откат если useDisconnect недоступен
-        await close()
       }
 
       // Clear local state
@@ -875,57 +1017,215 @@ export function useWalletConnect() {
   // Watch for account disconnection events
   // Отслеживаем события отключения аккаунта
   onMounted(() => {
-    // Watch AppKit account state for disconnection
-    // Отслеживаем состояние аккаунта AppKit для отключения
-    if (appKitAccount) {
-      // Use watchEffect or manual watching to detect disconnection
-      // Используем watchEffect или ручное отслеживание для обнаружения отключения
-      let wasConnected = false
-
-      const checkDisconnection = () => {
-        try {
-          let isConnected: boolean | undefined = false
-
-          if (appKitAccount) {
-          const accountValue = appKitAccount.value || appKitAccount
-            if (accountValue) {
-              isConnected = accountValue.isConnected
-            } else {
-              isConnected = appKitAccount.isConnected?.value ?? appKitAccount.isConnected ?? false
-            }
+    // Subscribe to AppKit events for disconnect detection
+    // Подписываемся на события AppKit для обнаружения отключения
+    if (appKitEvents && typeof appKitEvents.subscribeEvents === 'function') {
+      try {
+        const unsubscribeEvents = appKitEvents.subscribeEvents((event: any) => {
+          // Check for disconnect events
+          // Проверяем события отключения
+          if (event?.type === 'DISCONNECT' ||
+              event?.type === 'DISCONNECT_SUCCESS' ||
+              (event?.type && event.type.toLowerCase().includes('disconnect'))) {
+            console.log('🔌 WalletConnect disconnect event detected from modal, calling disconnect handler...')
+            // Call disconnect to ensure backend is notified
+            // Вызываем disconnect, чтобы убедиться, что бэкенд уведомлен
+            disconnectWallet().catch(err => {
+              console.warn('⚠️ Error during auto-disconnect from event:', err)
+            })
           }
+        })
+        // Subscribed to AppKit events for disconnect detection
+        // Подписаны на события AppKit для обнаружения отключения
+
+        // Clean up on unmount
+        // Очищаем при размонтировании
+        onUnmounted(() => {
+          if (unsubscribeEvents && typeof unsubscribeEvents === 'function') {
+            unsubscribeEvents()
+          }
+        })
+      } catch (err) {
+        console.warn('⚠️ Failed to subscribe to AppKit events:', err)
+      }
+    }
+
+    // Watch AppKit account state for disconnection using watchEffect (primary method)
+    // Отслеживаем состояние аккаунта AppKit для отключения используя watchEffect (основной метод)
+    if (appKitAccount) {
+      let wasConnected = false
+      let isDisconnecting = false // Flag to prevent multiple disconnect calls
+      let lastCheckTime = Date.now()
+      let initializationDone = false
+
+      // Helper function to get connection state
+      // Вспомогательная функция для получения состояния подключения
+      const getConnectionState = () => {
+        let isConnected: boolean | undefined = false
+        let address: string | null = null
+        const accountValue = unref(appKitAccount) || appKitAccount
+
+        if (accountValue) {
+          // Try different ways to access isConnected
+          // Пробуем разные способы доступа к isConnected
+          if (typeof accountValue.isConnected === 'boolean') {
+            isConnected = accountValue.isConnected
+          } else if (accountValue.isConnected?.value !== undefined) {
+            isConnected = accountValue.isConnected.value
+          } else if (appKitAccount.isConnected?.value !== undefined) {
+            isConnected = appKitAccount.isConnected.value
+          } else if (typeof appKitAccount.isConnected === 'boolean') {
+            isConnected = appKitAccount.isConnected
+          }
+
+          // Also get address to check if account exists
+          // Также получаем address чтобы проверить, существует ли аккаунт
+          if (accountValue.address) {
+            address = accountValue.address
+          } else if (accountValue.address?.value) {
+            address = accountValue.address.value
+          } else if (appKitAccount.address?.value) {
+            address = appKitAccount.address.value
+          } else if (appKitAccount.address) {
+            address = appKitAccount.address
+          }
+        }
+
+        return { isConnected, address, actuallyConnected: isConnected && !!address }
+      }
+
+      // Initialize wasConnected on first run
+      // Инициализируем wasConnected при первом запуске
+      const initializeConnectionState = () => {
+        const state = getConnectionState()
+        wasConnected = state.actuallyConnected
+        initializationDone = true
+        console.log('🔍 Initialized WalletConnect connection state:', {
+          wasConnected,
+          isConnected: state.isConnected,
+          hasAddress: !!state.address,
+          address: state.address ? state.address.substring(0, 8) + '...' : null
+        })
+      }
+
+      // Use watchEffect to reactively watch for disconnection
+      // Используем watchEffect для реактивного отслеживания отключения
+      const stopWatcher = watchEffect(() => {
+        try {
+          const state = getConnectionState()
+          const { isConnected, address, actuallyConnected } = state
+
+          // Initialize on first run
+          // Инициализируем при первом запуске
+          if (!initializationDone) {
+            initializeConnectionState()
+            return
+          }
+
+          // Log state changes only when disconnecting (to reduce console noise)
+          // Логируем изменения состояния только при отключении (чтобы уменьшить шум в консоли)
+          // Removed verbose logging - only log when disconnect is detected
+          // Убрано подробное логирование - логируем только когда обнаружено отключение
 
           // If was connected but now disconnected, handle it
           // Если был подключен, но теперь отключен, обрабатываем это
-          if (wasConnected && !isConnected && connected.value) {
-            console.log('🔌 WalletConnect account disconnected via modal, calling disconnect handler...')
+          // IMPORTANT: Check if walletType is WalletConnect to avoid false positives
+          // ВАЖНО: Проверяем, является ли walletType WalletConnect, чтобы избежать ложных срабатываний
+          const walletType = app.solanaWallet?.walletType || localStorage.getItem('solana_wallet_type')
+          const isWalletConnectType = walletType === 'WalletConnect' || walletType === 'walletconnect'
+
+          // Check if we have any indication that wallet was connected (store, localStorage, or refs)
+          // Проверяем, есть ли какие-либо признаки того, что кошелек был подключен (store, localStorage или refs)
+          const hasLocalConnectionState = connected.value || publicKey.value ||
+                                         app.solanaWallet?.isConnected ||
+                                         app.solanaWallet?.publicKey ||
+                                         localStorage.getItem('solana_wallet_connected') === 'true'
+
+          // Debug logging removed - only log when disconnect is triggered or condition fails
+          // Логирование отладки удалено - логируем только когда отключение срабатывает или условие не выполнено
+
+          // IMPORTANT: Use hasLocalConnectionState instead of just connected.value || publicKey.value
+          // because AppKit may have already cleared those refs when disconnecting
+          // ВАЖНО: Используем hasLocalConnectionState вместо просто connected.value || publicKey.value
+          // потому что AppKit мог уже очистить эти refs при отключении
+          if (wasConnected && !actuallyConnected && hasLocalConnectionState && !isDisconnecting && isWalletConnectType) {
+            console.log('🔌 WalletConnect account disconnected via modal (detected by watchEffect), calling disconnect handler...')
+            isDisconnecting = true // Set flag to prevent multiple calls
+
             // Call disconnect to ensure backend is notified
             // Вызываем disconnect, чтобы убедиться, что бэкенд уведомлен
-            // This will be handled by the disconnect handler which shows notification
-            // Это будет обработано обработчиком отключения, который показывает уведомление
-            disconnectWallet().catch(err => {
-              console.warn('⚠️ Error during auto-disconnect:', err)
-            })
+            // Note: AppKit already disconnected the session, but we need to notify backend
+            // Примечание: AppKit уже отключил сессию, но нам нужно уведомить бэкенд
+            disconnectWallet()
+              .then(() => {
+                console.log('✅ Disconnect handler completed successfully')
+                isDisconnecting = false
+              })
+              .catch(err => {
+                console.error('❌ Error during auto-disconnect:', err)
+                isDisconnecting = false
+              })
+          } else if (wasConnected && !actuallyConnected && !isDisconnecting) {
+            // Log why disconnect wasn't triggered (only in debug mode or if it's unexpected)
+            // Логируем, почему отключение не было вызвано (только в режиме отладки или если это неожиданно)
+            // Only log if it's clearly a WalletConnect wallet but condition failed
+            // Логируем только если это явно WalletConnect кошелек, но условие не выполнено
+            if (isWalletConnectType) {
+              console.warn('⚠️ WalletConnect disconnect condition not met:', {
+                reason: !hasLocalConnectionState ? 'No local connection state' : 'Unknown'
+              })
+            }
           }
 
-          wasConnected = isConnected || false
+          wasConnected = actuallyConnected || false
         } catch (err) {
-          console.warn('⚠️ Error checking disconnection state:', err)
+          console.warn('⚠️ Error in watchEffect for disconnection:', err)
         }
-      }
+      })
 
-      // Check periodically for disconnection
-      // Проверяем периодически на отключение
-      const disconnectCheckInterval = setInterval(checkDisconnection, 1000)
+      // Also set up periodic check as backup (in case watchEffect doesn't catch changes fast enough)
+      // Также настраиваем периодическую проверку как резерв (на случай, если watchEffect не успевает отследить изменения)
+      const periodicCheckInterval = setInterval(() => {
+        try {
+          const state = getConnectionState()
+          const { actuallyConnected } = state
+          const periodicWalletType = app.solanaWallet?.walletType || localStorage.getItem('solana_wallet_type')
+          const periodicIsWalletConnectType = periodicWalletType === 'WalletConnect' || periodicWalletType === 'walletconnect'
+          const periodicHasLocalConnectionState = connected.value || publicKey.value ||
+                                         app.solanaWallet?.isConnected ||
+                                         app.solanaWallet?.publicKey ||
+                                         localStorage.getItem('solana_wallet_connected') === 'true'
 
-      // Also check immediately
-      // Также проверяем сразу
-      checkDisconnection()
+          if (wasConnected && !actuallyConnected && periodicHasLocalConnectionState && !isDisconnecting && periodicIsWalletConnectType) {
+            console.log('🔌 WalletConnect account disconnected via modal (detected by periodic check), calling disconnect handler...')
+            isDisconnecting = true
+
+            disconnectWallet()
+              .then(() => {
+                console.log('✅ Disconnect handler completed successfully (from periodic check)')
+                isDisconnecting = false
+              })
+              .catch(err => {
+                console.error('❌ Error during auto-disconnect (from periodic check):', err)
+                isDisconnecting = false
+              })
+          }
+
+          wasConnected = actuallyConnected || false
+        } catch (err) {
+          console.warn('⚠️ Error in periodic check for disconnection:', err)
+        }
+      }, 500) // Check every 500ms
 
       // Clean up on unmount
       // Очищаем при размонтировании
       onUnmounted(() => {
-        clearInterval(disconnectCheckInterval)
+        if (stopWatcher) {
+          stopWatcher()
+        }
+        if (periodicCheckInterval) {
+          clearInterval(periodicCheckInterval)
+        }
       })
     }
   })
@@ -935,14 +1235,14 @@ export function useWalletConnect() {
   async function openAppKitModal() {
     if (open) {
       open()
-    } else {
+          } else {
       // Fallback: try to get AppKit modal directly
       // Откат: пытаемся получить модалку AppKit напрямую
       const appKitModule = await import('@reown/appkit/vue')
       const appKitModal = appKitModule.useAppKit()
       if (appKitModal && appKitModal.open) {
         appKitModal.open()
-      } else {
+        } else {
         throw new Error('AppKit modal not available')
       }
     }
@@ -956,7 +1256,105 @@ export function useWalletConnect() {
     isAppKitReady,
     connectWalletConnect,
     signMessageWalletConnect,
+    sendTransactionWalletConnect,
     disconnectWallet,
     openAppKitModal
+  }
+}
+
+// Standalone function to send transaction via WalletConnect without lifecycle hooks
+// Отдельная функция для отправки транзакции через WalletConnect без lifecycle hooks
+// This can be called from outside Vue component context (e.g., from solana-simple.js)
+// Это может быть вызвано вне контекста Vue компонента (например, из solana-simple.js)
+export async function sendTransactionWalletConnectStandalone(transaction: any, connection?: any): Promise<string> {
+  try {
+    console.log('📤 Sending transaction via WalletConnect (standalone)...')
+
+    // Import AppKit composables directly without using useWalletConnect()
+    // Импортируем AppKit composables напрямую без использования useWalletConnect()
+    const { useAppKitProvider } = await import('@reown/appkit/vue')
+    const { useAppKitConnection } = await import('@reown/appkit-adapter-solana/vue')
+
+    // Get provider and connection - these will have lifecycle hook warnings but will work
+    // Получаем provider и connection - будут предупреждения о lifecycle hooks, но будут работать
+    const appKitProvider = useAppKitProvider('solana')
+    const appKitConnection = useAppKitConnection()
+
+    // Check connection state from store and localStorage
+    // Проверяем состояние подключения из store и localStorage
+    const { useAppStore } = await import('@/stores/app')
+    const app = useAppStore()
+    const isConnectedFromStore = app.solanaWallet?.isConnected || false
+    const publicKeyFromStore = app.solanaWallet?.publicKey || null
+    const isConnectedFromLocalStorage = localStorage.getItem('solana_wallet_connected') === 'true'
+    const publicKeyFromLocalStorage = localStorage.getItem('solana_wallet_public_key')
+    const walletType = localStorage.getItem('solana_wallet_type')
+
+    const isWalletConnected = (isConnectedFromStore && publicKeyFromStore) ||
+                            (isConnectedFromLocalStorage && publicKeyFromLocalStorage)
+    const walletPublicKey = publicKeyFromStore || publicKeyFromLocalStorage
+
+    if (!isWalletConnected || !walletPublicKey) {
+      console.error('❌ Wallet not connected:', {
+        storeConnected: isConnectedFromStore,
+        storePublicKey: publicKeyFromStore,
+        localStorageConnected: isConnectedFromLocalStorage,
+        localStoragePublicKey: publicKeyFromLocalStorage,
+        walletType
+      })
+      throw new Error('Wallet not connected')
+    }
+
+    if (!appKitProvider || !appKitProvider.walletProvider) {
+      throw new Error('WalletConnect provider not available')
+    }
+
+    // Get walletProvider - handle Vue reactive wrapper properly
+    // Получаем walletProvider - правильно обрабатываем реактивную обертку Vue
+    const providerValue = unref(appKitProvider) || appKitProvider
+
+    if (!providerValue || !providerValue.walletProvider) {
+      throw new Error('WalletConnect provider not available')
+    }
+
+    let walletProvider = unref(providerValue.walletProvider) || providerValue.walletProvider
+
+    // Get connection - use provided connection or get from appKitConnection
+    // Получаем connection - используем предоставленный connection или получаем из appKitConnection
+    let wcConnection = connection
+    if (!wcConnection) {
+      if (!appKitConnection || !appKitConnection.connection) {
+        throw new Error('WalletConnect connection not available')
+      }
+
+      const connectionValue = unref(appKitConnection) || appKitConnection
+      if (!connectionValue || !connectionValue.connection) {
+        throw new Error('WalletConnect connection not available')
+      }
+      wcConnection = connectionValue.connection
+    }
+
+    // Use toRaw() to bypass Vue Proxy
+    // Используем toRaw() чтобы обойти Vue Proxy
+    const rawProvider = toRaw(walletProvider) as any
+
+    if (!rawProvider || typeof rawProvider.sendTransaction !== 'function') {
+      throw new Error('Wallet does not support transaction sending')
+    }
+
+    console.log('✅ Wallet connection verified:', {
+      walletType,
+      publicKey: walletPublicKey.substring(0, 8) + '...'
+    })
+
+    // Send transaction using WalletConnect provider
+    // Отправляем транзакцию используя WalletConnect provider
+    const signature = await rawProvider.sendTransaction(transaction, wcConnection)
+
+    console.log('✅ Transaction sent successfully, signature:', signature)
+    return signature
+  } catch (err: any) {
+    console.error('❌ Failed to send transaction:', err)
+    throw err
   }
 }

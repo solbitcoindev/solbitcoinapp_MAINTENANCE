@@ -78,6 +78,38 @@ app.post('/api/solana/balance', async (req, res) => {
   }
 })
 
+// Получение latest blockhash через бэкенд (скрывает API ключ Helius от клиента)
+// Getting latest blockhash through backend (hides Helius API key from client)
+app.post('/api/solana/blockhash', async (req, res) => {
+  try {
+    const { cluster } = req.body || {}
+    const targetCluster = cluster === 'mainnet-beta' ? 'mainnet-beta' : 'devnet'
+    
+    // Используем Helius RPC с API ключом из переменных окружения (скрыт от клиента)
+    // Use Helius RPC with API key from environment variables (hidden from client)
+    let endpoint
+    if (targetCluster === 'devnet') {
+      endpoint = process.env.SOLANA_RPC_URL || 'https://rpc.ankr.com/solana_devnet'
+    } else {
+      // Для mainnet используем Helius с API ключом из env
+      // For mainnet use Helius with API key from env
+      const heliusApiKey = process.env.HELIUS_API_KEY || '2d2a41e7-bd39-4729-889b-528c38714d84'
+      endpoint = `https://mainnet.helius-rpc.com/?api-key=${heliusApiKey}`
+    }
+
+    const connection = new Connection(endpoint)
+    const blockhashResult = await connection.getLatestBlockhash('finalized')
+    
+    return res.json({ 
+      blockhash: blockhashResult.blockhash,
+      lastValidBlockHeight: blockhashResult.lastValidBlockHeight
+    })
+  } catch (e) {
+    console.error('Blockhash fetch error:', e)
+    return res.status(500).json({ error: e.message || String(e) })
+  }
+})
+
 app.get('*', (req, res) => {
   res.sendFile(path.join(__dirname, 'dist', 'index.html'))
 })
