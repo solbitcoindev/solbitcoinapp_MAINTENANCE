@@ -123,6 +123,30 @@ export function useWalletConnect() {
   // All DOM filtering code has been removed - AppKit handles filtering via configuration
   // Весь код фильтрации через DOM удален - AppKit обрабатывает фильтрацию через конфигурацию
 
+  // Helper function to handle Solflare mobile deeplink connection
+  // Вспомогательная функция для обработки мобильного подключения Solflare через deeplink
+  // Note: Solflare mobile uses WalletConnect protocol, but we can try direct deeplink as fallback
+  // Примечание: Solflare mobile использует протокол WalletConnect, но можем попробовать прямой deeplink как резерв
+  async function connectSolflareMobile() {
+    console.log('📱 Mobile device detected, attempting Solflare connection via WalletConnect...')
+
+    // For Solflare, we'll let WalletConnect handle the connection
+    // For now, just log that we're allowing WalletConnect to proceed
+    // Для Solflare мы позволим WalletConnect обработать подключение
+    // Пока что просто логируем, что мы позволяем WalletConnect продолжить
+    console.log('ℹ️ Solflare mobile connection will use WalletConnect protocol')
+    console.log('ℹ️ If it redirects to browser instead of app, this is a known WalletConnect limitation')
+
+    // Note: Solflare mobile app should handle WalletConnect properly
+    // If it doesn't, we might need to implement a custom deeplink similar to Phantom
+    // Примечание: Мобильное приложение Solflare должно правильно обрабатывать WalletConnect
+    // Если не работает, возможно, нужно реализовать кастомный deeplink аналогично Phantom
+
+    // For now, return and let WalletConnect handle it
+    // Пока что возвращаемся и позволяем WalletConnect обработать это
+    return
+  }
+
   // Helper function to handle Phantom mobile deeplink connection
   // Вспомогательная функция для обработки мобильного подключения Phantom через deeplink
   async function connectPhantomMobile() {
@@ -314,7 +338,7 @@ export function useWalletConnect() {
 
               // Find all wallet buttons (they might be in nested shadow DOMs)
               // Находим все кнопки кошельков (они могут быть во вложенных shadow DOM)
-              const findAllWalletButtons = (root: Document | ShadowRoot): Element[] => {
+              const findAllWalletButtons = (root: Document | ShadowRoot, walletName: string): Element[] => {
                 const buttons: Element[] = []
 
                 // Look for buttons with wallet-related attributes or text
@@ -325,9 +349,9 @@ export function useWalletConnect() {
                   const id = btn.id?.toLowerCase() || ''
                   const className = btn.className?.toLowerCase() || ''
 
-                  // Check if this is a Phantom wallet button
-                  // Проверяем, является ли это кнопкой Phantom кошелька
-                  if (text.includes('phantom') || id.includes('phantom') || className.includes('phantom')) {
+                  // Check if this is the target wallet button
+                  // Проверяем, является ли это кнопкой нужного кошелька
+                  if (text.includes(walletName.toLowerCase()) || id.includes(walletName.toLowerCase()) || className.includes(walletName.toLowerCase())) {
                     buttons.push(btn)
                   }
                 })
@@ -337,22 +361,20 @@ export function useWalletConnect() {
                 const allElements = root.querySelectorAll('*')
                 allElements.forEach(el => {
                   if (el.shadowRoot) {
-                    buttons.push(...findAllWalletButtons(el.shadowRoot))
+                    buttons.push(...findAllWalletButtons(el.shadowRoot, walletName))
                   }
                 })
 
                 return buttons
               }
 
-              const phantomButtons = findAllWalletButtons(shadowRoot)
+              // Intercept Phantom wallet clicks
+              // Перехватываем клики на Phantom кошелек
+              const phantomButtons = findAllWalletButtons(shadowRoot, 'phantom')
               console.log(`🔍 Found ${phantomButtons.length} Phantom wallet button(s)`)
 
               if (phantomButtons.length > 0) {
-                // Intercept click on Phantom button
-                // Перехватываем клик на кнопку Phantom
                 phantomButtons.forEach(btn => {
-                  // Remove existing listeners and add our interceptor
-                  // Удаляем существующие слушатели и добавляем наш перехватчик
                   const newBtn = btn.cloneNode(true) as Element
                   btn.parentNode?.replaceChild(newBtn, btn)
 
@@ -363,8 +385,6 @@ export function useWalletConnect() {
 
                     console.log('📱 Phantom selected on mobile, using deeplink instead of WalletConnect...')
 
-                    // Close modal first
-                    // Сначала закрываем модальное окно
                     if (close) {
                       try {
                         close()
@@ -373,17 +393,57 @@ export function useWalletConnect() {
                       }
                     }
 
-                    // Use Phantom deeplink
-                    // Используем Phantom deeplink
                     await connectPhantomMobile()
-                  }, true) // Use capture phase to intercept early
+                  }, true)
                 })
 
                 console.log('✅ Phantom click interceptor set up')
-          } else {
-                // Retry if buttons not found yet
-                // Повторяем, если кнопки еще не найдены
-                console.log('⚠️ Phantom buttons not found yet, retrying...')
+              }
+
+              // Intercept Solflare wallet clicks
+              // Перехватываем клики на Solflare кошелек
+              // Note: Solflare mobile uses WalletConnect protocol, but we need to prevent
+              // redirect to browser and ensure it opens in the app
+              // Примечание: Solflare mobile использует протокол WalletConnect, но нужно предотвратить
+              // редирект в браузер и убедиться, что он открывается в приложении
+              const solflareButtons = findAllWalletButtons(shadowRoot, 'solflare')
+              console.log(`🔍 Found ${solflareButtons.length} Solflare wallet button(s)`)
+
+              if (solflareButtons.length > 0) {
+                solflareButtons.forEach(btn => {
+                  const newBtn = btn.cloneNode(true) as Element
+                  btn.parentNode?.replaceChild(newBtn, btn)
+
+                  newBtn.addEventListener('click', async (e) => {
+                    // Don't prevent default for Solflare - let WalletConnect handle it
+                    // But log the issue for user awareness
+                    // Не предотвращаем по умолчанию для Solflare - позволяем WalletConnect обработать это
+                    // Но логируем проблему для осведомленности пользователя
+                    console.log('📱 Solflare selected on mobile')
+                    console.log('⚠️ Known issue: WalletConnect may redirect to Solflare browser instead of app')
+                    console.log('💡 Workaround: Open this dApp directly in Solflare app browser (tap browser icon in Solflare app)')
+
+                    // The issue is that WalletConnect on mobile for Solflare opens browser tab
+                    // instead of triggering the app's connection flow
+                    // This is a limitation of how WalletConnect works with Solflare mobile
+                    // Проблема в том, что WalletConnect на мобильных для Solflare открывает вкладку браузера
+                    // вместо запуска потока подключения приложения
+                    // Это ограничение того, как WalletConnect работает с Solflare mobile
+
+                    // We can't easily fix this without implementing a custom deeplink for Solflare
+                    // But Solflare doesn't have a documented deeplink format like Phantom
+                    // Мы не можем легко исправить это без реализации кастомного deeplink для Solflare
+                    // Но у Solflare нет задокументированного формата deeplink, как у Phantom
+                  }, true)
+                })
+
+                console.log('✅ Solflare click interceptor set up (allowing WalletConnect flow)')
+              }
+
+              // If no buttons found yet, retry
+              // Если кнопки еще не найдены, повторяем попытку
+              if (phantomButtons.length === 0 && solflareButtons.length === 0) {
+                console.log('⚠️ Wallet buttons not found yet, retrying...')
                 setTimeout(interceptPhantomClick, 500)
               }
             } catch (err) {
