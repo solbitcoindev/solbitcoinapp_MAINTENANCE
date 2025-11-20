@@ -97,7 +97,8 @@ const {
   publicKey: wcPublicKey,
   isAppKitReady: wcAppKitReady,
   connectWalletConnect,
-  disconnect: wcDisconnect
+  disconnect: wcDisconnect,
+  openAppKitModal
 } = useWalletConnect()
 
 // Log AppKit readiness status for debugging
@@ -320,8 +321,59 @@ const stopWalletSync = () => {
 const handleWalletConnect = async () => {
   if (isConnecting.value || loading.value) return
 
-  // If wallet is connected, show disconnect confirmation
+  // If wallet is connected, handle disconnection based on wallet type
+  // Если кошелек подключен, обрабатываем отключение в зависимости от типа кошелька
   if (app.solanaWallet.isConnected || connected.value) {
+    // Get walletType from store - this is the source of truth
+    // Получаем walletType из store - это источник истины
+    const walletType = app.solanaWallet?.walletType
+    
+    console.log('🔍 Wallet disconnect check:', {
+      walletType,
+      isConnected: app.solanaWallet.isConnected,
+      wcConnected: wcConnected.value,
+      phantomConnected: connected.value,
+      solanaWallet: app.solanaWallet
+    })
+    
+    // If connected via WalletConnect, open WalletConnect modal for disconnect
+    // Если подключен через WalletConnect, открываем модалку WalletConnect для отключения
+    // Only check walletType from store - don't use wcConnected as it might be true for Phantom too
+    // Проверяем только walletType из store - не используем wcConnected, так как он может быть true и для Phantom
+    // Also check if walletType is explicitly 'phantom' to avoid false positives
+    // Также проверяем, является ли walletType явно 'phantom', чтобы избежать ложных срабатываний
+    const isWalletConnect = walletType === 'WalletConnect' || walletType === 'walletconnect'
+    const isPhantom = walletType === 'phantom' || walletType === 'Phantom'
+    
+    // If walletType is explicitly Phantom, always show standard disconnect modal
+    // Если walletType явно Phantom, всегда показываем стандартную модалку отключения
+    if (isPhantom) {
+      console.log('🔌 Phantom wallet detected, showing standard disconnect modal')
+      showDisconnectModal.value = true
+      return
+    }
+    
+    // If connected via WalletConnect, open WalletConnect modal for disconnect
+    // Если подключен через WalletConnect, открываем модалку WalletConnect для отключения
+    if (isWalletConnect) {
+      console.log('🔌 Opening WalletConnect modal for disconnect...')
+      try {
+        // Use helper function from composable to open AppKit modal
+        // Используем вспомогательную функцию из composable для открытия модалки AppKit
+        await openAppKitModal()
+        console.log('✅ Opened WalletConnect modal')
+      } catch (err) {
+        console.error('❌ Error opening WalletConnect modal for disconnect:', err)
+        // Fallback to regular disconnect modal if WalletConnect modal fails
+        // Откат к обычной модалке отключения, если модалка WalletConnect не открылась
+        showDisconnectModal.value = true
+      }
+      return
+    }
+    
+    // For other cases (no walletType or unknown type), default to standard disconnect modal
+    // Для других случаев (нет walletType или неизвестный тип), по умолчанию используем стандартную модалку отключения
+    console.log('🔌 Unknown wallet type, showing standard disconnect modal')
     showDisconnectModal.value = true
     return
   }
@@ -585,6 +637,37 @@ onMounted(async () => {
 
   if (typeof window !== 'undefined') {
     window.addEventListener(PHANTOM_STATUS_EVENT, handlePhantomStatus)
+    
+    // Listen for WalletConnect disconnect events to show notification
+    // Слушаем события отключения WalletConnect для показа уведомления
+    const handleWalletConnectDisconnect = (event) => {
+      const detail = event?.detail || {}
+      const success = detail.success
+      const backendDisconnected = detail.backendDisconnected
+      const error = detail.error
+      
+      if (success) {
+        console.log('✅ WalletConnect disconnected successfully')
+        showNotification(
+          'success',
+          t('wallet.notifications.disconnectSuccessTitle'),
+          t('wallet.notifications.disconnectSuccessBody')
+        )
+      } else {
+        console.error('❌ WalletConnect disconnect failed:', error)
+        showNotification(
+          'error',
+          t('wallet.notifications.disconnectErrorTitle'),
+          error?.message || t('wallet.notifications.disconnectErrorBody')
+        )
+      }
+    }
+
+    window.addEventListener('walletconnect-disconnected', handleWalletConnectDisconnect)
+    
+    // Store handler for cleanup
+    // Сохраняем обработчик для очистки
+    window.__walletConnectDisconnectHandler = handleWalletConnectDisconnect
   }
 
   // Add visibility change listener to check for mobile wallet callback when returning from app
@@ -625,6 +708,14 @@ onMounted(async () => {
     window.removeEventListener('focus', handleVisibilityChange)
     if (typeof window !== 'undefined') {
       window.removeEventListener(PHANTOM_STATUS_EVENT, handlePhantomStatus)
+      
+      // Remove WalletConnect disconnect handler
+      // Удаляем обработчик отключения WalletConnect
+      const handler = window.__walletConnectDisconnectHandler
+      if (handler) {
+        window.removeEventListener('walletconnect-disconnected', handler)
+        delete window.__walletConnectDisconnectHandler
+      }
     }
   })
 })

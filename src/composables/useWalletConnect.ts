@@ -235,7 +235,7 @@ export function useWalletConnect() {
         const interceptPhantomClick = () => {
           // Wait for modal to render
           // Ждем рендеринга модального окна
-          setTimeout(() => {
+      setTimeout(() => {
             try {
               // Find all wallet buttons in the modal (including shadow DOM)
               // Находим все кнопки кошельков в модальном окне (включая shadow DOM)
@@ -621,24 +621,161 @@ export function useWalletConnect() {
   // Disconnect function
   async function disconnectWallet() {
     try {
-      console.log('🔌 Disconnecting wallet...')
+      console.log('🔌 Disconnecting wallet via WalletConnect...')
 
-        if (close) {
+      // First, try to disconnect from backend API (same as Phantom disconnect)
+      // Сначала пытаемся отключиться от бэкенд API (как при отключении Phantom)
+      let backendDisconnected = false
+      try {
+        console.log('📤 Sending disconnect request to backend...')
+        const authToken = localStorage.getItem('auth_token')
+        if (authToken) {
+          const baseURL = host.defaults?.baseURL || (typeof host === 'string' ? host : '')
+          const response = await fetch(`${baseURL}delete-ton-wallet/`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': `Bearer ${authToken}`
+            }
+          })
+
+          if (response.ok) {
+            const result = await response.json()
+            console.log('✅ Backend disconnect successful:', result)
+            backendDisconnected = true
+          } else {
+            console.warn('⚠️ Backend disconnect failed:', response.status, await response.text())
+          }
+        } else {
+          console.log('ℹ️ No auth token found, skipping backend disconnect')
+        }
+      } catch (backendError) {
+        console.warn('⚠️ Backend disconnect failed:', backendError)
+        // Continue with local disconnect even if backend fails
+        // Продолжаем локальное отключение, даже если бэкенд не ответил
+      }
+
+      // Disconnect from WalletConnect
+      // Отключаемся от WalletConnect
+      if (close) {
         await close()
       }
 
+      // Clear local state
+      // Очищаем локальное состояние
       connected.value = false
       publicKey.value = null
+
       // Clear wallet from store
       // Очищаем кошелек из store
       app.clearSolanaWallet()
 
-      console.log('✅ Wallet disconnected')
+      // Clear localStorage
+      // Очищаем localStorage
+      localStorage.removeItem('solana_wallet_connected')
+      localStorage.removeItem('solana_wallet_public_key')
+      localStorage.removeItem('solana_wallet_type')
+
+      console.log('✅ Wallet disconnected successfully')
+
+      // Emit custom event to notify component about successful disconnect
+      // Отправляем пользовательское событие для уведомления компонента об успешном отключении
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('walletconnect-disconnected', {
+          detail: { success: true, backendDisconnected }
+        }))
+      }
     } catch (err) {
       console.error('❌ Error disconnecting wallet:', err)
       // Even if disconnect fails, reset local state
+      // Даже если отключение не удалось, сбрасываем локальное состояние
       connected.value = false
       publicKey.value = null
+      app.clearSolanaWallet()
+
+      // Emit error event
+      // Отправляем событие об ошибке
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('walletconnect-disconnected', {
+          detail: { success: false, error: err }
+        }))
+      }
+    }
+  }
+
+  // Watch for account disconnection events
+  // Отслеживаем события отключения аккаунта
+  onMounted(() => {
+    // Watch AppKit account state for disconnection
+    // Отслеживаем состояние аккаунта AppKit для отключения
+    if (appKitAccount) {
+      // Use watchEffect or manual watching to detect disconnection
+      // Используем watchEffect или ручное отслеживание для обнаружения отключения
+      let wasConnected = false
+
+      const checkDisconnection = () => {
+        try {
+          let isConnected: boolean | undefined = false
+
+          if (appKitAccount) {
+          const accountValue = appKitAccount.value || appKitAccount
+            if (accountValue) {
+              isConnected = accountValue.isConnected
+            } else {
+              isConnected = appKitAccount.isConnected?.value ?? appKitAccount.isConnected ?? false
+            }
+          }
+
+          // If was connected but now disconnected, handle it
+          // Если был подключен, но теперь отключен, обрабатываем это
+          if (wasConnected && !isConnected && connected.value) {
+            console.log('🔌 WalletConnect account disconnected via modal, calling disconnect handler...')
+            // Call disconnect to ensure backend is notified
+            // Вызываем disconnect, чтобы убедиться, что бэкенд уведомлен
+            // This will be handled by the disconnect handler which shows notification
+            // Это будет обработано обработчиком отключения, который показывает уведомление
+            disconnectWallet().catch(err => {
+              console.warn('⚠️ Error during auto-disconnect:', err)
+            })
+          }
+
+          wasConnected = isConnected || false
+        } catch (err) {
+          console.warn('⚠️ Error checking disconnection state:', err)
+        }
+      }
+
+      // Check periodically for disconnection
+      // Проверяем периодически на отключение
+      const disconnectCheckInterval = setInterval(checkDisconnection, 1000)
+
+      // Also check immediately
+      // Также проверяем сразу
+      checkDisconnection()
+
+      // Clean up on unmount
+      // Очищаем при размонтировании
+      onUnmounted(() => {
+        clearInterval(disconnectCheckInterval)
+      })
+    }
+  })
+
+  // Helper function to open AppKit modal (for disconnect)
+  // Вспомогательная функция для открытия модалки AppKit (для отключения)
+  async function openAppKitModal() {
+    if (open) {
+      open()
+    } else {
+      // Fallback: try to get AppKit modal directly
+      // Откат: пытаемся получить модалку AppKit напрямую
+      const appKitModule = await import('@reown/appkit/vue')
+      const appKitModal = appKitModule.useAppKit()
+      if (appKitModal && appKitModal.open) {
+        appKitModal.open()
+      } else {
+        throw new Error('AppKit modal not available')
+      }
     }
   }
 
@@ -647,8 +784,10 @@ export function useWalletConnect() {
     publicKey,
     loading,
     error,
+    isAppKitReady,
     connectWalletConnect,
     signMessageWalletConnect,
-    disconnectWallet
+    disconnectWallet,
+    openAppKitModal
   }
 }
