@@ -67,7 +67,7 @@
 </template>
 
 <script setup>
-import { computed, defineAsyncComponent, ref, onMounted, onUnmounted, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, ref, onMounted, onUnmounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'
 import { useTabsStore } from '@/stores/tabs'
@@ -176,11 +176,14 @@ const checkWalletStatusFromProfile = () => {
   try {
     // Skip sync if we're currently disconnecting or connecting
     if (isDisconnecting.value || isConnecting.value) {
-      console.log('⏸️ Skipping wallet sync - operation in progress')
       return
     }
 
-    console.log('🔍 Checking wallet status from user profile...')
+    // Skip sync if wallet disconnect is in progress (prevents restoring state after disconnect)
+    // Пропускаем синхронизацию, если отключение кошелька в процессе (предотвращает восстановление состояния после отключения)
+    if (localStorage.getItem('wallet_disconnect_in_progress') === '1') {
+      return
+    }
 
     // Если user profile еще не загружен, откладываем синхронизацию
     if (!app.user || Object.keys(app.user).length === 0) {
@@ -326,13 +329,31 @@ const stopWalletSync = () => {
 const handleWalletConnect = async () => {
   if (isConnecting.value || loading.value) return
 
+  // Use the computed property walletConnected as primary check (it's reactive and always up-to-date)
+  // Используем computed property walletConnected как основную проверку (оно реактивное и всегда актуально)
+  // This ensures we check the actual UI state, not stale values
+  // Это гарантирует, что мы проверяем фактическое состояние UI, а не устаревшие значения
+  const isWalletConnectedFromComputed = walletConnected.value
+
+  // Also check composable refs directly as secondary check
+  // Также проверяем composable refs напрямую как вторичную проверку
+  const hasStoreConnection = app.solanaWallet?.isConnected && app.solanaWallet?.publicKey
+  const hasPhantomConnection = connected.value && publicKey.value
+  const hasWalletConnectConnection = wcConnected.value && wcPublicKey.value
+
+  // Final check: use computed property first, then fallback to direct checks
+  // Финальная проверка: сначала используем computed property, затем откат к прямым проверкам
+  // This ensures we use the most reliable source (computed property) which is always in sync with UI
+  // Это гарантирует, что мы используем самый надежный источник (computed property), который всегда синхронизирован с UI
+  const isActuallyConnected = isWalletConnectedFromComputed || hasStoreConnection || hasPhantomConnection || hasWalletConnectConnection
+
   // If wallet is connected, handle disconnection based on wallet type
   // Если кошелек подключен, обрабатываем отключение в зависимости от типа кошелька
-  if (app.solanaWallet.isConnected || connected.value) {
+  if (isActuallyConnected) {
     // Get walletType from store - this is the source of truth
     // Получаем walletType из store - это источник истины
     const walletType = app.solanaWallet?.walletType
-    
+
     console.log('🔍 Wallet disconnect check:', {
       walletType,
       isConnected: app.solanaWallet.isConnected,
@@ -340,7 +361,7 @@ const handleWalletConnect = async () => {
       phantomConnected: connected.value,
       solanaWallet: app.solanaWallet
     })
-    
+
     // If connected via WalletConnect, open WalletConnect modal for disconnect
     // Если подключен через WalletConnect, открываем модалку WalletConnect для отключения
     // Check walletType from store first, then check wcConnected as fallback
@@ -350,7 +371,7 @@ const handleWalletConnect = async () => {
     const isWalletConnect = walletType === 'WalletConnect' || walletType === 'walletconnect' ||
                            (wcConnected.value && !(walletType === 'phantom' || walletType === 'Phantom'))
     const isPhantom = walletType === 'phantom' || walletType === 'Phantom'
-    
+
     // If walletType is explicitly Phantom, always show standard disconnect modal
     // Если walletType явно Phantom, всегда показываем стандартную модалку отключения
     if (isPhantom) {
@@ -358,7 +379,7 @@ const handleWalletConnect = async () => {
       showDisconnectModal.value = true
       return
     }
-    
+
     // If connected via WalletConnect, open WalletConnect modal for disconnect
     // Если подключен через WalletConnect, открываем модалку WalletConnect для отключения
     if (isWalletConnect) {
@@ -376,7 +397,7 @@ const handleWalletConnect = async () => {
       }
       return
     }
-    
+
     // For other cases (no walletType or unknown type), default to standard disconnect modal
     // Для других случаев (нет walletType или неизвестный тип), по умолчанию используем стандартную модалку отключения
     console.log('🔌 Unknown wallet type, showing standard disconnect modal')
@@ -522,10 +543,35 @@ const handleDisconnectConfirm = async () => {
     // Отключаемся в зависимости от типа кошелька
     const walletType = app.solanaWallet?.walletType
     const isWalletConnect = walletType === 'WalletConnect' || walletType === 'walletconnect'
-    
+
     if (isWalletConnect) {
       console.log('🔌 Disconnecting WalletConnect wallet via standard modal...')
+
+      // Set flag before disconnect
+      // Устанавливаем флаг перед отключением
+      localStorage.setItem('wallet_disconnect_in_progress', '1')
+
       await wcDisconnect()
+
+      // Force clear WalletConnect reactive values
+      // Принудительно очищаем реактивные значения WalletConnect
+      if (wcConnected) {
+        wcConnected.value = false
+      }
+      if (wcPublicKey) {
+        wcPublicKey.value = null
+      }
+
+      // Wait for Vue to process all reactive updates
+      // Ждем, пока Vue обработает все реактивные обновления
+      await nextTick()
+      await nextTick() // Double nextTick to ensure all watchers have run
+
+      // Clear the flag after a delay
+      // Очищаем флаг после задержки
+      setTimeout(() => {
+        localStorage.removeItem('wallet_disconnect_in_progress')
+      }, 10000)
     } else {
       // Default to Phantom (for backward compatibility)
       // По умолчанию используем Phantom (для обратной совместимости)
@@ -649,15 +695,14 @@ onMounted(async () => {
 
   if (typeof window !== 'undefined') {
     window.addEventListener(PHANTOM_STATUS_EVENT, handlePhantomStatus)
-    
+
     // Listen for WalletConnect disconnect events to show notification
     // Слушаем события отключения WalletConnect для показа уведомления
     const handleWalletConnectDisconnect = (event) => {
       const detail = event?.detail || {}
       const success = detail.success
-      const backendDisconnected = detail.backendDisconnected
       const error = detail.error
-      
+
       if (success) {
         console.log('✅ WalletConnect disconnected successfully')
         showNotification(
@@ -676,7 +721,7 @@ onMounted(async () => {
     }
 
     window.addEventListener('walletconnect-disconnected', handleWalletConnectDisconnect)
-    
+
     // Store handler for cleanup
     // Сохраняем обработчик для очистки
     window.__walletConnectDisconnectHandler = handleWalletConnectDisconnect
@@ -720,7 +765,7 @@ onMounted(async () => {
     window.removeEventListener('focus', handleVisibilityChange)
     if (typeof window !== 'undefined') {
       window.removeEventListener(PHANTOM_STATUS_EVENT, handlePhantomStatus)
-      
+
       // Remove WalletConnect disconnect handler
       // Удаляем обработчик отключения WalletConnect
       const handler = window.__walletConnectDisconnectHandler

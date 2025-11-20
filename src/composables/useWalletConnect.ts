@@ -962,7 +962,9 @@ export function useWalletConnect() {
   // Disconnect function
   async function disconnectWallet() {
     try {
-      console.log('🔌 Disconnecting wallet via WalletConnect...')
+      // Set a flag to prevent wallet sync from restoring state immediately after disconnect
+      // Устанавливаем флаг, чтобы предотвратить восстановление состояния кошелька сразу после отключения
+      localStorage.setItem('wallet_disconnect_in_progress', '1')
 
       // Check if already disconnected by AppKit (when user clicks disconnect in modal)
       // Проверяем, не отключен ли уже кошелек AppKit'ом (когда пользователь нажимает disconnect в модалке)
@@ -1065,7 +1067,11 @@ export function useWalletConnect() {
       localStorage.removeItem('solana_wallet_public_key')
       localStorage.removeItem('solana_wallet_type')
 
-      console.log('✅ Wallet disconnected successfully')
+      // Clear the flag after a delay to allow backend to sync
+      // Очищаем флаг после задержки, чтобы позволить бэкенду синхронизироваться
+      setTimeout(() => {
+        localStorage.removeItem('wallet_disconnect_in_progress')
+      }, 10000) // 10 seconds delay
 
       // Emit custom event to notify component about successful disconnect
       // Отправляем пользовательское событие для уведомления компонента об успешном отключении
@@ -1081,6 +1087,18 @@ export function useWalletConnect() {
       connected.value = false
       publicKey.value = null
       app.clearSolanaWallet()
+
+      // Clear localStorage even on error
+      // Очищаем localStorage даже при ошибке
+      localStorage.removeItem('solana_wallet_connected')
+      localStorage.removeItem('solana_wallet_public_key')
+      localStorage.removeItem('solana_wallet_type')
+
+      // Clear the flag after a delay
+      // Очищаем флаг после задержки
+      setTimeout(() => {
+        localStorage.removeItem('wallet_disconnect_in_progress')
+      }, 10000)
 
       // Emit error event
       // Отправляем событие об ошибке
