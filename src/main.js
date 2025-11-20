@@ -27,12 +27,11 @@ import { refreshSolanaClusterPreference } from './services/solana-simple'
 // Импортируем адаптеры кошельков для фильтрации Solana кошельков
 // Import popular Solana wallet adapters
 // Импортируем популярные адаптеры Solana кошельков
+// Note: Only PhantomWalletAdapter is used for direct browser extension connection
+// Примечание: Только PhantomWalletAdapter используется для прямого подключения через расширение браузера
+// Other wallets (Solflare, Backpack, etc.) work through WalletConnect protocol automatically
+// Другие кошельки (Solflare, Backpack и т.д.) работают через протокол WalletConnect автоматически
 import { PhantomWalletAdapter } from '@solana/wallet-adapter-phantom'
-import { SolflareWalletAdapter } from '@solana/wallet-adapter-solflare'
-import { BackpackWalletAdapter } from '@solana/wallet-adapter-backpack'
-import { TrustWalletAdapter } from '@solana/wallet-adapter-trust'
-import { CoinbaseWalletAdapter } from '@solana/wallet-adapter-coinbase'
-import { LedgerWalletAdapter } from '@solana/wallet-adapter-ledger'
 
 const app = createApp(App)
 app.use(createPinia())

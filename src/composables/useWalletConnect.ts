@@ -1,4 +1,4 @@
-import { ref, onMounted, onUnmounted, computed } from 'vue'
+import { ref, onMounted, onUnmounted, computed, toRaw, unref } from 'vue'
 // According to Reown docs, for Solana in Vue we should use @reown/appkit-solana/vue
 // Согласно документации Reown, для Solana в Vue нужно использовать @reown/appkit-solana/vue
 // But if that package is not installed, we can use @reown/appkit/vue
@@ -415,6 +415,8 @@ export function useWalletConnect() {
           }
         }
         console.log('✅ Opened WalletConnect modal with Solana namespace')
+        console.log('📋 Featured wallets: Phantom (1st), Solflare (2nd), Backpack (3rd)')
+        console.log('💡 Solflare should be available in the modal - select it to connect')
       } else {
         throw new Error('AppKit open function is not available')
       }
@@ -476,7 +478,23 @@ export function useWalletConnect() {
             // Check if AppKit is connected and has an address
             if (isConnected && walletAddress) {
               clearTimeout(timeout)
-              console.log('✅ Wallet connected! Address:', walletAddress)
+              // Try to detect which wallet is connected (for logging purposes)
+              // Пытаемся определить, какой кошелек подключен (для целей логирования)
+              let walletName = 'Unknown'
+              try {
+                // Check if we can get wallet info from provider
+                // Проверяем, можем ли мы получить информацию о кошельке из provider
+                if (appKitProvider?.walletProvider) {
+                  const provider = appKitProvider.walletProvider
+                  // Some wallets expose their name in the provider
+                  // Некоторые кошельки раскрывают свое имя в provider
+                  walletName = (provider as any).name || (provider as any).walletName || 'WalletConnect'
+                }
+              } catch (e) {
+                // Ignore errors in wallet name detection
+                // Игнорируем ошибки при определении имени кошелька
+              }
+              console.log(`✅ Wallet connected! Address: ${walletAddress}, Wallet: ${walletName}`)
               // AppKit provides address directly
               resolve([{ address: walletAddress }])
               return
@@ -509,7 +527,34 @@ export function useWalletConnect() {
         throw new Error('No wallet address provided')
       }
 
-      console.log('🔗 Wallet connected via WalletConnect:', walletAddress)
+      // Try to detect which wallet is connected (for logging and debugging)
+      // Пытаемся определить, какой кошелек подключен (для логирования и отладки)
+      let connectedWalletName = 'Unknown Wallet'
+      try {
+        // Check if we can get wallet info from provider or account
+        // Проверяем, можем ли мы получить информацию о кошельке из provider или account
+        if (appKitProvider?.walletProvider) {
+          const provider = appKitProvider.walletProvider
+          connectedWalletName = (provider as any).name ||
+                               (provider as any).walletName ||
+                               (provider as any).wallet?.name ||
+                               'WalletConnect'
+        }
+        // Also check account for wallet info
+        // Также проверяем account для информации о кошельке
+        if (appKitAccount) {
+          const accountValue = appKitAccount.value || appKitAccount
+          if (accountValue?.walletName) {
+            connectedWalletName = accountValue.walletName
+          }
+        }
+      } catch (e) {
+        // Ignore errors in wallet name detection
+        // Игнорируем ошибки при определении имени кошелька
+        console.warn('⚠️ Could not detect wallet name:', e)
+      }
+
+      console.log(`🔗 Wallet connected via WalletConnect: ${walletAddress} (${connectedWalletName})`)
 
       // Update local state
       connected.value = true
@@ -548,18 +593,78 @@ export function useWalletConnect() {
 
         // Step 3: Sign the challenge message using WalletConnect provider
         // Шаг 3: Подписываем challenge сообщение используя WalletConnect provider
-        if (!appKitProvider || !appKitProvider.walletProvider) {
+
+        // Get walletProvider - handle Vue reactive wrapper properly
+        // Получаем walletProvider - правильно обрабатываем реактивную обертку Vue
+        let walletProvider: any = null
+
+        // Check if appKitProvider is a Vue ref (has .value property)
+        // Проверяем, является ли appKitProvider Vue ref (имеет свойство .value)
+        const providerValue = unref(appKitProvider) || appKitProvider
+
+        if (!providerValue || !providerValue.walletProvider) {
           throw new Error('WalletConnect provider not available for signing')
         }
 
-        const walletProvider = appKitProvider.walletProvider
-        if (!walletProvider.signMessage) {
+        // Get walletProvider from the provider value and unwrap any Vue refs
+        // Получаем walletProvider из значения провайдера и разворачиваем любые Vue refs
+        walletProvider = unref(providerValue.walletProvider) || providerValue.walletProvider
+
+        // Use toRaw() to bypass Vue Proxy and get direct access to the object
+        // Используем toRaw() чтобы обойти Vue Proxy и получить прямой доступ к объекту
+        // This is necessary for Solflare and other wallets that have private members
+        // Это необходимо для Solflare и других кошельков, которые имеют приватные члены
+        const rawProvider = toRaw(walletProvider)
+
+        if (!rawProvider || typeof rawProvider.signMessage !== 'function') {
           throw new Error('Wallet does not support message signing')
         }
 
         console.log('📝 Signing challenge message via WalletConnect...')
         const encodedMessage = new TextEncoder().encode(challenge)
-        const signed = await walletProvider.signMessage(encodedMessage)
+
+        // Try to sign message - handle different wallet implementations
+        // Пытаемся подписать сообщение - обрабатываем разные реализации кошельков
+        let signed: any
+        try {
+          // Use toRaw() provider to bypass Vue Proxy when calling signMessage
+          // Используем toRaw() провайдер чтобы обойти Vue Proxy при вызове signMessage
+          // This avoids "Cannot read private member" errors with Solflare and similar wallets
+          // Это избегает ошибок "Cannot read private member" с Solflare и подобными кошельками
+          signed = await rawProvider.signMessage(encodedMessage)
+        } catch (signError: any) {
+          // If direct call fails, try alternative approaches
+          // Если прямой вызов не удался, пробуем альтернативные подходы
+          console.warn('⚠️ Direct signMessage call failed, trying alternative approach...', signError.message)
+
+          // Try calling through the provider's connection or adapter
+          // Пытаемся вызвать через connection или adapter провайдера
+          try {
+            // Some wallets require calling through a different interface
+            // Некоторые кошельки требуют вызова через другой интерфейс
+            const rawAdapter = rawProvider.adapter ? toRaw(rawProvider.adapter) : null
+            const rawConnection = rawProvider.connection ? toRaw(rawProvider.connection) : null
+
+            if (rawAdapter && typeof rawAdapter.signMessage === 'function') {
+              signed = await rawAdapter.signMessage(encodedMessage)
+            } else if (rawConnection && typeof rawConnection.signMessage === 'function') {
+              signed = await rawConnection.signMessage(encodedMessage)
+            } else {
+              // If all else fails, try using call() method if available
+              // Если все остальное не удалось, пробуем использовать метод call(), если доступен
+              if (typeof rawProvider.call === 'function') {
+                signed = await rawProvider.call('signMessage', encodedMessage)
+              } else {
+                // Re-throw original error if no alternative works
+                // Повторно выбрасываем оригинальную ошибку, если альтернативы не работают
+                throw signError
+              }
+            }
+          } catch (altError: any) {
+            console.error('❌ All signing approaches failed:', altError)
+            throw new Error(`Failed to sign message with wallet: ${altError.message || signError.message}`)
+          }
+        }
 
         // Extract signature from signed result
         // Извлекаем подпись из результата
