@@ -368,8 +368,12 @@ export function useWalletConnect() {
                 return buttons
               }
 
-              // Intercept Phantom wallet clicks
-              // Перехватываем клики на Phantom кошелек
+              // Intercept Phantom wallet clicks in WalletConnect modal
+              // Перехватываем клики на Phantom кошелек в модальном окне WalletConnect
+              // For WalletConnect connection, we'll use redirect URL from metadata (same as Solflare)
+              // Для подключения через WalletConnect используем redirect URL из metadata (как для Solflare)
+              // Note: Direct Phantom connection via deeplink (in usePhantomWallet.ts) remains unchanged
+              // Примечание: Прямое подключение Phantom через deeplink (в usePhantomWallet.ts) остается без изменений
               const phantomButtons = findAllWalletButtons(shadowRoot, 'phantom')
               console.log(`🔍 Found ${phantomButtons.length} Phantom wallet button(s)`)
 
@@ -379,25 +383,34 @@ export function useWalletConnect() {
                   btn.parentNode?.replaceChild(newBtn, btn)
 
                   newBtn.addEventListener('click', async (e) => {
-                    e.preventDefault()
-                    e.stopPropagation()
-                    e.stopImmediatePropagation()
+                    // Don't prevent default for Phantom in WalletConnect - let WalletConnect handle it
+                    // WalletConnect will use the redirect URL from metadata to open our site
+                    // Не предотвращаем по умолчанию для Phantom в WalletConnect - позволяем WalletConnect обработать это
+                    // WalletConnect будет использовать redirect URL из metadata для открытия нашего сайта
+                    console.log('📱 Phantom selected in WalletConnect modal on mobile')
+                    console.log('ℹ️ WalletConnect will redirect to Phantom browser with our site URL')
+                    console.log('ℹ️ Our site should open automatically in Phantom browser')
 
-                    console.log('📱 Phantom selected on mobile, using deeplink instead of WalletConnect...')
+                    // The redirect URL is configured in walletConnectConfig.metadata.redirect
+                    // When Phantom opens its browser, it should navigate to our site
+                    // Redirect URL настроен в walletConnectConfig.metadata.redirect
+                    // Когда Phantom откроет свой браузер, он должен перейти на наш сайт
 
-                    if (close) {
+                    // Store current URL to ensure we can redirect back to the exact page
+                    // Сохраняем текущий URL, чтобы убедиться, что можем вернуться на точную страницу
+                    if (typeof window !== 'undefined') {
+                      const currentUrl = window.location.href
                       try {
-                        close()
+                        sessionStorage.setItem('phantom_walletconnect_redirect_url', currentUrl)
+                        console.log('✅ Stored redirect URL for WalletConnect Phantom:', currentUrl)
                       } catch (err) {
-                        console.warn('⚠️ Failed to close modal:', err)
+                        console.warn('⚠️ Failed to store redirect URL:', err)
                       }
                     }
-
-                    await connectPhantomMobile()
                   }, true)
                 })
 
-                console.log('✅ Phantom click interceptor set up')
+                console.log('✅ Phantom click interceptor set up (using WalletConnect redirect)')
               }
 
               // Intercept Solflare wallet clicks
