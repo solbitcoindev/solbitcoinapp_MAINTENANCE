@@ -680,9 +680,9 @@
     },
     "notifications": {
       "connectSuccessTitle": "Wallet Connected",
-      "connectSuccessBody": "Your Phantom wallet is now connected.",
+      "connectSuccessBody": "Your {walletName} wallet is now connected.",
       "connectErrorTitle": "Connection Failed",
-      "connectErrorBody": "Phantom connection could not be completed.",
+      "connectErrorBody": "Wallet connection could not be completed.",
       "disconnectSuccessTitle": "Wallet Disconnected",
       "disconnectSuccessBody": "The wallet was disconnected successfully.",
       "disconnectErrorTitle": "Disconnection Failed",

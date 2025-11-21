@@ -641,9 +641,33 @@ export function useWalletConnect() {
 
       console.log(`🔗 Wallet connected via WalletConnect: ${walletAddress} (${connectedWalletName})`)
 
+      // Store wallet name for later use (normalize it)
+      // Сохраняем название кошелька для последующего использования (нормализуем его)
+      let normalizedWalletName = 'Wallet'
+      if (connectedWalletName && connectedWalletName !== 'Unknown Wallet' && connectedWalletName !== 'WalletConnect') {
+        // Normalize wallet name (capitalize first letter)
+        // Нормализуем название кошелька (делаем первую букву заглавной)
+        normalizedWalletName = connectedWalletName.charAt(0).toUpperCase() + connectedWalletName.slice(1).toLowerCase()
+        // Handle specific wallet names
+        // Обрабатываем конкретные названия кошельков
+        if (normalizedWalletName.toLowerCase().includes('solflare')) {
+          normalizedWalletName = 'Solflare'
+        } else if (normalizedWalletName.toLowerCase().includes('backpack')) {
+          normalizedWalletName = 'Backpack'
+        } else if (normalizedWalletName.toLowerCase().includes('phantom')) {
+          normalizedWalletName = 'Phantom'
+        }
+      }
+
       // Update local state
       connected.value = true
       publicKey.value = walletAddress
+
+      // Store wallet name in a way that can be accessed later
+      // Сохраняем название кошелька таким образом, чтобы его можно было получить позже
+      if (typeof window !== 'undefined') {
+        sessionStorage.setItem('last_connected_wallet_name', normalizedWalletName)
+      }
 
       // Verify wallet on backend with proper challenge-response flow
       // Верифицируем кошелек на бэкенде с правильным challenge-response процессом
@@ -1362,6 +1386,45 @@ export function useWalletConnect() {
 // Отдельная функция для отправки транзакции через WalletConnect без lifecycle hooks
 // This can be called from outside Vue component context (e.g., from solana-simple.js)
 // Это может быть вызвано вне контекста Vue компонента (например, из solana-simple.js)
+// Function to get wallet display name
+// Функция для получения отображаемого названия кошелька
+export function getWalletDisplayName(walletType: string | null | undefined): string {
+  if (!walletType) {
+    // Try to get from sessionStorage if available
+    // Пытаемся получить из sessionStorage, если доступно
+    if (typeof window !== 'undefined') {
+      const storedName = sessionStorage.getItem('last_connected_wallet_name')
+      if (storedName) {
+        return storedName
+      }
+    }
+    return 'Wallet'
+  }
+
+  const normalizedType = walletType.toLowerCase()
+
+  // Direct wallet types
+  if (normalizedType === 'phantom') {
+    return 'Phantom'
+  }
+
+  // For WalletConnect, try to get from sessionStorage
+  // Для WalletConnect пытаемся получить из sessionStorage
+  if (normalizedType === 'walletconnect' || normalizedType === 'wallet connect') {
+    if (typeof window !== 'undefined') {
+      const storedName = sessionStorage.getItem('last_connected_wallet_name')
+      if (storedName) {
+        return storedName
+      }
+    }
+    return 'Wallet'
+  }
+
+  // Capitalize first letter for other wallet types
+  // Делаем первую букву заглавной для других типов кошельков
+  return walletType.charAt(0).toUpperCase() + walletType.slice(1).toLowerCase()
+}
+
 export async function sendTransactionWalletConnectStandalone(transaction: any, connection?: any): Promise<string> {
   try {
     console.log('📤 Sending transaction via WalletConnect (standalone)...')

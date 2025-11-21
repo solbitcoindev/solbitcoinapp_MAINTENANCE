@@ -72,7 +72,7 @@ import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'
 import { useTabsStore } from '@/stores/tabs'
 import { usePhantomWallet } from '@/composables/usePhantomWallet'
-import { useWalletConnect } from '@/composables/useWalletConnect'
+import { useWalletConnect, getWalletDisplayName } from '@/composables/useWalletConnect'
 import ModalNew from '@/components/ModalNew.vue'
 import MobileWalletModal from '@/components/MobileWalletModal.vue'
 import WalletSelectionModal from '@/components/WalletSelectionModal.vue'
@@ -434,10 +434,11 @@ const connectPhantomWallet = async () => {
     // Update app state with new wallet data
     if (publicKey.value && connected.value) {
       updateWalletState(publicKey.value, true, 'phantom')
+      const walletName = getWalletDisplayName('phantom')
       showNotification(
         'success',
         t('wallet.notifications.connectSuccessTitle'),
-        t('wallet.notifications.connectSuccessBody')
+        t('wallet.notifications.connectSuccessBody', { walletName })
       )
     }
 
@@ -469,10 +470,11 @@ const connectWalletConnectWallet = async () => {
     // Update app state with new wallet data
     if (wcPublicKey.value && wcConnected.value) {
       updateWalletState(wcPublicKey.value, true, 'walletconnect')
+      const walletName = getWalletDisplayName('walletconnect')
       showNotification(
         'success',
         t('wallet.notifications.connectSuccessTitle'),
-        t('wallet.notifications.connectSuccessBody')
+        t('wallet.notifications.connectSuccessBody', { walletName })
       )
     }
 
