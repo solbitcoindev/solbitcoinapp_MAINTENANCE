@@ -5,6 +5,7 @@ import { host } from '../../axios.config'
 import { useTelegram } from '@/services/telegram'
 import { useAppStore } from '@/stores/app'
 import { usePhantomWallet } from '@/composables/usePhantomWallet'
+import { useWalletConnect } from '@/composables/useWalletConnect'
 
 const Exit = defineAsyncComponent(() => import('@/assets/upg-modal-close.svg'))
 const ModalNew = defineAsyncComponent(() => import('@/components/ModalNew.vue'))
@@ -18,6 +19,11 @@ const {
   connected: phantomConnected,
   publicKey: phantomPublicKey
 } = usePhantomWallet()
+
+// Use WalletConnect composable
+const {
+  disconnectWallet: wcDisconnectWallet
+} = useWalletConnect()
 
 // TON disabled
 const emit = defineEmits(['close'])
@@ -96,57 +102,108 @@ const getTimeRemaining = (futureISO) => {
 const btnAction = async () => {
   if (props.wallet) {
     try {
-      // Use Phantom wallet composable disconnect (same as SolanaWalletButton)
+      // Get walletType from store to determine connection method
+      // Получаем walletType из store для определения метода подключения
+      const walletType = app.solanaWallet?.walletType || localStorage.getItem('solana_wallet_type')
+      const isWalletConnect = walletType === 'WalletConnect' || walletType === 'walletconnect'
+      const isPhantom = walletType === 'phantom' || walletType === 'Phantom'
+
+      // If connected via WalletConnect, use WalletConnect disconnect
+      // Если подключен через WalletConnect, используем отключение WalletConnect
+      if (isWalletConnect) {
+        console.log('🔌 Disconnecting WalletConnect wallet via change wallet button...')
+        await wcDisconnectWallet()
+
+        // Wait for Vue to process all reactive updates using nextTick
+        // Ждем, пока Vue обработает все реактивные обновления, используя nextTick
+        await nextTick()
+        await nextTick() // Double nextTick to ensure all watchers have run
+        await new Promise(resolve => setTimeout(resolve, 100)) // Small delay for safety
+
+        // Show success notification
+        showModal('success', t('wallet.notifications.disconnectSuccessTitle'), t('wallet.notifications.disconnectSuccessBody'))
+
+        // Refresh user data to update wallet_info
+        await app.initUser()
+
+        emitClose()
+        return
+      }
+
+      // If connected via Phantom, use Phantom disconnect (existing logic)
+      // Если подключен через Phantom, используем отключение Phantom (существующая логика)
+      if (isPhantom) {
+        // Use Phantom wallet composable disconnect (same as SolanaWalletButton)
+        await phantomDisconnect()
+
+        // Force clear reactive values immediately (in case disconnect didn't clear them)
+        // Принудительно очищаем реактивные значения сразу (на случай, если disconnect их не очистил)
+        if (phantomConnected) {
+          phantomConnected.value = false
+        }
+        if (phantomPublicKey) {
+          phantomPublicKey.value = null
+        }
+
+        // Update app store - clear all wallet data including walletType
+        // Обновляем store - очищаем все данные кошелька, включая walletType
+        app.setSolanaWallet({
+          publicKey: null,
+          isConnected: false,
+          walletType: null
+        })
+
+        // Also use clearSolanaWallet to ensure complete cleanup
+        // Также используем clearSolanaWallet для полной очистки
+        app.clearSolanaWallet()
+
+        // Also clear localStorage to ensure complete cleanup
+        // Также очищаем localStorage для полной очистки
+        localStorage.removeItem('solana_wallet_connected')
+        localStorage.removeItem('solana_wallet_public_key')
+        localStorage.removeItem('solana_wallet_type')
+
+        // Set a flag to prevent wallet sync from restoring state immediately after disconnect
+        // Устанавливаем флаг, чтобы предотвратить восстановление состояния кошелька сразу после отключения
+        localStorage.setItem('wallet_disconnect_in_progress', '1')
+
+        // Wait for Vue to process all reactive updates using nextTick
+        // Ждем, пока Vue обработает все реактивные обновления, используя nextTick
+        await nextTick()
+        await nextTick() // Double nextTick to ensure all watchers have run
+        await new Promise(resolve => setTimeout(resolve, 100)) // Small delay for safety
+
+        // Show success notification
+        showModal('success', t('wallet.notifications.disconnectSuccessTitle'), t('wallet.notifications.disconnectSuccessBody'))
+
+        // Clear the flag after a delay to allow backend to sync
+        setTimeout(() => {
+          localStorage.removeItem('wallet_disconnect_in_progress')
+        }, 10000) // 10 seconds delay
+
+        // Refresh user data to update wallet_info
+        await app.initUser()
+
+        emitClose()
+        return
+      }
+
+      // Fallback: if walletType is unknown, try Phantom disconnect
+      // Откат: если walletType неизвестен, пробуем отключение Phantom
+      console.warn('⚠️ Unknown walletType, trying Phantom disconnect as fallback')
       await phantomDisconnect()
 
-      // Force clear reactive values immediately (in case disconnect didn't clear them)
-      // Принудительно очищаем реактивные значения сразу (на случай, если disconnect их не очистил)
-      if (phantomConnected) {
-        phantomConnected.value = false
-      }
-      if (phantomPublicKey) {
-        phantomPublicKey.value = null
-      }
-
-      // Update app store - clear all wallet data including walletType
-      // Обновляем store - очищаем все данные кошелька, включая walletType
-      app.setSolanaWallet({
-        publicKey: null,
-        isConnected: false,
-        walletType: null
-      })
-
-      // Also use clearSolanaWallet to ensure complete cleanup
-      // Также используем clearSolanaWallet для полной очистки
+      // Clear state
       app.clearSolanaWallet()
-
-      // Also clear localStorage to ensure complete cleanup
-      // Также очищаем localStorage для полной очистки
       localStorage.removeItem('solana_wallet_connected')
       localStorage.removeItem('solana_wallet_public_key')
       localStorage.removeItem('solana_wallet_type')
 
-      // Set a flag to prevent wallet sync from restoring state immediately after disconnect
-      // Устанавливаем флаг, чтобы предотвратить восстановление состояния кошелька сразу после отключения
-      localStorage.setItem('wallet_disconnect_in_progress', '1')
-
-      // Wait for Vue to process all reactive updates using nextTick
-      // Ждем, пока Vue обработает все реактивные обновления, используя nextTick
       await nextTick()
-      await nextTick() // Double nextTick to ensure all watchers have run
-      await new Promise(resolve => setTimeout(resolve, 100)) // Small delay for safety
+      await nextTick()
 
-      // Show success notification
       showModal('success', t('wallet.notifications.disconnectSuccessTitle'), t('wallet.notifications.disconnectSuccessBody'))
-
-      // Clear the flag after a delay to allow backend to sync
-      setTimeout(() => {
-        localStorage.removeItem('wallet_disconnect_in_progress')
-      }, 10000) // 10 seconds delay
-
-      // Refresh user data to update wallet_info
       await app.initUser()
-
       emitClose()
     } catch (err) {
       console.error('❌ Unexpected error during wallet disconnect:', err)
