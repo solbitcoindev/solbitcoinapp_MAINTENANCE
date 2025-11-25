@@ -176,7 +176,7 @@ const profileDropdownCleanup = () => {
 
 const supportLink = import.meta.env.VITE_SUPPORT_DISCORD_URL || 'https://discord.com/users/1437384251019624500'
 const twitterLink = import.meta.env.VITE_SOCIAL_TWITTER_URL || 'https://x.com/sBTC_x'
-const discordLink = import.meta.env.VITE_SOCIAL_DISCORD_URL || 'https://discord.gg/vqyG2r2G'
+const discordLink = import.meta.env.VITE_SOCIAL_DISCORD_URL || 'https://discord.gg/ZqM6Hv4M7g'
 
 const profileIdentifier = computed(() => {
   const candidates = [
