@@ -31,14 +31,14 @@
                     >Confirmed</span>
                   </div>
                   <div class="relative">
-                    <input 
-                      v-model="email" 
-                      name="email" 
-                      type="email" 
-                      required 
-                      autocomplete="email" 
-                      :class="['w-full rounded-xl bg-white/10 outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400/60 transition px-4 py-3 placeholder:text-white/40', email && !email.includes('@') ? 'pr-24' : '']" 
-                      placeholder="you@example.com" 
+                    <input
+                      v-model="email"
+                      name="email"
+                      type="email"
+                      required
+                      autocomplete="email"
+                      :class="['w-full rounded-xl bg-white/10 outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400/60 transition px-4 py-3 placeholder:text-white/40', email && !email.includes('@') ? 'pr-24' : '']"
+                      placeholder="you@example.com"
                     />
                     <button
                       v-if="email && !email.includes('@')"
@@ -61,12 +61,12 @@
               <div v-if="accountCreated === true" key="step2" class="space-y-4">
                 <div class="space-y-2">
                   <label class="block text-xs text-white/70">Email code</label>
-                  <input 
-                    v-model="emailCode" 
-                    autocomplete="one-time-code" 
+                  <input
+                    v-model="emailCode"
+                    autocomplete="one-time-code"
                     @input="handleCodeInput"
-                    class="code-input w-full rounded-xl bg-white/10 outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400/60 transition px-4 py-3 placeholder:text-white/40 text-center text-lg tracking-widest uppercase" 
-                    placeholder="Enter code" 
+                    class="code-input w-full rounded-xl bg-white/10 outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400/60 transition px-4 py-3 placeholder:text-white/40 text-center text-lg tracking-widest uppercase"
+                    placeholder="Enter code"
                     maxlength="12"
                   />
                 </div>
@@ -78,7 +78,26 @@
               <div v-if="accountCreated === 'confirmed'" key="step3" class="space-y-4">
                 <div class="space-y-2">
                   <label class="block text-xs text-white/70">Referral code (optional)</label>
-                  <input v-model="referralCode" @input="saveReferralCodeToStorage" name="referral_code" autocomplete="off" class="w-full rounded-xl bg-white/10 outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400/60 transition px-4 py-3 placeholder:text-white/40" placeholder="Enter referral code" />
+                  <div class="relative">
+                    <input
+                      v-model="referralCode"
+                      @input="saveReferralCodeToStorage"
+                      name="referral_code"
+                      autocomplete="off"
+                      :disabled="!!referralCodeError"
+                      :class="['w-full rounded-xl bg-white/10 outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-cyan-400/60 transition px-4 py-3 placeholder:text-white/40', (referralCode || referralCodeError) ? 'pr-20' : '', referralCodeError ? 'opacity-60 cursor-not-allowed' : '']"
+                      placeholder="Enter referral code"
+                    />
+                    <button
+                      v-show="referralCode || referralCodeError"
+                      type="button"
+                      @click="clearReferralCode"
+                      class="absolute inset-y-0 right-2 my-auto h-9 px-3 rounded-md bg-white/5 text-white/70 hover:text-white hover:bg-white/10 transition-colors text-sm font-medium z-20 flex items-center justify-center min-w-[60px]"
+                      title="Clear referral code"
+                    >
+                      Clear
+                    </button>
+                  </div>
                   <div v-if="referralCodeError" class="text-xs text-red-400">{{ referralCodeError }}</div>
                   <div v-if="referralCode && !referralCodeError" class="text-xs text-green-400">
                     ✓ Referral code loaded
@@ -214,7 +233,7 @@ const processReferralCode = () => {
       return
     }
   }
-  
+
   // Если в URL нет, проверяем sessionStorage
   const savedCode = sessionStorage.getItem(REFERRAL_CODE_STORAGE_KEY)
   if (savedCode) {
@@ -224,9 +243,21 @@ const processReferralCode = () => {
 
 // Функция для сохранения реферального кода в sessionStorage при ручном вводе
 const saveReferralCodeToStorage = () => {
+  // Если есть ошибка, не сохраняем (поле заблокировано)
+  if (referralCodeError.value) {
+    return
+  }
   if (referralCode.value && referralCode.value.trim()) {
     sessionStorage.setItem(REFERRAL_CODE_STORAGE_KEY, referralCode.value.trim())
   }
+}
+
+// Функция для очистки реферального кода
+const clearReferralCode = () => {
+  referralCode.value = ''
+  referralCodeError.value = ''
+  // Очищаем sessionStorage
+  sessionStorage.removeItem(REFERRAL_CODE_STORAGE_KEY)
 }
 
 // Функция для обновления высоты контейнера
@@ -283,14 +314,14 @@ const measureCurrentHeight = (el) => {
 // Функция для измерения высоты нового контента
 const measureNextHeight = (el) => {
   if (!stepContainer.value || !el) return
-  
+
   const container = stepContainer.value
-  
+
   // Сохраняем текущую высоту контейнера
   if (!currentHeight.value && container.style.minHeight) {
     currentHeight.value = parseInt(container.style.minHeight) || el.scrollHeight
   }
-  
+
   // Временно показываем элемент для измерения
   const originalStyles = {
     visibility: el.style.visibility,
@@ -299,21 +330,21 @@ const measureNextHeight = (el) => {
     height: el.style.height,
     width: el.style.width
   }
-  
+
   el.style.visibility = 'hidden'
   el.style.position = 'absolute'
   el.style.opacity = '1'
   el.style.height = 'auto'
   el.style.width = '100%'
-  
+
   // Принудительный reflow
   void el.offsetHeight
-  
+
   nextHeight.value = el.scrollHeight
-  
+
   // Восстанавливаем стили
   Object.assign(el.style, originalStyles)
-  
+
   // Устанавливаем текущую высоту контейнера для плавного перехода
   if (currentHeight.value) {
     container.style.transition = 'none'
@@ -325,9 +356,9 @@ const measureNextHeight = (el) => {
 // Функция для изменения высоты после исчезновения старого контента
 const animateHeightChange = () => {
   if (!stepContainer.value || !nextHeight.value) return
-  
+
   const container = stepContainer.value
-  
+
   // Восстанавливаем transition и анимируем к новой высоте
   requestAnimationFrame(() => {
     container.style.transition = ''
@@ -338,12 +369,12 @@ const animateHeightChange = () => {
 // Инициализация при монтировании компонента
 onMounted(() => {
   processReferralCode()
-  
+
   // Инициализация высоты контейнера после монтирования
   nextTick(() => {
     updateContainerHeight(true)
   })
-  
+
   // Дополнительная проверка после монтирования
   const finalCheck = sessionStorage.getItem(REFERRAL_CODE_STORAGE_KEY) || route.query.ref
   if (finalCheck) {
@@ -460,7 +491,7 @@ const onSubmit = async () => {
             referralCode.value = code
           }
         }
-        
+
         if (!email.value) {
           errors.value = ['Please enter your email address']
           return
@@ -474,7 +505,7 @@ const onSubmit = async () => {
         // Второй шаг: подтверждаем код
         // Проверяем, что реферальный код все еще в sessionStorage
         const savedCode = sessionStorage.getItem(REFERRAL_CODE_STORAGE_KEY)
-        
+
         if (!emailCode.value || emailCode.value.length < 4) {
           errors.value = ['Please enter the confirmation code (at least 4 characters)']
           return
@@ -496,7 +527,7 @@ const onSubmit = async () => {
             referralCode.value = codeToRestore
             sessionStorage.setItem(REFERRAL_CODE_STORAGE_KEY, codeToRestore)
           }
-          
+
           accountCreated.value = 'confirmed'
           successMessage.value = 'Please enter your password to complete registration.'
           errors.value = []
@@ -533,25 +564,25 @@ const onSubmit = async () => {
           errors.value = ['Please fix password requirements above']
           return
         }
-        
+
         // Используем код из поля или из sessionStorage или из URL
         // Важно: проверяем все возможные источники
         const savedCode = sessionStorage.getItem(REFERRAL_CODE_STORAGE_KEY)
         const codeFromField = referralCode.value?.trim() || ''
         const codeFromUrl = route.query.ref ? String(route.query.ref).trim() : ''
-        
+
         // Приоритет: поле > sessionStorage > URL
         let codeToUse = codeFromField || savedCode || codeFromUrl || undefined
-        
+
         // Если нашли код, убеждаемся что он сохранен
         if (codeToUse && !savedCode) {
           sessionStorage.setItem(REFERRAL_CODE_STORAGE_KEY, codeToUse)
         }
-        
-        await register({ 
-          username: username.value, 
-          email: email.value.toLowerCase(), 
-          password: password.value, 
+
+        await register({
+          username: username.value,
+          email: email.value.toLowerCase(),
+          password: password.value,
           password2: password2.value,
           referral_code: codeToUse
         })

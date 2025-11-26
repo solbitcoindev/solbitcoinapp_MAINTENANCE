@@ -375,6 +375,7 @@ const password = ref('')
 const password2 = ref('')
 const referralCode = ref('')
 const referralCodeError = ref('')
+const referralCodeFromUrl = ref(false) // Флаг, что код пришел из URL
 const loading = ref(false)
 const errors = ref([])
 const isLogin = ref(false)
@@ -503,6 +504,7 @@ const processReferralCode = () => {
     const code = refFromUrl.trim()
     if (code) {
       referralCode.value = code
+      referralCodeFromUrl.value = true
       sessionStorage.setItem(REFERRAL_CODE_STORAGE_KEY, code)
       return
     }
@@ -511,13 +513,25 @@ const processReferralCode = () => {
   const savedCode = sessionStorage.getItem(REFERRAL_CODE_STORAGE_KEY)
   if (savedCode) {
     referralCode.value = savedCode
+    // Проверяем, пришел ли сохраненный код из URL (если он совпадает с текущим URL параметром)
+    referralCodeFromUrl.value = route.query.ref === savedCode
   }
 }
 
 // Функция для сохранения реферального кода в sessionStorage при ручном вводе
 const saveReferralCodeToStorage = () => {
-  if (referralCode.value && referralCode.value.trim()) {
-    sessionStorage.setItem(REFERRAL_CODE_STORAGE_KEY, referralCode.value.trim())
+  const trimmedCode = referralCode.value?.trim() || ''
+  if (trimmedCode) {
+    sessionStorage.setItem(REFERRAL_CODE_STORAGE_KEY, trimmedCode)
+    // Если код введен вручную (не из URL), сбрасываем флаг
+    if (!route.query.ref || route.query.ref !== trimmedCode) {
+      referralCodeFromUrl.value = false
+    }
+  } else {
+    // Если поле очищено и код не из URL, очищаем sessionStorage
+    if (!referralCodeFromUrl.value) {
+      sessionStorage.removeItem(REFERRAL_CODE_STORAGE_KEY)
+    }
   }
 }
 
@@ -659,12 +673,20 @@ onMounted(() => {
   }
 
   // Дополнительная проверка после монтирования
-  const finalCheck = sessionStorage.getItem(REFERRAL_CODE_STORAGE_KEY) || route.query.ref
-  if (finalCheck) {
-    const code = typeof finalCheck === 'string' ? finalCheck.trim() : String(finalCheck).trim()
+  const refFromUrl = route.query.ref
+  if (refFromUrl) {
+    const code = typeof refFromUrl === 'string' ? refFromUrl.trim() : String(refFromUrl).trim()
     if (code) {
       referralCode.value = code
+      referralCodeFromUrl.value = true
       sessionStorage.setItem(REFERRAL_CODE_STORAGE_KEY, code)
+    }
+  } else {
+    // Если нет кода в URL, проверяем sessionStorage, но не помечаем как из URL
+    const savedCode = sessionStorage.getItem(REFERRAL_CODE_STORAGE_KEY)
+    if (savedCode) {
+      referralCode.value = savedCode
+      referralCodeFromUrl.value = false
     }
   }
 })
@@ -675,8 +697,12 @@ watch(() => route.query.ref, (newRef) => {
     const code = newRef.trim()
     if (code) {
       referralCode.value = code
+      referralCodeFromUrl.value = true
       sessionStorage.setItem(REFERRAL_CODE_STORAGE_KEY, code)
     }
+  } else if (!newRef) {
+    // Если параметр ref удален из URL, сбрасываем флаг
+    referralCodeFromUrl.value = false
   }
 }, { immediate: true })
 
@@ -759,6 +785,7 @@ const onSubmit = async () => {
           if (code) {
             sessionStorage.setItem(REFERRAL_CODE_STORAGE_KEY, code)
             referralCode.value = code
+            referralCodeFromUrl.value = true
           }
         }
 
@@ -786,8 +813,6 @@ const onSubmit = async () => {
         return
       } else if (accountCreated.value === true) {
         // Второй шаг: подтверждаем код
-        const savedCode = sessionStorage.getItem(REFERRAL_CODE_STORAGE_KEY)
-
         if (!emailCode.value || emailCode.value.length < 4) {
           errors.value = ['Please enter the confirmation code (at least 4 characters)']
           return
@@ -801,9 +826,14 @@ const onSubmit = async () => {
         try {
           await confirmEmail({ code: emailCode.value })
 
-          const codeToRestore = referralCode.value?.trim() || savedCode || (route.query.ref ? String(route.query.ref).trim() : '')
+          const codeFromUrl = route.query.ref ? String(route.query.ref).trim() : ''
+          const codeFromField = referralCode.value?.trim() || ''
+          const codeToRestore = codeFromField || codeFromUrl || ''
           if (codeToRestore) {
             referralCode.value = codeToRestore
+            if (codeFromUrl) {
+              referralCodeFromUrl.value = true
+            }
             sessionStorage.setItem(REFERRAL_CODE_STORAGE_KEY, codeToRestore)
           }
 
@@ -855,13 +885,16 @@ const onSubmit = async () => {
           return
         }
 
-        const savedCode = sessionStorage.getItem(REFERRAL_CODE_STORAGE_KEY)
         const codeFromField = referralCode.value?.trim() || ''
         const codeFromUrl = route.query.ref ? String(route.query.ref).trim() : ''
 
-        let codeToUse = codeFromField || savedCode || codeFromUrl || undefined
+        // Используем код из поля, если он есть
+        // Если поле пустое, используем код из URL (если есть)
+        // НЕ используем код из sessionStorage, если поле пустое (чтобы избежать использования неверного кода)
+        let codeToUse = codeFromField || codeFromUrl || undefined
 
-        if (codeToUse && !savedCode) {
+        // Сохраняем в sessionStorage только если код из URL
+        if (codeToUse && codeFromUrl && !codeFromField) {
           sessionStorage.setItem(REFERRAL_CODE_STORAGE_KEY, codeToUse)
         }
 
@@ -976,6 +1009,7 @@ watch(isLogin, (now) => {
     successMessage.value = ''
     clearInterval(timerId)
     timerId = null
+    // Не сбрасываем referralCodeFromUrl, так как processReferralCode установит правильное значение
 
     nextTick(() => {
       if (usernameInput.value) {
