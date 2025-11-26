@@ -611,12 +611,15 @@ const handlePhantomInstall = () => {
   // Mark that we're redirecting to install page
   sessionStorage.setItem('phantom_install_redirect', '1')
   sessionStorage.setItem('phantom_install_redirect_time', Date.now().toString())
-  window.open(installUrl, '_blank')
+  // Redirect in the same tab
+  window.location.href = installUrl
 }
 
 // Handle Phantom reload modal
 const handlePhantomReload = () => {
   showPhantomReloadModal.value = false
+  // Mark that we need to auto-connect after reload
+  sessionStorage.setItem('phantom_auto_connect', '1')
   window.location.reload()
 }
 

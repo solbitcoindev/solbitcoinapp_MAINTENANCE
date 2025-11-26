@@ -1811,7 +1811,8 @@ export class SolanaWalletService {
     const installUrl = this.getPhantomInstallUrl()
     console.log('🔗 Redirecting to Phantom installation page:', installUrl)
     if (typeof window !== 'undefined') {
-      window.open(installUrl, '_blank')
+      // Redirect in the same tab
+      window.location.href = installUrl
     }
   }
 

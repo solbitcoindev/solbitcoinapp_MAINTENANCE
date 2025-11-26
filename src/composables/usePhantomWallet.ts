@@ -78,7 +78,8 @@ export function usePhantomWallet() {
     const installUrl = getPhantomInstallUrl();
     console.log('🔗 Redirecting to Phantom installation page:', installUrl);
     markInstallRedirect(); // Track that we're redirecting to install page
-    window.open(installUrl, '_blank');
+    // Redirect in the same tab
+    window.location.href = installUrl;
   }
 
   onMounted(() => {
@@ -1652,6 +1653,28 @@ export function usePhantomWallet() {
         clearInstallRedirect();
         console.log('✅ Provider found after returning from install page');
       }
+    }
+
+    // Check if we need to auto-connect after reload
+    const shouldAutoConnect = sessionStorage.getItem('phantom_auto_connect') === '1';
+    if (shouldAutoConnect) {
+      console.log('🔄 Auto-connect flag detected, attempting to connect Phantom after reload...');
+      sessionStorage.removeItem('phantom_auto_connect');
+
+      // Wait a bit for provider to be fully initialized after reload
+      setTimeout(async () => {
+        const provider = isPhantomAvailable();
+        if (provider) {
+          console.log('✅ Provider available after reload, auto-connecting...');
+          try {
+            await connectPhantom();
+          } catch (error) {
+            console.error('❌ Auto-connect failed after reload:', error);
+          }
+        } else {
+          console.warn('⚠️ Provider not available after reload, user will need to connect manually');
+        }
+      }, 500); // Wait 500ms for provider to initialize
     }
 
     // Check for callback on mount with a small delay to ensure URL is ready
