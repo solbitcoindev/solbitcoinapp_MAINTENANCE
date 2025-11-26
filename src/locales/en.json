@@ -648,12 +648,12 @@
   "wallet": {
     "title": "Blockchain Wallet",
     "energy": "Energy",
-    "topup_title": "Top Up Internal Wallet",
+    "topup_title": "Top Up In-App Wallet",
     "topup_placeholder": "Enter amount",
     "topup_btn": "Top Up",
     "buy_btn": "Buy SOL",
     "topup_spl_unavailable": "Top-up with your own tokens is currently unavailable",
-    "user_title": "User Wallet",
+    "user_title": "In-App Wallet",
     "spend_btn": "Spend",
     "topup_success": "Top-up successful! Credited {amount} {tokenType}. Transaction: {signature}...",
     "topup_idempotent": "This transaction has already been processed previously.",
@@ -694,6 +694,21 @@
       "phantomPendingTitle": "Awaiting Phantom Approval",
       "phantomPendingBody": "Confirm the connection request inside Phantom to finish.",
       "phantomDefaultBody": "The wallet connection did not complete. Please try again."
+    },
+    "modals": {
+      "phantom_install": {
+        "title": "Phantom Not Installed",
+        "message_desktop": "Phantom extension is not installed. Please install Phantom to connect your wallet.",
+        "message_mobile": "Phantom app is not installed. Please install Phantom to connect your wallet.",
+        "install": "Install",
+        "cancel": "Cancel"
+      },
+      "phantom_reload": {
+        "title": "Reload Required",
+        "message": "Phantom extension has been installed. Please reload the page to complete the connection.",
+        "reload": "Reload",
+        "cancel": "Cancel"
+      }
     }
   },
   "boost": {

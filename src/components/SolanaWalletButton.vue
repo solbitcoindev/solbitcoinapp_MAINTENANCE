@@ -35,6 +35,52 @@
       />
     </Teleport>
 
+    <!-- Phantom install modal -->
+    <Teleport to="body">
+      <InfoModal
+        v-if="showPhantomInstallModal"
+        :confirm-label="t('wallet.modals.phantom_install.install')"
+        :cancel-label="t('wallet.modals.phantom_install.cancel')"
+        @close="(data) => {
+          if (data?.check) {
+            handlePhantomInstall()
+          } else {
+            showPhantomInstallModal = false
+          }
+        }"
+      >
+        <template #header>
+          {{ t('wallet.modals.phantom_install.title') }}
+        </template>
+        <template #modal-body>
+          {{ phantomInstallMessage }}
+        </template>
+      </InfoModal>
+    </Teleport>
+
+    <!-- Phantom reload modal -->
+    <Teleport to="body">
+      <InfoModal
+        v-if="showPhantomReloadModal"
+        :confirm-label="t('wallet.modals.phantom_reload.reload')"
+        :cancel-label="t('wallet.modals.phantom_reload.cancel')"
+        @close="(data) => {
+          if (data?.check) {
+            handlePhantomReload()
+          } else {
+            showPhantomReloadModal = false
+          }
+        }"
+      >
+        <template #header>
+          {{ t('wallet.modals.phantom_reload.title') }}
+        </template>
+        <template #modal-body>
+          {{ t('wallet.modals.phantom_reload.message') }}
+        </template>
+      </InfoModal>
+    </Teleport>
+
     <!-- Wallet button -->
     <div
       class="solana-wallet-btn phantom-connect-btn"
@@ -77,6 +123,7 @@ import ModalNew from '@/components/ModalNew.vue'
 import MobileWalletModal from '@/components/MobileWalletModal.vue'
 import WalletSelectionModal from '@/components/WalletSelectionModal.vue'
 import WalletDisconnectModal from '@/components/WalletDisconnectModal.vue'
+import InfoModal from '@/components/InfoModal.vue'
 const WalletEnergIcon = defineAsyncComponent(() => import('@/assets/wallet_energ_logo.svg'))
 const WalletMinerIcon = defineAsyncComponent(() => import('@/assets/wallet_miner_logo.svg'))
 const WalletInvestIcon = defineAsyncComponent(() => import('@/assets/wallet_invest_logo.svg'))
@@ -498,6 +545,25 @@ const handleMobileWalletSelected = async (result) => {
   // Mobile wallet handling is now done through usePhantomWallet composable
 }
 
+// Modal for Phantom installation
+const showPhantomInstallModal = ref(false)
+// Modal for page reload after installation
+const showPhantomReloadModal = ref(false)
+
+// Detect if mobile device
+const isMobileDevice = () => {
+  return /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)
+}
+
+// Get Phantom install message based on platform
+const phantomInstallMessage = computed(() => {
+  if (isMobileDevice()) {
+    return t('wallet.modals.phantom_install.message_mobile')
+  } else {
+    return t('wallet.modals.phantom_install.message_desktop')
+  }
+})
+
 const handlePhantomStatus = (event) => {
   const detail = event?.detail || {}
   const message = detail.message || t('wallet.notifications.phantomDefaultBody')
@@ -527,7 +593,31 @@ const handlePhantomStatus = (event) => {
       t('wallet.notifications.phantomPendingTitle'),
       message || t('wallet.notifications.phantomPendingBody')
     )
+  } else if (detail.type === 'install_required') {
+    console.log('⚠️ Phantom extension not installed, showing install modal')
+    isConnecting.value = false
+    showPhantomInstallModal.value = true
+  } else if (detail.type === 'reload_required') {
+    console.log('ℹ️ Phantom extension installed, showing reload modal')
+    isConnecting.value = false
+    showPhantomReloadModal.value = true
   }
+}
+
+// Handle Phantom install modal
+const handlePhantomInstall = () => {
+  showPhantomInstallModal.value = false
+  const installUrl = 'https://phantom.com/download'
+  // Mark that we're redirecting to install page
+  sessionStorage.setItem('phantom_install_redirect', '1')
+  sessionStorage.setItem('phantom_install_redirect_time', Date.now().toString())
+  window.open(installUrl, '_blank')
+}
+
+// Handle Phantom reload modal
+const handlePhantomReload = () => {
+  showPhantomReloadModal.value = false
+  window.location.reload()
 }
 
 // Handle wallet disconnection confirmation

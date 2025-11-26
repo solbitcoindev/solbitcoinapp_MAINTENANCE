@@ -14,6 +14,10 @@ const props = defineProps({
     type: String,
     default: null,
   },
+  status: {
+    type: String,
+    default: null, // 'warning', 'error', 'success'
+  },
 })
 
 const emit = defineEmits(['close'])
@@ -29,7 +33,14 @@ const emitConfirm = () => {
 <template>
   <div class="modal-mask" name="modal">
     <div class="modal-wrapper">
-      <div class="modal-container">
+      <div 
+        class="modal-container"
+        :class="{
+          'status-warning': props.status === 'warning',
+          'status-error': props.status === 'error',
+          'status-success': props.status === 'success',
+        }"
+      >
         <button class="close" @click="emitClose">
           <Exit style="color: #fff" />
         </button>
@@ -87,6 +98,18 @@ const emitConfirm = () => {
   box-shadow: inset 0 0 0 1px #ffffff70;
   font-family: Helvetica, Arial, sans-serif;
   border-radius: 1rem;
+
+  &.status-warning {
+    box-shadow: inset 0 0 0 1px #ffd500;
+  }
+
+  &.status-error {
+    box-shadow: inset 0 0 0 1px #ff3b59;
+  }
+
+  &.status-success {
+    box-shadow: inset 0 0 0 1px #48b16e;
+  }
 
   .close {
     position: absolute;

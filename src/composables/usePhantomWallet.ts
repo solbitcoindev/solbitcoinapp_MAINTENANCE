@@ -16,6 +16,9 @@ export type PhantomProvider = {
 declare global {
   interface Window {
     solana?: PhantomProvider;
+    phantom?: {
+      solana?: PhantomProvider;
+    };
   }
 }
 
@@ -48,6 +51,36 @@ export function usePhantomWallet() {
     return /FBAN|FBAV|Instagram|Telegram|Line|Messenger/i.test(navigator.userAgent);
   }
 
+  function getPhantomInstallUrl() {
+    // Используем официальную страницу загрузки, которая автоматически определяет платформу
+    // Use official download page which automatically detects platform
+    return 'https://phantom.com/download';
+  }
+
+  // Track redirect to installation page
+  function markInstallRedirect() {
+    sessionStorage.setItem('phantom_install_redirect', '1');
+    sessionStorage.setItem('phantom_install_redirect_time', Date.now().toString());
+  }
+
+  // Check if user was redirected to installation page
+  function wasRedirectedToInstall(): boolean {
+    return sessionStorage.getItem('phantom_install_redirect') === '1';
+  }
+
+  // Clear install redirect flag
+  function clearInstallRedirect() {
+    sessionStorage.removeItem('phantom_install_redirect');
+    sessionStorage.removeItem('phantom_install_redirect_time');
+  }
+
+  function redirectToPhantomInstall() {
+    const installUrl = getPhantomInstallUrl();
+    console.log('🔗 Redirecting to Phantom installation page:', installUrl);
+    markInstallRedirect(); // Track that we're redirecting to install page
+    window.open(installUrl, '_blank');
+  }
+
   onMounted(() => {
     refreshSolanaClusterPreference().catch((err) => {
       console.warn('⚠️ Failed to sync Solana cluster preference on mount:', err);
@@ -63,15 +96,47 @@ export function usePhantomWallet() {
     return `${base}?${params.toString()}`;
   }
 
+  // Check if Phantom provider is available (according to official docs)
+  function isPhantomAvailable(): PhantomProvider | null {
+    // According to official docs: Phantom injects 'phantom' object into JavaScript context
+    // Check both window.phantom.solana and window.solana
+    const phantomProvider = window.phantom?.solana;
+    const solanaProvider = window.solana;
+
+    // Prefer window.phantom.solana if available (official way)
+    if (phantomProvider && (phantomProvider.isPhantom || phantomProvider.connect)) {
+      return phantomProvider;
+    }
+
+    // Fallback to window.solana
+    if (solanaProvider && (solanaProvider.isPhantom || solanaProvider.connect)) {
+      return solanaProvider;
+    }
+
+    // If window.solana exists but isPhantom is not set yet, it might still be Phantom
+    // (after installation, isPhantom might be set later)
+    if (solanaProvider && solanaProvider.connect) {
+      return solanaProvider;
+    }
+
+    return null;
+  }
+
   async function waitForProvider(timeoutMs = 7000, pollInterval = 300): Promise<PhantomProvider | null> {
     const start = Date.now();
-    if (window.solana && (window.solana.isPhantom || window.solana.publicKey)) return window.solana;
+
+    // Check immediately using official method
+    const provider = isPhantomAvailable();
+    if (provider) {
+      return provider;
+    }
 
     return new Promise((resolve) => {
       const t = setInterval(() => {
-        if (window.solana) {
+        const provider = isPhantomAvailable();
+        if (provider) {
           clearInterval(t);
-          resolve(window.solana);
+          resolve(provider);
         } else if (Date.now() - start > timeoutMs) {
           clearInterval(t);
           resolve(null);
@@ -246,9 +311,9 @@ export function usePhantomWallet() {
 
       const { nonce } = await challengeRes.json();
 
-      // 2) Ensure provider
-      const provider = window.solana;
-      if (!provider) throw new Error("window.solana is not available");
+      // 2) Ensure provider (check both window.phantom.solana and window.solana)
+      const provider = window.phantom?.solana || window.solana;
+      if (!provider) throw new Error("Phantom provider is not available");
 
       // If not connected yet, request connect
       if (provider.connect) {
@@ -361,9 +426,12 @@ export function usePhantomWallet() {
       }
     }
 
-    // If provider exists and isPhantom -> connect directly
-    if (window.solana && window.solana.isPhantom) {
+    // Check if provider exists using official method (window.phantom.solana or window.solana)
+    const provider = isPhantomAvailable();
+
+    if (provider) {
       try {
+        console.log('✅ Phantom provider detected, connecting...');
         await connectAndSignThenVerify();
         return;
       } catch (err) {
@@ -372,8 +440,90 @@ export function usePhantomWallet() {
       }
     }
 
+    // Desktop: wait for Phantom provider to appear (user might have just installed it)
+    if (!isMobile()) {
+      console.log('⏳ Phantom not detected immediately, waiting for provider to appear...');
+      console.log('🔍 Current state:', {
+        hasWindowPhantom: !!window.phantom,
+        hasWindowPhantomSolana: !!window.phantom?.solana,
+        hasWindowSolana: !!window.solana,
+        windowSolanaIsPhantom: !!window.solana?.isPhantom,
+        windowSolanaHasConnect: !!window.solana?.connect
+      });
+
+      // Wait for provider with 3 second timeout as requested
+      const provider = await waitForProvider(3000, 200); // Wait up to 3 seconds, check every 200ms
+
+      if (provider) {
+        console.log('✅ Phantom provider detected after waiting');
+        try {
+          await connectAndSignThenVerify();
+          return;
+        } catch (err) {
+          loading.value = false;
+          throw err;
+        }
+      }
+
+      // Final check - sometimes provider appears after timeout
+      console.log('⏳ Final check for Phantom provider...');
+      await new Promise(resolve => setTimeout(resolve, 500)); // Wait 500ms more
+
+      const finalProvider = isPhantomAvailable();
+      if (finalProvider) {
+        console.log('✅ Phantom provider detected on final check');
+        try {
+          await connectAndSignThenVerify();
+          return;
+        } catch (err) {
+          loading.value = false;
+          throw err;
+        }
+      }
+
+      // If provider still not found after waiting, check if user was redirected to install page
+      const wasRedirected = wasRedirectedToInstall();
+
+      console.log('❌ Phantom extension not found after all checks');
+      console.log('🔍 Final state check:', {
+        hasWindowPhantom: !!window.phantom,
+        hasWindowPhantomSolana: !!window.phantom?.solana,
+        hasWindowSolana: !!window.solana,
+        windowSolanaIsPhantom: !!window.solana?.isPhantom,
+        windowSolanaHasConnect: !!window.solana?.connect,
+        windowSolanaKeys: window.solana ? Object.keys(window.solana) : [],
+        wasRedirected: wasRedirected
+      });
+
+      loading.value = false;
+
+      // If user was redirected to install page but provider still not found, ask to reload
+      // According to official docs, browser extensions inject objects on page load
+      // So after installation, page reload is required
+      if (wasRedirected) {
+        // Clear the flag - if after reload provider is still not found, we'll redirect again
+        clearInstallRedirect();
+        // Emit event to show reload modal
+        emitPhantomStatus({
+          type: "reload_required",
+          message: "Phantom extension installed! Please reload the page to complete the connection."
+        });
+        return;
+      }
+
+      // If provider not found and user wasn't redirected, show install modal
+      // This will be handled by SolanaWalletButton component
+      emitPhantomStatus({
+        type: "install_required",
+        message: "Phantom extension not installed"
+      });
+      return;
+    }
+
     // Mobile flow: use deep link/universal link
     if (isMobile()) {
+      // Check if Phantom app might be installed by trying to detect it
+      // For mobile, we'll try the deep link first, but if it fails, redirect to install page
       try {
         sessionStorage.removeItem('phantom_encryption_keypair');
         sessionStorage.removeItem('phantom_callback_processed');
@@ -431,22 +581,45 @@ export function usePhantomWallet() {
       console.log('🔗 Mobile deeplink URL:', deepLink);
       console.log('🔗 Redirect URL:', callbackUrl);
 
+      // Try to open deep link - if Phantom is installed, it will open
+      // If not installed, the deep link might fail and we'll need to redirect to install page
+      // For now, we'll try the deep link and if user returns without connection, they can try again
+      // which will then redirect to install page
+
       // If in-app browser likely to block deep links, open in new tab
       if (isInAppBrowser()) {
         const opened = window.open(deepLink, "_blank");
         if (!opened) {
+          // If can't open in new tab, try direct redirect
+          // If this fails (app not installed), user will see error and can manually go to install page
           window.location.href = deepLink;
         }
       } else {
+        // Try deep link - if Phantom app is installed, it will handle it
+        // If not, user will need to install it first
+        // We'll set a timeout to check if connection was successful
+        // If after 5 seconds no callback, redirect to install page
+        const installUrl = getPhantomInstallUrl();
+
+        // Use universal link - Phantom's universal link should automatically redirect
+      // to App Store/Play Store if the app is not installed
+      // If universal link doesn't work, we'll fallback to direct install page
+      try {
         window.location.href = deepLink;
+      } catch (err) {
+        console.error('❌ Failed to open universal link, redirecting to install page:', err);
+        window.location.href = installUrl;
+      }
       }
 
       return;
     }
 
-    // Fallback: no provider & not mobile
+    // Fallback: no provider & not mobile (should not reach here after desktop check above)
     loading.value = false;
-    error.value = "Phantom not detected. Please install Phantom extension or open in Phantom mobile app.";
+    console.log('❌ Phantom not detected, redirecting to installation page...');
+    redirectToPhantomInstall();
+    error.value = "Phantom not detected. Please install Phantom extension and try again.";
   }
 
   // Handle return from Phantom callback
@@ -458,12 +631,12 @@ export function usePhantomWallet() {
     if (urlParams.toString()) {
       console.log('🔍 Processing callback:', url.pathname, Object.keys(Object.fromEntries(urlParams.entries())));
     }
-    
+
     // Check if key is in URL or already saved (Phantom may redirect without params)
     const phantomEncryptionKeyFromUrl = urlParams.get('phantom_encryption_public_key');
-    const savedKey = sessionStorage.getItem('phantom_encryption_public_key') || 
+    const savedKey = sessionStorage.getItem('phantom_encryption_public_key') ||
                     localStorage.getItem('phantom_encryption_public_key');
-    
+
     // Only log error if key is missing from URL AND not already saved
     if (!phantomEncryptionKeyFromUrl && !savedKey) {
       console.warn('⚠️ phantom_encryption_public_key not in URL and not saved - connection may fail');
@@ -479,6 +652,9 @@ export function usePhantomWallet() {
     const hasPhantomParams = urlParams.has('data') || urlParams.has('phantom_encryption_public_key') ||
                             urlParams.has('nonce') || urlParams.has('public_key') || urlParams.has('publicKey') ||
                             urlParams.has('phantom_sign_callback') || urlParams.has('session');
+
+    // Check if we have a pending connection first
+    const hasPendingConnection = localStorage.getItem(PENDING_KEY) === "1";
 
     // Only log callback check if we have params or pending connection
     if (hasCallbackParams || hasPhantomParams || hasPendingConnection) {
@@ -520,8 +696,7 @@ export function usePhantomWallet() {
       return;
     }
 
-    // Check if we have a pending connection first
-    const hasPendingConnection = localStorage.getItem(PENDING_KEY) === "1";
+    // hasPendingConnection already declared above
     console.log('🔍 Has pending connection:', hasPendingConnection);
 
     // Process connect callback if we have the required parameters or if we have pending connection
@@ -534,19 +709,19 @@ export function usePhantomWallet() {
     if (hasPendingConnection && !hasCallbackParams) {
       // CRITICAL: Check if we already have the encryption key saved (Phantom might have redirected after saving)
       // Проверяем, не был ли ключ уже сохранен до редиректа
-      const savedPhantomKey = sessionStorage.getItem('phantom_encryption_public_key') || 
+      const savedPhantomKey = sessionStorage.getItem('phantom_encryption_public_key') ||
                             localStorage.getItem('phantom_encryption_public_key');
       const savedPublicKey = localStorage.getItem('solana_wallet_public_key');
-      const savedSession = sessionStorage.getItem('solana_wallet_session') || 
+      const savedSession = sessionStorage.getItem('solana_wallet_session') ||
                          localStorage.getItem('solana_wallet_session');
-      
+
       if (savedPhantomKey && savedPublicKey) {
         // Restore wallet state
         publicKey.value = savedPublicKey;
         if (connected) connected.value = true;
         if (loading) loading.value = false;
         if (error) error.value = null;
-        
+
         // Ensure keys are in both storages
         if (!localStorage.getItem('phantom_encryption_public_key') && savedPhantomKey) {
           localStorage.setItem('phantom_encryption_public_key', savedPhantomKey);
@@ -554,18 +729,18 @@ export function usePhantomWallet() {
         if (!sessionStorage.getItem('phantom_encryption_public_key') && savedPhantomKey) {
           sessionStorage.setItem('phantom_encryption_public_key', savedPhantomKey);
         }
-        
+
         if (savedSession) {
           localStorage.setItem('solana_wallet_session', savedSession);
           sessionStorage.setItem('solana_wallet_session', savedSession);
           localStorage.setItem('phantom_session', savedSession);
           sessionStorage.setItem('phantom_session', savedSession);
         }
-        
+
         clearPending();
         return;
       }
-      
+
       // Check if we have any phantom-related params that might indicate success
       const publicKeyParam = urlParams.get('public_key') || urlParams.get('publicKey');
       if (publicKeyParam) {
@@ -647,7 +822,7 @@ export function usePhantomWallet() {
       const data = urlParams.get("data");
       const phantomEncryptionKey = urlParams.get("phantom_encryption_public_key");
       const nonce = urlParams.get("nonce");
-      const error = urlParams.get("error");
+      const errorParam = urlParams.get("error");
       const errorCode = urlParams.get("errorCode");
       const errorMessage = urlParams.get("errorMessage");
 
@@ -661,14 +836,14 @@ export function usePhantomWallet() {
       });
 
       // Check for error first
-      if (error || errorCode) {
-        console.error('❌ Phantom callback returned error:', { error, errorCode, errorMessage });
+      if (errorParam || errorCode) {
+        console.error('❌ Phantom callback returned error:', { error: errorParam, errorCode, errorMessage });
         // Clean up URL and throw error
         const url = new URL(window.location.href);
         urlParams.forEach((value, key) => url.searchParams.delete(key));
         window.history.replaceState({}, document.title, url.pathname);
         sessionStorage.removeItem('phantom_callback_processed');
-        throw new Error(`Phantom connection failed: ${errorMessage || error}`);
+        throw new Error(`Phantom connection failed: ${errorMessage || errorParam}`);
       }
 
       // Restore encryption keypair from storage
@@ -735,14 +910,14 @@ export function usePhantomWallet() {
               // Сохраняем в sessionStorage ПЕРВЫМ, чтобы ключ не потерялся при редиректе
               sessionStorage.setItem('phantom_encryption_public_key', phantomEncryptionKey);
               localStorage.setItem('phantom_encryption_public_key', phantomEncryptionKey);
-              
+
               // Also save public key and session immediately to prevent loss
               sessionStorage.setItem('solana_wallet_public_key_temp', walletPublicKey);
               if (phantomSession) {
                 sessionStorage.setItem('solana_wallet_session_temp', phantomSession);
                 sessionStorage.setItem('phantom_session_temp', phantomSession);
               }
-              
+
               // Verify immediately that it was saved
               const verifyKey = localStorage.getItem('phantom_encryption_public_key') || sessionStorage.getItem('phantom_encryption_public_key');
               if (!verifyKey) {
@@ -779,7 +954,7 @@ export function usePhantomWallet() {
           // Safe assignment with null check
           if (connected) connected.value = true;
           if (loading) loading.value = false;
-          if (error) error.value = null;
+          error.value = null;
 
           localStorage.setItem('solana_wallet_connected', 'true');
           localStorage.setItem('solana_wallet_public_key', walletPublicKey);
@@ -835,7 +1010,7 @@ export function usePhantomWallet() {
               isConnected: true,
               walletType: walletType
             })
-            
+
             // Also save walletType to localStorage for use in solana-simple.js
             // Также сохраняем walletType в localStorage для использования в solana-simple.js
             // IMPORTANT: Don't overwrite WalletConnect walletType if wallet is connected via WalletConnect
@@ -869,11 +1044,11 @@ export function usePhantomWallet() {
           hasNonce: !!nonce,
           hasPhantomEncryptionKey: !!phantomEncryptionKey
         });
-        
+
         if (!phantomEncryptionKey) {
           console.warn('⚠️ phantom_encryption_public_key is missing from URL - connection may fail');
         }
-        
+
         throw new Error("Missing encryption data or keypair");
       }
     } catch (err: any) {
@@ -894,6 +1069,9 @@ export function usePhantomWallet() {
       connected: connected.value,
       loading: loading.value
     });
+
+    // Declare fallbackUsed outside try-catch so it's accessible in catch block
+    let fallbackUsed = false;
 
     try {
       if (!publicKey.value) {
@@ -928,7 +1106,7 @@ export function usePhantomWallet() {
       // Try to sign with wallet, but don't fail if not available
       let signatureBase58;
       let provider = window.solana;
-      let fallbackUsed = false;
+      // fallbackUsed is declared at function level above
 
       try {
         // Check if provider is available
@@ -1233,9 +1411,10 @@ export function usePhantomWallet() {
         // Continue with local disconnect even if backend fails
       }
 
-      // Disconnect from Phantom wallet
-      if (window.solana && window.solana.disconnect) {
-        await window.solana.disconnect();
+      // Disconnect from Phantom wallet (check both window.phantom.solana and window.solana)
+      const provider = window.phantom?.solana || window.solana;
+      if (provider && provider.disconnect) {
+        await provider.disconnect();
         console.log('✅ Disconnected from Phantom wallet');
       }
 
@@ -1292,14 +1471,14 @@ export function usePhantomWallet() {
         try {
           const { useAppStore } = await import('@/stores/app');
           const appStore = useAppStore();
-          const backendWallet = appStore.user?.ton_wallet;
+          const backendWallet = (appStore.user as any)?.ton_wallet;
 
           // Если user profile уже загружен (проверяем наличие хотя бы одного поля), проверяем соответствие
           // Проверяем наличие user profile более надежным способом
-          const hasUserProfile = appStore.user && 
+          const hasUserProfile = appStore.user &&
                                 Object.keys(appStore.user).length > 0 &&
                                 (appStore.user.hasOwnProperty('register_date') || appStore.user.hasOwnProperty('energy'))
-          
+
           if (hasUserProfile) {
             // Если кошелек в localStorage отличается от кошелька на бекенде - используем бекенд
             if (backendWallet !== storedPublicKey) {
@@ -1308,21 +1487,21 @@ export function usePhantomWallet() {
                 backend: backendWallet
               });
               console.log('🔄 Using backend wallet as source of truth, clearing localStorage mismatch');
-              
+
               // Очищаем несоответствие в localStorage
               if (backendWallet) {
                 // CRITICAL: Preserve encryption keys during sync - they are needed for transactions
                 // Сохраняем ключи шифрования при синхронизации - они нужны для транзакций
-                const existingPhantomEncryptionKey = localStorage.getItem('phantom_encryption_public_key') || 
+                const existingPhantomEncryptionKey = localStorage.getItem('phantom_encryption_public_key') ||
                                                     sessionStorage.getItem('phantom_encryption_public_key');
                 const existingDappEncryptionKey = localStorage.getItem('dapp_encryption_public_key');
-                const existingSession = localStorage.getItem('solana_wallet_session') || 
+                const existingSession = localStorage.getItem('solana_wallet_session') ||
                                        sessionStorage.getItem('solana_wallet_session');
-                
+
                 // Бекенд имеет кошелек - обновляем localStorage
                 localStorage.setItem('solana_wallet_connected', 'true');
                 localStorage.setItem('solana_wallet_public_key', backendWallet);
-                
+
                 // CRITICAL: Restore encryption keys if they exist (they are needed for mobile transactions)
                 if (existingPhantomEncryptionKey) {
                   // Validate format before restoring
@@ -1335,11 +1514,11 @@ export function usePhantomWallet() {
                     sessionStorage.removeItem('phantom_encryption_public_key');
                   }
                 }
-                
+
                 if (existingDappEncryptionKey) {
                   localStorage.setItem('dapp_encryption_public_key', existingDappEncryptionKey);
                 }
-                
+
                 if (existingSession) {
                   localStorage.setItem('solana_wallet_session', existingSession);
                   sessionStorage.setItem('solana_wallet_session', existingSession);
@@ -1347,14 +1526,14 @@ export function usePhantomWallet() {
                   sessionStorage.setItem('phantom_session', existingSession);
                   console.log('✅ Preserved session during sync (usePhantomWallet)');
                 }
-                
+
                 connected.value = true;
                 publicKey.value = backendWallet;
                 // IMPORTANT: Check if wallet is connected via WalletConnect before setting walletType to phantom
                 // ВАЖНО: Проверяем, подключен ли кошелек через WalletConnect перед установкой walletType в phantom
                 const currentWalletType = localStorage.getItem('solana_wallet_type')
-                const walletType = (currentWalletType === 'WalletConnect' || currentWalletType === 'walletconnect') 
-                  ? 'WalletConnect' 
+                const walletType = (currentWalletType === 'WalletConnect' || currentWalletType === 'walletconnect')
+                  ? 'WalletConnect'
                   : 'phantom'
                 appStore.setSolanaWallet({ publicKey: backendWallet, isConnected: true, walletType });
                 if (currentWalletType !== 'WalletConnect' && currentWalletType !== 'walletconnect') {
@@ -1374,22 +1553,22 @@ export function usePhantomWallet() {
                   // Don't clear state - let the connection process complete
                   return;
                 }
-                
+
                 // Бекенд не имеет кошелька - очищаем localStorage
                 // Но сохраняем encryption keys на случай, если они нужны для будущего подключения
-                const existingPhantomKey = sessionStorage.getItem('phantom_encryption_public_key') || 
+                const existingPhantomKey = sessionStorage.getItem('phantom_encryption_public_key') ||
                                          localStorage.getItem('phantom_encryption_public_key');
                 const existingDappKey = localStorage.getItem('dapp_encryption_public_key');
-                const existingSession = sessionStorage.getItem('solana_wallet_session') || 
+                const existingSession = sessionStorage.getItem('solana_wallet_session') ||
                                        localStorage.getItem('solana_wallet_session');
-                
+
                 localStorage.removeItem('solana_wallet_connected');
                 localStorage.removeItem('solana_wallet_public_key');
                 connected.value = false;
                 publicKey.value = null;
                 appStore.setSolanaWallet({ publicKey: null, isConnected: false, walletType: null });
                 localStorage.removeItem('solana_wallet_type');
-                
+
                 // Preserve encryption keys in sessionStorage (they might be needed for reconnection)
                 if (existingPhantomKey) {
                   sessionStorage.setItem('phantom_encryption_public_key', existingPhantomKey);
@@ -1401,7 +1580,7 @@ export function usePhantomWallet() {
                   sessionStorage.setItem('solana_wallet_session', existingSession);
                   sessionStorage.setItem('phantom_session', existingSession);
                 }
-                
+
                 console.log('✅ Wallet cleared - backend has no wallet');
               }
               return; // Не восстанавливаем из localStorage, используем бекенд
@@ -1422,14 +1601,14 @@ export function usePhantomWallet() {
 
           connected.value = true;
           publicKey.value = storedPublicKey;
-          
+
           // Обновляем только если текущее состояние отличается
           if (!appStore.solanaWallet?.publicKey || appStore.solanaWallet.publicKey !== storedPublicKey) {
             // IMPORTANT: Check if wallet is connected via WalletConnect before setting walletType to phantom
             // ВАЖНО: Проверяем, подключен ли кошелек через WalletConnect перед установкой walletType в phantom
             const currentWalletType = localStorage.getItem('solana_wallet_type')
-            const walletType = (currentWalletType === 'WalletConnect' || currentWalletType === 'walletconnect') 
-              ? 'WalletConnect' 
+            const walletType = (currentWalletType === 'WalletConnect' || currentWalletType === 'walletconnect')
+              ? 'WalletConnect'
               : 'phantom'
             appStore.setSolanaWallet({ publicKey: storedPublicKey, isConnected: true, walletType });
             if (currentWalletType !== 'WalletConnect' && currentWalletType !== 'walletconnect') {
@@ -1455,6 +1634,26 @@ export function usePhantomWallet() {
   onMounted(async () => {
     await checkExistingConnection();
 
+    // Check if user was redirected to install page and returned
+    // If provider is not available, show reload modal
+    if (wasRedirectedToInstall()) {
+      const provider = isPhantomAvailable();
+      if (!provider) {
+        console.log('⚠️ User returned from install page but provider not found, showing reload modal');
+        // Clear the flag - if after reload provider is still not found, we'll redirect again
+        clearInstallRedirect();
+        // Emit event to show reload modal
+        emitPhantomStatus({
+          type: "reload_required",
+          message: "Phantom extension installed! Please reload the page to complete the connection."
+        });
+      } else {
+        // Provider found, clear the flag
+        clearInstallRedirect();
+        console.log('✅ Provider found after returning from install page');
+      }
+    }
+
     // Check for callback on mount with a small delay to ensure URL is ready
     setTimeout(async () => {
       try {
@@ -1463,6 +1662,43 @@ export function usePhantomWallet() {
         console.log('No callback to process on mount:', error);
       }
     }, 100);
+
+    // Listen for Phantom extension installation/initialization
+    const handlePhantomReady = () => {
+      console.log('✅ Phantom extension detected/initialized');
+      // Clear install redirect flag if Phantom is now available
+      sessionStorage.removeItem('phantom_install_redirect');
+      // If we're currently trying to connect, the waitForProvider will pick it up
+      // This listener just helps with immediate detection
+    };
+
+    // Listen for Phantom initialization event
+    if (typeof window !== 'undefined') {
+      window.addEventListener('phanthom#initialized', handlePhantomReady);
+      // Also listen for the standard Solana provider ready event
+      window.addEventListener('solana#initialized', handlePhantomReady);
+
+      // Also check periodically if Phantom becomes available after page load
+      // This helps when user installs extension and returns to page
+      let checkCount = 0;
+      const maxChecks = 20; // Check for 10 seconds (20 * 500ms)
+      const checkInterval = setInterval(() => {
+        checkCount++;
+        const provider = isPhantomAvailable();
+        if (provider) {
+          console.log('✅ Phantom provider detected on periodic check');
+          handlePhantomReady();
+          clearInterval(checkInterval);
+        } else if (checkCount >= maxChecks) {
+          clearInterval(checkInterval);
+        }
+      }, 500); // Check every 500ms
+
+      // Cleanup interval on unmount
+      onUnmounted(() => {
+        clearInterval(checkInterval);
+      });
+    }
 
     // Listen for visibility changes to handle callback after returning from Phantom
     const handleVisibilityChange = async () => {
@@ -1481,6 +1717,10 @@ export function usePhantomWallet() {
     // Cleanup on unmount
     onUnmounted(() => {
       document.removeEventListener('visibilitychange', handleVisibilityChange);
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('phanthom#initialized', handlePhantomReady);
+        window.removeEventListener('solana#initialized', handlePhantomReady);
+      }
     });
   });
 

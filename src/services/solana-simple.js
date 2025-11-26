@@ -1799,19 +1799,44 @@ export class SolanaWalletService {
     }
   }
 
+  // Get Phantom installation URL based on platform
+  getPhantomInstallUrl() {
+    // Используем официальную страницу загрузки, которая автоматически определяет платформу
+    // Use official download page which automatically detects platform
+    return 'https://phantom.com/download'
+  }
+
+  // Redirect to Phantom installation page
+  redirectToPhantomInstall() {
+    const installUrl = this.getPhantomInstallUrl()
+    console.log('🔗 Redirecting to Phantom installation page:', installUrl)
+    if (typeof window !== 'undefined') {
+      window.open(installUrl, '_blank')
+    }
+  }
+
   // Desktop Phantom connection
   async connectPhantomDesktop() {
     try {
       console.log('🖥️ Connecting to Phantom on desktop...')
 
-      // Wait for Phantom to be available
-      await this.waitForPhantom()
+      // Wait for Phantom to be available (with shorter timeout for better UX)
+      try {
+        await this.waitForPhantom(3000) // Wait up to 3 seconds
+      } catch (waitError) {
+        console.error('❌ Error waiting for Phantom:', waitError.message)
+        // Redirect to installation page if Phantom not found
+        this.redirectToPhantomInstall()
+        throw new Error('Phantom wallet not found. Please install Phantom wallet extension and try again.')
+      }
 
       // Get the correct Phantom provider
       const phantomProvider = window.phantom?.solana || window.solana
 
       if (!phantomProvider || !phantomProvider.isPhantom) {
-        throw new Error('Phantom wallet not found. Please install Phantom wallet extension.')
+        // Redirect to installation page if Phantom not found
+        this.redirectToPhantomInstall()
+        throw new Error('Phantom wallet not found. Please install Phantom wallet extension and try again.')
       }
 
       console.log('✅ Phantom wallet detected on desktop')
@@ -2280,20 +2305,39 @@ export class SolanaWalletService {
   }
 
   // Wait for Phantom to be available
-  async waitForPhantom() {
-    return new Promise((resolve) => {
-      if (window.phantom?.solana || window.solana) {
+  async waitForPhantom(timeoutMs = 15000) {
+    return new Promise((resolve, reject) => {
+      // Check immediately
+      if (window.phantom?.solana || (window.solana && (window.solana.isPhantom || window.solana.publicKey))) {
         resolve()
         return
       }
 
+      const startTime = Date.now()
+      let timeoutId = null
+
       const checkPhantom = () => {
-        if (window.phantom?.solana || window.solana) {
+        const elapsed = Date.now() - startTime
+        
+        if (window.phantom?.solana || (window.solana && (window.solana.isPhantom || window.solana.publicKey))) {
+          if (timeoutId) clearTimeout(timeoutId)
           resolve()
-        } else {
-          setTimeout(checkPhantom, 100)
+          return
         }
+        
+        if (elapsed >= timeoutMs) {
+          if (timeoutId) clearTimeout(timeoutId)
+          reject(new Error('Phantom wallet not found. Please install Phantom wallet extension and refresh the page.'))
+          return
+        }
+        
+        setTimeout(checkPhantom, 200)
       }
+
+      // Set a hard timeout to prevent infinite waiting
+      timeoutId = setTimeout(() => {
+        reject(new Error('Phantom wallet not found. Please install Phantom wallet extension and refresh the page.'))
+      }, timeoutMs)
 
       checkPhantom()
     })
