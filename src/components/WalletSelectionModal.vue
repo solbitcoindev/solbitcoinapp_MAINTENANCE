@@ -77,16 +77,16 @@ const emit = defineEmits(['close', 'wallet-selected'])
 // Список доступных кошельков
 const wallets = computed(() => [
   {
-    name: 'Phantom',
-    description: t('modals.wallet_selection.connect_via_phantom'),
-    icon: phantomIcon,
-    type: 'phantom'
-  },
-  {
     name: 'WalletConnect',
     description: t('modals.wallet_selection.connect_via_walletconnect'),
     icon: walletConnectIcon,
     type: 'walletconnect'
+  },
+  {
+    name: 'Phantom',
+    description: t('modals.wallet_selection.connect_via_phantom'),
+    icon: phantomIcon,
+    type: 'phantom'
   }
 ])
 
