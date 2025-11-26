@@ -2630,6 +2630,86 @@ export class SolanaWalletService {
     }
   }
 
+  // Simulate transaction before signing (Phantom requirement)
+  // Симулируем транзакцию перед подписанием (требование Phantom)
+  // This helps avoid warnings about failed transactions
+  // Это помогает избежать предупреждений о неудачных транзакциях
+  async simulateTransaction(transaction, connection) {
+    try {
+      if (!connection) {
+        console.warn('⚠️ No connection provided for simulation, skipping...')
+        return { success: true }
+      }
+
+      console.log('🔍 Simulating transaction before signing (Phantom requirement)...')
+
+      // Simulate with sigVerify: false as per Phantom docs
+      // Симулируем с sigVerify: false согласно документации Phantom
+      const simulation = await connection.simulateTransaction(transaction, {
+        sigVerify: false, // Don't verify signatures during simulation
+        replaceRecentBlockhash: true // Use latest blockhash
+      })
+
+      if (simulation.value.err) {
+        const errorMsg = `Transaction simulation failed: ${JSON.stringify(simulation.value.err)}`
+        console.error('❌', errorMsg)
+        throw new Error(errorMsg)
+      }
+
+      console.log('✅ Transaction simulation successful:', {
+        fee: simulation.value.fee,
+        computeUnitsUsed: simulation.value.unitsConsumed || 'N/A'
+      })
+
+      return { success: true, simulation }
+    } catch (error) {
+      // Log error but don't block transaction - simulation is a best practice, not required
+      // Логируем ошибку но не блокируем транзакцию - симуляция это best practice, не обязательна
+      console.warn('⚠️ Transaction simulation failed (continuing anyway):', error.message)
+      return { success: false, error: error.message }
+    }
+  }
+
+  // Check wallet balance before creating transaction (prevents Phantom blocking)
+  // Проверяем баланс кошелька перед созданием транзакции (предотвращает блокировку Phantom)
+  async checkBalanceBeforeTransaction(publicKey, requiredLamports, connection) {
+    try {
+      if (!connection) {
+        console.warn('⚠️ No connection provided for balance check, skipping...')
+        return { sufficient: true }
+      }
+
+      console.log('💰 Checking wallet balance before transaction...')
+      const balance = await connection.getBalance(new window.solanaWeb3.PublicKey(publicKey))
+
+      // Add buffer for transaction fees (estimate ~5000 lamports)
+      // Добавляем буфер для комиссий транзакции (примерно ~5000 lamports)
+      const feeBuffer = 5000
+      const totalRequired = requiredLamports + feeBuffer
+
+      console.log(`💰 Balance check: ${balance} lamports available, ${totalRequired} lamports required (${requiredLamports} + ${feeBuffer} fee buffer)`)
+
+      if (balance < totalRequired) {
+        const availableSol = (balance / 1_000_000_000).toFixed(4)
+        const requiredSol = (totalRequired / 1_000_000_000).toFixed(4)
+        const errorMsg = `Insufficient balance. Available: ${availableSol} SOL, Required: ${requiredSol} SOL (including fees)`
+        console.error('❌', errorMsg)
+        throw new Error(errorMsg)
+      }
+
+      console.log('✅ Sufficient balance confirmed')
+      return { sufficient: true, balance }
+    } catch (error) {
+      // If balance check fails, throw error to prevent transaction
+      // Если проверка баланса не удалась, выбрасываем ошибку чтобы предотвратить транзакцию
+      if (error.message.includes('Insufficient balance')) {
+        throw error
+      }
+      console.warn('⚠️ Balance check failed (continuing anyway):', error.message)
+      return { sufficient: true } // Allow transaction if check fails
+    }
+  }
+
   // Send Solana transaction (universal method for both desktop and mobile)
   async sendSolanaTransaction(recipientAddress, amount, asicData) {
     try {
@@ -2904,6 +2984,10 @@ export class SolanaWalletService {
       console.log('📡 Getting latest blockhash from WalletConnect connection...')
       const { blockhash } = await connection.getLatestBlockhash()
 
+      // Check balance before creating transaction (prevents Phantom blocking)
+      // Проверяем баланс перед созданием транзакции (предотвращает блокировку Phantom)
+      await this.checkBalanceBeforeTransaction(publicKeyStr, lamports, connection)
+
       // Create transaction
       const feePayer = new solanaWeb3.PublicKey(publicKeyStr)
       const transaction = new solanaWeb3.Transaction({
@@ -2935,6 +3019,10 @@ export class SolanaWalletService {
       // Validate transaction size BEFORE signing (Phantom requirement: <1232 bytes)
       // Проверяем размер транзакции ПЕРЕД подписанием (требование Phantom: <1232 bytes)
       this.validateTransactionSize(transaction)
+
+      // Simulate transaction before signing (Phantom requirement)
+      // Симулируем транзакцию перед подписанием (требование Phantom)
+      await this.simulateTransaction(transaction, connection)
 
       console.log('Transaction created, sending via WalletConnect...')
 
@@ -2996,6 +3084,11 @@ export class SolanaWalletService {
       const { connection, blockhashResult, endpoint: rpcEndpoint } = await this.getReliableConnection(targetCluster)
       const { blockhash } = blockhashResult || await connection.getLatestBlockhash()
       sessionStorage.setItem('phantom_connection_url', rpcEndpoint)
+
+      // Check balance before creating transaction (prevents Phantom blocking)
+      // Проверяем баланс перед созданием транзакции (предотвращает блокировку Phantom)
+      const publicKeyStr = window.solana.publicKey.toString()
+      await this.checkBalanceBeforeTransaction(publicKeyStr, lamports, connection)
 
       // Create transaction
       console.log('Creating transaction with feePayer:', {
@@ -3064,6 +3157,10 @@ export class SolanaWalletService {
       // Validate transaction size BEFORE signing (Phantom requirement: <1232 bytes)
       // Проверяем размер транзакции ПЕРЕД подписанием (требование Phantom: <1232 bytes)
       this.validateTransactionSize(transaction)
+
+      // Simulate transaction before signing (Phantom requirement)
+      // Симулируем транзакцию перед подписанием (требование Phantom)
+      await this.simulateTransaction(transaction, connection)
 
       console.log('Transaction created, requesting signature...')
 
@@ -3243,8 +3340,12 @@ export class SolanaWalletService {
       // Get recent blockhash on selected cluster (with robust fallback endpoints)
       const cluster = this.getCluster()
       console.log('📡 Preparing mobile transaction on cluster:', cluster)
-      const { blockhashResult, endpoint: rpcUrl } = await this.getReliableConnection(cluster)
+      const { blockhashResult, endpoint: rpcUrl, connection } = await this.getReliableConnection(cluster)
       const { blockhash } = blockhashResult
+
+      // Check balance before creating transaction (prevents Phantom blocking)
+      // Проверяем баланс перед созданием транзакции (предотвращает блокировку Phantom)
+      await this.checkBalanceBeforeTransaction(this.publicKey, lamports, connection)
 
       // Create transaction
       const transaction = new solanaWeb3.Transaction({
@@ -3268,6 +3369,10 @@ export class SolanaWalletService {
       // Validate transaction size BEFORE signing (Phantom requirement: <1232 bytes)
       // Проверяем размер транзакции ПЕРЕД подписанием (требование Phantom: <1232 bytes)
       this.validateTransactionSize(transaction)
+
+      // Simulate transaction before signing (Phantom requirement)
+      // Симулируем транзакцию перед подписанием (требование Phantom)
+      await this.simulateTransaction(transaction, connection)
 
       // Serialize transaction (without signatures)
       const serializedTransaction = transaction.serialize({
@@ -3534,6 +3639,16 @@ export class SolanaWalletService {
         // Проверяем размер транзакции ПЕРЕД подписанием (требование Phantom: <1232 bytes)
         this.validateTransactionSize(transaction)
 
+        // Check SOL balance for fees (SPL transactions require SOL for fees)
+        // Проверяем баланс SOL для комиссий (SPL транзакции требуют SOL для комиссий)
+        // Estimate ~10000 lamports for SPL transaction with ATA creation
+        // Оцениваем ~10000 lamports для SPL транзакции с созданием ATA
+        await this.checkBalanceBeforeTransaction(senderPubkey.toString(), 10000, connection)
+
+        // Simulate transaction before signing (Phantom requirement)
+        // Симулируем транзакцию перед подписанием (требование Phantom)
+        await this.simulateTransaction(transaction, connection)
+
         // Sign and send
         // Only use desktop/mobile mode if we're using Phantom (not WalletConnect)
         // Используем desktop/mobile режим только если используем Phantom (не WalletConnect)
@@ -3569,6 +3684,16 @@ export class SolanaWalletService {
         // Validate transaction size BEFORE signing (Phantom requirement: <1232 bytes)
         // Проверяем размер транзакции ПЕРЕД подписанием (требование Phantom: <1232 bytes)
         this.validateTransactionSize(transaction)
+
+        // Check SOL balance for fees (SPL transactions require SOL for fees)
+        // Проверяем баланс SOL для комиссий (SPL транзакции требуют SOL для комиссий)
+        // Estimate ~5000 lamports for simple SPL transfer
+        // Оцениваем ~5000 lamports для простой SPL транзакции
+        await this.checkBalanceBeforeTransaction(senderPubkey.toString(), 5000, connection)
+
+        // Simulate transaction before signing (Phantom requirement)
+        // Симулируем транзакцию перед подписанием (требование Phantom)
+        await this.simulateTransaction(transaction, connection)
 
         // Only use desktop/mobile mode if we're using Phantom (not WalletConnect)
         // Используем desktop/mobile режим только если используем Phantom (не WalletConnect)
