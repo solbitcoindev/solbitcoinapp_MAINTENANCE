@@ -791,5 +791,22 @@
     "bottom_text_1": "Click \"Deposit\" to credit boosters to the corresponding balance in the boosters menu.",
     "bottom_text_2": "After creating a reward claim request, ASIC will be sent to your wallet within 24 hours.",
     "bottom_text_3": "To activate the won booster, click \"Use\"."
+  },
+  "gems": {
+    "starter_pack_benefit_1": "Nuclear power plant",
+    "starter_pack_benefit_2": "ASIC S11 XP",
+    "starter_pack_benefit_3": "ASIC S15 XP",
+    "starter_pack_benefit_4": "And more...",
+    "starter_pack_title": "Package offer for new project users:",
+    "starter_pack_item_1": "Ready-made Nuclear Power Plant Level 5, mining 5300 kW/d",
+    "starter_pack_item_2": "Station NFT to wallet",
+    "starter_pack_item_3": "Jarvis Bot included for 30 days",
+    "starter_pack_item_4": "Level 30 Engineers included",
+    "starter_pack_item_5": "ASIC S11 XP Epic class, mining 15 fBTC/d",
+    "starter_pack_item_6": "ASIC S15 XP Epic class, mining 37.5 fBTC/d",
+    "starter_pack_item_7": "ASIC Manager included for 30 days",
+    "starter_pack_item_8": "Important! The process of minting and sending NFTs may take up to 24 hours.",
+    "starter_pack_price_info": "The total base cost of 3 NFTs and their boosts is about 250 TON.",
+    "starter_pack_price_offer": "Package price for beginners is only {price} TON."
   }
 }

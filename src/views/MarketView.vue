@@ -2,7 +2,6 @@
 import { defineAsyncComponent, onMounted, onUnmounted, ref, computed } from 'vue'
 // const UpTrend = defineAsyncComponent(() => import('@/assets/up-trend.svg'))
 // const DownTrend = defineAsyncComponent(() => import('@/assets/down-trend.svg'))
-const PancakeSwap = defineAsyncComponent(() => import('@/assets/pancakeswap.svg'))
 const Raydium = defineAsyncComponent(() => import('@/assets/raydium.svg'))
 import { useTelegram } from '@/services/telegram'
 import axios from 'axios'
@@ -17,6 +16,7 @@ const { t } = useI18n()
 
 // Модальное окно для Trade кнопок
 const showTradeModal = ref(false)
+const showStarterPackModal = ref(false)
 
 // Ссылки на соцсети из переменных окружения (как в HomeView)
 const twitterLink = import.meta.env.VITE_SOCIAL_TWITTER_URL || 'https://x.com/sBTC_x'
@@ -177,6 +177,17 @@ const sbtcPriceUsd = computed(() => {
   return 0.10 // Статичное значение
 })
 
+const imagePathGems = (path) => {
+  if (!path) return null
+  const com = computed(() => {
+    // Remove @/ prefix if present
+    const cleanPath = path.replace(/^@\//, '')
+    const fileName = cleanPath.replace(/.*\//, '')
+    return new URL(`../assets/gems/${fileName}`, import.meta.url).href
+  })
+  return com
+}
+
 const direct = (link) => {
   if (link.includes('t.me')) {
     return tg?.openTelegramLink(link)
@@ -263,25 +274,32 @@ onUnmounted(() => {
     <h1 class="title">{{ t('market.title') }}</h1>
 
     <div class="market-grid">
-      <div class="item">
-        <span class="comm">{{ t('common.comming') }}</span>
-        <div class="label-group" style="filter: blur(3px); opacity: 0.5">
-          <span class="label-text">{{ t('market.rate', { pair: "kW/SOL" }) }}
-            <PancakeSwap :width="14" /> PancakeSwap
-          </span>
-        </div>
-        <div class="price-group" style="filter: blur(3px); opacity: 0.5">
-          <div class="indicator-row">
-            <!-- <UpTrend /> -->
-            <!-- <h3>${{ +(+dedustKWPrice * 1000)?.toFixed(6) || '0.000000' }}</h3> -->
-            <h3>$0.0000</h3>
-            <!-- <p>{{ t('market.per_k') }}</p> -->
-          </div>
-          <button class="trade-btn">
-            {{ t('market.trade_btn') }}<img src="@/assets/kW_token.png" width="18px" height="18px" />
-          </button>
-        </div>
+      <div class="special-offers-header">
+        <h2 class="special-offers-title">Special Offers</h2>
+        <span class="special-offers-count">1 Item</span>
       </div>
+      <div class="starter-pack-item has-purple-stroke">
+        <div class="starter-pack-info-icon" @click="showStarterPackModal = true">i</div>
+        <div class="starter-pack-picture">
+          <img :src="imagePathGems('@/assets/gems/Starter_pack.webp')?.value" class="starter-pack-image" alt="Starter Pack" />
+        </div>
+        <div class="starter-pack-info">
+          <span class="starter-pack-type">Starter Pack</span>
+          <span class="starter-pack-description">{{ t('gems.starter_pack_benefit_1') }}</span>
+          <span class="starter-pack-description">{{ t('gems.starter_pack_benefit_2') }}</span>
+          <span class="starter-pack-description">{{ t('gems.starter_pack_benefit_3') }}</span>
+          <span class="starter-pack-description">{{ t('gems.starter_pack_benefit_4') }}</span>
+        </div>
+        <button class="starter-pack-buy-btn btn-purple" @click="showStarterPackModal = true">
+          <span>{{ t('common.buy') }}</span>
+          <span class="starter-pack-price">
+            <img src="@/assets/TON.png" width="14px" height="14px" />
+            99
+          </span>
+        </button>
+        <span class="starter-pack-tag">Special</span>
+      </div>
+      <h2 class="tokens-title">Tokens</h2>
       <div class="item">
         <div class="label-group">
           <span class="label-text">{{ t('market.rate', { pair: "kW/SOL" }) }}
@@ -299,25 +317,6 @@ onUnmounted(() => {
       </div>
       <div class="item">
         <div class="label-group">
-          <span class="comm">{{ t('common.comming') }}</span>
-          <span class="label-text" style="filter: blur(3px); opacity: 0.5">
-            {{ t('market.rate', { pair: "sBTC/SOL" }) }}
-            <PancakeSwap :width="14" /> PancakeSwap
-          </span>
-        </div>
-        <div class="price-group" style="filter: blur(3px); opacity: 0.5">
-          <div class="indicator-row">
-            <!-- <UpTrend /> -->
-            <h3>$0.0000</h3>
-          </div>
-          <button class="trade-btn">
-            {{ t('market.trade_btn') }}
-            <img src="@/assets/sBTC.png" width="18px" height="18px" />
-          </button>
-        </div>
-      </div>
-      <div class="item">
-        <div class="label-group">
           <span class="label-text">{{ t('market.rate', { pair: "sBTC/SOL" }) }}
             <Raydium :width="14" />Raydium
           </span>
@@ -331,12 +330,6 @@ onUnmounted(() => {
               t('market.trade_btn') }} <img src="@/assets/sBTC.webp" width="18px" height="18px" /></button>
         </div>
       </div>
-      <button class="view-btn" disabled>
-        {{ t('market.look_chart_btn', { pair: "sBTC/SOL" }) }}
-      </button>
-      <button class="view-btn" disabled>
-        {{ t('market.look_chart_btn', { pair: "kW/SOL" }) }}
-      </button>
       <div class="item comming">
         <span>{{ t('market.more_dex') }}</span>
       </div>
@@ -354,6 +347,34 @@ onUnmounted(() => {
       </template>
       <template #modal-body>
         Listing will be available soon, stay tuned for project updates.
+      </template>
+    </InfoModal>
+
+    <!-- Модальное окно для Starter Pack -->
+    <InfoModal
+      v-if="showStarterPackModal"
+      @close="showStarterPackModal = false"
+      confirm-label="Discord"
+    >
+      <template #header>
+        {{ t('asic_shop.information') }}
+      </template>
+      <template #modal-body>
+        <div class="starter-pack-content">
+          <div class="starter-pack-text">
+            {{ t('gems.starter_pack_title') }}<br><br>
+            • {{ t('gems.starter_pack_item_1') }}<br>
+            • {{ t('gems.starter_pack_item_2') }}<br>
+            • {{ t('gems.starter_pack_item_3') }}<br>
+            • {{ t('gems.starter_pack_item_4') }}<br>
+            • {{ t('gems.starter_pack_item_5') }}<br>
+            • {{ t('gems.starter_pack_item_6') }}<br>
+            • {{ t('gems.starter_pack_item_7') }}<br><br>
+            {{ t('gems.starter_pack_price_info') }}<br>
+            {{ t('gems.starter_pack_price_offer', { price: 99 }) }}<br><br>
+            <span style="color: #ffc300;">{{ t('gems.starter_pack_item_8') }}</span>
+          </div>
+        </div>
       </template>
     </InfoModal>
   </div>
@@ -549,5 +570,240 @@ onUnmounted(() => {
         linear-gradient(to bottom, #fcd90990, #fea40090);
     }
   }
+
+  .special-offers-header {
+    grid-column: 1 / -1;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    width: 100%;
+    margin: 0 0 15px 0;
+  }
+
+  .special-offers-title {
+    color: #fff;
+    font-family: 'Inter' !important;
+    font-size: 20px;
+    font-weight: 600;
+    line-height: 1.45em;
+    letter-spacing: 2%;
+    text-align: left;
+    opacity: 0.5;
+    margin: 0;
+  }
+
+  .special-offers-count {
+    color: #fff;
+    font-family: 'Inter' !important;
+    font-size: 20px;
+    font-weight: 700;
+    line-height: 1.45em;
+    letter-spacing: 2%;
+    text-align: right;
+    margin: 0;
+  }
+
+  .tokens-title {
+    grid-column: 1 / -1;
+    color: #fff;
+    font-family: 'Inter' !important;
+    font-size: 20px;
+    font-weight: 600;
+    line-height: 1.45em;
+    letter-spacing: 2%;
+    text-align: left;
+    opacity: 0.5;
+    margin: 0 0 15px 0;
+    align-self: flex-start;
+  }
+
+  .starter-pack-item {
+    grid-column: 1 / -1;
+    position: relative;
+    display: flex;
+    align-items: center;
+    width: 100%;
+    background: #151408;
+    backdrop-filter: blur(5px);
+    box-shadow: inset 0 0 0 1px #ffffff25;
+    border-radius: 1rem;
+    padding: 0.7rem 1rem;
+    gap: 1rem;
+    overflow: visible;
+    margin-bottom: 15px;
+
+    &.has-purple-stroke {
+      padding: calc(0.7rem - 2px) calc(1rem - 2px);
+      position: relative;
+
+      &::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        border-radius: 1rem;
+        padding: 2px;
+        background: linear-gradient(270deg, rgba(231, 87, 236, 1) 0%, rgba(152, 81, 236, 1) 50%, rgba(94, 124, 234, 1) 100%);
+        -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+        -webkit-mask-composite: xor;
+        mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+        mask-composite: exclude;
+        pointer-events: none;
+        z-index: -20;
+      }
+    }
+
+    .starter-pack-info-icon {
+      position: absolute;
+      top: 5px;
+      right: 8px;
+      width: 18px;
+      height: 18px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #FFFFFF;
+      border-radius: 50%;
+      cursor: pointer;
+      font-family: 'Inter', sans-serif;
+      font-weight: 700;
+      font-size: 9px;
+      color: #000000;
+      z-index: 10;
+      transition: all 0.2s ease;
+
+      &:hover {
+        background: rgba(255, 255, 255, 0.8);
+      }
+    }
+
+    .starter-pack-picture {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      max-width: 95px;
+      gap: 0;
+
+      .starter-pack-image {
+        min-width: 115px;
+        margin: -25px 0 -10px;
+        height: auto;
+      }
+    }
+
+    .starter-pack-info {
+      display: flex;
+      flex-direction: column;
+      align-items: start;
+      justify-content: center;
+      width: 100%;
+      min-width: 110px;
+      line-height: 95%;
+      margin-bottom: 10px;
+
+      .starter-pack-type {
+        color: #fff;
+        font-family: 'Inter' !important;
+        font-weight: 700;
+        font-size: 1rem;
+        margin-bottom: 3px;
+        white-space: pre-line;
+      }
+
+      .starter-pack-description {
+        color: #ffffff70;
+        font-family: 'Inter' !important;
+        font-weight: 400;
+        font-size: 10px;
+        text-wrap: nowrap;
+      }
+    }
+
+    .starter-pack-buy-btn {
+      position: absolute;
+      top: 50%;
+      right: 5px;
+      transform: translateY(-50%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-width: 75px;
+      width: 75px;
+      padding: 0.2rem 0.7rem;
+      margin-right: 0.2rem;
+      margin-left: auto;
+      border: none;
+      border-radius: 0.7rem;
+      overflow: visible;
+      background: radial-gradient(ellipse 80% 40% at bottom center, #ffffff90, transparent),
+        linear-gradient(180deg, #FCD909 0%, #FEA400 100%);
+      cursor: pointer;
+      transition: all 0.3s ease;
+      z-index: 100;
+
+      &.btn-purple {
+        background: radial-gradient(ellipse 80% 40% at bottom center, #ffffff90, transparent),
+          linear-gradient(270deg, rgba(231, 87, 236, 1) 0%, rgba(152, 81, 236, 1) 50%, rgba(94, 124, 234, 1) 100%);
+      }
+
+      &:active {
+        background: radial-gradient(ellipse 80% 40% at bottom center, #ffffff90, transparent),
+          linear-gradient(to bottom, #fcd90990, #fea40090);
+      }
+
+      > span:first-child {
+        color: #000;
+        font-family: 'Inter' !important;
+        font-weight: 700;
+        font-size: 10px;
+        text-align: center;
+        width: 100%;
+      }
+
+      .starter-pack-price {
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        gap: 0.3rem;
+        font-size: 12px;
+        line-height: 16pt;
+        font-weight: 700;
+        font-family: 'Inter' !important;
+        color: #000;
+      }
+    }
+
+    .starter-pack-tag {
+      position: absolute;
+      bottom: -1px;
+      left: -1px;
+      right: -1px;
+      text-align: center;
+      color: #fff;
+      font-family: 'Inter' !important;
+      text-transform: uppercase;
+      font-weight: 600;
+      font-size: 0.55rem;
+      padding: 0.2rem 0;
+      z-index: -10;
+      border-radius: 0 0 1rem 1rem;
+      background: linear-gradient(270deg, rgba(231, 87, 236, 1) 0%, rgba(152, 81, 236, 1) 50%, rgba(94, 124, 234, 1) 100%), #FFC300;
+    }
+  }
+}
+
+.starter-pack-content {
+  text-align: left;
+  width: 100%;
+}
+
+.starter-pack-text {
+  font-family: 'Inter' !important;
+  font-weight: 500;
+  font-size: 13.5px;
+  line-height: 1.2;
+  color: #8b898b;
+  text-align: left;
 }
 </style>
