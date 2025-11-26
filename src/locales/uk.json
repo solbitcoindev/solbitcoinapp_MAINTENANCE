@@ -693,6 +693,8 @@
   },
   "market": {
     "title": "Маркет",
+    "mint": "Mint",
+    "p2p_market": "P2P Market",
     "rate": "Курс {pair} на",
     "per_k": "ціна за 1000 kW",
     "trade_btn": "Торгувати",

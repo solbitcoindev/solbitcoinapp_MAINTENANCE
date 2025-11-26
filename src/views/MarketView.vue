@@ -18,6 +18,9 @@ const { t } = useI18n()
 const showTradeModal = ref(false)
 const showStarterPackModal = ref(false)
 
+// Переключение между Mint и P2P Market
+const isMintMode = ref(true)
+
 // Ссылки на соцсети из переменных окружения (как в HomeView)
 const twitterLink = import.meta.env.VITE_SOCIAL_TWITTER_URL || 'https://x.com/sBTC_x'
 const discordLink = import.meta.env.VITE_SOCIAL_DISCORD_URL || 'https://discord.gg/vqyG2r2G'
@@ -273,6 +276,25 @@ onUnmounted(() => {
   <div class="screen-box">
     <h1 class="title">{{ t('market.title') }}</h1>
 
+    <div class="market-toggle-panel">
+      <div class="market-toggle-container">
+        <button
+          class="market-toggle-btn"
+          :class="{ active: isMintMode }"
+          @click="isMintMode = true"
+        >
+          {{ t('market.mint') }}
+        </button>
+        <button
+          class="market-toggle-btn"
+          :class="{ active: !isMintMode }"
+          @click="isMintMode = false"
+        >
+          {{ t('market.p2p_market') }}
+        </button>
+      </div>
+    </div>
+
     <div class="market-grid">
       <div class="special-offers-header">
         <h2 class="special-offers-title">Special Offers</h2>
@@ -433,6 +455,51 @@ onUnmounted(() => {
     font-size: 6vw;
     font-weight: 700;
     margin: 1rem 0 0.7rem 0;
+  }
+
+  .market-toggle-panel {
+    display: flex;
+    justify-content: center;
+    width: 90%;
+    margin: 0 auto 1rem;
+    align-items: center;
+  }
+
+  .market-toggle-container {
+    display: flex;
+    background: rgba(0, 0, 0, 0.5);
+    border-radius: 20px;
+    padding: 2px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    max-width: 232px;
+    width: 100%;
+
+    .market-toggle-btn {
+      flex: 1;
+      padding: 8px 20px;
+      border-radius: 20px;
+      border: none;
+      background: transparent;
+      color: #fff;
+      font-family: 'Inter' !important;
+      font-weight: 600;
+      font-size: 16px;
+      line-height: 1.21em;
+      cursor: pointer;
+      transition: all 0.3s ease;
+      text-align: center;
+      white-space: nowrap;
+
+      &.active {
+        background: radial-gradient(ellipse 100% 30% at bottom center, #ffffff70, transparent),
+          linear-gradient(to bottom, #fcd909, #fea400);
+        color: #000;
+      }
+
+      &:hover:not(.active) {
+        background: rgba(255, 255, 255, 0.1);
+      }
+    }
   }
 }
 

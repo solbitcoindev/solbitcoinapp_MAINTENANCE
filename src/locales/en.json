@@ -732,6 +732,8 @@
   },
   "market": {
     "title": "Market",
+    "mint": "Mint",
+    "p2p_market": "P2P Market",
     "rate": "{pair} rate on",
     "per_k": "price per 1000 kW",
     "trade_btn": "Trade",
