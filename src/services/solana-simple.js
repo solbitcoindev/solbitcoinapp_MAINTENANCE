@@ -2672,19 +2672,46 @@ export class SolanaWalletService {
 
   // Check wallet balance before creating transaction (prevents Phantom blocking)
   // Проверяем баланс кошелька перед созданием транзакции (предотвращает блокировку Phantom)
-  async checkBalanceBeforeTransaction(publicKey, requiredLamports, connection) {
+  async checkBalanceBeforeTransaction(publicKey, requiredLamports, connection, isMobile = false) {
     try {
       if (!connection) {
+        // For mobile, we MUST have connection - throw error instead of allowing
+        // Для мобильных мы ОБЯЗАНЫ иметь connection - выбрасываем ошибку вместо разрешения
+        if (isMobile) {
+          throw new Error('Connection not available for balance check. Cannot proceed with mobile transaction.')
+        }
         console.warn('⚠️ No connection provided for balance check, skipping...')
         return { sufficient: true }
       }
 
       console.log('💰 Checking wallet balance before transaction...')
-      const balance = await connection.getBalance(new window.solanaWeb3.PublicKey(publicKey))
+      
+      // Try to get balance with retry for mobile (more reliable)
+      // Пытаемся получить баланс с повторной попыткой для мобильных (более надежно)
+      let balance
+      let retries = isMobile ? 3 : 1
+      let lastError = null
+      
+      for (let i = 0; i < retries; i++) {
+        try {
+          balance = await connection.getBalance(new window.solanaWeb3.PublicKey(publicKey))
+          break
+        } catch (err) {
+          lastError = err
+          if (i < retries - 1) {
+            console.warn(`⚠️ Balance check attempt ${i + 1} failed, retrying...`)
+            await new Promise(resolve => setTimeout(resolve, 500)) // Wait 500ms before retry
+          }
+        }
+      }
+      
+      if (balance === undefined) {
+        throw new Error(`Failed to get balance after ${retries} attempts: ${lastError?.message || 'Unknown error'}`)
+      }
 
-      // Add buffer for transaction fees (estimate ~5000 lamports)
-      // Добавляем буфер для комиссий транзакции (примерно ~5000 lamports)
-      const feeBuffer = 5000
+      // Add buffer for transaction fees (estimate ~5000 lamports for simple, ~10000 for complex)
+      // Добавляем буфер для комиссий транзакции (примерно ~5000 lamports для простых, ~10000 для сложных)
+      const feeBuffer = isMobile ? 10000 : 5000 // Higher buffer for mobile
       const totalRequired = requiredLamports + feeBuffer
 
       console.log(`💰 Balance check: ${balance} lamports available, ${totalRequired} lamports required (${requiredLamports} + ${feeBuffer} fee buffer)`)
@@ -2700,13 +2727,20 @@ export class SolanaWalletService {
       console.log('✅ Sufficient balance confirmed')
       return { sufficient: true, balance }
     } catch (error) {
-      // If balance check fails, throw error to prevent transaction
-      // Если проверка баланса не удалась, выбрасываем ошибку чтобы предотвратить транзакцию
+      // ALWAYS throw error for mobile transactions if balance check fails
+      // ВСЕГДА выбрасываем ошибку для мобильных транзакций если проверка баланса не удалась
+      if (isMobile) {
+        console.error('❌ CRITICAL: Balance check failed for mobile transaction - blocking transaction')
+        throw error
+      }
+      
+      // For desktop, be more lenient but still log warning
+      // Для desktop, быть более снисходительным, но все равно логировать предупреждение
       if (error.message.includes('Insufficient balance')) {
         throw error
       }
       console.warn('⚠️ Balance check failed (continuing anyway):', error.message)
-      return { sufficient: true } // Allow transaction if check fails
+      return { sufficient: true } // Allow transaction if check fails (desktop only)
     }
   }
 
@@ -3343,9 +3377,14 @@ export class SolanaWalletService {
       const { blockhashResult, endpoint: rpcUrl, connection } = await this.getReliableConnection(cluster)
       const { blockhash } = blockhashResult
 
-      // Check balance before creating transaction (prevents Phantom blocking)
-      // Проверяем баланс перед созданием транзакции (предотвращает блокировку Phantom)
-      await this.checkBalanceBeforeTransaction(this.publicKey, lamports, connection)
+      // CRITICAL: Check balance BEFORE creating transaction (prevents Phantom blocking on mobile)
+      // КРИТИЧНО: Проверяем баланс ПЕРЕД созданием транзакции (предотвращает блокировку Phantom на мобильных)
+      // For mobile, this check is MANDATORY and will throw error if insufficient
+      // Для мобильных, эта проверка ОБЯЗАТЕЛЬНА и выбросит ошибку при недостаточном балансе
+      if (!connection) {
+        throw new Error('Connection not available for mobile transaction. Cannot check balance.')
+      }
+      await this.checkBalanceBeforeTransaction(this.publicKey, lamports, connection, true)
 
       // Create transaction
       const transaction = new solanaWeb3.Transaction({
@@ -3373,6 +3412,26 @@ export class SolanaWalletService {
       // Simulate transaction before signing (Phantom requirement)
       // Симулируем транзакцию перед подписанием (требование Phantom)
       await this.simulateTransaction(transaction, connection)
+
+      // CRITICAL: Double-check balance RIGHT BEFORE sending to Phantom (mobile-specific)
+      // КРИТИЧНО: Повторно проверяем баланс ПРЯМО ПЕРЕД отправкой в Phantom (специфично для мобильных)
+      // This prevents sending transaction to Phantom if balance changed or check was missed
+      // Это предотвращает отправку транзакции в Phantom если баланс изменился или проверка была пропущена
+      try {
+        const finalBalanceCheck = await connection.getBalance(new window.solanaWeb3.PublicKey(this.publicKey))
+        const feeBuffer = 10000 // Higher buffer for mobile
+        const totalRequired = lamports + feeBuffer
+        
+        if (finalBalanceCheck < totalRequired) {
+          const availableSol = (finalBalanceCheck / 1_000_000_000).toFixed(4)
+          const requiredSol = (totalRequired / 1_000_000_000).toFixed(4)
+          throw new Error(`Insufficient balance detected before sending to Phantom. Available: ${availableSol} SOL, Required: ${requiredSol} SOL (including fees)`)
+        }
+        console.log('✅ Final balance check passed before sending to Phantom')
+      } catch (error) {
+        console.error('❌ CRITICAL: Final balance check failed - blocking mobile transaction')
+        throw error
+      }
 
       // Serialize transaction (without signatures)
       const serializedTransaction = transaction.serialize({
