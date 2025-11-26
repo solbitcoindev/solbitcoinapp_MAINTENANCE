@@ -2940,7 +2940,24 @@ export class SolanaWalletService {
       // Определяем, использовать ли desktop или mobile режим
       // Only use desktop/mobile mode if we're using Phantom (not WalletConnect)
       // Используем desktop/mobile режим только если используем Phantom (не WalletConnect)
-      const useDesktop = (hasPhantomExtension && shouldUsePhantom) || (!this.isMobile && shouldUsePhantom)
+      
+      // CRITICAL: Re-check mobile status to ensure correct mode detection
+      // КРИТИЧНО: Повторно проверяем мобильный статус чтобы убедиться в правильном определении режима
+      const isActuallyMobile = this.detectMobile() || this.isMobile
+      const hasPhantomExtensionDesktop = hasPhantomExtension && !isActuallyMobile
+      
+      // Use desktop ONLY if Phantom extension exists AND we're NOT on mobile
+      // Используем desktop ТОЛЬКО если расширение Phantom существует И мы НЕ на мобильном
+      const useDesktop = hasPhantomExtensionDesktop && shouldUsePhantom
+
+      console.log('🔍 Mode detection:', {
+        hasPhantomExtension,
+        isActuallyMobile,
+        thisIsMobile: this.isMobile,
+        hasPhantomExtensionDesktop,
+        shouldUsePhantom,
+        useDesktop
+      })
 
       if (useDesktop) {
         console.log('🖥️ Using desktop mode (Phantom extension)')
@@ -2949,6 +2966,8 @@ export class SolanaWalletService {
       } else {
         console.log('📱 Using mobile mode (deep links)')
         // Mobile: Use deep link signing
+        // CRITICAL: Always pass isMobile flag for balance check
+        // КРИТИЧНО: Всегда передаем флаг isMobile для проверки баланса
         return await this.sendSolanaTransactionMobile(recipientAddress, lamports, asicData)
       }
     } catch (error) {
@@ -3384,6 +3403,12 @@ export class SolanaWalletService {
       if (!connection) {
         throw new Error('Connection not available for mobile transaction. Cannot check balance.')
       }
+      
+      // ALWAYS use isMobile: true for mobile transactions (regardless of detection)
+      // ВСЕГДА используем isMobile: true для мобильных транзакций (независимо от определения)
+      // This ensures balance check works for direct Phantom connection on mobile
+      // Это гарантирует, что проверка баланса работает для прямого подключения Phantom на мобильных
+      console.log('📱 Mobile transaction detected - enforcing strict balance check')
       await this.checkBalanceBeforeTransaction(this.publicKey, lamports, connection, true)
 
       // Create transaction
