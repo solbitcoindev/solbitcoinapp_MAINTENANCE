@@ -299,7 +299,7 @@ onUnmounted(() => {
         </button>
         <span class="starter-pack-tag">Special</span>
       </div>
-      <h2 class="assets-title">Assets</h2>
+      <h2 class="assets-title">In-App Assets</h2>
       <div class="assets-item">
         <img :src="imagePathGems('@/assets/market/mining_equip_market_icon.webp')?.value" class="assets-icon" alt="Mining Equipment" />
         <div class="assets-content">
@@ -602,7 +602,6 @@ onUnmounted(() => {
     justify-content: space-between;
     align-items: center;
     width: 100%;
-    margin: 0 0 15px 0;
   }
 
   .special-offers-title {
@@ -638,7 +637,7 @@ onUnmounted(() => {
     letter-spacing: 2%;
     text-align: left;
     opacity: 0.5;
-    margin: 0 0 15px 0;
+    margin: 0;
     align-self: flex-start;
   }
 
@@ -653,7 +652,6 @@ onUnmounted(() => {
     border: 1px solid rgba(255, 255, 255, 0.25);
     border-radius: 15px;
     padding: 0;
-    margin-bottom: 12px;
     overflow: hidden;
     min-height: 124px;
 
@@ -734,7 +732,7 @@ onUnmounted(() => {
     letter-spacing: 2%;
     text-align: left;
     opacity: 0.5;
-    margin: 0 0 15px 0;
+    margin: 0;
     align-self: flex-start;
   }
 
@@ -751,7 +749,6 @@ onUnmounted(() => {
     padding: 0.7rem 1rem;
     gap: 1rem;
     overflow: visible;
-    margin-bottom: 15px;
 
     &.has-purple-stroke {
       padding: calc(0.7rem - 2px) calc(1rem - 2px);
