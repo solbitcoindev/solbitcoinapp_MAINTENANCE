@@ -681,17 +681,18 @@ onUnmounted(() => {
       font-size: 15px;
       line-height: 1.21em;
       margin: 0;
+      text-align: center;
     }
 
     .assets-item-desc {
-      color: #fff;
+      color: #ffffff70;
       font-family: 'Inter' !important;
-      font-weight: 500;
-      font-size: 12px;
+      font-weight: 400;
+      font-size: 10px;
       line-height: 1.21em;
-      opacity: 0.5;
       margin: 0;
       flex: 1;
+      text-align: center;
     }
 
     .assets-buy-btn {
