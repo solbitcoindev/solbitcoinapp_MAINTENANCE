@@ -2672,24 +2672,22 @@ export class SolanaWalletService {
 
   // Check wallet balance before creating transaction (prevents Phantom blocking)
   // Проверяем баланс кошелька перед созданием транзакции (предотвращает блокировку Phantom)
+  // Uses same logic for all connection types (WalletConnect, Phantom mobile, Phantom desktop)
+  // Использует ту же логику для всех типов подключений (WalletConnect, Phantom mobile, Phantom desktop)
   async checkBalanceBeforeTransaction(publicKey, requiredLamports, connection, isMobile = false) {
     try {
       if (!connection) {
-        // For mobile, we MUST have connection - throw error instead of allowing
-        // Для мобильных мы ОБЯЗАНЫ иметь connection - выбрасываем ошибку вместо разрешения
-        if (isMobile) {
-          throw new Error('Connection not available for balance check. Cannot proceed with mobile transaction.')
-        }
-        console.warn('⚠️ No connection provided for balance check, skipping...')
-        return { sufficient: true }
+        // ALWAYS throw error if connection is missing (same as WalletConnect logic)
+        // ВСЕГДА выбрасываем ошибку если connection отсутствует (та же логика что и WalletConnect)
+        throw new Error('Connection not available for balance check. Cannot proceed with transaction.')
       }
 
       console.log('💰 Checking wallet balance before transaction...')
       
-      // Try to get balance with retry for mobile (more reliable)
-      // Пытаемся получить баланс с повторной попыткой для мобильных (более надежно)
+      // Try to get balance with retry (more reliable, especially for mobile)
+      // Пытаемся получить баланс с повторной попыткой (более надежно, особенно для мобильных)
       let balance
-      let retries = isMobile ? 3 : 1
+      let retries = 3 // Always use 3 retries for reliability (same as WalletConnect approach)
       let lastError = null
       
       for (let i = 0; i < retries; i++) {
@@ -2709,13 +2707,15 @@ export class SolanaWalletService {
         throw new Error(`Failed to get balance after ${retries} attempts: ${lastError?.message || 'Unknown error'}`)
       }
 
-      // Add buffer for transaction fees (estimate ~5000 lamports for simple, ~10000 for complex)
-      // Добавляем буфер для комиссий транзакции (примерно ~5000 lamports для простых, ~10000 для сложных)
-      const feeBuffer = isMobile ? 10000 : 5000 // Higher buffer for mobile
+      // Add buffer for transaction fees (use higher buffer for mobile, same as before)
+      // Добавляем буфер для комиссий транзакции (используем больший буфер для мобильных, как и раньше)
+      const feeBuffer = isMobile ? 10000 : 5000
       const totalRequired = requiredLamports + feeBuffer
 
       console.log(`💰 Balance check: ${balance} lamports available, ${totalRequired} lamports required (${requiredLamports} + ${feeBuffer} fee buffer)`)
 
+      // ALWAYS throw error if insufficient balance (same as WalletConnect logic)
+      // ВСЕГДА выбрасываем ошибку при недостаточном балансе (та же логика что и WalletConnect)
       if (balance < totalRequired) {
         const availableSol = (balance / 1_000_000_000).toFixed(4)
         const requiredSol = (totalRequired / 1_000_000_000).toFixed(4)
@@ -2727,20 +2727,10 @@ export class SolanaWalletService {
       console.log('✅ Sufficient balance confirmed')
       return { sufficient: true, balance }
     } catch (error) {
-      // ALWAYS throw error for mobile transactions if balance check fails
-      // ВСЕГДА выбрасываем ошибку для мобильных транзакций если проверка баланса не удалась
-      if (isMobile) {
-        console.error('❌ CRITICAL: Balance check failed for mobile transaction - blocking transaction')
-        throw error
-      }
-      
-      // For desktop, be more lenient but still log warning
-      // Для desktop, быть более снисходительным, но все равно логировать предупреждение
-      if (error.message.includes('Insufficient balance')) {
-        throw error
-      }
-      console.warn('⚠️ Balance check failed (continuing anyway):', error.message)
-      return { sufficient: true } // Allow transaction if check fails (desktop only)
+      // ALWAYS throw error if balance check fails (same as WalletConnect - no lenient fallback)
+      // ВСЕГДА выбрасываем ошибку если проверка баланса не удалась (та же логика что и WalletConnect - без снисходительного fallback)
+      console.error('❌ Balance check failed - blocking transaction:', error.message)
+      throw error
     }
   }
 
@@ -3398,17 +3388,19 @@ export class SolanaWalletService {
 
       // CRITICAL: Check balance BEFORE creating transaction (prevents Phantom blocking on mobile)
       // КРИТИЧНО: Проверяем баланс ПЕРЕД созданием транзакции (предотвращает блокировку Phantom на мобильных)
-      // For mobile, this check is MANDATORY and will throw error if insufficient
-      // Для мобильных, эта проверка ОБЯЗАТЕЛЬНА и выбросит ошибку при недостаточном балансе
+      // Use SAME logic as WalletConnect (which works correctly)
+      // Используем ТУ ЖЕ логику что и WalletConnect (которая работает правильно)
       if (!connection) {
         throw new Error('Connection not available for mobile transaction. Cannot check balance.')
       }
-      
-      // ALWAYS use isMobile: true for mobile transactions (regardless of detection)
-      // ВСЕГДА используем isMobile: true для мобильных транзакций (независимо от определения)
-      // This ensures balance check works for direct Phantom connection on mobile
-      // Это гарантирует, что проверка баланса работает для прямого подключения Phantom на мобильных
-      console.log('📱 Mobile transaction detected - enforcing strict balance check')
+
+      // Use same approach as WalletConnect: check balance with same strict logic
+      // Используем тот же подход что и WalletConnect: проверяем баланс с той же строгой логикой
+      // Pass isMobile: true only for fee buffer calculation (higher buffer for mobile)
+      // Передаем isMobile: true только для расчета буфера комиссий (больший буфер для мобильных)
+      // But use same error-throwing logic as WalletConnect
+      // Но используем ту же логику выбрасывания ошибок что и WalletConnect
+      console.log('📱 Mobile transaction - checking balance (same strict logic as WalletConnect)')
       await this.checkBalanceBeforeTransaction(this.publicKey, lamports, connection, true)
 
       // Create transaction
