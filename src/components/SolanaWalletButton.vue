@@ -479,6 +479,7 @@ const connectPhantomWallet = async () => {
     await connectPhantom()
 
     // Update app state with new wallet data
+    // Only update if connection was successful (publicKey and connected are set)
     if (publicKey.value && connected.value) {
       updateWalletState(publicKey.value, true, 'phantom')
       const walletName = getWalletDisplayName('phantom')
@@ -487,6 +488,24 @@ const connectPhantomWallet = async () => {
         t('wallet.notifications.connectSuccessTitle'),
         t('wallet.notifications.connectSuccessBody', { walletName })
       )
+    } else {
+      // If connectPhantom returned without error but no connection was made,
+      // it might have emitted an event (install_required, reload_required, etc.)
+      // The event handler will take care of showing the appropriate modal
+      // Wait a bit to allow event handler to process the event
+      await new Promise(resolve => setTimeout(resolve, 100))
+      
+      // If after waiting, no modal was shown and no connection was made,
+      // it means the event wasn't handled - show install modal directly
+      if (!showPhantomInstallModal.value && !showPhantomReloadModal.value && !publicKey.value && !connected.value) {
+        console.warn('⚠️ connectPhantom completed but no modal shown and no connection made, showing install modal directly')
+        // Check if provider is available
+        const hasProvider = typeof window !== 'undefined' && (window.phantom?.solana || window.solana?.isPhantom)
+        if (!hasProvider) {
+          isConnecting.value = false
+          showPhantomInstallModal.value = true
+        }
+      }
     }
 
   } catch (err) {
@@ -497,8 +516,18 @@ const connectPhantomWallet = async () => {
       t('wallet.notifications.connectErrorTitle'),
       err?.message || t('wallet.notifications.connectErrorBody')
     )
-  } finally {
     isConnecting.value = false
+  } finally {
+    // Only reset isConnecting if we're not waiting for a modal (install/reload)
+    // The event handler will reset it when showing modals
+    if (!showPhantomInstallModal.value && !showPhantomReloadModal.value) {
+      // Small delay to allow event handlers to process
+      setTimeout(() => {
+        if (!showPhantomInstallModal.value && !showPhantomReloadModal.value) {
+          isConnecting.value = false
+        }
+      }, 100)
+    }
     document.body.classList.remove('modal-open')
   }
 }
@@ -565,8 +594,10 @@ const phantomInstallMessage = computed(() => {
 })
 
 const handlePhantomStatus = (event) => {
+  console.log('📥 Phantom status event received:', event);
   const detail = event?.detail || {}
   const message = detail.message || t('wallet.notifications.phantomDefaultBody')
+  console.log('📥 Event detail:', detail, 'Message:', message);
 
   if (detail.type === 'cancelled') {
     console.log('⚠️ Phantom connection cancelled:', detail)
@@ -595,12 +626,16 @@ const handlePhantomStatus = (event) => {
     )
   } else if (detail.type === 'install_required') {
     console.log('⚠️ Phantom extension not installed, showing install modal')
+    console.log('📢 Event detail received:', detail)
     isConnecting.value = false
     showPhantomInstallModal.value = true
   } else if (detail.type === 'reload_required') {
     console.log('ℹ️ Phantom extension installed, showing reload modal')
+    console.log('📢 Event detail received:', detail)
     isConnecting.value = false
     showPhantomReloadModal.value = true
+  } else {
+    console.log('⚠️ Unknown Phantom status event type:', detail.type)
   }
 }
 

@@ -28,9 +28,15 @@ const PHANTOM_STATUS_EVENT = "phantom-connect-status";
 const CANCELLED_MESSAGE = "Phantom returned without callback data. Please try again.";
 
 function emitPhantomStatus(detail: { type: string; message?: string }) {
-  if (typeof window === "undefined") return;
+  if (typeof window === "undefined") {
+    console.warn("⚠️ Cannot emit Phantom status: window is undefined");
+    return;
+  }
   try {
-    window.dispatchEvent(new CustomEvent(PHANTOM_STATUS_EVENT, { detail }));
+    console.log(`📢 Emitting Phantom status event: ${detail.type}`, detail);
+    const event = new CustomEvent(PHANTOM_STATUS_EVENT, { detail });
+    window.dispatchEvent(event);
+    console.log(`✅ Phantom status event dispatched: ${detail.type}`);
   } catch (err) {
     console.warn("⚠️ Не удалось отправить событие статуса Phantom:", err);
   }
@@ -514,10 +520,16 @@ export function usePhantomWallet() {
 
       // If provider not found and user wasn't redirected, show install modal
       // This will be handled by SolanaWalletButton component
+      console.log('📢 Emitting install_required event');
       emitPhantomStatus({
         type: "install_required",
         message: "Phantom extension not installed"
       });
+      // Use setTimeout to ensure event is dispatched before function returns
+      // This ensures the event listener can process it
+      // Give more time for event to be processed
+      await new Promise(resolve => setTimeout(resolve, 50));
+      console.log('✅ install_required event emitted and dispatched');
       return;
     }
 
