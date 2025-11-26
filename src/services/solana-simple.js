@@ -2560,6 +2560,76 @@ export class SolanaWalletService {
     }
   }
 
+  // Add compute-budget instructions to transaction (Phantom requirement)
+  // Добавляем compute-budget инструкции в транзакцию (требование Phantom)
+  addComputeBudgetInstructions(transaction) {
+    try {
+      if (!window.solanaWeb3) {
+        console.warn('⚠️ Solana Web3 not available, skipping compute-budget instructions')
+        return
+      }
+
+      const { ComputeBudgetProgram } = window.solanaWeb3
+
+      // Set compute unit limit (default 200000, can be adjusted)
+      // Устанавливаем лимит compute units (по умолчанию 200000, можно настроить)
+      const modifyComputeUnits = ComputeBudgetProgram.setComputeUnitLimit({
+        units: 200000
+      })
+
+      // Set priority fee (microLamports per compute unit)
+      // Устанавливаем приоритетную комиссию (microLamports за compute unit)
+      const addPriorityFee = ComputeBudgetProgram.setComputeUnitPrice({
+        microLamports: 1000
+      })
+
+      // Add instructions at the BEGINNING of transaction (before other instructions)
+      // Добавляем инструкции в НАЧАЛО транзакции (перед другими инструкциями)
+      // This is critical for Phantom to recognize them before signing
+      // Это критично для Phantom, чтобы распознать их перед подписанием
+      transaction.instructions.unshift(addPriorityFee)
+      transaction.instructions.unshift(modifyComputeUnits)
+
+      console.log('✅ Compute-budget instructions added to transaction')
+    } catch (error) {
+      console.error('❌ Error adding compute-budget instructions:', error)
+      // Don't throw - allow transaction to proceed without compute-budget if it fails
+      // Не выбрасываем ошибку - позволяем транзакции продолжиться без compute-budget если не удалось
+    }
+  }
+
+  // Validate transaction size to avoid forced rebuild (Phantom requirement)
+  // Проверяем размер транзакции чтобы избежать принудительной пересборки (требование Phantom)
+  validateTransactionSize(transaction) {
+    try {
+      const serialized = transaction.serialize({
+        requireAllSignatures: false,
+        verifySignatures: false
+      })
+
+      const sizeBytes = serialized.length
+      const maxSize = 1232 // Phantom requirement: transaction must be < 1232 bytes
+
+      console.log(`📏 Transaction size: ${sizeBytes} bytes (max: ${maxSize} bytes)`)
+
+      if (sizeBytes > maxSize) {
+        const errorMsg = `Transaction size ${sizeBytes} bytes exceeds limit of ${maxSize} bytes. Please reduce transaction complexity.`
+        console.error('❌', errorMsg)
+        throw new Error(errorMsg)
+      }
+
+      return sizeBytes
+    } catch (error) {
+      // If serialization fails, log but don't block transaction
+      // Если сериализация не удалась, логируем но не блокируем транзакцию
+      if (error.message.includes('exceeds limit')) {
+        throw error // Re-throw size limit errors
+      }
+      console.warn('⚠️ Could not validate transaction size:', error.message)
+      return null
+    }
+  }
+
   // Send Solana transaction (universal method for both desktop and mobile)
   async sendSolanaTransaction(recipientAddress, amount, asicData) {
     try {
@@ -2858,6 +2928,14 @@ export class SolanaWalletService {
 
       transaction.add(transferInstruction)
 
+      // Add compute-budget instructions BEFORE wallet signing (Phantom requirement)
+      // Добавляем compute-budget инструкции ПЕРЕД подписанием кошельком (требование Phantom)
+      this.addComputeBudgetInstructions(transaction)
+
+      // Validate transaction size BEFORE signing (Phantom requirement: <1232 bytes)
+      // Проверяем размер транзакции ПЕРЕД подписанием (требование Phantom: <1232 bytes)
+      this.validateTransactionSize(transaction)
+
       console.log('Transaction created, sending via WalletConnect...')
 
       // Send transaction using WalletConnect provider with connection
@@ -2978,6 +3056,14 @@ export class SolanaWalletService {
 
       // Note: Memo instruction removed to match working backup version
       // The backup version didn't use memo instructions and worked fine
+
+      // Add compute-budget instructions BEFORE wallet signing (Phantom requirement)
+      // Добавляем compute-budget инструкции ПЕРЕД подписанием кошельком (требование Phantom)
+      this.addComputeBudgetInstructions(transaction)
+
+      // Validate transaction size BEFORE signing (Phantom requirement: <1232 bytes)
+      // Проверяем размер транзакции ПЕРЕД подписанием (требование Phantom: <1232 bytes)
+      this.validateTransactionSize(transaction)
 
       console.log('Transaction created, requesting signature...')
 
@@ -3174,6 +3260,14 @@ export class SolanaWalletService {
       })
 
       transaction.add(transferInstruction)
+
+      // Add compute-budget instructions BEFORE wallet signing (Phantom requirement)
+      // Добавляем compute-budget инструкции ПЕРЕД подписанием кошельком (требование Phantom)
+      this.addComputeBudgetInstructions(transaction)
+
+      // Validate transaction size BEFORE signing (Phantom requirement: <1232 bytes)
+      // Проверяем размер транзакции ПЕРЕД подписанием (требование Phantom: <1232 bytes)
+      this.validateTransactionSize(transaction)
 
       // Serialize transaction (without signatures)
       const serializedTransaction = transaction.serialize({
@@ -3432,6 +3526,14 @@ export class SolanaWalletService {
         )
         transaction.add(transferInstruction)
 
+        // Add compute-budget instructions BEFORE wallet signing (Phantom requirement)
+        // Добавляем compute-budget инструкции ПЕРЕД подписанием кошельком (требование Phantom)
+        this.addComputeBudgetInstructions(transaction)
+
+        // Validate transaction size BEFORE signing (Phantom requirement: <1232 bytes)
+        // Проверяем размер транзакции ПЕРЕД подписанием (требование Phantom: <1232 bytes)
+        this.validateTransactionSize(transaction)
+
         // Sign and send
         // Only use desktop/mobile mode if we're using Phantom (not WalletConnect)
         // Используем desktop/mobile режим только если используем Phantom (не WalletConnect)
@@ -3459,6 +3561,14 @@ export class SolanaWalletService {
           amountInTokenUnits
         )
         transaction.add(transferInstruction)
+
+        // Add compute-budget instructions BEFORE wallet signing (Phantom requirement)
+        // Добавляем compute-budget инструкции ПЕРЕД подписанием кошельком (требование Phantom)
+        this.addComputeBudgetInstructions(transaction)
+
+        // Validate transaction size BEFORE signing (Phantom requirement: <1232 bytes)
+        // Проверяем размер транзакции ПЕРЕД подписанием (требование Phantom: <1232 bytes)
+        this.validateTransactionSize(transaction)
 
         // Only use desktop/mobile mode if we're using Phantom (not WalletConnect)
         // Используем desktop/mobile режим только если используем Phantom (не WalletConnect)
