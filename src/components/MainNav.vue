@@ -143,13 +143,14 @@ onMounted(() => {
   backdrop-filter: blur(10px);
   display: flex !important;
   align-items: center;
-  position: absolute;
+  position: fixed;
   left: 0;
   right: 0;
+  bottom: 0;
   justify-content: space-around;
   height: 120px;
   font-size: 1.5rem;
-  z-index: 150;
+  z-index: 300;
   visibility: visible !important;
   opacity: 1 !important;
 }

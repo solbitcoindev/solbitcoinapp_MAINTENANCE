@@ -1,18 +1,27 @@
 <script setup>
-import { defineAsyncComponent, onMounted, onUnmounted, ref, computed } from 'vue'
+import { defineAsyncComponent, onMounted, onUnmounted, ref, computed, watch } from 'vue'
 // const UpTrend = defineAsyncComponent(() => import('@/assets/up-trend.svg'))
 // const DownTrend = defineAsyncComponent(() => import('@/assets/down-trend.svg'))
 const Raydium = defineAsyncComponent(() => import('@/assets/raydium.svg'))
+const Exit = defineAsyncComponent(() => import('@/assets/exit.svg'))
 import { useTelegram } from '@/services/telegram'
 import axios from 'axios'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'
 import InfoModal from '@/components/InfoModal.vue'
+import asicsSheet from '@/services/data'
+import { getAsicData } from '@/utils/asics'
+import { useScreen } from '@/composables/useScreen'
+import { solanaWalletService } from '@/services/solana-simple'
+import { host } from '../../axios.config'
+import _ from 'lodash'
+import { PHANTOM_VERIFICATION_NOTICE } from '@/config/maintenance'
 
 
 const app = useAppStore()
 const { tg } = useTelegram()
 const { t } = useI18n()
+const { width } = useScreen()
 
 // Модальное окно для Trade кнопок
 const showTradeModal = ref(false)
@@ -20,6 +29,45 @@ const showStarterPackModal = ref(false)
 
 // Переключение между Mint и P2P Market
 const isMintMode = ref(true)
+
+// ASICs Shop состояние
+const showAsicsShop = ref(false)
+const showOwnedAsics = ref(false)
+const promoBannerClosed = ref(false)
+const isProcessing = ref(false)
+const openSpecialModal = ref(false)
+const currBuyAsic = ref(null)
+const cachedAsicNfts = ref([])
+
+// Phantom Verification состояние
+const phantomConfirmOpen = ref(false)
+const phantomPendingAction = ref(null)
+
+// Форматирование сообщения с красным "Proceed Anyway"
+const phantomVerificationMessage = computed(() => {
+  const message = t('wallet.phantom_verification_message')
+  return message.replace(
+    /Proceed Anyway/g,
+    '<span style=\'color: #ff3b59 !important; font-weight: bold;\'>Proceed Anyway</span>'
+  )
+})
+
+const openPhantomConfirmation = (action) => {
+  if (phantomConfirmOpen.value) return
+  phantomPendingAction.value = action
+  phantomConfirmOpen.value = true
+}
+
+const handlePhantomConfirm = (payload = { check: false }) => {
+  phantomConfirmOpen.value = false
+  const action = phantomPendingAction.value
+  phantomPendingAction.value = null
+  if (payload?.check && typeof action === 'function') {
+    Promise.resolve(action()).catch((err) => {
+      console.error('Phantom confirmation action failed:', err)
+    })
+  }
+}
 
 // Ссылки на соцсети из переменных окружения (как в HomeView)
 const twitterLink = import.meta.env.VITE_SOCIAL_TWITTER_URL || 'https://x.com/sBTC_x'
@@ -191,6 +239,326 @@ const imagePathGems = (path) => {
   return com
 }
 
+// ASICs Shop функции
+const all_asics = computed(() => app.getAsicsFromStorage())
+
+const imagePathAsics = (asic) => {
+  const com = computed(
+    () => new URL(`../assets/asics/${asic?.toString().toUpperCase()}.webp`, import.meta.url).href,
+  )
+  return com
+}
+
+const ASIC_SALE_DISCOUNT = 0.5
+const ASIC_SALE_PERCENT = Math.round(ASIC_SALE_DISCOUNT * 100)
+
+const asicsSaleActive = computed(() => {
+  const userFlag = app?.user?.asic_sale_active
+  if (typeof userFlag === 'boolean') {
+    return userFlag
+  }
+  if (typeof window !== 'undefined') {
+    const storedFlag = localStorage.getItem('asic_sale_active')
+    if (storedFlag !== null) {
+      return storedFlag === 'true'
+    }
+  }
+  return true
+})
+
+const shopAsics = computed(() => {
+  return asicsSheet
+    .map((item, idx) => {
+      const basePrice = Number(item.price) || 0
+      const manualSale = !!item.sale && typeof item.new_price === 'number'
+      const globalSale = asicsSaleActive.value
+
+      let saleFlag = manualSale
+      let discountPercent = typeof item.perc === 'number' ? item.perc : null
+      let discountedPrice = typeof item.new_price === 'number' ? Number(item.new_price) : null
+
+      if (item.shop && globalSale) {
+        saleFlag = true
+        discountPercent = ASIC_SALE_PERCENT
+        discountedPrice = Number((basePrice * (1 - ASIC_SALE_DISCOUNT)).toFixed(3))
+      } else if (saleFlag) {
+        if (discountedPrice === null) {
+          discountedPrice = Number((basePrice * (1 - ASIC_SALE_DISCOUNT)).toFixed(3))
+        }
+        if (discountPercent === null) {
+          discountPercent = ASIC_SALE_PERCENT
+        }
+      }
+
+      const payablePrice = saleFlag && discountedPrice !== null
+        ? discountedPrice
+        : basePrice
+
+      return {
+        ...item,
+        index: idx,
+        sale: saleFlag,
+        perc: saleFlag ? discountPercent : item.perc,
+        new_price: saleFlag ? discountedPrice : item.new_price,
+        original_price: basePrice,
+        payablePrice,
+        requiresModal: manualSale,
+      }
+    })
+    .filter(item => item.shop)
+})
+
+const getShopAsicByIndex = (idx) => shopAsics.value.find(entry => entry.index === idx)
+
+const getRarityColor = (rarity) => {
+  switch ((rarity || '').toLowerCase()) {
+    case 'rare':
+      return '#009600'
+    case 'epic':
+      return '#0918E9'
+    case 'legendary':
+      return '#E98509'
+    case 'mythic':
+      return '#6B25A1'
+    case 'common':
+    default:
+      return '#5D625E'
+  }
+}
+
+const getOwnedAsicImageKey = (ownedItem) => {
+  const address = ownedItem?.nft || ownedItem?.address
+  const nameFromSheet = address
+    ? getAsicData(address, all_asics.value, asicsSheet, 'name')
+    : null
+
+  const rawName = ownedItem?.metadata?.name || nameFromSheet
+
+  if (rawName) {
+    return rawName.toUpperCase()
+  }
+
+  return 'ASIC S1'
+}
+
+const ownedAsicsDisplay = computed(() => {
+  const source = cachedAsicNfts.value || []
+  return source.map((ownedItem, idx) => {
+    const address = ownedItem?.nft || ownedItem?.address
+    const nameFromSheet = address
+      ? getAsicData(address, all_asics.value, asicsSheet, 'name')
+      : null
+    const baseName = ownedItem?.metadata?.name || nameFromSheet || ''
+    const normalizedName = baseName.replace(/\s+/g, '').toUpperCase()
+    const sheetEntry = normalizedName
+      ? asicsSheet.find(entry => entry.name.replace(/\s+/g, '').toUpperCase() === normalizedName)
+      : null
+
+    const rarityFallback = address
+      ? getAsicData(address, all_asics.value, asicsSheet, 'rarity')
+      : null
+    const hashRateFallback = address
+      ? getAsicData(address, all_asics.value, asicsSheet, 'hash_rate')
+      : 0
+    const speedFallback = address
+      ? getAsicData(address, all_asics.value, asicsSheet, 'speed')
+      : 0
+    const consumptionFallback = address
+      ? getAsicData(address, all_asics.value, asicsSheet, 'consumption')
+      : 0
+
+    const resolvedName = sheetEntry?.name || baseName || `ASIC #${idx + 1}`
+    const rarity = sheetEntry?.rarity || rarityFallback || 'Common'
+    const hashRate = sheetEntry?.hash_rate ?? hashRateFallback ?? 0
+    const speed = sheetEntry?.speed ?? speedFallback ?? 0
+    const consumption = sheetEntry?.consumption ?? consumptionFallback ?? 0
+
+    const imageKey = sheetEntry?.name
+      ? sheetEntry.name.toUpperCase()
+      : getOwnedAsicImageKey(ownedItem)
+
+    return {
+      item: ownedItem,
+      idx,
+      slot: idx + 1,
+      name: resolvedName,
+      rarity: rarity || 'Common',
+      hashRate,
+      speed,
+      consumption,
+      imageKey,
+    }
+  })
+})
+
+const getTimedNftData = (item) => {
+  return app.timed_nfts?.find(el => el.nft_address == (item.address ?? item.nft))
+}
+
+// Функция для обновления баланса SOL после транзакции
+async function updateSolBalanceAfterTransaction() {
+  const publicKey = app.solanaWallet?.publicKey || app.user?.ton_wallet
+  if (!publicKey) {
+    console.log('⏸️ Skipping balance update: no public key')
+    return
+  }
+
+  try {
+    console.log('🔄 Updating SOL balance after transaction (backend):', publicKey.substring(0, 8) + '...')
+    const balance = await solanaWalletService.getSolBalance(publicKey)
+    const solAmount = balance / 10 ** 9
+    console.log('✅ Balance updated after transaction:', { lamports: balance, sol: solAmount })
+
+    app.setSolBalance(balance)
+
+    window.dispatchEvent(new CustomEvent('sol-balance-updated', {
+      detail: { balance, publicKey }
+    }))
+  } catch (error) {
+    console.error('❌ Error updating SOL balance after transaction:', error)
+  }
+}
+
+const showModal = (status, title, body) => {
+  // Простая функция для показа модального окна
+  console.log('Modal:', status, title, body)
+}
+
+const buyAsics = async (item, price, link, sale, shop = true) => {
+  if (!shop) {
+    return
+  }
+  const displayAsic = getShopAsicByIndex(item)
+  if (sale) {
+    const baseAsic = displayAsic || asicsSheet[item]
+    currBuyAsic.value = {
+      ...baseAsic,
+      index: item,
+      price: baseAsic?.original_price ?? baseAsic?.price,
+      new_price: baseAsic?.new_price ?? price,
+      perc: baseAsic?.perc ?? ASIC_SALE_PERCENT,
+      payablePrice: baseAsic?.payablePrice ?? price,
+    }
+    openSpecialModal.value = true
+    return
+  }
+  if (isProcessing.value) return
+
+  if (!app.solanaWallet.isConnected) {
+    showModal('warning', t('notification.st_attention'), t('notification.unconnected'))
+    return
+  }
+
+  const executePurchase = async () => {
+    isProcessing.value = true
+    try {
+      const recipientAddress = '8F2aYsinzm7hkcR6LBf8Tx5dQStc9h37cFPY8y69Fd4v'
+      const asicData = asicsSheet[item]
+
+      console.log('Покупка ASIC:', asicData.name, 'за', price, 'SOL')
+
+      const transactionResult = await solanaWalletService.sendSolanaTransaction(
+        recipientAddress,
+        price,
+        asicData
+      )
+
+      if (transactionResult.success) {
+        console.log('✅ Solana транзакция успешна:', transactionResult.signature)
+
+        try {
+          let signature = transactionResult.signature
+          if (typeof signature !== 'string') {
+            signature = signature.signature || signature.toString()
+          }
+
+          const purchaseData = {
+            asic_name: asicData.name,
+            asic_price: price,
+            transaction_signature: signature,
+            asic_index: item,
+            asic_data: {
+              hash_rate: asicData.hash_rate,
+              consumption: asicData.consumption,
+              speed: asicData.speed,
+              rarity: asicData.rarity
+            }
+          }
+
+          const backendResponse = await host.post('asic-purchase-success/', purchaseData)
+
+          if (backendResponse.status === 200) {
+            const sigStr = typeof signature === 'string' ? signature : signature.signature || 'unknown'
+            showModal('success', t('notification.st_success'),
+              t('asic_shop.purchase_success', {
+                name: asicData.name,
+                signature: sigStr.substring(0, 8)
+              }))
+
+            await app.initUser()
+
+            setTimeout(() => {
+              updateSolBalanceAfterTransaction()
+            }, 3000)
+          } else {
+            showModal('warning', t('notification.st_attention'),
+              t('wallet.topup_error_server'))
+          }
+        } catch (backendError) {
+          console.error('Ошибка при отправке данных на бэкенд:', backendError)
+          showModal('warning', t('notification.st_attention'),
+            t('wallet.topup_error_server'))
+        }
+      } else {
+        console.error('❌ Solana транзакция не удалась:', transactionResult.error)
+        showModal('error', t('notification.st_error'),
+          t('asic_shop.purchase_error', { error: transactionResult.error }))
+      }
+    } catch (error) {
+      console.error('❌ Ошибка при покупке ASIC:', error)
+      showModal('error', t('notification.st_error'), t('asic_shop.purchase_error_phantom'))
+    } finally {
+      isProcessing.value = false
+    }
+  }
+
+  // Проверка Phantom Verification перед покупкой
+  if (PHANTOM_VERIFICATION_NOTICE) {
+    openPhantomConfirmation(() => executePurchase())
+    return
+  }
+
+  await executePurchase()
+}
+
+// Функция для открытия ASICs Shop
+const openAsicsShop = () => {
+  showAsicsShop.value = true
+}
+
+// Функция для закрытия ASICs Shop
+const closeAsicsShop = () => {
+  showAsicsShop.value = false
+}
+
+// Обновление NFT данных
+const updateAsicNfts = () => {
+  const upd_nfts = _.concat(app?.nfts?.filter(el => !app?.rentOutNfts?.some(item => item?.nft == el?.address) && (el?.metadata?.name?.toLowerCase()?.includes('asic') || el?.metadata?.name?.toLowerCase()?.includes('sbt'))) || [], app?.rentedNfts || [])
+  if (JSON.stringify(upd_nfts) !== JSON.stringify(cachedAsicNfts.value)) {
+    cachedAsicNfts.value = upd_nfts
+  }
+}
+
+// Инициализация NFT данных при открытии ASICs Shop
+watch(showAsicsShop, (isOpen) => {
+  if (isOpen) {
+    updateAsicNfts()
+    app.initUser().then(() => {
+      updateAsicNfts()
+    })
+  }
+})
+
 const direct = (link) => {
   if (link.includes('t.me')) {
     return tg?.openTelegramLink(link)
@@ -273,7 +641,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="screen-box">
+  <div v-if="!showAsicsShop" class="screen-box">
     <h1 class="title">{{ t('market.title') }}</h1>
 
     <div class="market-toggle-panel">
@@ -302,24 +670,24 @@ onUnmounted(() => {
       </div>
       <div class="starter-pack-item has-purple-stroke">
         <div class="starter-pack-info-icon" @click="showStarterPackModal = true">i</div>
-        <div class="starter-pack-picture">
-          <img :src="imagePathGems('@/assets/market/Starter_pack.webp')?.value" class="starter-pack-image" alt="Starter Pack" />
-        </div>
-        <div class="starter-pack-info">
-          <span class="starter-pack-type">Starter Pack</span>
-          <span class="starter-pack-description">{{ t('gems.starter_pack_benefit_1') }}</span>
-          <span class="starter-pack-description">{{ t('gems.starter_pack_benefit_2') }}</span>
-          <span class="starter-pack-description">{{ t('gems.starter_pack_benefit_3') }}</span>
-          <span class="starter-pack-description">{{ t('gems.starter_pack_benefit_4') }}</span>
-        </div>
-        <button class="starter-pack-buy-btn btn-purple" @click="showStarterPackModal = true">
-          <span>{{ t('common.buy') }}</span>
-          <span class="starter-pack-price">
-            <img src="@/assets/TON.png" width="14px" height="14px" />
-            99
-          </span>
-        </button>
-        <span class="starter-pack-tag">Special</span>
+          <div class="starter-pack-picture">
+            <img :src="imagePathGems('@/assets/market/Starter_pack.webp')?.value" class="starter-pack-image" alt="Starter Pack" />
+          </div>
+          <div class="starter-pack-info">
+            <span class="starter-pack-type">Starter Pack</span>
+            <span class="starter-pack-description">{{ t('gems.starter_pack_benefit_1') }}</span>
+            <span class="starter-pack-description">{{ t('gems.starter_pack_benefit_2') }}</span>
+            <span class="starter-pack-description">{{ t('gems.starter_pack_benefit_3') }}</span>
+            <span class="starter-pack-description">{{ t('gems.starter_pack_benefit_4') }}</span>
+          </div>
+          <button class="starter-pack-buy-btn btn-purple" @click="showStarterPackModal = true">
+            <span>{{ t('common.buy') }}</span>
+            <span class="starter-pack-price">
+              <img src="@/assets/TON.png" width="14px" height="14px" />
+              99
+            </span>
+          </button>
+          <span class="starter-pack-tag">Special</span>
       </div>
       <h2 class="assets-title">In-App Assets</h2>
       <div class="assets-item">
@@ -327,7 +695,7 @@ onUnmounted(() => {
         <div class="assets-content">
           <h3 class="assets-item-title">{{ t('market.assets_mining_equipment') }}</h3>
           <p class="assets-item-desc">{{ t('market.assets_mining_equipment_desc') }}</p>
-          <button class="assets-buy-btn">{{ t('market.assets_buy_asics') }}</button>
+          <button class="assets-buy-btn" @click="openAsicsShop">{{ t('market.assets_buy_asics') }}</button>
         </div>
       </div>
       <div class="assets-item">
@@ -382,9 +750,10 @@ onUnmounted(() => {
       </div>
       <button class="check-news" @click="direct(twitterLink)">{{ t('market.check_news_btn') }}</button>
     </div>
+  </div>
 
-    <!-- Модальное окно для Trade кнопок -->
-    <InfoModal
+  <!-- Модальное окно для Trade кнопок -->
+  <InfoModal
       v-if="showTradeModal"
       @close="handleTradeModalClose"
       confirm-label="Discord"
@@ -397,8 +766,8 @@ onUnmounted(() => {
       </template>
     </InfoModal>
 
-    <!-- Модальное окно для Starter Pack -->
-    <InfoModal
+  <!-- Модальное окно для Starter Pack -->
+  <InfoModal
       v-if="showStarterPackModal"
       @close="showStarterPackModal = false"
       confirm-label="Discord"
@@ -424,6 +793,194 @@ onUnmounted(() => {
         </div>
       </template>
     </InfoModal>
+
+  <!-- Модальное окно для Phantom Verification -->
+  <InfoModal
+      v-if="phantomConfirmOpen"
+      :confirm-label="t('wallet.phantom_verification_confirm')"
+      :body-html="phantomVerificationMessage"
+      @close="handlePhantomConfirm"
+    >
+      <template #header>{{ t('wallet.phantom_verification_title') }}</template>
+  </InfoModal>
+
+  <!-- ASICs Shop (страница, не модальное окно) -->
+  <div v-if="showAsicsShop" class="asics-shop-page">
+    <div class="asics-shop-top-panel">
+        <div class="asics-shop-balance">
+          <img src="@/assets/SOL.png" width="22px" height="22px" />
+          <span class="asics-shop-amount">{{ app.getSolBalanceFromCache().toFixed(3) || 0 }}</span>
+        </div>
+        <h1>{{ t('asic_shop.title') }}</h1>
+        <button class="asics-shop-close" @click="closeAsicsShop">
+          <Exit :width="16" style="color: #fff" />
+        </button>
+    </div>
+
+    <!-- Кнопка переключения между магазином и купленными асиками -->
+    <div class="asics-shop-toggle-panel">
+        <div class="asics-shop-toggle-panel-spacer"></div>
+        <div class="asics-shop-toggle-container">
+          <button
+            class="asics-shop-toggle-btn"
+            :class="{ active: !showOwnedAsics }"
+            @click="showOwnedAsics = false"
+          >
+            {{ t('asic_shop.shop') }}
+          </button>
+          <button
+            class="asics-shop-toggle-btn"
+            :class="{ active: showOwnedAsics }"
+            @click="showOwnedAsics = true"
+          >
+            {{ t('asic_shop.your') }}
+          </button>
+        </div>
+        <div class="asics-shop-toggle-panel-right">
+          <Transition name="promo-button">
+            <button
+              v-if="!showOwnedAsics && asicsSaleActive && promoBannerClosed"
+              class="asics-shop-promo-button-compact"
+              @click="promoBannerClosed = false"
+              :title="t('asic_shop.promo_banner_title')"
+            >
+              <svg class="asics-shop-promo-button-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                <path d="M13.73 21a2 2 0 0 1-3.46 0" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                <circle cx="18" cy="5" r="3" fill="#fcd909" stroke="currentColor" stroke-width="1.5"/>
+              </svg>
+            </button>
+          </Transition>
+      </div>
+    </div>
+
+    <!-- Маркетинговая плашка с акцией -->
+    <Transition name="promo-banner">
+        <div v-if="!showOwnedAsics && asicsSaleActive && !promoBannerClosed" class="asics-shop-promo-banner">
+          <button class="asics-shop-promo-banner-close" @click="promoBannerClosed = true">
+            <Exit :width="14" style="color: rgba(255, 255, 255, 0.8)" />
+          </button>
+          <div class="asics-shop-promo-banner-content">
+            <div class="asics-shop-promo-banner-text">
+              <div class="asics-shop-promo-banner-title">
+                <span class="asics-shop-promo-banner-icon-inline">🔥</span>
+                {{ t('asic_shop.promo_banner_title') }}
+                <span class="asics-shop-promo-banner-icon-inline">🔥</span>
+              </div>
+              <div class="asics-shop-promo-banner-description">{{ t('asic_shop.promo_banner_text') }}</div>
+            </div>
+          </div>
+      </div>
+    </Transition>
+
+    <div class="asics-shop-list" ref="asicsList">
+        <!-- Магазин асиков -->
+        <template v-if="!showOwnedAsics">
+          <div class="asics-shop-item" v-for="asicItem in shopAsics" :key="asicItem.index">
+            <div class="asics-shop-picture">
+              <img :src="imagePathAsics(asicItem?.name)?.value" :style="asicItem?.rarity == 'Epic' || asicItem?.rarity == 'Legendary'
+                ? 'min-width: 125px; margin: -30px 0 -10px'
+                : asicItem?.rarity == 'Mythic'
+                  ? 'min-width: 140px; margin: -30px 0 -10px'
+                  : 'min-width: 115px'
+              " />
+            </div>
+            <div class="asics-shop-info">
+              <span class="asics-shop-name">{{ asicItem?.name }}</span>
+              <span>{{ width > 345 ? t('asic_shop.speed') : t('asic_shop.speed').slice(0, 1) +
+                t('asic_shop.speed').slice(-2, -1) }}
+                {{
+                  asicItem?.hash_rate >= 1000
+                    ? asicItem?.hash_rate / 1000 + ` ${t('common.per_s', { value: 'Gh' })}`
+                    : asicItem?.hash_rate + ` ${t('common.per_s', { value: 'Mh' })}`
+                }}</span>
+              <span>{{ width > 345 ? t('asic_shop.mining') : t('asic_shop.mining').slice(0, 1) +
+                t('asic_shop.mining').slice(-2, -1) }} {{ asicItem?.speed }} {{ t('common.per_d', { value: 'sBTC' })
+                }}</span>
+              <span>{{ width > 345 ? t('asic_shop.consumption') : t('asic_shop.consumption').slice(0, 1) +
+                t('asic_shop.consumption').slice(-2, -1) }} {{ asicItem?.consumption }} {{ t('common.per_h', {
+                  value:
+                    'kW'
+                }) }}</span>
+            </div>
+            <button @click="buyAsics(asicItem.index, asicItem?.payablePrice, asicItem?.link, asicItem?.requiresModal, asicItem?.shop)"
+              :disabled="!asicItem?.shop">
+              <span>{{ t('asic_shop.buy_asic') }}</span>
+              <span class="asics-shop-price" :class="{ saleprice: asicItem?.sale }">
+                <img src="@/assets/SOL.png" width="14px" height="14px" />
+                {{ asicItem?.original_price ?? asicItem?.price }}
+              </span>
+              <div v-if="asicItem?.sale && asicItem?.perc" class="asics-shop-sale-perc">-{{ asicItem?.perc }}%</div>
+              <div v-if="asicItem?.sale && asicItem?.new_price !== null" class="asics-shop-sale-newprice">
+                <img src="@/assets/SOL.png" width="12px" height="12px" />
+                {{ asicItem?.new_price }}
+              </div>
+            </button>
+            <span class="asics-shop-tag" :style="asicItem?.rarity == 'Common'
+              ? 'background-color: #5D625E'
+              : asicItem?.rarity == 'Rare'
+                ? 'background-color: #009600;'
+                : asicItem?.rarity == 'Epic'
+                  ? 'background-color: #0918E9;'
+                  : asicItem?.rarity == 'Legendary'
+                    ? 'background-color: #E98509;'
+                    : 'background-color: #6B25A1;'
+            ">{{ t(`asic_shop.${asicItem?.rarity.toLowerCase()}`) }}</span>
+          </div>
+        </template>
+
+        <!-- Купленные асики пользователя -->
+        <div v-if="showOwnedAsics" class="asics-shop-owned-asics">
+          <div v-if="ownedAsicsDisplay && ownedAsicsDisplay.length > 0" class="asics-shop-owned-list">
+            <div
+              class="asics-shop-item asics-shop-owned-item"
+              v-for="owned in ownedAsicsDisplay"
+              :key="owned.item?.address || owned.item?.nft || owned.idx"
+            >
+              <div class="asics-shop-picture">
+                <img
+                  :src="imagePathAsics(owned.imageKey).value"
+                  :style="owned.rarity == 'Epic' || owned.rarity == 'Legendary'
+                    ? 'min-width: 125px; margin: -30px 0 -10px'
+                    : owned.rarity == 'Mythic'
+                      ? 'min-width: 140px; margin: -30px 0 -10px'
+                      : 'min-width: 115px'"
+                />
+              </div>
+              <div class="asics-shop-info">
+                <span class="asics-shop-name">{{ owned.name }}</span>
+                <span>{{ width > 345 ? t('asic_shop.speed') : t('asic_shop.speed').slice(0, 1) +
+                  t('asic_shop.speed').slice(-2, -1) }}
+                  {{
+                    owned.hashRate >= 1000
+                      ? (owned.hashRate / 1000) + ` ${t('common.per_s', { value: 'Gh' })}`
+                      : owned.hashRate + ` ${t('common.per_s', { value: 'Mh' })}`
+                  }}</span>
+                <span>{{ width > 345 ? t('asic_shop.mining') : t('asic_shop.mining').slice(0, 1) +
+                  t('asic_shop.mining').slice(-2, -1) }} {{ owned.speed }} {{ t('common.per_d', { value: 'sBTC' }) }}</span>
+                <span>{{ width > 345 ? t('asic_shop.consumption') : t('asic_shop.consumption').slice(0, 1) +
+                  t('asic_shop.consumption').slice(-2, -1) }} {{ owned.consumption }} {{ t('common.per_h', { value: 'kW' }) }}</span>
+                <div class="asics-shop-status-row" v-if="owned.item?.nft || getTimedNftData(owned.item)">
+                  <span v-if="owned.item?.nft" class="asics-shop-status-badge asics-shop-rented">{{ t('asic_shop.rented') }}</span>
+                  <span v-if="getTimedNftData(owned.item)" class="asics-shop-status-badge asics-shop-connecting">{{ t('asic_shop.connecting') }}</span>
+                </div>
+              </div>
+              <button disabled>
+                <span>{{ t('asic_shop.sell') }}</span>
+              </button>
+              <span class="asics-shop-tag" :style="`background-color: ${getRarityColor(owned.rarity)}`">
+                {{ t(`asic_shop.${(owned.rarity || 'Common').toLowerCase()}`) }}
+              </span>
+            </div>
+          </div>
+          <div v-else class="asics-shop-empty-state">
+            <p>{{ t('asic_shop.no_asics') }}</p>
+            <button @click="showOwnedAsics = false" class="asics-shop-buy-asic-btn">
+              {{ t('asic_shop.buy_first_asic') }}
+            </button>
+        </div>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -976,6 +1533,54 @@ onUnmounted(() => {
       background: linear-gradient(270deg, rgba(231, 87, 236, 1) 0%, rgba(152, 81, 236, 1) 50%, rgba(94, 124, 234, 1) 100%), #FFC300;
     }
   }
+
+  // Анимации для плашки Starter Pack
+  .promo-banner-enter-active {
+    transition: opacity 0.6s cubic-bezier(0.34, 1.56, 0.64, 1),
+                transform 0.6s cubic-bezier(0.34, 1.56, 0.64, 1),
+                filter 0.6s ease-out;
+  }
+
+  .promo-banner-leave-active {
+    transition: opacity 0.3s ease-out,
+                transform 0.3s ease-out,
+                filter 0.3s ease-out,
+                margin-bottom 0.3s ease-out,
+                height 0.3s ease-out,
+                padding 0.3s ease-out;
+    pointer-events: none;
+  }
+
+  .promo-banner-enter-from {
+    opacity: 0;
+    transform: translateY(-15px);
+    filter: blur(4px);
+  }
+
+  .promo-banner-enter-to {
+    opacity: 1;
+    transform: translateY(0);
+    filter: blur(0);
+  }
+
+  .promo-banner-leave-from {
+    opacity: 1;
+    transform: translateY(0);
+    filter: blur(0);
+    margin-bottom: 0.7rem;
+    height: auto;
+    padding: 0.7rem 1rem;
+  }
+
+  .promo-banner-leave-to {
+    opacity: 0;
+    transform: translateY(-10px);
+    filter: blur(3px);
+    margin-bottom: 0;
+    height: 0;
+    padding: 0;
+    overflow: hidden;
+  }
 }
 
 .starter-pack-content {
@@ -990,5 +1595,663 @@ onUnmounted(() => {
   line-height: 1.2;
   color: #8b898b;
   text-align: left;
+}
+
+// ASICs Shop стили (страница, не модальное окно)
+.asics-shop-page {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 201;
+  width: 100%;
+  height: 100vh;
+  display: flex;
+  padding-top: 0;
+  padding-bottom: 120px;
+  flex-direction: column;
+  align-items: center;
+  background:
+    url('@/assets/asics-shop-bg.webp') no-repeat top center,
+    radial-gradient(ellipse 45% 50% at top center, #31ff8080, transparent),
+    #08150a;
+  overflow-y: auto;
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+
+  .asics-shop-top-panel {
+    display: flex;
+    width: 90%;
+    padding: 1rem 0 .5rem;
+    align-items: center;
+
+    .asics-shop-balance {
+      display: flex;
+      align-items: center;
+      min-width: 70px;
+      gap: 0.3rem;
+      background: linear-gradient(to right, transparent, #00000050);
+      border-radius: 1rem;
+
+      .asics-shop-amount {
+        color: #fff;
+        width: max-content;
+        font-family: 'Inter' !important;
+        font-weight: 600;
+        font-size: 13px;
+        padding: 0 0.5rem 0 0;
+      }
+    }
+
+    h1 {
+      text-align: center;
+      color: #fff;
+      max-width: 100%;
+      width: 100%;
+      font-family: 'Inter' !important;
+      font-weight: 600;
+      font-size: clamp(14px, 5.5dvw, 24px);
+      text-wrap: nowrap;
+    }
+
+    .asics-shop-close {
+      width: 20%;
+      display: flex;
+      align-items: center;
+      justify-content: end;
+      background: transparent;
+      border: none;
+      cursor: pointer;
+    }
+  }
+
+  .asics-shop-toggle-panel {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    width: 90%;
+    align-items: center;
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+    position: relative;
+
+    .asics-shop-toggle-panel-spacer {
+      min-width: 48px;
+    }
+
+    .asics-shop-toggle-container {
+      display: flex;
+      background: rgba(0, 0, 0, 0.5);
+      border-radius: 20px;
+      padding: 2px;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      grid-column: 2;
+      justify-self: center;
+
+      .asics-shop-toggle-btn {
+        padding: 8px 20px;
+        border-radius: 20px;
+        border: none;
+        background: transparent;
+        color: #fff;
+        font-family: 'Inter' !important;
+        font-weight: 600;
+        font-size: 16px;
+        cursor: pointer;
+        transition: all 0.3s ease;
+
+        &.active {
+          background: linear-gradient(180deg, #e2f974 0%, #009600 100%);
+          color: #000;
+        }
+
+        &:hover:not(.active) {
+          background: rgba(255, 255, 255, 0.1);
+        }
+      }
+    }
+
+    .asics-shop-toggle-panel-right {
+      grid-column: 3;
+      display: flex;
+      justify-content: flex-end;
+      align-items: center;
+    }
+
+    .asics-shop-promo-button-compact {
+      width: 48px;
+      height: 48px;
+      border-radius: 50%;
+      border: none;
+      background: linear-gradient(135deg,
+        rgba(252, 217, 9, 0.2) 0%,
+        rgba(254, 164, 0, 0.2) 50%,
+        rgba(226, 249, 116, 0.15) 100%);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(252, 217, 9, 0.4);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow:
+        0 4px 15px rgba(252, 217, 9, 0.3),
+        inset 0 1px 0 rgba(255, 255, 255, 0.1);
+      transition: all 0.3s ease;
+      z-index: 10;
+      flex-shrink: 0;
+
+      &:hover {
+        transform: scale(1.1);
+        box-shadow:
+          0 6px 20px rgba(252, 217, 9, 0.4),
+          inset 0 1px 0 rgba(255, 255, 255, 0.2);
+        border-color: rgba(252, 217, 9, 0.6);
+      }
+
+      &:active {
+        transform: scale(0.95);
+      }
+
+      .asics-shop-promo-button-icon {
+        color: #ffffff;
+        filter: drop-shadow(0 2px 4px rgba(255, 255, 255, 0.3));
+      }
+    }
+  }
+
+  .asics-shop-promo-banner {
+    position: relative;
+    width: 90%;
+    margin-bottom: 1rem;
+    background: linear-gradient(135deg,
+      rgba(252, 217, 9, 0.15) 0%,
+      rgba(254, 164, 0, 0.15) 50%,
+      rgba(226, 249, 116, 0.1) 100%);
+    backdrop-filter: blur(10px);
+    border: 1px solid rgba(252, 217, 9, 0.3);
+    border-radius: 1rem;
+    padding: 1.2rem 1rem;
+    min-height: auto;
+    height: auto;
+    max-height: none;
+    overflow: visible;
+    display: flex;
+    align-items: flex-start;
+    gap: 0.75rem;
+    animation: promoPulse 4s ease-in-out infinite;
+    box-shadow:
+      0 4px 20px rgba(252, 217, 9, 0.2),
+      inset 0 1px 0 rgba(255, 255, 255, 0.1);
+
+    @keyframes promoPulse {
+      0%, 100% {
+        box-shadow:
+          0 4px 20px rgba(252, 217, 9, 0.2),
+          inset 0 1px 0 rgba(255, 255, 255, 0.1);
+        border-color: rgba(252, 217, 9, 0.3);
+      }
+      50% {
+        box-shadow:
+          0 8px 35px rgba(252, 217, 9, 0.5),
+          inset 0 1px 0 rgba(255, 255, 255, 0.2);
+        border-color: rgba(252, 217, 9, 0.6);
+      }
+    }
+
+    .asics-shop-promo-banner-close {
+      position: absolute;
+      top: 0.75rem;
+      right: 0.75rem;
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      border: none;
+      background: rgba(0, 0, 0, 0.3);
+      backdrop-filter: blur(5px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      z-index: 10;
+      transition: background 0.3s ease, transform 0.3s ease;
+
+      &:hover {
+        background: rgba(0, 0, 0, 0.5);
+        transform: scale(1.15);
+      }
+
+      &:active {
+        transform: scale(0.95);
+      }
+    }
+
+    .asics-shop-promo-banner-icon-inline {
+      display: inline-block;
+      font-size: 1.2rem;
+      margin: 0 0.3rem;
+      vertical-align: middle;
+      filter: drop-shadow(0 0 4px rgba(252, 217, 9, 0.6));
+    }
+
+    .asics-shop-promo-banner-content {
+      position: relative;
+      display: flex;
+      align-items: flex-start;
+      gap: 0.75rem;
+      z-index: 2;
+      width: 100%;
+      flex: 1;
+      padding: 0 0.5rem;
+      min-height: 100%;
+
+      .asics-shop-promo-banner-text {
+        display: flex;
+        flex-direction: column;
+        gap: 0.5rem;
+        flex: 1;
+        min-width: 0;
+        width: 100%;
+        word-wrap: break-word;
+        overflow-wrap: break-word;
+        overflow: visible;
+
+        .asics-shop-promo-banner-title {
+          color: #fcd909;
+          font-family: 'Inter' !important;
+          font-weight: 700;
+          font-size: clamp(14px, 4vw, 18px);
+          line-height: 1.4;
+          text-shadow: 0 2px 8px rgba(252, 217, 9, 0.4);
+          letter-spacing: 0.02em;
+          word-wrap: break-word;
+          overflow-wrap: break-word;
+          white-space: normal;
+          width: 100%;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          flex-wrap: wrap;
+          gap: 0.2rem;
+        }
+
+        .asics-shop-promo-banner-description {
+          color: rgba(255, 255, 255, 0.9);
+          font-family: 'Inter' !important;
+          font-weight: 500;
+          font-size: clamp(11px, 3vw, 13px);
+          line-height: 1.6;
+          word-wrap: break-word;
+          overflow-wrap: break-word;
+          white-space: normal;
+          width: 100%;
+          display: block;
+          text-align: center;
+        }
+      }
+    }
+  }
+
+  .asics-shop-list {
+    display: flex;
+    width: 90%;
+    flex-direction: column;
+    padding: 10px 0;
+    align-items: center;
+    gap: 1.5rem;
+    overflow-y: auto;
+    margin-bottom: -10px;
+    flex: 1;
+    min-height: 0;
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+
+    &::-webkit-scrollbar {
+      display: none;
+    }
+
+    .asics-shop-item {
+      position: relative;
+      display: flex;
+      align-items: center;
+      width: 100%;
+      background: #08150a50;
+      backdrop-filter: blur(5px);
+      box-shadow: inset 0 0 0 1px #ffffff25;
+      border-radius: 1rem;
+      padding: 0.7rem 1rem;
+      gap: 1rem;
+      overflow: visible;
+
+      .asics-shop-picture {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 0;
+        max-width: 95px;
+
+        img {
+          min-width: 115px;
+          margin: -25px 0 -10px;
+          height: auto;
+        }
+      }
+
+      .asics-shop-tag {
+        position: absolute;
+        bottom: 0;
+        width: 100%;
+        text-align: center;
+        color: #fff;
+        font-family: 'Inter' !important;
+        text-transform: uppercase;
+        font-weight: 600;
+        font-size: 0.55rem;
+        background-color: #323232;
+        border-radius: 0 0 1rem 1rem;
+        padding: 0.2rem 0;
+        margin: 0 -1rem;
+        z-index: -10;
+      }
+
+      .asics-shop-info {
+        display: flex;
+        flex-direction: column;
+        align-items: start;
+        justify-content: center;
+        width: 100%;
+        min-width: 110px;
+        line-height: 95%;
+        margin-bottom: 10px;
+
+        span:not(.asics-shop-name) {
+          text-wrap: nowrap;
+        }
+
+        .asics-shop-name {
+          color: #fff;
+          font-family: 'Inter' !important;
+          font-weight: 700;
+          font-size: 1rem;
+          margin-bottom: 3px;
+        }
+
+        span {
+          color: #ffffff70;
+          font-family: 'Inter' !important;
+          font-weight: 400;
+          font-size: 10px;
+        }
+      }
+
+      button {
+        position: absolute;
+        top: 50%;
+        right: 5px;
+        transform: translateY(-50%);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        min-width: max-content;
+        padding: 0.2rem 0.7rem;
+        margin-right: 0.2rem;
+        margin-left: auto;
+        border-radius: 0.7rem;
+        overflow: visible;
+        background: radial-gradient(ellipse 80% 40% at bottom center, #ffffff90, transparent),
+          linear-gradient(to bottom, #e2f974, #009600);
+        border: none;
+        cursor: pointer;
+
+        &:active {
+          background: radial-gradient(ellipse 80% 40% at bottom center, #ffffff90, transparent),
+            linear-gradient(to bottom, #e2f97490, #00960090);
+        }
+
+        &:disabled {
+          background: radial-gradient(ellipse 80% 20% at top, #ffffff50, transparent),
+            linear-gradient(to bottom, #e2e2e2, #646464);
+        }
+
+        span {
+          color: #000;
+          font-family: 'Inter' !important;
+          font-weight: 700;
+          font-size: 10px;
+        }
+
+        .asics-shop-price {
+          display: flex;
+          justify-content: center;
+          align-items: center;
+          gap: 0.3rem;
+          font-size: 12px;
+          line-height: 16pt;
+
+          &.saleprice {
+            position: relative;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            color: #000;
+
+            &::before {
+              content: '';
+              position: absolute;
+              left: -5%;
+              right: 0;
+              bottom: 40%;
+              height: 3px;
+              width: 110%;
+              background: linear-gradient(to right, #7a060690, #e00b0b 40%, #e00b0b);
+              border-radius: 1rem;
+              z-index: 1;
+              pointer-events: none;
+            }
+          }
+        }
+
+        .asics-shop-sale-perc {
+          position: absolute;
+          left: -10px;
+          top: -15px;
+          padding: 0.1rem 0.2rem;
+          transform: rotate(-10deg);
+          border-radius: 0.3rem;
+          font-family: 'Inter' !important;
+          font-size: 12px;
+          font-weight: bold;
+          box-shadow:
+            0 0 15px 2px #fccd0835,
+            0 0 2px 2px #00000020;
+          background: radial-gradient(ellipse 100% 30% at bottom center, #ffffff70, transparent),
+            linear-gradient(to bottom, #fcd909, #fea400);
+        }
+
+        .asics-shop-sale-newprice {
+          position: absolute;
+          bottom: -12px;
+          right: -8px;
+          display: flex;
+          justify-content: center;
+          align-items: center;
+          gap: 0.2rem;
+          font-family: 'Inter' !important;
+          font-size: 10px;
+          font-weight: bold;
+          padding: 0.1rem 0.2rem;
+          border-radius: 0.3rem;
+          box-shadow:
+            0 0 15px 2px #fccd0835,
+            -1px -1px 2px 2px #00000020;
+          background: radial-gradient(ellipse 100% 30% at bottom center, #ffffff70, transparent),
+            linear-gradient(to bottom, #fcd909, #fea400);
+        }
+      }
+    }
+  }
+
+  .asics-shop-owned-asics {
+    display: flex;
+    width: 100%;
+    flex-direction: column;
+    align-items: center;
+
+    .asics-shop-owned-list {
+      display: flex;
+      width: 100%;
+      flex-direction: column;
+      gap: 1.5rem;
+
+      .asics-shop-owned-item {
+        position: relative;
+        display: flex;
+        align-items: center;
+        width: 100%;
+        background: #08150a50;
+        backdrop-filter: blur(5px);
+        box-shadow: inset 0 0 0 1px #ffffff25;
+        border-radius: 1rem;
+        padding: 0.7rem 1rem;
+        gap: 1rem;
+        overflow: visible;
+
+        .asics-shop-picture {
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          justify-content: center;
+          max-width: 95px;
+
+          img {
+            min-width: 115px;
+            margin: -25px 0 -10px;
+            height: auto;
+          }
+        }
+
+        .asics-shop-info {
+          display: flex;
+          flex-direction: column;
+          align-items: flex-start;
+          justify-content: center;
+          width: 100%;
+          min-width: 110px;
+          line-height: 95%;
+          margin-bottom: 10px;
+
+          .asics-shop-name {
+            color: #fff;
+            font-family: 'Inter' !important;
+            font-weight: 700;
+            font-size: 1rem;
+            margin-bottom: 3px;
+          }
+
+          span:not(.asics-shop-name) {
+            color: #ffffff70;
+            font-family: 'Inter' !important;
+            font-weight: 400;
+            font-size: 10px;
+            text-wrap: nowrap;
+          }
+
+          .asics-shop-status-row {
+            display: flex;
+            align-items: center;
+            gap: 0.4rem;
+            margin-top: 0.35rem;
+
+            .asics-shop-status-badge {
+              display: inline-flex;
+              align-items: center;
+              justify-content: center;
+              padding: 0.2rem 0.45rem;
+              border-radius: 0.5rem;
+              font-size: 9px;
+              font-weight: 600;
+              text-transform: uppercase;
+              letter-spacing: 0.02em;
+
+              &.asics-shop-rented {
+                background: linear-gradient(to bottom, #ff9f1c, #ff6f00);
+                color: #1b0b00;
+              }
+
+              &.asics-shop-connecting {
+                background: linear-gradient(to bottom, #31cfff, #1b43ff);
+                color: #fff;
+              }
+            }
+          }
+        }
+
+        button {
+          position: absolute;
+          top: 50%;
+          right: 5px;
+          transform: translateY(-50%);
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          min-width: max-content;
+          padding: 0.35rem 1.1rem;
+          border-radius: 0.7rem;
+          overflow: visible;
+          background: linear-gradient(to bottom, #3a3a3a, #1f1f1f);
+          opacity: 0.6;
+          cursor: not-allowed;
+          pointer-events: none;
+          border: none;
+
+          span {
+            color: #ffffffa0;
+            font-family: 'Inter' !important;
+            font-weight: 600;
+            font-size: 11px;
+            letter-spacing: 0.01em;
+          }
+        }
+      }
+    }
+
+    .asics-shop-empty-state {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 2rem;
+      text-align: center;
+
+      p {
+        color: #ffffff70;
+        font-family: 'Inter' !important;
+        font-size: 16px;
+        margin-bottom: 1rem;
+      }
+
+      .asics-shop-buy-asic-btn {
+        padding: 0.5rem 1rem;
+        border-radius: 0.7rem;
+        background: radial-gradient(ellipse 80% 40% at bottom center, #ffffff90, transparent),
+          linear-gradient(to bottom, #e2f974, #009600);
+        color: #000;
+        font-family: 'Inter' !important;
+        font-weight: 700;
+        font-size: 14px;
+        border: none;
+        cursor: pointer;
+
+        &:active {
+          background: radial-gradient(ellipse 80% 40% at bottom center, #ffffff90, transparent),
+            linear-gradient(to bottom, #e2f97490, #00960090);
+        }
+      }
+    }
+  }
 }
 </style>
