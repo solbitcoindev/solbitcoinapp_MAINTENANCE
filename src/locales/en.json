@@ -737,7 +737,16 @@
     "trade_btn": "Trade",
     "look_chart_btn": "View {pair} chart",
     "more_dex": "More DEX are coming soon",
-    "check_news_btn": "Check our news"
+    "check_news_btn": "Check our news",
+    "assets_mining_equipment": "Mining Equipment",
+    "assets_mining_equipment_desc": "Mining hardware for extracting sBTC project tokens.",
+    "assets_buy_asics": "Buy ASICs",
+    "assets_power_plants": "Power Plants",
+    "assets_power_plants_desc": "Premium power stations for more efficient kW generation.",
+    "assets_buy_power_plant": "Buy Power Plant",
+    "assets_boosters": "Boosters",
+    "assets_boosters_desc": "Permanent boosters that help improve overall efficiency in the app.",
+    "assets_buy_boosters": "Buy Boosters"
   },
   "friends": {
     "title": "Invite your friends!",

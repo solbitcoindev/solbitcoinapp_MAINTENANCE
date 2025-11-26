@@ -698,7 +698,16 @@
     "trade_btn": "Торгувати",
     "look_chart_btn": "Подивитися графік {pair}",
     "more_dex": "Більше DEX вже найближчим часом",
-    "check_news_btn": "Дивитися новини"
+    "check_news_btn": "Дивитися новини",
+    "assets_mining_equipment": "Mining Equipment",
+    "assets_mining_equipment_desc": "Mining hardware for extracting sBTC project tokens.",
+    "assets_buy_asics": "Buy ASICs",
+    "assets_power_plants": "Power Plants",
+    "assets_power_plants_desc": "Premium power stations for more efficient kW generation.",
+    "assets_buy_power_plant": "Buy Power Plant",
+    "assets_boosters": "Boosters",
+    "assets_boosters_desc": "Permanent boosters that help improve overall efficiency in the app.",
+    "assets_buy_boosters": "Buy Boosters"
   },
   "friends": {
     "title": "Запросіть друзів!",

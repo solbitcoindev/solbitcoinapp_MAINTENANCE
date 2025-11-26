@@ -183,7 +183,7 @@ const imagePathGems = (path) => {
     // Remove @/ prefix if present
     const cleanPath = path.replace(/^@\//, '')
     const fileName = cleanPath.replace(/.*\//, '')
-    return new URL(`../assets/gems/${fileName}`, import.meta.url).href
+    return new URL(`../assets/market/${fileName}`, import.meta.url).href
   })
   return com
 }
@@ -281,7 +281,7 @@ onUnmounted(() => {
       <div class="starter-pack-item has-purple-stroke">
         <div class="starter-pack-info-icon" @click="showStarterPackModal = true">i</div>
         <div class="starter-pack-picture">
-          <img :src="imagePathGems('@/assets/gems/Starter_pack.webp')?.value" class="starter-pack-image" alt="Starter Pack" />
+          <img :src="imagePathGems('@/assets/market/Starter_pack.webp')?.value" class="starter-pack-image" alt="Starter Pack" />
         </div>
         <div class="starter-pack-info">
           <span class="starter-pack-type">Starter Pack</span>
@@ -298,6 +298,31 @@ onUnmounted(() => {
           </span>
         </button>
         <span class="starter-pack-tag">Special</span>
+      </div>
+      <h2 class="assets-title">Assets</h2>
+      <div class="assets-item">
+        <img :src="imagePathGems('@/assets/market/mining_equip_market_icon.webp')?.value" class="assets-icon" alt="Mining Equipment" />
+        <div class="assets-content">
+          <h3 class="assets-item-title">{{ t('market.assets_mining_equipment') }}</h3>
+          <p class="assets-item-desc">{{ t('market.assets_mining_equipment_desc') }}</p>
+          <button class="assets-buy-btn">{{ t('market.assets_buy_asics') }}</button>
+        </div>
+      </div>
+      <div class="assets-item">
+        <img :src="imagePathGems('@/assets/market/power_plant_market_icon.webp')?.value" class="assets-icon" alt="Power Plants" />
+        <div class="assets-content">
+          <h3 class="assets-item-title">{{ t('market.assets_power_plants') }}</h3>
+          <p class="assets-item-desc">{{ t('market.assets_power_plants_desc') }}</p>
+          <button class="assets-buy-btn">{{ t('market.assets_buy_power_plant') }}</button>
+        </div>
+      </div>
+      <div class="assets-item">
+        <img :src="imagePathGems('@/assets/market/booster_market_icon.webp')?.value" class="assets-icon" alt="Boosters" />
+        <div class="assets-content">
+          <h3 class="assets-item-title">{{ t('market.assets_boosters') }}</h3>
+          <p class="assets-item-desc">{{ t('market.assets_boosters_desc') }}</p>
+          <button class="assets-buy-btn">{{ t('market.assets_buy_boosters') }}</button>
+        </div>
       </div>
       <h2 class="tokens-title">Tokens</h2>
       <div class="item">
@@ -601,6 +626,101 @@ onUnmounted(() => {
     letter-spacing: 2%;
     text-align: right;
     margin: 0;
+  }
+
+  .assets-title {
+    grid-column: 1 / -1;
+    color: #fff;
+    font-family: 'Inter' !important;
+    font-size: 20px;
+    font-weight: 600;
+    line-height: 1.45em;
+    letter-spacing: 2%;
+    text-align: left;
+    opacity: 0.5;
+    margin: 0 0 15px 0;
+    align-self: flex-start;
+  }
+
+  .assets-item {
+    grid-column: 1 / -1;
+    position: relative;
+    display: flex;
+    align-items: center;
+    width: 100%;
+    background: rgba(21, 20, 8, 0.5);
+    backdrop-filter: blur(10px);
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    border-radius: 15px;
+    padding: 0;
+    margin-bottom: 12px;
+    overflow: hidden;
+    min-height: 124px;
+
+    .assets-icon {
+      width: 133px;
+      height: 124px;
+      object-fit: cover;
+      flex-shrink: 0;
+    }
+
+    .assets-content {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      padding: 15px 20px;
+      gap: 8px;
+      min-height: 124px;
+      justify-content: space-between;
+    }
+
+    .assets-item-title {
+      color: #fff;
+      font-family: 'Inter' !important;
+      font-weight: 700;
+      font-size: 15px;
+      line-height: 1.21em;
+      margin: 0;
+    }
+
+    .assets-item-desc {
+      color: #fff;
+      font-family: 'Inter' !important;
+      font-weight: 500;
+      font-size: 12px;
+      line-height: 1.21em;
+      opacity: 0.5;
+      margin: 0;
+      flex: 1;
+    }
+
+    .assets-buy-btn {
+      align-self: flex-start;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 5px 20px;
+      height: 30px;
+      min-width: 184px;
+      border: none;
+      border-radius: 5px;
+      background: radial-gradient(ellipse 100% 30% at bottom center, #ffffff70, transparent),
+        linear-gradient(to bottom, #fcd909, #fea400);
+      color: #000;
+      font-family: 'Inter' !important;
+      font-weight: 600;
+      font-size: 16px;
+      line-height: 1.21em;
+      cursor: pointer;
+      transition: all 0.3s ease;
+      text-align: center;
+      white-space: nowrap;
+
+      &:active {
+        background: radial-gradient(ellipse 100% 30% at bottom center, #ffffff70, transparent),
+          linear-gradient(to bottom, #fcd90990, #fea40090);
+      }
+    }
   }
 
   .tokens-title {
