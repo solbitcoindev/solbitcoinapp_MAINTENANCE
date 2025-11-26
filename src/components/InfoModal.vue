@@ -18,6 +18,10 @@ const props = defineProps({
     type: String,
     default: null, // 'warning', 'error', 'success'
   },
+  bodyHtml: {
+    type: String,
+    default: null,
+  },
 })
 
 const emit = defineEmits(['close'])
@@ -48,7 +52,8 @@ const emitConfirm = () => {
           <div class="modal-header">
             <slot name="header">{{ t('modals.info_modal.title') }}</slot>
           </div>
-          <div class="modal-body">
+          <div class="modal-body" v-if="props.bodyHtml" v-html="props.bodyHtml"></div>
+          <div class="modal-body" v-else>
             <slot name="modal-body"></slot>
           </div>
           <div class="buttons-group">

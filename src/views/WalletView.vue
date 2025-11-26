@@ -39,6 +39,17 @@ const openWithdraw = ref(false)
 const phantomConfirmOpen = ref(false)
 const phantomPendingAction = ref(null)
 
+// Форматирование сообщения с красным "Proceed Anyway"
+const phantomVerificationMessage = computed(() => {
+  const message = t('wallet.phantom_verification_message')
+  // Ищем "Proceed Anyway" и оборачиваем в красный span
+  // Используем одинарные кавычки в style, как в RedirectModal
+  return message.replace(
+    /Proceed Anyway/g,
+    '<span style=\'color: #ff3b59 !important; font-weight: bold;\'>Proceed Anyway</span>'
+  )
+})
+
 const showModal = (status, title, body) => {
   modalStatus.value = status
   modalTitle.value = title
@@ -1204,10 +1215,10 @@ onUnmounted(() => {
   <InfoModal
     v-if="phantomConfirmOpen"
     :confirm-label="t('wallet.phantom_verification_confirm')"
+    :body-html="phantomVerificationMessage"
     @close="handlePhantomConfirm"
   >
     <template #header>{{ t('wallet.phantom_verification_title') }}</template>
-    <template #modal-body>{{ t('wallet.phantom_verification_message') }}</template>
   </InfoModal>
 
   <ModalNew v-if="openModal" :status="modalStatus" :title="modalTitle" :body="modalBody" @close="openModal = false" />
