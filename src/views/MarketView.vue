@@ -1759,8 +1759,66 @@ onUnmounted(() => {
       .asics-shop-promo-button-icon {
         color: #ffffff;
         filter: drop-shadow(0 2px 4px rgba(255, 255, 255, 0.3));
+        animation: iconPulse 2.5s ease-in-out infinite,
+                   iconShake 3s ease-in-out infinite;
+
+        @keyframes iconPulse {
+          0%, 100% {
+            transform: scale(1);
+            opacity: 1;
+          }
+          50% {
+            transform: scale(1.15);
+            opacity: 0.95;
+          }
+        }
+
+        @keyframes iconShake {
+          0%, 100% {
+            transform: rotate(0deg);
+          }
+          10%, 30%, 50%, 70%, 90% {
+            transform: rotate(-3deg);
+          }
+          20%, 40%, 60%, 80% {
+            transform: rotate(3deg);
+          }
+        }
       }
     }
+  }
+
+  // Анимации для круглой кнопки
+  .promo-button-enter-active {
+    transition: all 0.6s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+
+  .promo-button-leave-active {
+    transition: all 0.4s cubic-bezier(0.55, 0.055, 0.675, 0.19);
+  }
+
+  .promo-button-enter-from {
+    opacity: 0;
+    transform: scale(0) rotate(-180deg);
+    filter: blur(4px);
+  }
+
+  .promo-button-enter-to {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+    filter: blur(0);
+  }
+
+  .promo-button-leave-from {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+    filter: blur(0);
+  }
+
+  .promo-button-leave-to {
+    opacity: 0;
+    transform: scale(0.8) rotate(180deg);
+    filter: blur(4px);
   }
 
   .asics-shop-promo-banner {
@@ -1817,15 +1875,24 @@ onUnmounted(() => {
       justify-content: center;
       cursor: pointer;
       z-index: 10;
-      transition: background 0.3s ease, transform 0.3s ease;
+      transition: background 0.3s ease,
+                  transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+      will-change: transform, background;
+      backface-visibility: hidden;
+      transform: translateZ(0);
 
       &:hover {
         background: rgba(0, 0, 0, 0.5);
-        transform: scale(1.15);
+        transform: translateZ(0) scale(1.15);
       }
 
       &:active {
-        transform: scale(0.95);
+        transform: translateZ(0) scale(0.95);
+        transition: transform 0.1s ease;
+      }
+
+      &:not(:hover):not(:active) {
+        transform: translateZ(0) scale(1);
       }
     }
 
@@ -1833,8 +1900,38 @@ onUnmounted(() => {
       display: inline-block;
       font-size: 1.2rem;
       margin: 0 0.3rem;
+      animation: iconBounce 2.5s cubic-bezier(0.68, -0.55, 0.265, 1.55) infinite,
+                 iconGlow 2s ease-in-out infinite;
       vertical-align: middle;
       filter: drop-shadow(0 0 4px rgba(252, 217, 9, 0.6));
+
+      @keyframes iconBounce {
+        0%, 100% {
+          transform: translateY(0) scale(1) rotate(0deg);
+        }
+        25% {
+          transform: translateY(-5px) scale(1.15) rotate(-5deg);
+        }
+        50% {
+          transform: translateY(-8px) scale(1.2) rotate(0deg);
+        }
+        75% {
+          transform: translateY(-5px) scale(1.15) rotate(5deg);
+        }
+      }
+
+      @keyframes iconGlow {
+        0%, 100% {
+          filter: drop-shadow(0 0 4px rgba(252, 217, 9, 0.6));
+        }
+        50% {
+          filter: drop-shadow(0 0 8px rgba(252, 217, 9, 0.9));
+        }
+      }
+
+      &:last-child {
+        animation-delay: 0.4s;
+      }
     }
 
     .asics-shop-promo-banner-content {
@@ -1893,6 +1990,54 @@ onUnmounted(() => {
         }
       }
     }
+  }
+
+  // Анимации для плашки
+  .promo-banner-enter-active {
+    transition: opacity 0.6s cubic-bezier(0.34, 1.56, 0.64, 1),
+                transform 0.6s cubic-bezier(0.34, 1.56, 0.64, 1),
+                filter 0.6s ease-out;
+  }
+
+  .promo-banner-leave-active {
+    transition: opacity 0.3s ease-out,
+                transform 0.3s ease-out,
+                filter 0.3s ease-out,
+                margin-bottom 0.3s ease-out,
+                height 0.3s ease-out,
+                padding 0.3s ease-out;
+    pointer-events: none;
+  }
+
+  .promo-banner-enter-from {
+    opacity: 0;
+    transform: translateY(-15px);
+    filter: blur(4px);
+  }
+
+  .promo-banner-enter-to {
+    opacity: 1;
+    transform: translateY(0);
+    filter: blur(0);
+  }
+
+  .promo-banner-leave-from {
+    opacity: 1;
+    transform: translateY(0);
+    filter: blur(0);
+    margin-bottom: 1rem;
+    height: auto;
+    padding: 1.2rem 1rem;
+  }
+
+  .promo-banner-leave-to {
+    opacity: 0;
+    transform: translateY(-10px);
+    filter: blur(3px);
+    margin-bottom: 0;
+    height: 0;
+    padding: 0;
+    overflow: hidden;
   }
 
   .asics-shop-list {
