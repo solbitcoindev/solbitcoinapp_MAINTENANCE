@@ -494,7 +494,7 @@ const connectPhantomWallet = async () => {
       // The event handler will take care of showing the appropriate modal
       // Wait a bit to allow event handler to process the event
       await new Promise(resolve => setTimeout(resolve, 100))
-      
+
       // If after waiting, no modal was shown and no connection was made,
       // it means the event wasn't handled - show install modal directly
       if (!showPhantomInstallModal.value && !showPhantomReloadModal.value && !publicKey.value && !connected.value) {

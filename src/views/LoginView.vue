@@ -342,11 +342,11 @@
           >
             <template v-if="isLogin">
               <span class="text-white">Need an account? </span>
-              <span class="text-yellow-500 hover:text-yellow-300">Sign up</span>
+              <span class="text-yellow-500 hover:text-yellow-300 font-bold text-base">Sign up</span>
             </template>
             <template v-else>
               <span class="text-white">Already have an account? </span>
-              <span class="text-yellow-500 hover:text-yellow-300">Sign in</span>
+              <span class="text-yellow-500 hover:text-yellow-300 font-bold text-base">Sign in</span>
             </template>
           </button>
         </div>

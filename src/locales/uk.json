@@ -650,7 +650,7 @@
     "topup_error_invalid_amount": "Невірна сума для розрахунку",
     "topup_error_transaction": "Помилка при відправці транзакції",
     "phantom_verification_title": "Верифікація Phantom триває",
-    "phantom_verification_message": "Ми завершуємо підтвердження застосунку в Phantom. Щоб безпечно продовжити покупку, оберіть «Proceed Anyway» у Phantom і підпишіть транзакцію.",
+    "phantom_verification_message": "Ми завершуємо підтвердження застосунку в Phantom. Щоб безпечно продовжити покупку, оберіть «Proceed Anyway» у Phantom гаманці.",
     "phantom_verification_confirm": "Зрозуміло",
     "topup_error_general": "Сталася помилка",
     "ton_disabled": "Функціонал TON відключено",

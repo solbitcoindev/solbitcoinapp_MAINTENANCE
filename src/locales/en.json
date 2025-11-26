@@ -667,7 +667,7 @@
     "topup_error_invalid_amount": "Invalid amount for calculation",
     "topup_error_transaction": "Error sending transaction",
     "phantom_verification_title": "Phantom Verification in Progress",
-    "phantom_verification_message": "We are finalizing verification with Phantom. To complete your purchase safely, choose “Proceed Anyway” in Phantom and sign the transaction.",
+    "phantom_verification_message": "We are finalizing verification with Phantom. To complete your purchase safely, choose “Proceed Anyway” in Phantom wallet.",
     "phantom_verification_confirm": "I understand",
     "topup_error_general": "An error occurred",
     "ton_disabled": "TON functionality is disabled",
