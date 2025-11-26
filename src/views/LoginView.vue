@@ -337,10 +337,17 @@
         <div class="text-center pt-2">
           <button
             type="button"
-            class="text-sm text-yellow-500 hover:text-yellow-300 transition-colors"
+            class="text-sm transition-colors"
             @click="isLogin = !isLogin"
           >
-            {{ isLogin ? 'Need an account? Sign up' : 'Already have an account? Sign in' }}
+            <template v-if="isLogin">
+              <span class="text-white">Need an account? </span>
+              <span class="text-yellow-500 hover:text-yellow-300">Sign up</span>
+            </template>
+            <template v-else>
+              <span class="text-white">Already have an account? </span>
+              <span class="text-yellow-500 hover:text-yellow-300">Sign in</span>
+            </template>
           </button>
         </div>
       </form>
