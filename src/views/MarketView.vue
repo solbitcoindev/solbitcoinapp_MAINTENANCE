@@ -4,6 +4,8 @@ import { defineAsyncComponent, onMounted, onUnmounted, ref, computed, watch } fr
 // const DownTrend = defineAsyncComponent(() => import('@/assets/down-trend.svg'))
 const Raydium = defineAsyncComponent(() => import('@/assets/raydium.svg'))
 const Exit = defineAsyncComponent(() => import('@/assets/exit.svg'))
+const Success = defineAsyncComponent(() => import('@/assets/success.svg'))
+import confetti from 'canvas-confetti'
 import { useTelegram } from '@/services/telegram'
 import axios from 'axios'
 import { useI18n } from 'vue-i18n'
@@ -37,6 +39,8 @@ const showAsicsShop = ref(false)
 const showOwnedAsics = ref(false)
 const promoBannerClosed = ref(false)
 const isProcessing = ref(false)
+const purchaseSuccess = ref(false)
+const purchasedAsic = ref(null)
 const openSpecialModal = ref(false)
 const currBuyAsic = ref(null)
 const cachedAsicNfts = ref([])
@@ -46,6 +50,7 @@ const openModal = ref(false)
 const modalStatus = ref('')
 const modalTitle = ref('')
 const modalBody = ref('')
+const shouldOpenAsicsShopOnClose = ref(false)
 
 // Phantom Verification состояние
 const phantomConfirmOpen = ref(false)
@@ -427,11 +432,20 @@ async function updateSolBalanceAfterTransaction() {
   }
 }
 
-const showModal = (status, title, body) => {
+const showModal = (status, title, body, openShopOnClose = false) => {
   modalStatus.value = status
   modalTitle.value = title
   modalBody.value = body
+  shouldOpenAsicsShopOnClose.value = openShopOnClose
   openModal.value = true
+}
+
+const handleModalClose = () => {
+  openModal.value = false
+  if (shouldOpenAsicsShopOnClose.value) {
+    shouldOpenAsicsShopOnClose.value = false
+    openAsicsShop()
+  }
 }
 
 const buyAsics = async (item, price, link, sale, shop = true) => {
@@ -459,6 +473,15 @@ const buyAsics = async (item, price, link, sale, shop = true) => {
   }
   if (isProcessing.value) return
 
+  // Проверяем подключение Solana кошелька
+  console.log('Wallet connection check:', {
+    storeConnected: app.solanaWallet.isConnected,
+    storePublicKey: app.solanaWallet.publicKey,
+    phantomExists: !!window.solana,
+    phantomConnected: window.solana?.isConnected,
+    phantomPublicKey: window.solana?.publicKey?.toString()
+  })
+
   if (!app.solanaWallet.isConnected) {
     showModal('warning', t('notification.st_attention'), t('notification.unconnected'))
     return
@@ -480,11 +503,14 @@ const buyAsics = async (item, price, link, sale, shop = true) => {
 
       if (transactionResult.success) {
         console.log('✅ Solana транзакция успешна:', transactionResult.signature)
+        console.log('Transaction signature type:', typeof transactionResult.signature)
+        console.log('Transaction signature value:', transactionResult.signature)
 
         try {
           let signature = transactionResult.signature
           if (typeof signature !== 'string') {
             signature = signature.signature || signature.toString()
+            console.log('Converted signature to string:', signature)
           }
 
           const purchaseData = {
@@ -500,47 +526,75 @@ const buyAsics = async (item, price, link, sale, shop = true) => {
             }
           }
 
+          console.log('Sending purchase data to backend:', purchaseData)
           const backendResponse = await host.post('asic-purchase-success/', purchaseData)
 
           if (backendResponse.status === 200) {
-            const sigStr = typeof signature === 'string' ? signature : signature.signature || 'unknown'
-            showModal('success', t('notification.st_success'),
-              t('asic_shop.purchase_success', {
-                name: asicData.name,
-                signature: sigStr.substring(0, 8)
-              }))
-
+            // Сохраняем данные о купленном ASIC для показа в модалке успеха
+            purchasedAsic.value = {
+              name: asicData.name,
+              rarity: asicData.rarity,
+              hashRate: asicData.hash_rate,
+              speed: asicData.speed,
+              consumption: asicData.consumption,
+              signature: typeof signature === 'string' ? signature : signature.signature || 'unknown'
+            }
+            
+            // Переключаемся на состояние успеха
+            purchaseSuccess.value = true
+            
+            // Запускаем confetti анимацию
+            confetti({
+              particleCount: 100,
+              spread: 70,
+              origin: { y: 0.6 },
+              colors: ['#31ff80', '#fcd909', '#14F195'],
+              zIndex: 100001
+            })
+            
             await app.initUser()
 
-            // Обновляем список NFT после успешной покупки
-            updateAsicNfts()
-
+            // Обновляем баланс SOL после успешной покупки ASIC (принудительно через бэкенд)
             setTimeout(() => {
               updateSolBalanceAfterTransaction()
+            }, 3000) // Задержка 3 секунды, чтобы транзакция точно подтвердилась в блокчейне
+            
+            // Автоматически закрываем модалку успеха через 3 секунды
+            setTimeout(() => {
+              purchaseSuccess.value = false
+              isProcessing.value = false
+              purchasedAsic.value = null
             }, 3000)
           } else {
+            purchaseSuccess.value = false
+            purchasedAsic.value = null
             showModal('warning', t('notification.st_attention'),
               t('wallet.topup_error_server'))
           }
         } catch (backendError) {
           console.error('Ошибка при отправке данных на бэкенд:', backendError)
+          purchaseSuccess.value = false
+          purchasedAsic.value = null
           showModal('warning', t('notification.st_attention'),
             t('wallet.topup_error_server'))
         }
       } else {
         console.error('❌ Solana транзакция не удалась:', transactionResult.error)
+        purchaseSuccess.value = false
+        purchasedAsic.value = null
         showModal('error', t('notification.st_error'),
           t('asic_shop.purchase_error', { error: transactionResult.error }))
       }
-    } catch (error) {
-      console.error('❌ Ошибка при покупке ASIC:', error)
-      // Показываем сообщение об ошибке (как в MinerView.vue)
-      // Если ошибка содержит "Insufficient balance", сообщение будет показано с деталями
-      const errorMessage = error?.message || error?.toString() || ''
+    } catch (err) {
+      console.error('Общая ошибка при покупке ASIC:', err)
+      purchaseSuccess.value = false
+      purchasedAsic.value = null
       showModal('error', t('notification.st_error'),
-        errorMessage || t('notification.failed_transaction'))
+        err.message || t('notification.failed_transaction'))
     } finally {
-      isProcessing.value = false
+      if (!purchaseSuccess.value) {
+        isProcessing.value = false
+      }
     }
   }
 
@@ -848,7 +902,72 @@ onUnmounted(() => {
     </InfoModal>
 
   <!-- Модальное окно для уведомлений -->
-  <ModalNew v-if="openModal" :status="modalStatus" :title="modalTitle" :body="modalBody" @close="openModal = false" />
+  <ModalNew v-if="openModal" :status="modalStatus" :title="modalTitle" :body="modalBody" @close="handleModalClose" />
+
+  <!-- Модальное окно для процесса покупки ASIC -->
+  <Transition name="fade">
+    <div v-if="isProcessing" class="processing-modal-mask" @click.self="false">
+      <div class="processing-modal-container" :class="{ 'success-state': purchaseSuccess }">
+        <!-- Состояние обработки -->
+        <template v-if="!purchaseSuccess">
+          <div class="processing-spinner-wrapper">
+            <div class="processing-spinner"></div>
+            <div class="processing-spinner-ring"></div>
+          </div>
+          <div class="processing-content">
+            <h3 class="processing-title">{{ t('asic_shop.processing_purchase') }}</h3>
+            <p class="processing-description">{{ t('asic_shop.processing_description') }}</p>
+          </div>
+          <div class="processing-pulse"></div>
+        </template>
+        
+        <!-- Состояние успеха -->
+        <template v-else-if="purchasedAsic">
+          <div class="success-animation-wrapper">
+            <div class="success-checkmark">
+              <Success :width="80" :height="80" style="color: #31ff80" />
+            </div>
+            <div class="success-rings">
+              <div class="success-ring success-ring-1"></div>
+              <div class="success-ring success-ring-2"></div>
+              <div class="success-ring success-ring-3"></div>
+            </div>
+          </div>
+          <div class="success-content">
+            <h3 class="success-title">{{ t('asic_shop.purchase_complete') }}</h3>
+            <div class="success-asic-info">
+              <div class="success-asic-name">{{ purchasedAsic.name }}</div>
+              <div class="success-asic-details">
+                <span class="success-detail-item">
+                  <span class="success-detail-label">{{ t('asic_shop.hashrate') }}</span>
+                  <span class="success-detail-value">
+                    {{ purchasedAsic.hashRate >= 1000
+                      ? (purchasedAsic.hashRate / 1000) + ` ${t('common.per_s', { value: 'Gh' })}`
+                      : purchasedAsic.hashRate + ` ${t('common.per_s', { value: 'Mh' })}`
+                    }}
+                  </span>
+                </span>
+                <span class="success-detail-item">
+                  <span class="success-detail-label">{{ t('asic_shop.mining_speed') }}</span>
+                  <span class="success-detail-value">{{ purchasedAsic.speed }} {{ t('common.per_d', { value: 'sBTC' }) }}</span>
+                </span>
+                <span class="success-detail-item">
+                  <span class="success-detail-label">{{ t('asic_shop.consumption') }}</span>
+                  <span class="success-detail-value">{{ purchasedAsic.consumption }} {{ t('common.per_h', { value: 'kW' }) }}</span>
+                </span>
+              </div>
+              <div class="success-rarity-badge" :style="`background-color: ${getRarityColor(purchasedAsic.rarity)}`">
+                {{ t(`asic_shop.${(purchasedAsic.rarity || 'Common').toLowerCase()}`) }}
+              </div>
+            </div>
+          </div>
+          <div class="success-particles">
+            <div class="particle" v-for="i in 12" :key="i" :style="`--delay: ${i * 0.1}s`"></div>
+          </div>
+        </template>
+      </div>
+    </div>
+  </Transition>
 
   <!-- Модальное окно для Special Price -->
   <SpecialPriceModal v-if="openSpecialModal" :saleAsic="currBuyAsic" @close="specialModalResponse" />
@@ -2446,6 +2565,451 @@ onUnmounted(() => {
         }
       }
     }
+  }
+}
+
+// Модалка обработки покупки ASIC
+.processing-modal-mask {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 100000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.75);
+  backdrop-filter: blur(8px);
+  animation: fadeIn 0.3s ease-out;
+}
+
+.processing-modal-container {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 90%;
+  max-width: 400px;
+  padding: 2.5rem 2rem;
+  background: radial-gradient(ellipse 80% 40% at top center, rgba(49, 255, 128, 0.15), transparent),
+              linear-gradient(135deg, #10151b 0%, #0a0f14 100%);
+  border: 1px solid rgba(49, 255, 128, 0.3);
+  border-radius: 1.5rem;
+  box-shadow: 
+    0 8px 32px rgba(0, 0, 0, 0.4),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    0 0 40px rgba(49, 255, 128, 0.1);
+  overflow: hidden;
+}
+
+.processing-spinner-wrapper {
+  position: relative;
+  width: 80px;
+  height: 80px;
+  margin-bottom: 1.5rem;
+}
+
+.processing-spinner {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 64px;
+  height: 64px;
+  border: 4px solid rgba(49, 255, 128, 0.2);
+  border-top: 4px solid #31ff80;
+  border-radius: 50%;
+  animation: spin 1s linear infinite;
+}
+
+.processing-spinner-ring {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 80px;
+  height: 80px;
+  border: 2px solid rgba(49, 255, 128, 0.1);
+  border-top: 2px solid rgba(49, 255, 128, 0.4);
+  border-radius: 50%;
+  animation: spin 1.5s linear infinite reverse;
+}
+
+.processing-content {
+  text-align: center;
+  z-index: 2;
+}
+
+.processing-title {
+  color: #31ff80;
+  font-family: 'Inter' !important;
+  font-weight: 700;
+  font-size: 20px;
+  margin: 0 0 0.75rem 0;
+  text-shadow: 0 0 10px rgba(49, 255, 128, 0.5);
+  letter-spacing: 0.02em;
+}
+
+.processing-description {
+  color: rgba(255, 255, 255, 0.7);
+  font-family: 'Inter' !important;
+  font-weight: 400;
+  font-size: 14px;
+  line-height: 1.5;
+  margin: 0;
+}
+
+.processing-pulse {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 120px;
+  height: 120px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(49, 255, 128, 0.2) 0%, transparent 70%);
+  animation: pulse 2s ease-in-out infinite;
+  z-index: 0;
+}
+
+@keyframes spin {
+  0% {
+    transform: translate(-50%, -50%) rotate(0deg);
+  }
+  100% {
+    transform: translate(-50%, -50%) rotate(360deg);
+  }
+}
+
+@keyframes pulse {
+  0%, 100% {
+    opacity: 0.4;
+    transform: translate(-50%, -50%) scale(1);
+  }
+  50% {
+    opacity: 0.8;
+    transform: translate(-50%, -50%) scale(1.2);
+  }
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.fade-enter-active,
+.fade-leave-active {
+  transition: opacity 0.3s ease;
+}
+
+.fade-enter-from,
+.fade-leave-to {
+  opacity: 0;
+}
+
+// Стили для состояния успеха
+.processing-modal-container.success-state {
+  border-color: rgba(49, 255, 128, 0.5);
+  box-shadow: 
+    0 8px 32px rgba(0, 0, 0, 0.4),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    0 0 60px rgba(49, 255, 128, 0.3);
+  background: radial-gradient(ellipse 80% 40% at top center, rgba(49, 255, 128, 0.25), transparent),
+              linear-gradient(135deg, #10151b 0%, #0a0f14 100%);
+}
+
+.success-animation-wrapper {
+  position: relative;
+  width: 120px;
+  height: 120px;
+  margin-bottom: 1.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.success-checkmark {
+  position: relative;
+  z-index: 3;
+  animation: checkmarkScale 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+  filter: drop-shadow(0 0 20px rgba(49, 255, 128, 0.8));
+}
+
+.success-rings {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 120px;
+  height: 120px;
+}
+
+.success-ring {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  border: 2px solid rgba(49, 255, 128, 0.4);
+  border-radius: 50%;
+  animation: ringExpand 1.5s ease-out infinite;
+}
+
+.success-ring-1 {
+  width: 80px;
+  height: 80px;
+  animation-delay: 0s;
+}
+
+.success-ring-2 {
+  width: 100px;
+  height: 100px;
+  animation-delay: 0.3s;
+}
+
+.success-ring-3 {
+  width: 120px;
+  height: 120px;
+  animation-delay: 0.6s;
+}
+
+.success-content {
+  text-align: center;
+  z-index: 2;
+  width: 100%;
+}
+
+.success-title {
+  color: #31ff80;
+  font-family: 'Inter' !important;
+  font-weight: 700;
+  font-size: 24px;
+  margin: 0 0 1.25rem 0;
+  text-shadow: 0 0 15px rgba(49, 255, 128, 0.6);
+  letter-spacing: 0.02em;
+  animation: titleFadeIn 0.5s ease-out 0.3s both;
+}
+
+.success-asic-info {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1rem;
+  animation: contentFadeIn 0.6s ease-out 0.5s both;
+}
+
+.success-asic-name {
+  color: #fff;
+  font-family: 'Inter' !important;
+  font-weight: 700;
+  font-size: 20px;
+  text-align: center;
+  margin-bottom: 0.5rem;
+}
+
+.success-asic-details {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 1rem;
+  background: rgba(0, 0, 0, 0.3);
+  border-radius: 0.75rem;
+  border: 1px solid rgba(49, 255, 128, 0.2);
+}
+
+.success-detail-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-family: 'Inter' !important;
+  font-size: 13px;
+}
+
+.success-detail-label {
+  color: rgba(255, 255, 255, 0.6);
+  font-weight: 400;
+}
+
+.success-detail-value {
+  color: #31ff80;
+  font-weight: 600;
+}
+
+.success-rarity-badge {
+  display: inline-block;
+  padding: 0.4rem 1rem;
+  border-radius: 0.5rem;
+  color: #fff;
+  font-family: 'Inter' !important;
+  font-weight: 700;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+}
+
+.success-particles {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.particle {
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  background: #31ff80;
+  border-radius: 50%;
+  top: 50%;
+  left: 50%;
+  animation: particleFloat 2s ease-out infinite;
+  animation-delay: var(--delay);
+  box-shadow: 0 0 10px rgba(49, 255, 128, 0.8);
+}
+
+.particle:nth-child(1) { transform: translate(-50%, -50%) rotate(0deg) translateY(-60px); }
+.particle:nth-child(2) { transform: translate(-50%, -50%) rotate(30deg) translateY(-60px); }
+.particle:nth-child(3) { transform: translate(-50%, -50%) rotate(60deg) translateY(-60px); }
+.particle:nth-child(4) { transform: translate(-50%, -50%) rotate(90deg) translateY(-60px); }
+.particle:nth-child(5) { transform: translate(-50%, -50%) rotate(120deg) translateY(-60px); }
+.particle:nth-child(6) { transform: translate(-50%, -50%) rotate(150deg) translateY(-60px); }
+.particle:nth-child(7) { transform: translate(-50%, -50%) rotate(180deg) translateY(-60px); }
+.particle:nth-child(8) { transform: translate(-50%, -50%) rotate(210deg) translateY(-60px); }
+.particle:nth-child(9) { transform: translate(-50%, -50%) rotate(240deg) translateY(-60px); }
+.particle:nth-child(10) { transform: translate(-50%, -50%) rotate(270deg) translateY(-60px); }
+.particle:nth-child(11) { transform: translate(-50%, -50%) rotate(300deg) translateY(-60px); }
+.particle:nth-child(12) { transform: translate(-50%, -50%) rotate(330deg) translateY(-60px); }
+
+@keyframes checkmarkScale {
+  0% {
+    transform: scale(0);
+    opacity: 0;
+  }
+  50% {
+    transform: scale(1.2);
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes ringExpand {
+  0% {
+    width: 60px;
+    height: 60px;
+    opacity: 1;
+  }
+  100% {
+    width: 140px;
+    height: 140px;
+    opacity: 0;
+  }
+}
+
+@keyframes titleFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes contentFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes particleFloat {
+  0% {
+    opacity: 1;
+    transform: translate(-50%, -50%) translateY(0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) translateY(-80px) scale(0);
+  }
+}
+
+@media (max-width: 480px) {
+  .processing-modal-container {
+    padding: 2rem 1.5rem;
+    max-width: 90%;
+  }
+
+  .processing-spinner-wrapper {
+    width: 64px;
+    height: 64px;
+    margin-bottom: 1.25rem;
+  }
+
+  .processing-spinner {
+    width: 48px;
+    height: 48px;
+    border-width: 3px;
+  }
+
+  .processing-spinner-ring {
+    width: 64px;
+    height: 64px;
+  }
+
+  .processing-title {
+    font-size: 18px;
+  }
+
+  .processing-description {
+    font-size: 13px;
+  }
+
+  .success-animation-wrapper {
+    width: 100px;
+    height: 100px;
+    margin-bottom: 1.25rem;
+  }
+
+  .success-checkmark {
+    :deep(svg) {
+      width: 64px !important;
+      height: 64px !important;
+    }
+  }
+
+  .success-title {
+    font-size: 20px;
+    margin-bottom: 1rem;
+  }
+
+  .success-asic-name {
+    font-size: 18px;
+  }
+
+  .success-asic-details {
+    padding: 0.75rem;
+    gap: 0.4rem;
+  }
+
+  .success-detail-item {
+    font-size: 12px;
   }
 }
 </style>

@@ -558,6 +558,8 @@
     "speed": "Швидкість: ",
     "mining": "Майнінг: ",
     "consumption": "Споживання: ",
+    "hashrate": "Hashrate",
+    "mining_speed": "Mining Speed",
     "buy_asic": "Купити ASIC",
     "common": "Звичайний",
     "rare": "Рідкісний",
@@ -567,7 +569,10 @@
     "mythic": "Міфічний",
     "purchase_success": "ASIC {name} успішно куплено! Транзакція: {signature}...",
     "purchase_error": "Помилка платежу: {error}",
-    "purchase_error_phantom": "Помилка платежу при підписі в Phantom"
+      "processing_purchase": "Обробка покупки",
+      "processing_description": "Будь ласка, зачекайте. Триває обробка транзакції...",
+      "purchase_complete": "ASIC успішно додано!",
+      "purchase_error_phantom": "Помилка платежу при підписі в Phantom"
   },
   "miner": {
     "start_mine_btn": "Почати майнінг",
