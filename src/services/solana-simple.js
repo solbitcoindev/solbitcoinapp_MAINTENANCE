@@ -70,8 +70,21 @@ export async function refreshSolanaClusterPreference(force = false) {
         localStorage.removeItem(SOLANA_CLUSTER_STORAGE_KEY)
         localStorage.removeItem(SOLANA_CLUSTER_SYNC_TS_KEY)
       }
+      // If no stored value and SOLANA_DEVNET is enabled, use devnet
+      // Если нет сохраненного значения и SOLANA_DEVNET включен, используем devnet
+      if (SOLANA_DEVNET) {
+        console.log('✅ SOLANA_DEVNET flag enabled, defaulting to devnet cluster')
+        localStorage.setItem(SOLANA_CLUSTER_STORAGE_KEY, 'devnet')
+        localStorage.setItem(SOLANA_CLUSTER_SYNC_TS_KEY, String(now))
+        return 'devnet'
+      }
     } catch (err) {
       console.warn('⚠️ Failed to read stored Solana cluster without auth token:', err)
+    }
+    // If SOLANA_DEVNET is enabled, default to devnet
+    // Если SOLANA_DEVNET включен, по умолчанию используем devnet
+    if (SOLANA_DEVNET) {
+      return 'devnet'
     }
     return 'mainnet-beta'
   }
@@ -239,7 +252,7 @@ export class SolanaWalletService {
     } catch {
       // Fallback to Helius for mainnet, Ankr for devnet
       // Резервный вариант: Helius для mainnet, Ankr для devnet
-      return cluster === 'mainnet-beta' 
+      return cluster === 'mainnet-beta'
         ? 'https://mainnet.helius-rpc.com/?api-key=2d2a41e7-bd39-4729-889b-528c38714d84'
         : 'https://rpc.ankr.com/solana_devnet'
     }
@@ -254,7 +267,7 @@ export class SolanaWalletService {
     try {
       const blockhashResult = await this.getLatestBlockhashFromBackend(cluster)
       console.log('✅ Blockhash fetched from backend (API key hidden)')
-      
+
       // Для connection используем публичные endpoints без API ключа
       // For connection use public endpoints without API key
       const candidates = []
@@ -263,7 +276,7 @@ export class SolanaWalletService {
           candidates.push(url)
         }
       }
-      
+
       // Используем публичные endpoints (без API ключа в URL)
       // Use public endpoints (without API key in URL)
       if (cluster === 'devnet') {
@@ -273,7 +286,7 @@ export class SolanaWalletService {
         pushCandidate('https://rpc.ankr.com/solana')
         pushCandidate('https://api.mainnet-beta.solana.com')
       }
-      
+
       // Создаем connection с первым доступным публичным endpoint
       // Create connection with first available public endpoint
       let connection = null
@@ -296,15 +309,15 @@ export class SolanaWalletService {
           console.warn('⚠️ RPC candidate failed:', url, e?.message || e)
         }
       }
-      
+
       if (!connection) {
         throw new Error('No public RPC endpoints available for connection')
       }
-      
+
       return { connection, blockhashResult, endpoint }
     } catch (backendError) {
       console.warn('⚠️ Backend blockhash fetch failed, falling back to direct RPC:', backendError)
-      
+
       // Fallback к старому методу (прямой RPC запрос) если бэкенд недоступен
       // Fallback to old method (direct RPC request) if backend unavailable
       const candidates = []
@@ -1123,7 +1136,7 @@ export class SolanaWalletService {
       } else {
         console.warn('⚠️ phantom_encryption_public_key not found in unencrypted callback URL')
         // Try to get it from storage if it was saved earlier
-        const savedKey = sessionStorage.getItem('phantom_encryption_public_key') || 
+        const savedKey = sessionStorage.getItem('phantom_encryption_public_key') ||
                         localStorage.getItem('phantom_encryption_public_key')
         if (savedKey) {
           console.log('✅ Found existing phantom_encryption_public_key in storage, keeping it')
@@ -2078,11 +2091,11 @@ export class SolanaWalletService {
       localStorage.setItem('solana_wallet_connected', 'true')
       localStorage.setItem('solana_wallet_public_key', this.publicKey)
       localStorage.setItem('solana_wallet_type', 'Phantom')
-      
+
       // Ensure phantom_encryption_public_key is saved even if not in URL
       // Try to get it from sessionStorage if it was saved earlier
       if (!phantomEncryptionKey) {
-        const savedKey = sessionStorage.getItem('phantom_encryption_public_key') || 
+        const savedKey = sessionStorage.getItem('phantom_encryption_public_key') ||
                         localStorage.getItem('phantom_encryption_public_key')
         if (savedKey) {
           console.log('✅ Found existing phantom_encryption_public_key in storage, keeping it')
@@ -2319,19 +2332,19 @@ export class SolanaWalletService {
 
       const checkPhantom = () => {
         const elapsed = Date.now() - startTime
-        
+
         if (window.phantom?.solana || (window.solana && (window.solana.isPhantom || window.solana.publicKey))) {
           if (timeoutId) clearTimeout(timeoutId)
           resolve()
           return
         }
-        
+
         if (elapsed >= timeoutMs) {
           if (timeoutId) clearTimeout(timeoutId)
           reject(new Error('Phantom wallet not found. Please install Phantom wallet extension and refresh the page.'))
           return
         }
-        
+
         setTimeout(checkPhantom, 200)
       }
 
@@ -2496,7 +2509,7 @@ export class SolanaWalletService {
       if (isConnected && publicKey) {
         this.publicKey = publicKey
         this.isConnected = true
-        
+
         // CRITICAL: Ensure phantom_encryption_public_key is available
         // It might have been saved by usePhantomWallet composable
         let phantomEncryptionKey = localStorage.getItem('phantom_encryption_public_key')
@@ -2512,7 +2525,7 @@ export class SolanaWalletService {
             }
           }
         }
-        
+
         // Validate the key format if it exists
         if (phantomEncryptionKey) {
           if (phantomEncryptionKey.startsWith('{') || phantomEncryptionKey.startsWith('[')) {
@@ -2522,13 +2535,13 @@ export class SolanaWalletService {
             phantomEncryptionKey = null
           }
         }
-        
+
         if (!phantomEncryptionKey) {
           console.warn('⚠️ phantom_encryption_public_key not found after loading wallet state')
           console.warn('⚠️ Transaction signing will fail without this key')
           console.warn('⚠️ User may need to reconnect wallet')
         }
-        
+
         console.log('✅ Wallet state loaded from localStorage:', {
           publicKey: publicKey,
           isConnected: isConnected,
@@ -2630,6 +2643,56 @@ export class SolanaWalletService {
     }
   }
 
+  // Ensure canonical account order: feePayer must be first (Phantom requirement)
+  // Убеждаемся в каноническом порядке аккаунтов: feePayer должен быть первым (требование Phantom)
+  ensureCanonicalAccountOrder(transaction, feePayer) {
+    try {
+      if (!transaction || !feePayer) {
+        console.warn('⚠️ Cannot ensure canonical order: transaction or feePayer missing')
+        return
+      }
+
+      // Get all account keys from transaction
+      // Получаем все ключи аккаунтов из транзакции
+      const accountKeys = transaction.compileMessage().accountKeys
+
+      if (!accountKeys || accountKeys.length === 0) {
+        console.warn('⚠️ No account keys found in transaction')
+        return
+      }
+
+      // Check if feePayer is first
+      // Проверяем, является ли feePayer первым
+      const feePayerString = feePayer.toString()
+      const firstAccountString = accountKeys[0].toString()
+
+      if (feePayerString === firstAccountString) {
+        console.log('✅ Canonical account order verified: feePayer is first')
+        return
+      }
+
+      // If feePayer is not first, log warning (Solana Web3.js should handle this automatically)
+      // Если feePayer не первый, логируем предупреждение (Solana Web3.js должен обрабатывать это автоматически)
+      console.warn('⚠️ FeePayer is not first in account keys:', {
+        feePayer: feePayerString,
+        firstAccount: firstAccountString,
+        totalAccounts: accountKeys.length
+      })
+      console.warn('⚠️ Solana Web3.js should automatically order accounts, but this may cause Phantom warnings')
+
+      // Note: We cannot directly reorder accounts in Transaction object
+      // Solana Web3.js handles account ordering automatically when feePayer is set
+      // If this warning appears, it may indicate an issue with transaction construction
+      // Примечание: Мы не можем напрямую изменить порядок аккаунтов в объекте Transaction
+      // Solana Web3.js автоматически обрабатывает порядок аккаунтов когда установлен feePayer
+      // Если это предупреждение появляется, это может указывать на проблему с построением транзакции
+    } catch (error) {
+      console.warn('⚠️ Error checking canonical account order:', error.message)
+      // Don't throw - allow transaction to proceed
+      // Не выбрасываем ошибку - позволяем транзакции продолжиться
+    }
+  }
+
   // Simulate transaction before signing (Phantom requirement)
   // Симулируем транзакцию перед подписанием (требование Phantom)
   // This helps avoid warnings about failed transactions
@@ -2672,38 +2735,92 @@ export class SolanaWalletService {
 
   // Check wallet balance before creating transaction (prevents Phantom blocking)
   // Проверяем баланс кошелька перед созданием транзакции (предотвращает блокировку Phantom)
-  // Uses same logic for all connection types (WalletConnect, Phantom mobile, Phantom desktop)
-  // Использует ту же логику для всех типов подключений (WalletConnect, Phantom mobile, Phantom desktop)
+  // Uses backend API to avoid RPC rate limits and 403 errors (uses Helius with API key)
+  // Использует бэкенд API чтобы избежать лимитов RPC и ошибок 403 (использует Helius с API ключом)
   async checkBalanceBeforeTransaction(publicKey, requiredLamports, connection, isMobile = false) {
     try {
-      if (!connection) {
-        // ALWAYS throw error if connection is missing (same as WalletConnect logic)
-        // ВСЕГДА выбрасываем ошибку если connection отсутствует (та же логика что и WalletConnect)
-        throw new Error('Connection not available for balance check. Cannot proceed with transaction.')
+      console.log('💰 Checking wallet balance before transaction via backend...')
+
+      // Ensure publicKey is a string (not PublicKey object or array)
+      // Убеждаемся что publicKey это строка (не объект PublicKey или массив)
+      let publicKeyStr = publicKey
+      if (typeof publicKey !== 'string') {
+        if (publicKey && typeof publicKey.toString === 'function') {
+          publicKeyStr = publicKey.toString()
+        } else if (Array.isArray(publicKey)) {
+          // If it's an array (like PublicKey.toBytes()), convert to string
+          // Если это массив (как PublicKey.toBytes()), конвертируем в строку
+          if (window.solanaWeb3) {
+            publicKeyStr = new window.solanaWeb3.PublicKey(publicKey).toString()
+          } else {
+            throw new Error('Cannot convert publicKey array to string: solanaWeb3 not available')
+          }
+        } else {
+          throw new Error(`Invalid publicKey type: ${typeof publicKey}. Expected string or PublicKey object.`)
+        }
       }
 
-      console.log('💰 Checking wallet balance before transaction...')
-      
-      // Try to get balance with retry (more reliable, especially for mobile)
-      // Пытаемся получить баланс с повторной попыткой (более надежно, особенно для мобильных)
+      // Use backend API instead of direct RPC to avoid 403 errors and rate limits
+      // Используем бэкенд API вместо прямого RPC чтобы избежать ошибок 403 и лимитов запросов
+      // Backend uses Helius with API key (hidden from client)
+      // Бэкенд использует Helius с API ключом (скрыт от клиента)
       let balance
-      let retries = 3 // Always use 3 retries for reliability (same as WalletConnect approach)
+      let retries = 3 // Always use 3 retries for reliability
       let lastError = null
-      
+
+      // Get cluster from connection or use default method
+      // Получаем кластер из connection или используем метод по умолчанию
+      let cluster = null
+      try {
+        if (connection && connection.rpcEndpoint) {
+          // Try to determine cluster from RPC endpoint
+          // Пытаемся определить кластер из RPC endpoint
+          if (connection.rpcEndpoint.includes('mainnet')) {
+            cluster = 'mainnet-beta'
+          } else if (connection.rpcEndpoint.includes('devnet')) {
+            cluster = 'devnet'
+          }
+        }
+        // If cluster not determined, use getCluster method
+        // Если кластер не определен, используем метод getCluster
+        if (!cluster) {
+          cluster = this.getCluster()
+        }
+      } catch (err) {
+        console.warn('⚠️ Could not determine cluster, using default method')
+        cluster = null // Will use default in getSolBalance
+      }
+
       for (let i = 0; i < retries; i++) {
         try {
-          balance = await connection.getBalance(new window.solanaWeb3.PublicKey(publicKey))
-          break
+          // Use backend API (getSolBalance) instead of direct RPC connection
+          // Используем бэкенд API (getSolBalance) вместо прямого RPC connection
+          // Note: For balance check before transaction, we need to throw error on failure
+          // Примечание: Для проверки баланса перед транзакцией нужно выбрасывать ошибку при неудаче
+          // Django backend expects snake_case 'public_key', not camelCase
+          // Django бэкенд ожидает snake_case 'public_key', а не camelCase
+          const backendResponse = await host.post('solana/balance/', {
+            public_key: publicKeyStr,  // snake_case для Django бэкенда
+            cluster: cluster || this.getCluster()
+          })
+
+          if (backendResponse.status === 200 && backendResponse.data?.balance !== undefined) {
+            balance = backendResponse.data.balance
+            console.log('✅ Balance fetched from backend (API key hidden)')
+            break
+          } else {
+            throw new Error('Invalid response from backend')
+          }
         } catch (err) {
           lastError = err
           if (i < retries - 1) {
-            console.warn(`⚠️ Balance check attempt ${i + 1} failed, retrying...`)
+            console.warn(`⚠️ Balance check attempt ${i + 1} failed, retrying...`, err.message)
             await new Promise(resolve => setTimeout(resolve, 500)) // Wait 500ms before retry
           }
         }
       }
-      
-      if (balance === undefined) {
+
+      if (balance === undefined || balance === null) {
         throw new Error(`Failed to get balance after ${retries} attempts: ${lastError?.message || 'Unknown error'}`)
       }
 
@@ -2745,10 +2862,10 @@ export class SolanaWalletService {
 
       // Check walletType from localStorage to determine which provider to use
       // Проверяем walletType из localStorage чтобы определить, какой провайдер использовать
-      const walletType = localStorage.getItem('solana_wallet_type') || 
+      const walletType = localStorage.getItem('solana_wallet_type') ||
                         (typeof window !== 'undefined' && window.__PINIA_STATE__?.app?.solanaWallet?.walletType) ||
                         null
-      
+
       console.log('🔍 Detected walletType:', walletType)
       console.log('🔍 Pinia store walletType:', typeof window !== 'undefined' ? window.__PINIA_STATE__?.app?.solanaWallet?.walletType : 'N/A')
       console.log('🔍 localStorage walletType:', localStorage.getItem('solana_wallet_type'))
@@ -2772,7 +2889,7 @@ export class SolanaWalletService {
       // Если walletType null/undefined, но есть hasPhantomExtension, проверяем, действительно ли он подключен
       let shouldUsePhantom = (walletType === 'phantom' || walletType === 'Phantom') ||
                              (hasPhantomExtension && (!walletType || walletType === 'phantom' || walletType === 'Phantom'))
-      
+
       if (shouldUsePhantom) {
         // Desktop: Check connection via Phantom extension
         console.log('🖥️ Desktop mode: Checking Phantom extension connection')
@@ -2824,7 +2941,7 @@ export class SolanaWalletService {
             }
           }
         }
-        
+
         // Validate that we have a proper base58 string, not a JSON object
         if (phantomEncryptionPublicKey) {
           // Check if it's incorrectly saved as JSON (keypair object)
@@ -2838,7 +2955,7 @@ export class SolanaWalletService {
             phantomEncryptionPublicKey = null
           }
         }
-        
+
         const session = localStorage.getItem('solana_wallet_session') || sessionStorage.getItem('solana_wallet_session')
 
         // We need dapp_encryption_public_key for signTransaction (this is our key from connect)
@@ -2859,7 +2976,7 @@ export class SolanaWalletService {
           console.log('   2. Storage was cleared or corrupted')
           console.log('   3. Connection was not properly established with encryption')
           console.log('   4. Wallet was connected via a different method that did not save the key')
-          
+
           // Try to recover from usePhantomWallet composable if it exists
           // This is a fallback for cases where wallet was connected via composable
           const walletPublicKey = this.publicKey || localStorage.getItem('solana_wallet_public_key')
@@ -2878,7 +2995,7 @@ export class SolanaWalletService {
                     console.log(`Skipping ${key} - this is our dapp keypair, not Phantom's public key`)
                     continue
                   }
-                  
+
                   // Check if it's a valid base58 string (not JSON)
                   if (value.length > 20 && !value.startsWith('{') && !value.startsWith('[')) {
                     console.log(`Trying to use key from ${key}...`)
@@ -2898,7 +3015,7 @@ export class SolanaWalletService {
               }
             }
           }
-          
+
           // Final check: if still not found, this is a critical error
           if (!phantomEncryptionPublicKey) {
             console.error('❌ CRITICAL: Cannot proceed without phantom_encryption_public_key')
@@ -2930,12 +3047,12 @@ export class SolanaWalletService {
       // Определяем, использовать ли desktop или mobile режим
       // Only use desktop/mobile mode if we're using Phantom (not WalletConnect)
       // Используем desktop/mobile режим только если используем Phantom (не WalletConnect)
-      
+
       // CRITICAL: Re-check mobile status to ensure correct mode detection
       // КРИТИЧНО: Повторно проверяем мобильный статус чтобы убедиться в правильном определении режима
       const isActuallyMobile = this.detectMobile() || this.isMobile
       const hasPhantomExtensionDesktop = hasPhantomExtension && !isActuallyMobile
-      
+
       // Use desktop ONLY if Phantom extension exists AND we're NOT on mobile
       // Используем desktop ТОЛЬКО если расширение Phantom существует И мы НЕ на мобильном
       const useDesktop = hasPhantomExtensionDesktop && shouldUsePhantom
@@ -2977,7 +3094,7 @@ export class SolanaWalletService {
       // This function can be called outside Vue component context
       // Эта функция может быть вызвана вне контекста Vue компонента
       const { sendTransactionWalletConnectStandalone } = await import('@/composables/useWalletConnect')
-      
+
       if (!sendTransactionWalletConnectStandalone || typeof sendTransactionWalletConnectStandalone !== 'function') {
         throw new Error('sendTransactionWalletConnectStandalone function not available')
       }
@@ -3058,6 +3175,10 @@ export class SolanaWalletService {
       // Add compute-budget instructions BEFORE wallet signing (Phantom requirement)
       // Добавляем compute-budget инструкции ПЕРЕД подписанием кошельком (требование Phantom)
       this.addComputeBudgetInstructions(transaction)
+
+      // Ensure canonical account order: feePayer must be first (Phantom requirement)
+      // Убеждаемся в каноническом порядке аккаунтов: feePayer должен быть первым (требование Phantom)
+      this.ensureCanonicalAccountOrder(transaction, feePayer)
 
       // Validate transaction size BEFORE signing (Phantom requirement: <1232 bytes)
       // Проверяем размер транзакции ПЕРЕД подписанием (требование Phantom: <1232 bytes)
@@ -3197,6 +3318,10 @@ export class SolanaWalletService {
       // Добавляем compute-budget инструкции ПЕРЕД подписанием кошельком (требование Phantom)
       this.addComputeBudgetInstructions(transaction)
 
+      // Ensure canonical account order: feePayer must be first (Phantom requirement)
+      // Убеждаемся в каноническом порядке аккаунтов: feePayer должен быть первым (требование Phantom)
+      this.ensureCanonicalAccountOrder(transaction, feePayer)
+
       // Validate transaction size BEFORE signing (Phantom requirement: <1232 bytes)
       // Проверяем размер транзакции ПЕРЕД подписанием (требование Phantom: <1232 bytes)
       this.validateTransactionSize(transaction)
@@ -3209,34 +3334,42 @@ export class SolanaWalletService {
 
       let signature
 
-      // Try different methods to send transaction
+      // Phantom requirement: "Only wallet signs first, then cosigners, then send raw"
+      // Требование Phantom: "Только кошелек подписывает первым, затем косайнеры, затем отправка raw"
+      // Use signTransaction + sendRawTransaction as primary method (per Phantom checklist)
+      // Используем signTransaction + sendRawTransaction как основной метод (согласно чеклисту Phantom)
       try {
-        // Method 1: signAndSendTransaction (newer Phantom versions)
-        const result = await window.solana.signAndSendTransaction(transaction)
-        // Phantom returns object with signature property
-        signature = result.signature || result
-        console.log('Used signAndSendTransaction method')
+        // Method 1: signTransaction + sendRawTransaction (Phantom requirement: wallet signs first, then send raw)
+        // Метод 1: signTransaction + sendRawTransaction (требование Phantom: кошелек подписывает первым, затем отправка raw)
+        console.log('Using signTransaction + sendRawTransaction (Phantom requirement)')
+        const signedTransaction = await window.solana.signTransaction(transaction)
+        signature = await connection.sendRawTransaction(signedTransaction.serialize(), {
+          skipPreflight: false,
+          maxRetries: 3
+        })
+        console.log('✅ Used signTransaction + sendRawTransaction method (Phantom compliant)')
       } catch (method1Error) {
-        console.log('Method 1 failed, trying method 2:', method1Error.message)
+        console.log('Method 1 (signTransaction) failed, trying fallback method:', method1Error.message)
 
         try {
-          // Method 2: signTransaction + sendRawTransaction (older Phantom versions)
-          const signedTransaction = await window.solana.signTransaction(transaction)
-          signature = await connection.sendRawTransaction(signedTransaction.serialize())
-          console.log('Used signTransaction + sendRawTransaction method')
+          // Method 2: signAndSendTransaction (fallback for older Phantom versions that don't support signTransaction)
+          // Метод 2: signAndSendTransaction (резервный для старых версий Phantom, которые не поддерживают signTransaction)
+          const result = await window.solana.signAndSendTransaction(transaction)
+          signature = result.signature || result
+          console.log('⚠️ Used signAndSendTransaction fallback method (may trigger Phantom warnings)')
         } catch (method2Error) {
           console.log('Method 2 failed, trying method 3:', method2Error.message)
 
-          // Method 3: request method (some Phantom versions)
+          // Method 3: request method (last resort fallback)
+          // Метод 3: request method (последний резервный вариант)
           const result = await window.solana.request({
             method: 'sol_signAndSendTransaction',
             params: {
               message: transaction.serialize().toString('base64'),
             },
           })
-          // Request may also return object
           signature = result.signature || result
-          console.log('Used request method')
+          console.log('⚠️ Used request method fallback (may trigger Phantom warnings)')
         }
       }
 
@@ -3422,6 +3555,11 @@ export class SolanaWalletService {
       // Добавляем compute-budget инструкции ПЕРЕД подписанием кошельком (требование Phantom)
       this.addComputeBudgetInstructions(transaction)
 
+      // Ensure canonical account order: feePayer must be first (Phantom requirement)
+      // Убеждаемся в каноническом порядке аккаунтов: feePayer должен быть первым (требование Phantom)
+      const mobileFeePayer = new solanaWeb3.PublicKey(this.publicKey)
+      this.ensureCanonicalAccountOrder(transaction, mobileFeePayer)
+
       // Validate transaction size BEFORE signing (Phantom requirement: <1232 bytes)
       // Проверяем размер транзакции ПЕРЕД подписанием (требование Phantom: <1232 bytes)
       this.validateTransactionSize(transaction)
@@ -3438,7 +3576,7 @@ export class SolanaWalletService {
         const finalBalanceCheck = await connection.getBalance(new window.solanaWeb3.PublicKey(this.publicKey))
         const feeBuffer = 10000 // Higher buffer for mobile
         const totalRequired = lamports + feeBuffer
-        
+
         if (finalBalanceCheck < totalRequired) {
           const availableSol = (finalBalanceCheck / 1_000_000_000).toFixed(4)
           const requiredSol = (totalRequired / 1_000_000_000).toFixed(4)
@@ -3603,10 +3741,10 @@ export class SolanaWalletService {
 
       // Check walletType from localStorage to determine which provider to use
       // Проверяем walletType из localStorage чтобы определить, какой провайдер использовать
-      const walletType = localStorage.getItem('solana_wallet_type') || 
+      const walletType = localStorage.getItem('solana_wallet_type') ||
                         (typeof window !== 'undefined' && window.__PINIA_STATE__?.app?.solanaWallet?.walletType) ||
                         null
-      
+
       console.log('🔍 Detected walletType for SPL transaction:', walletType)
 
       // If wallet is connected via WalletConnect, use WalletConnect provider
@@ -3711,6 +3849,10 @@ export class SolanaWalletService {
         // Добавляем compute-budget инструкции ПЕРЕД подписанием кошельком (требование Phantom)
         this.addComputeBudgetInstructions(transaction)
 
+        // Ensure canonical account order: feePayer must be first (Phantom requirement)
+        // Убеждаемся в каноническом порядке аккаунтов: feePayer должен быть первым (требование Phantom)
+        this.ensureCanonicalAccountOrder(transaction, senderPubkey)
+
         // Validate transaction size BEFORE signing (Phantom requirement: <1232 bytes)
         // Проверяем размер транзакции ПЕРЕД подписанием (требование Phantom: <1232 bytes)
         this.validateTransactionSize(transaction)
@@ -3730,10 +3872,26 @@ export class SolanaWalletService {
         // Используем desktop/mobile режим только если используем Phantom (не WalletConnect)
         const shouldUsePhantom = (walletType === 'phantom' || walletType === 'Phantom') || hasPhantomExtension
         const useDesktop = (hasPhantomExtension && shouldUsePhantom) || (!this.isMobile && shouldUsePhantom)
-        
+
         if (useDesktop) {
-          const signature = await window.solana.signAndSendTransaction(transaction)
-          return { success: true, signature: signature.signature || signature }
+          // Phantom requirement: "Only wallet signs first, then cosigners, then send raw"
+          // Требование Phantom: "Только кошелек подписывает первым, затем косайнеры, затем отправка raw"
+          // Use signTransaction + sendRawTransaction (per Phantom checklist)
+          // Используем signTransaction + sendRawTransaction (согласно чеклисту Phantom)
+          try {
+            const signedTransaction = await window.solana.signTransaction(transaction)
+            const signature = await connection.sendRawTransaction(signedTransaction.serialize(), {
+              skipPreflight: false,
+              maxRetries: 3
+            })
+            return { success: true, signature: signature }
+          } catch (error) {
+            // Fallback to signAndSendTransaction if signTransaction fails
+            // Резервный вариант signAndSendTransaction если signTransaction не удался
+            console.warn('⚠️ signTransaction failed, using signAndSendTransaction fallback:', error.message)
+            const signature = await window.solana.signAndSendTransaction(transaction)
+            return { success: true, signature: signature.signature || signature }
+          }
         } else {
           return await this.sendSolanaTransactionMobile(recipientAddress, 0, { type: 'spl', transaction })
         }
@@ -3757,6 +3915,10 @@ export class SolanaWalletService {
         // Добавляем compute-budget инструкции ПЕРЕД подписанием кошельком (требование Phantom)
         this.addComputeBudgetInstructions(transaction)
 
+        // Ensure canonical account order: feePayer must be first (Phantom requirement)
+        // Убеждаемся в каноническом порядке аккаунтов: feePayer должен быть первым (требование Phantom)
+        this.ensureCanonicalAccountOrder(transaction, senderPubkey)
+
         // Validate transaction size BEFORE signing (Phantom requirement: <1232 bytes)
         // Проверяем размер транзакции ПЕРЕД подписанием (требование Phantom: <1232 bytes)
         this.validateTransactionSize(transaction)
@@ -3775,10 +3937,26 @@ export class SolanaWalletService {
         // Используем desktop/mobile режим только если используем Phantom (не WalletConnect)
         const shouldUsePhantom = (walletType === 'phantom' || walletType === 'Phantom') || hasPhantomExtension
         const useDesktop = (hasPhantomExtension && shouldUsePhantom) || (!this.isMobile && shouldUsePhantom)
-        
+
         if (useDesktop) {
-          const signature = await window.solana.signAndSendTransaction(transaction)
-          return { success: true, signature: signature.signature || signature }
+          // Phantom requirement: "Only wallet signs first, then cosigners, then send raw"
+          // Требование Phantom: "Только кошелек подписывает первым, затем косайнеры, затем отправка raw"
+          // Use signTransaction + sendRawTransaction (per Phantom checklist)
+          // Используем signTransaction + sendRawTransaction (согласно чеклисту Phantom)
+          try {
+            const signedTransaction = await window.solana.signTransaction(transaction)
+            const signature = await connection.sendRawTransaction(signedTransaction.serialize(), {
+              skipPreflight: false,
+              maxRetries: 3
+            })
+            return { success: true, signature: signature }
+          } catch (error) {
+            // Fallback to signAndSendTransaction if signTransaction fails
+            // Резервный вариант signAndSendTransaction если signTransaction не удался
+            console.warn('⚠️ signTransaction failed, using signAndSendTransaction fallback:', error.message)
+            const signature = await window.solana.signAndSendTransaction(transaction)
+            return { success: true, signature: signature.signature || signature }
+          }
         } else {
           return await this.sendSolanaTransactionMobile(recipientAddress, 0, { type: 'spl', transaction })
         }
@@ -3852,22 +4030,43 @@ export class SolanaWalletService {
         throw new Error('Public key is required')
       }
 
+      // Ensure publicKey is a string (not PublicKey object or array)
+      // Убеждаемся что publicKey это строка (не объект PublicKey или массив)
+      let publicKeyStr = publicKey
+      if (typeof publicKey !== 'string') {
+        if (publicKey && typeof publicKey.toString === 'function') {
+          publicKeyStr = publicKey.toString()
+        } else if (Array.isArray(publicKey)) {
+          // If it's an array (like PublicKey.toBytes()), convert to string
+          // Если это массив (как PublicKey.toBytes()), конвертируем в строку
+          if (window.solanaWeb3) {
+            publicKeyStr = new window.solanaWeb3.PublicKey(publicKey).toString()
+          } else {
+            throw new Error('Cannot convert publicKey array to string: solanaWeb3 not available')
+          }
+        } else {
+          throw new Error(`Invalid publicKey type: ${typeof publicKey}. Expected string or PublicKey object.`)
+        }
+      }
+
       // Определяем кластер, если не передан
       const targetCluster = cluster || await refreshSolanaClusterPreference()
-      
+
       // Получаем баланс только через бэкенд (API ключ скрыт от клиента)
+      // Django backend expects snake_case 'public_key', not camelCase
+      // Django бэкенд ожидает snake_case 'public_key', а не camelCase
       const backendResponse = await host.post('solana/balance/', {
-        public_key: publicKey,  // snake_case для Django бэкенда
+        public_key: publicKeyStr,  // snake_case для Django бэкенда
         cluster: targetCluster
       })
-      
+
       if (backendResponse.status === 200 && backendResponse.data?.balance !== undefined) {
         console.log('✅ Balance fetched from backend (API key hidden)')
         return backendResponse.data.balance
       }
-      
+
       throw new Error('Invalid response from backend')
-      
+
     } catch (error) {
       console.error('❌ Error getting SOL balance from backend:', error)
       // Если бэкенд недоступен, возвращаем 0 вместо ошибки
@@ -3884,13 +4083,13 @@ export class SolanaWalletService {
       // Определяем кластер, если не передан
       // Determine cluster if not provided
       const targetCluster = cluster || await refreshSolanaClusterPreference()
-      
+
       // Получаем blockhash только через бэкенд (API ключ скрыт от клиента)
       // Get blockhash only through backend (API key hidden from client)
       const backendResponse = await host.post('solana/blockhash/', {
         cluster: targetCluster
       })
-      
+
       if (backendResponse.status === 200 && backendResponse.data?.blockhash) {
         console.log('✅ Blockhash fetched from backend (API key hidden)')
         return {
@@ -3898,9 +4097,9 @@ export class SolanaWalletService {
           lastValidBlockHeight: backendResponse.data.lastValidBlockHeight
         }
       }
-      
+
       throw new Error('Invalid response from backend')
-      
+
     } catch (error) {
       console.error('❌ Error getting blockhash from backend:', error)
       // Если бэкенд недоступен, пробуем fallback к прямому RPC (но без API ключа в URL)

@@ -1,6 +1,6 @@
 export const TECH_MAINTENANCE = false
 export const SOLANA_DEVNET = false
-export const PHANTOM_VERIFICATION_NOTICE = true
+export const PHANTOM_VERIFICATION_NOTICE = false
 
 // Настройка домена для реферальных ссылок
 // false - использовать тестовый домен https://testapp-gray-beta.vercel.app/
