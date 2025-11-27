@@ -512,6 +512,9 @@ const buyAsics = async (item, price, link, sale, shop = true) => {
 
             await app.initUser()
 
+            // Обновляем список NFT после успешной покупки
+            updateAsicNfts()
+
             setTimeout(() => {
               updateSolBalanceAfterTransaction()
             }, 3000)
@@ -591,6 +594,13 @@ watch(showAsicsShop, (isOpen) => {
     })
   }
 })
+
+// Автоматическое обновление NFT данных при изменении app.nfts или app.rentedNfts
+watch([() => app.nfts, () => app.rentedNfts], () => {
+  if (showAsicsShop.value) {
+    updateAsicNfts()
+  }
+}, { deep: true })
 
 const direct = (link) => {
   if (link.includes('t.me')) {
