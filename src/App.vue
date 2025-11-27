@@ -114,6 +114,14 @@ function checkWalletDisconnectAfterUpdate() {
       return
     }
 
+    // Проверяем, установлен ли флаг, что модалку не нужно показывать (кошелек был отключен после обновления)
+    // Check if flag is set that modal should not be shown (wallet was disconnected after update)
+    const modalDisabled = localStorage.getItem('wallet_disconnect_after_update_disabled')
+    if (modalDisabled === '1') {
+      console.log('ℹ️ Wallet disconnect modal disabled - wallet was disconnected after update')
+      return
+    }
+
     // Проверяем, не открыта ли уже модалка
     // Check if modal is already open
     if (isWalletDisconnectAfterUpdateModalOpen.value) {
@@ -121,17 +129,21 @@ function checkWalletDisconnectAfterUpdate() {
       return
     }
 
-    // Проверяем, подключен ли кошелек
-    // Check if wallet is connected
+    // ЛОГИКА: Проверяем состояние кошелька ПОСЛЕ обновления
+    // LOGIC: Check wallet state AFTER update
     const walletConnected = app.solanaWallet?.isConnected && app.solanaWallet?.publicKey
+
     if (!walletConnected) {
-      console.log('ℹ️ Wallet not connected, skipping disconnect modal')
+      // Если кошелек отключен после обновления - сохраняем флаг, что модалку не нужно показывать никогда
+      // If wallet is disconnected after update - save flag that modal should not be shown ever
+      console.log('ℹ️ Wallet is disconnected after update - disabling modal forever')
+      localStorage.setItem('wallet_disconnect_after_update_disabled', '1')
       return
     }
 
-    // Показываем модалку
-    // Show modal
-    console.log('📢 Showing wallet disconnect after update modal')
+    // Если кошелек подключен после обновления - показываем модалку
+    // If wallet is connected after update - show modal
+    console.log('📢 Showing wallet disconnect after update modal (wallet is connected after update)')
     isWalletDisconnectAfterUpdateModalOpen.value = true
   } catch (error) {
     console.error('❌ Error checking wallet disconnect after update:', error)
