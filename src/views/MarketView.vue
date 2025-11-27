@@ -13,7 +13,7 @@ import { useAppStore } from '@/stores/app'
 import InfoModal from '@/components/InfoModal.vue'
 import SpecialPriceModal from '@/components/SpecialPriceModal.vue'
 import ModalNew from '@/components/ModalNew.vue'
-import asicsSheet from '@/services/data'
+import asicsSheet, { gemsSheet, gemsSaleActive, gemsSalePercent, gemsSaleEndDate, getGemPrice, sortGemsBySale } from '@/services/data'
 import { getAsicData } from '@/utils/asics'
 import { useScreen } from '@/composables/useScreen'
 import { solanaWalletService } from '@/services/solana-simple'
@@ -44,6 +44,18 @@ const purchasedAsic = ref(null)
 const openSpecialModal = ref(false)
 const currBuyAsic = ref(null)
 const cachedAsicNfts = ref([])
+
+// Boosters Shop состояние
+const showBoostersShop = ref(false)
+const showOwnedBoosters = ref(false)
+const openGemInfo = ref(false)
+const gemInfoText = ref('')
+const currentGemItem = ref(null)
+const openStarterPackInfo = ref(false)
+const openDaoOwnerInfo = ref(false)
+const openHydroelectricInfo = ref(false)
+const openOrbitalInfo = ref(false)
+const openOrbitalCraftInfo = ref(false)
 
 // Модальное окно для уведомлений
 const openModal = ref(false)
@@ -631,6 +643,147 @@ const closeAsicsShop = () => {
   showAsicsShop.value = false
 }
 
+// Функция для открытия Boosters Shop
+const openBoostersShop = () => {
+  showBoostersShop.value = true
+}
+
+// Функция для закрытия Boosters Shop
+const closeBoostersShop = () => {
+  showBoostersShop.value = false
+}
+
+// Функция для покупки бустера
+const buyGem = async (gemItem) => {
+  if (!gemItem?.shop) return
+
+  // Orbital Power Plant: открываем модалку инструкции крафта
+  if (gemItem?.type === 'Orbital Power Plant') {
+    openOrbitalCraftInfo.value = true
+    return
+  }
+
+  // Если это стартер пакет - используем отправку SOL
+  if (gemItem?.type === 'Starter Pack') {
+    if (isProcessing.value) return
+    isProcessing.value = true
+
+    if (!app.solanaWallet.isConnected) {
+      showModal('warning', t('notification.st_attention'), t('notification.unconnected'))
+      isProcessing.value = false
+      return
+    }
+
+    try {
+      const transferAmount = gemsSaleActive ? getGemPrice(gemItem) : gemItem.price
+      const recipientAddress = '8F2aYsinzm7hkcR6LBf8Tx5dQStc9h37cFPY8y69Fd4v'
+
+      console.log('Покупка Starter Pack за', transferAmount, 'SOL')
+
+      const transactionResult = await solanaWalletService.sendSolanaTransaction(
+        recipientAddress,
+        transferAmount,
+        null
+      )
+
+      if (transactionResult.success) {
+        try {
+          await host.post('gem-purchase-success/', {
+            gem_type: gemItem.type,
+            price: transferAmount,
+            transaction_signature: transactionResult.signature
+          })
+          showModal('success', t('notification.st_success'), `Успешно куплен Starter Pack за ${transferAmount} SOL!`)
+          await app.initUser()
+        } catch (backendError) {
+          console.error('Ошибка при отправке данных на бэкенд:', backendError)
+          showModal('warning', t('notification.st_attention'), t('wallet.topup_error_server'))
+        }
+      } else {
+        showModal('error', t('notification.st_error'), t('notification.failed_transaction'))
+      }
+    } catch (err) {
+      console.error('Error in buyGem:', err)
+      showModal('error', t('notification.st_error'), err.message || t('notification.failed_transaction'))
+    } finally {
+      isProcessing.value = false
+    }
+  } else {
+    // Для всех остальных - редирект на getgems.io или внешний сайт
+    const link = gemItem?.link || 'https://getgems.io'
+    window.open(link, '_blank')
+  }
+}
+
+// Обработчики для модалок бустеров
+const handleGemInfoClick = (gemItem) => {
+  if (gemItem?.info === 'starter_pack_modal') {
+    openStarterPackInfo.value = true
+  } else if (gemItem?.info === 'gems.dao_owner_info') {
+    openDaoOwnerInfo.value = true
+  } else if (gemItem?.info === 'hydroelectric_power_plant_modal') {
+    openHydroelectricInfo.value = true
+  } else if (gemItem?.info === 'orbital_power_plant_modal') {
+    openOrbitalInfo.value = true
+  } else {
+    gemInfoText.value = gemItem?.info || ''
+    currentGemItem.value = gemItem
+    openGemInfo.value = true
+  }
+}
+
+const buyCurrentGem = () => {
+  if (currentGemItem.value) {
+    buyGem(currentGemItem.value)
+  }
+}
+
+const buyDaoOwner = () => {
+  const daoOwner = gemsSheet.find(gem => gem.type === 'DAO Owner')
+  if (daoOwner) {
+    buyGem(daoOwner)
+  }
+}
+
+const buyStarterPack = () => {
+  const starterPack = gemsSheet.find(gem => gem.type === 'Starter Pack')
+  if (starterPack) {
+    buyGem(starterPack)
+  }
+  openStarterPackInfo.value = false
+}
+
+const buyHydroelectric = () => {
+  const hydroelectric = gemsSheet.find(gem => gem.type === 'Hydroelectric Power Plant')
+  if (hydroelectric) {
+    buyGem(hydroelectric)
+  }
+  openHydroelectricInfo.value = false
+}
+
+const buyHydroelectricFromCraft = () => {
+  openOrbitalCraftInfo.value = false
+  setTimeout(() => {
+    buyHydroelectric()
+  }, 300)
+}
+
+const getStarterPackPrice = () => {
+  const starterPack = gemsSheet.find(gem => gem.type === 'Starter Pack')
+  if (!starterPack) return 99
+
+  if (gemsSaleActive && starterPack.enableSale !== false) {
+    const discountedPrice = getGemPrice(starterPack)
+    return Math.round(discountedPrice * 10) / 10
+  }
+  return starterPack.price
+}
+
+const copyAddress = async (address) => {
+  await navigator.clipboard.writeText(address)
+  showModal('success', t('notification.st_success'), t('notification.address_copied'))
+}
+
 // Обновление NFT данных
 const updateAsicNfts = () => {
   const upd_nfts = _.concat(app?.nfts?.filter(el => !app?.rentOutNfts?.some(item => item?.nft == el?.address) && (el?.metadata?.name?.toLowerCase()?.includes('asic') || el?.metadata?.name?.toLowerCase()?.includes('sbt'))) || [], app?.rentedNfts || [])
@@ -738,7 +891,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div v-if="!showAsicsShop" class="screen-box">
+  <div v-if="!showAsicsShop && !showBoostersShop" class="screen-box">
     <h1 class="title">{{ t('market.title') }}</h1>
 
     <div class="market-toggle-panel">
@@ -808,7 +961,7 @@ onUnmounted(() => {
         <div class="assets-content">
           <h3 class="assets-item-title">{{ t('market.assets_boosters') }}</h3>
           <p class="assets-item-desc">{{ t('market.assets_boosters_desc') }}</p>
-          <button class="assets-buy-btn">{{ t('market.assets_buy_boosters') }}</button>
+          <button class="assets-buy-btn" @click="openBoostersShop">{{ t('market.assets_buy_boosters') }}</button>
         </div>
       </div>
       <h2 class="tokens-title">Tokens</h2>
@@ -1150,6 +1303,237 @@ onUnmounted(() => {
       </div>
     </div>
   </div>
+
+  <!-- Boosters Shop (страница, не модальное окно) -->
+  <div v-if="showBoostersShop" class="boosters-shop-page">
+    <div class="boosters-shop-top-panel">
+        <div class="boosters-shop-balance">
+          <img src="@/assets/SOL.png" width="22px" height="22px" />
+          <span class="boosters-shop-amount">{{ app.getSolBalanceFromCache().toFixed(3) || 0 }}</span>
+        </div>
+        <h1>{{ t('boosters_shop.title') || 'Boosters Shop' }}</h1>
+        <button class="boosters-shop-close" @click="closeBoostersShop">
+          <Exit :width="16" style="color: #fff" />
+        </button>
+    </div>
+
+    <!-- Кнопка переключения между магазином и купленными бустерами -->
+    <div class="boosters-shop-toggle-panel">
+        <div class="boosters-shop-toggle-panel-spacer"></div>
+        <div class="boosters-shop-toggle-container">
+          <button
+            class="boosters-shop-toggle-btn"
+            :class="{ active: !showOwnedBoosters }"
+            @click="showOwnedBoosters = false"
+          >
+            {{ t('boosters_shop.shop') || 'Boosters' }}
+          </button>
+          <button
+            class="boosters-shop-toggle-btn"
+            :class="{ active: showOwnedBoosters }"
+            @click="showOwnedBoosters = true"
+          >
+            {{ t('boosters_shop.your') || 'Your' }}
+          </button>
+        </div>
+        <div class="boosters-shop-toggle-panel-right"></div>
+    </div>
+
+    <div class="boosters-shop-list" ref="boostersList">
+        <!-- Магазин бустеров -->
+        <template v-if="!showOwnedBoosters">
+          <div class="boosters-shop-item"
+            :class="{
+              'has-gold-stroke': gemItem?.hasGoldStroke,
+              'has-purple-stroke': gemItem?.hasPurpleStroke,
+              'has-blue-stroke': gemItem?.hasBlueStroke
+            }"
+            v-for="gemItem in sortGemsBySale(gemsSheet.filter(el => el.shop))"
+            :key="gemItem">
+            <div class="boosters-shop-info-icon-top" @click="handleGemInfoClick(gemItem)">i</div>
+            <div class="boosters-shop-picture">
+              <img v-if="gemItem?.imagePath" :src="imagePathGems(gemItem.imagePath)?.value" class="boosters-shop-image"
+                :class="{ 'hide-under-tag': gemItem?.buttonColor !== 'gold' && gemItem?.buttonColor !== 'purple' && gemItem?.buttonColor !== 'blue' && gemItem?.type !== 'Cryochamber' }"
+                alt="NFT" />
+              <div v-else class="boosters-shop-icon">💎</div>
+            </div>
+            <div class="boosters-shop-info">
+              <span class="boosters-shop-type">{{ gemItem.type === 'Hydroelectric Power Plant' ? 'Hydroelectric\nPower Plant' : gemItem.type }}</span>
+              <span class="boosters-shop-description" v-for="(benefit, idx) in gemItem.benefits" :key="idx">
+                {{ t(`gems.${benefit}`) }}
+              </span>
+            </div>
+            <button class="boosters-shop-buy-btn"
+              :class="{
+                'btn-gold': gemItem?.buttonColor === 'gold',
+                'btn-purple': gemItem?.buttonColor === 'purple',
+                'btn-blue': gemItem?.buttonColor === 'blue'
+              }"
+              :disabled="!gemItem?.shop"
+              @click="buyGem(gemItem)">
+              <span>{{ gemItem.name }}</span>
+              <span v-if="gemItem?.type !== 'Orbital Power Plant'" class="boosters-shop-price" :class="{ 'boosters-shop-saleprice': gemsSaleActive && gemItem?.enableSale !== false }">
+                <img src="@/assets/SOL.png" width="14px" height="14px" />
+                {{ gemItem.price }}
+              </span>
+              <span v-else class="boosters-shop-price">{{ gemItem.price }}</span>
+              <div v-if="gemsSaleActive && gemItem?.enableSale !== false" class="boosters-shop-sale-perc">-{{ gemItem.salePercent || gemsSalePercent }}%</div>
+              <div v-if="gemsSaleActive && gemItem?.enableSale !== false" class="boosters-shop-sale-newprice">
+                <img src="@/assets/SOL.png" width="12px" height="12px" />
+                {{ getGemPrice(gemItem) }}
+              </div>
+            </button>
+            <span class="boosters-shop-tag"
+              :style="gemItem?.buttonColor === 'gold'
+                ? 'background: linear-gradient(270deg, #FEA400 0%, #FCD909 100%), #FFC300; color: #000000;'
+                : gemItem?.buttonColor === 'purple'
+                  ? 'background: linear-gradient(270deg, rgba(231, 87, 236, 1) 0%, rgba(152, 81, 236, 1) 50%, rgba(94, 124, 234, 1) 100%), #FFC300;'
+                  : gemItem?.buttonColor === 'blue'
+                    ? 'background: linear-gradient(270deg, rgba(49, 207, 255, 1) 0%, rgba(31, 255, 255, 1) 100%), #31CFFF; color: #000000;'
+                    : gemItem?.rarity == 'class_4'
+                      ? 'background-color: #5D625E;'
+                      : gemItem?.rarity == 'class_3'
+                        ? 'background-color: #009600;'
+                        : gemItem?.rarity == 'class_2'
+                          ? 'background-color: #0918E9;'
+                          : 'background-color: #6B25A1;'
+                ">{{ t(`gems.${gemItem.rarity}`) }}</span>
+          </div>
+        </template>
+
+        <!-- Купленные бустеры пользователя -->
+        <div v-if="showOwnedBoosters" class="boosters-shop-owned-boosters">
+          <div class="boosters-shop-empty-state">
+            <p>{{ t('boosters_shop.no_boosters') || 'No boosters yet' }}</p>
+            <button @click="showOwnedBoosters = false" class="boosters-shop-buy-booster-btn">
+              {{ t('boosters_shop.buy_first_booster') || 'Buy first booster' }}
+            </button>
+          </div>
+        </div>
+    </div>
+  </div>
+
+  <!-- Модалки для информации о бустерах -->
+  <InfoModal v-if="openGemInfo" :confirm-label="t('common.buy')" @close="(e) => { if (e?.check) buyCurrentGem(); openGemInfo = false }">
+    <template #header>
+      {{ t('asic_shop.information') }}
+    </template>
+    <template #modal-body>
+      {{ t(gemInfoText) }}
+    </template>
+  </InfoModal>
+  <InfoModal v-if="openOrbitalInfo" :confirm-label="t('gems.orbital_instruction_btn')" @close="(e) => { if (e?.check) { openOrbitalCraftInfo = true } openOrbitalInfo = false }">
+    <template #header>
+      {{ t('asic_shop.information') }}
+    </template>
+    <template #modal-body>
+      <div class="hydroelectric-content">
+        <div class="hydroelectric-text">
+          {{ t('gems.orbital_description') }}<br><br>
+          • {{ t('gems.orbital_item_1') }}<br>
+          • {{ t('gems.orbital_item_2') }}<br>
+          • {{ t('gems.orbital_item_3') }}<br>
+          • {{ t('gems.orbital_item_4') }}<br><br>
+          {{ t('gems.orbital_income') }}<br><br>
+          {{ t('gems.orbital_unique') }}<br><br>
+          {{ t('gems.orbital_progress') }}
+        </div>
+      </div>
+    </template>
+  </InfoModal>
+  <InfoModal v-if="openOrbitalCraftInfo" :confirm-label="t('gems.buy_hydroelectric_btn')" @close="(e) => { if (e?.check) buyHydroelectric(); openOrbitalCraftInfo = false }">
+    <template #header>
+      {{ t('gems.orbital_instruction_title') }}
+    </template>
+    <template #modal-body>
+      <div class="hydroelectric-content">
+        <div class="hydroelectric-text">
+          {{ t('gems.orbital_instruction_intro') }}<br><br>
+          1. {{ t('gems.orbital_step_1_part1') }}
+          <span class="link-hydro" @click="buyHydroelectricFromCraft()">Hydroelectric Power Station</span>
+          {{ t('gems.orbital_step_1_part2') }}<br>
+          <span class="copyable-address" @click="copyAddress(t('gems.orbital_burn_address'))">
+            <b class="address-text">{{ t('gems.orbital_burn_address') }}</b>
+            <svg class="copy-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <path d="M16 1H4C2.895 1 2 1.895 2 3V15H4V3H16V1Z" fill="#ffc300"/>
+              <path d="M20 5H8C6.895 5 6 5.895 6 7V21C6 22.105 6.895 23 8 23H20C21.105 23 22 22.105 22 21V7C22 5.895 21.105 5 20 5ZM20 21H8V7H20V21Z" fill="#ffc300"/>
+            </svg>
+          </span><br><br>
+          2. {{ t('gems.orbital_step_2') }}<br>
+          <span class="copyable-address" @click="copyAddress(t('gems.orbital_fund_address'))">
+            <b class="address-text">{{ t('gems.orbital_fund_address') }}</b>
+            <svg class="copy-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <path d="M16 1H4C2.895 1 2 1.895 2 3V15H4V3H16V1Z" fill="#ffc300"/>
+              <path d="M20 5H8C6.895 5 6 5.895 6 7V21C6 22.105 6.895 23 8 23H20C21.105 23 22 22.105 22 21V7C22 5.895 21.105 5 20 5ZM20 21H8V7H20V21Z" fill="#ffc300"/>
+            </svg>
+          </span><br><br>
+          {{ t('gems.orbital_note') }}
+        </div>
+      </div>
+    </template>
+  </InfoModal>
+  <InfoModal v-if="openStarterPackInfo" :confirm-label="t('common.buy')" @close="(e) => { if (e?.check) buyStarterPack(); openStarterPackInfo = false }">
+    <template #header>
+      {{ t('asic_shop.information') }}
+    </template>
+    <template #modal-body>
+      <div class="starter-pack-content">
+        <div class="starter-pack-text">
+          {{ t('gems.starter_pack_title') }}<br><br>
+          • {{ t('gems.starter_pack_item_1') }}<br>
+          • {{ t('gems.starter_pack_item_2') }}<br>
+          • {{ t('gems.starter_pack_item_3') }}<br>
+          • {{ t('gems.starter_pack_item_4') }}<br>
+          • {{ t('gems.starter_pack_item_5') }}<br>
+          • {{ t('gems.starter_pack_item_6') }}<br>
+          • {{ t('gems.starter_pack_item_7') }}<br><br>
+          {{ t('gems.starter_pack_price_info') }}<br>
+          {{ t('gems.starter_pack_price_offer', { price: getStarterPackPrice() }) }}<br><br>
+          <span style="color: #ffc300;">{{ t('gems.starter_pack_item_8') }}</span>
+        </div>
+      </div>
+    </template>
+  </InfoModal>
+  <InfoModal v-if="openDaoOwnerInfo" :confirm-label="t('common.buy')" @close="(e) => { if (e?.check) buyDaoOwner(); openDaoOwnerInfo = false }">
+    <template #header>
+      {{ t('asic_shop.information') }}
+    </template>
+    <template #modal-body>
+      <div class="dao-owner-content">
+        <div class="dao-owner-text">
+          {{ t('gems.dao_owner_title') }}<br><br>
+          • {{ t('gems.dao_owner_item_1') }}<br>
+          • {{ t('gems.dao_owner_item_2') }}<br>
+          • {{ t('gems.dao_owner_item_3') }}<br>
+          • {{ t('gems.dao_owner_item_4') }}<br>
+          • {{ t('gems.dao_owner_item_5') }}<br>
+          • {{ t('gems.dao_owner_item_6') }}<br>
+          • {{ t('gems.dao_owner_item_7') }}
+        </div>
+      </div>
+    </template>
+  </InfoModal>
+  <InfoModal v-if="openHydroelectricInfo" :confirm-label="t('common.buy')" @close="(e) => { if (e?.check) buyHydroelectric(); openHydroelectricInfo = false }">
+    <template #header>
+      {{ t('asic_shop.information') }}
+    </template>
+    <template #modal-body>
+      <div class="hydroelectric-content">
+        <div class="hydroelectric-text">
+          {{ t('gems.hydroelectric_description') }}<br><br>
+          {{ t('gems.hydroelecrtic_characteristics') }}<br>
+          • {{ t('gems.hydroelectric_item_1') }}<br>
+          • {{ t('gems.hydroelectric_item_2') }}<br>
+          • {{ t('gems.hydroelectric_item_3') }}<br>
+          • {{ t('gems.hydroelectric_item_4') }}<br><br>
+          {{ t('gems.hydroelectric_important') }}<br>
+          • {{ t('gems.hydroelectric_item_5') }}<br>
+          • {{ t('gems.hydroelectric_info_1') }}<br>
+          • {{ t('gems.hydroelectric_info_2') }}
+        </div>
+      </div>
+    </template>
+  </InfoModal>
 </template>
 
 <style lang="scss" scoped>
@@ -1763,6 +2147,72 @@ onUnmounted(() => {
   line-height: 1.2;
   color: #8b898b;
   text-align: left;
+}
+
+.dao-owner-content {
+  text-align: left;
+  width: 100%;
+}
+
+.dao-owner-text {
+  font-family: 'Inter' !important;
+  font-weight: 500;
+  font-size: 13.5px;
+  line-height: 1.2;
+  color: #8b898b;
+  text-align: left;
+}
+
+.hydroelectric-content {
+  text-align: left;
+  width: 100%;
+}
+
+.hydroelectric-text {
+  font-family: 'Inter' !important;
+  font-weight: 500;
+  font-size: 13.5px;
+  line-height: 1.2;
+  color: #8b898b;
+  text-align: left;
+  word-wrap: break-word;
+  overflow-wrap: break-word;
+}
+
+.copyable-address {
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  transition: opacity 0.2s;
+  color: #ffc300;
+  gap: 6px;
+  flex-wrap: wrap;
+
+  &:hover {
+    opacity: 0.8;
+  }
+
+  &:active {
+    opacity: 0.6;
+  }
+}
+
+.address-text {
+  word-break: break-all;
+  flex: 1;
+  min-width: 0;
+}
+
+.copy-icon {
+  flex-shrink: 0;
+  align-self: center;
+}
+
+.link-hydro {
+  color: #2eb5de;
+  text-decoration: underline;
+  cursor: pointer;
 }
 
 // ASICs Shop стили (страница, не модальное окно)
@@ -3010,6 +3460,496 @@ onUnmounted(() => {
 
   .success-detail-item {
     font-size: 12px;
+  }
+}
+
+// Boosters Shop стили (страница, не модальное окно)
+.boosters-shop-page {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 201;
+  width: 100%;
+  height: 100vh;
+  display: flex;
+  padding-top: 0;
+  padding-bottom: 120px;
+  flex-direction: column;
+  align-items: center;
+  background:
+    url('@/assets/asics-shop-bg.webp') no-repeat top center,
+    radial-gradient(ellipse 45% 50% at top center, #31ff8080, transparent),
+    #08150a;
+  overflow-y: auto;
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+
+  .boosters-shop-top-panel {
+    display: flex;
+    width: 90%;
+    padding: 1rem 0 .5rem;
+    align-items: center;
+
+    .boosters-shop-balance {
+      display: flex;
+      align-items: center;
+      min-width: 70px;
+      gap: 0.3rem;
+      background: linear-gradient(to right, transparent, #00000050);
+      border-radius: 1rem;
+
+      .boosters-shop-amount {
+        color: #fff;
+        width: max-content;
+        font-family: 'Inter' !important;
+        font-weight: 600;
+        font-size: 13px;
+        padding: 0 0.5rem 0 0;
+      }
+    }
+
+    h1 {
+      text-align: center;
+      color: #fff;
+      max-width: 100%;
+      width: 100%;
+      font-family: 'Inter' !important;
+      font-weight: 600;
+      font-size: clamp(14px, 5.5dvw, 24px);
+      text-wrap: nowrap;
+    }
+
+    .boosters-shop-close {
+      width: 20%;
+      display: flex;
+      align-items: center;
+      justify-content: end;
+      background: transparent;
+      border: none;
+      cursor: pointer;
+    }
+  }
+
+  .boosters-shop-toggle-panel {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    width: 90%;
+    align-items: center;
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+    position: relative;
+
+    .boosters-shop-toggle-panel-spacer {
+      min-width: 48px;
+    }
+
+    .boosters-shop-toggle-container {
+      display: flex;
+      background: rgba(0, 0, 0, 0.5);
+      border-radius: 20px;
+      padding: 2px;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      grid-column: 2;
+      justify-self: center;
+
+      .boosters-shop-toggle-btn {
+        padding: 8px 20px;
+        border-radius: 20px;
+        border: none;
+        background: transparent;
+        color: #fff;
+        font-family: 'Inter' !important;
+        font-weight: 600;
+        font-size: 16px;
+        cursor: pointer;
+        transition: all 0.3s ease;
+
+        &.active {
+          background: linear-gradient(180deg, #e2f974 0%, #009600 100%);
+          color: #000;
+        }
+
+        &:hover:not(.active) {
+          background: rgba(255, 255, 255, 0.1);
+        }
+      }
+    }
+
+    .boosters-shop-toggle-panel-right {
+      grid-column: 3;
+      display: flex;
+      justify-content: flex-end;
+      align-items: center;
+    }
+  }
+
+  .boosters-shop-list {
+    display: flex;
+    width: 90%;
+    flex-direction: column;
+    padding: 10px 0;
+    align-items: center;
+    gap: 1.5rem;
+    overflow-y: scroll;
+    overflow-x: hidden;
+    margin-bottom: -10px;
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+
+    &::-webkit-scrollbar {
+      display: none;
+    }
+
+    .boosters-shop-item {
+      position: relative;
+      display: flex;
+      align-items: center;
+      width: 100%;
+      background: #08150a50;
+      backdrop-filter: blur(5px);
+      box-shadow: inset 0 0 0 1px #ffffff25;
+      border-radius: 1rem;
+      padding: 0.7rem 1rem;
+      gap: 1rem;
+      overflow: visible;
+
+      &.has-gold-stroke {
+        padding: calc(0.7rem - 2px) calc(1rem - 2px);
+        position: relative;
+
+        &::after {
+          content: '';
+          position: absolute;
+          inset: 0;
+          border-radius: 1rem;
+          padding: 2px;
+          background: linear-gradient(180deg, #FEA400 0%, #FCD909 100%);
+          -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+          -webkit-mask-composite: xor;
+          mask-composite: exclude;
+          pointer-events: none;
+          z-index: -20;
+        }
+      }
+
+      &.has-purple-stroke {
+        padding: calc(0.7rem - 2px) calc(1rem - 2px);
+        position: relative;
+
+        &::after {
+          content: '';
+          position: absolute;
+          inset: 0;
+          border-radius: 1rem;
+          padding: 2px;
+          background: linear-gradient(270deg, rgba(231, 87, 236, 1) 0%, rgba(152, 81, 236, 1) 50%, rgba(94, 124, 234, 1) 100%);
+          -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+          -webkit-mask-composite: xor;
+          mask-composite: exclude;
+          pointer-events: none;
+          z-index: -20;
+        }
+      }
+
+      &.has-blue-stroke {
+        padding: calc(0.7rem - 2px) calc(1rem - 2px);
+        position: relative;
+
+        &::after {
+          content: '';
+          position: absolute;
+          inset: 0;
+          border-radius: 1rem;
+          padding: 2px;
+          background: linear-gradient(270deg, rgba(49, 207, 255, 1) 0%, rgba(31, 255, 255, 1) 100%);
+          -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+          -webkit-mask-composite: xor;
+          mask-composite: exclude;
+          pointer-events: none;
+          z-index: -20;
+        }
+      }
+
+      .boosters-shop-info-icon-top {
+        position: absolute;
+        top: 5px;
+        right: 8px;
+        width: 18px;
+        height: 18px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: #FFFFFF;
+        border-radius: 50%;
+        cursor: pointer;
+        font-family: 'Inter', sans-serif;
+        font-weight: 700;
+        font-size: 9px;
+        color: #000000;
+        z-index: 10;
+        transition: all 0.2s ease;
+
+        &:hover {
+          background: rgba(255, 255, 255, 0.8);
+        }
+      }
+
+      .boosters-shop-picture {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        max-width: 95px;
+        gap: 0;
+
+        .boosters-shop-icon {
+          font-size: 40px;
+        }
+
+        .boosters-shop-image {
+          min-width: 115px;
+          margin: -25px 0 -10px;
+          height: auto;
+
+          &.hide-under-tag {
+            z-index: -15;
+          }
+        }
+      }
+
+      .boosters-shop-info {
+        display: flex;
+        flex-direction: column;
+        align-items: start;
+        justify-content: center;
+        width: 100%;
+        min-width: 110px;
+        line-height: 95%;
+        margin-bottom: 10px;
+
+        .boosters-shop-type {
+          color: #fff;
+          font-family: 'Inter' !important;
+          font-weight: 700;
+          font-size: 1rem;
+          margin-bottom: 3px;
+          white-space: pre-line;
+        }
+
+        .boosters-shop-description {
+          color: #ffffff70;
+          font-family: 'Inter' !important;
+          font-weight: 400;
+          font-size: 10px;
+          text-wrap: nowrap;
+        }
+      }
+
+      .boosters-shop-buy-btn {
+        position: absolute;
+        top: 50%;
+        right: 5px;
+        transform: translateY(-50%);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        min-width: 75px;
+        width: 75px;
+        padding: 0.2rem 0.7rem;
+        margin-right: 0.2rem;
+        margin-left: auto;
+        border: none;
+        border-radius: 0.7rem;
+        overflow: visible;
+        background: radial-gradient(ellipse 80% 40% at bottom center, #ffffff90, transparent),
+          linear-gradient(to bottom, #e2f974, #009600);
+        cursor: pointer;
+        transition: all 0.3s ease;
+        z-index: 100;
+
+        &.btn-gold {
+          background: radial-gradient(ellipse 80% 40% at bottom center, #ffffff90, transparent),
+            linear-gradient(180deg, #FCD909 0%, #FEA400 100%);
+
+          .boosters-shop-price {
+            color: #000;
+          }
+        }
+
+        &.btn-purple {
+          background: radial-gradient(ellipse 80% 40% at bottom center, #ffffff90, transparent),
+            linear-gradient(270deg, rgba(231, 87, 236, 1) 0%, rgba(152, 81, 236, 1) 50%, rgba(94, 124, 234, 1) 100%);
+        }
+
+        &.btn-blue {
+          background: radial-gradient(ellipse 80% 40% at bottom center, #ffffff90, transparent),
+            linear-gradient(270deg, rgba(49, 207, 255, 1) 0%, rgba(31, 255, 255, 1) 100%);
+
+          .boosters-shop-price {
+            color: #000;
+          }
+        }
+
+        &:active {
+          background: radial-gradient(ellipse 80% 40% at bottom center, #ffffff90, transparent),
+            linear-gradient(to bottom, #e2f97490, #00960090);
+        }
+
+        &:disabled {
+          background: radial-gradient(ellipse 80% 20% at top, #ffffff50, transparent),
+            linear-gradient(to bottom, #e2e2e2, #646464);
+          cursor: not-allowed;
+        }
+
+        > span:first-child {
+          color: #000;
+          font-family: 'Inter' !important;
+          font-weight: 700;
+          font-size: 10px;
+          text-align: center;
+          width: 100%;
+        }
+
+        .boosters-shop-price {
+          display: flex;
+          justify-content: center;
+          align-items: center;
+          gap: 0.3rem;
+          font-size: 12px;
+          line-height: 16pt;
+          font-weight: 700;
+          font-family: 'Inter' !important;
+          color: #000;
+
+          &.boosters-shop-saleprice {
+            position: relative;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            color: #000;
+
+            &::before {
+              content: '';
+              position: absolute;
+              left: -5%;
+              right: 0;
+              bottom: 40%;
+              height: 2px;
+              width: 110%;
+              background: linear-gradient(to right, #7a060690, #e00b0b 40%, #e00b0b);
+              border-radius: 1rem;
+              z-index: 1;
+              pointer-events: none;
+            }
+          }
+        }
+
+        .boosters-shop-sale-perc {
+          position: absolute;
+          left: -10px;
+          top: -15px;
+          padding: 0.1rem 0.2rem;
+          transform: rotate(-10deg);
+          border-radius: 0.3rem;
+          font-family: 'Inter' !important;
+          font-size: 12px;
+          font-weight: bold;
+          box-shadow:
+            0 0 15px 2px #fccd0835,
+            0 0 2px 2px #00000020;
+          background: radial-gradient(ellipse 100% 30% at bottom center, #ffffff70, transparent),
+            linear-gradient(to bottom, #fcd909, #fea400);
+        }
+
+        .boosters-shop-sale-newprice {
+          position: absolute;
+          bottom: -12px;
+          right: -8px;
+          display: flex;
+          justify-content: center;
+          align-items: center;
+          gap: 0.2rem;
+          font-family: 'Inter' !important;
+          font-size: 10px;
+          font-weight: bold;
+          padding: 0.1rem 0.2rem;
+          border-radius: 0.3rem;
+          box-shadow:
+            0 0 15px 2px #fccd0835,
+            -1px -1px 2px 2px #00000020;
+          background: radial-gradient(ellipse 100% 30% at bottom center, #ffffff70, transparent),
+            linear-gradient(to bottom, #fcd909, #fea400);
+        }
+      }
+
+      .boosters-shop-tag {
+        position: absolute;
+        bottom: -1px;
+        left: -1px;
+        right: -1px;
+        text-align: center;
+        color: #fff;
+        font-family: 'Inter' !important;
+        text-transform: uppercase;
+        font-weight: 600;
+        font-size: 0.55rem;
+        padding: 0.2rem 0;
+        z-index: -10;
+        border-radius: 0 0 1rem 1rem;
+      }
+    }
+
+    .boosters-shop-owned-boosters {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 1rem;
+
+      .boosters-shop-empty-state {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: 3rem 1rem;
+        text-align: center;
+
+        p {
+          color: rgba(255, 255, 255, 0.7);
+          font-family: 'Inter' !important;
+          font-size: 16px;
+          margin-bottom: 1.5rem;
+        }
+
+        .boosters-shop-buy-booster-btn {
+          padding: 0.75rem 1.5rem;
+          border-radius: 0.7rem;
+          border: none;
+          background: linear-gradient(to bottom, #e2f974, #009600);
+          color: #000;
+          font-family: 'Inter' !important;
+          font-weight: 700;
+          font-size: 14px;
+          cursor: pointer;
+          transition: all 0.3s ease;
+
+          &:hover {
+            transform: scale(1.05);
+          }
+
+          &:active {
+            transform: scale(0.95);
+          }
+        }
+      }
+    }
   }
 }
 </style>

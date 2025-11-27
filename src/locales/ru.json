@@ -590,6 +590,13 @@
     "processing_description": "Пожалуйста, подождите. Идёт обработка транзакции...",
     "purchase_complete": "ASIC успешно добавлен!"
   },
+  "boosters_shop": {
+    "title": "Boosters Shop",
+    "shop": "Boosters",
+    "your": "Your",
+    "no_boosters": "У вас пока нет бустеров",
+    "buy_first_booster": "Купить первый бустер"
+  },
   "miner": {
     "start_mine_btn": "Начать майнинг",
     "stop_mine_btn": "Остановить майнинг",

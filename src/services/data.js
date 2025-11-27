@@ -175,4 +175,332 @@ const asicsSheet = [
   },
 ]
 
+// Активность акции для GEMS (можно включать/выключать)
+const gemsSaleActive = false // Изменить на true для активации скидки
+const gemsSalePercent = 50 // Процент скидки (например 50 = -50%)
+const gemsSaleEndDate = new Date('2024-12-31T23:59:59') // Дата окончания акции
+
+// Активность акции для ASICs (можно включать/выключать)
+const asicsSaleActive = true // Изменить на true для активации скидки
+const asicsSalePercent = 50 // Процент скидки (например 50 = -50%)
+const asicsSaleEndDate = new Date('2024-12-31T23:59:59') // Дата окончания акции
+
+const gemsSheet = [
+  {
+    shop: true,
+    name: 'Buy DAO',
+    type: 'DAO Owner',
+    price: 9.6, // В SOL (было 960 TON)
+    rarity: 'special',
+    description: 'You buy 1% project',
+    buttonColor: 'gold',
+    hasGoldStroke: true,
+    enableSale: true,
+    salePercent: 10,
+    imagePath: '@/assets/market/DAO_Owner.webp',
+    link: 'https://getgems.io/tbtc?filter=%7B%22ownership%22%3A%7B%22owner%22%3A%22UQDJMlSoT5-5CdCQROyN4SK_j0kMxpexF0Q3-boppeO7kZdl%22%7D%2C%22attributes%22%3A%7B%22Rarity%22%3A%5B%22DAO%22%5D%7D%7D',
+    info: 'gems.dao_owner_info',
+    benefits: [
+      'dao_owner_benefit_1',
+      'dao_owner_benefit_2',
+      'dao_owner_benefit_3'
+    ]
+  },
+  {
+    shop: true,
+    name: 'Buy NFT',
+    type: 'Starter Pack',
+    price: 0.99, // В SOL (было 99 TON)
+    rarity: 'special',
+    description: 'Nuclear power plant',
+    buttonColor: 'purple',
+    hasPurpleStroke: true,
+    enableSale: true,
+    salePercent: 10,
+    imagePath: '@/assets/market/Starter_pack.webp',
+    link: '',
+    info: 'starter_pack_modal',
+    benefits: [
+      'starter_pack_benefit_1',
+      'starter_pack_benefit_2',
+      'starter_pack_benefit_3',
+      'starter_pack_benefit_4'
+    ]
+  },
+  {
+    shop: true,
+    name: 'Buy NFT',
+    type: 'Hydroelectric Power Plant',
+    price: 0.99, // В SOL (было 99 TON)
+    rarity: 'special',
+    description: 'Storage: 1000 kW',
+    buttonColor: 'blue',
+    hasGoldStroke: false,
+    hasBlueStroke: true,
+    enableSale: false,
+    salePercent: 10,
+    imagePath: '@/assets/market/Hydroelectric_power_plant.webp',
+    link: 'https://getgems.io/collection/EQB-pBhnWEYPbIu25uM1Yp5MqGFjQ-8Jes5CT2Dr-OVd705u?filter=%7B%22ownership%22%3A%7B%22owner%22%3A%22UQASp_CpNEoFI-HvTurh74NTxdV_vuXGGd1PzsJsinnJjUkp%22%7D%2C%22attributes%22%3A%7B%22Level%22%3A%5B%22Special%22%5D%7D%7D',
+    info: 'hydroelectric_power_plant_modal',
+    benefits: [
+      'hydroelectric_benefit_1',
+      'hydroelectric_benefit_2',
+      'hydroelectric_benefit_3'
+    ]
+  },
+  {
+    shop: true,
+    name: 'Craft',
+    type: 'Orbital Power Plant',
+    price: 'NFT',
+    rarity: 'special',
+    description: 'Storage: 2320 kW',
+    buttonColor: 'gold',
+    hasGoldStroke: true,
+    hasBlueStroke: false,
+    enableSale: false,
+    salePercent: 10,
+    imagePath: '@/assets/market/Orbital_power_plant.webp',
+    link: 'https://getgems.io/collection/EQB-pBhnWEYPbIu25uM1Yp5MqGFjQ-8Jes5CT2Dr-OVd705u?filter=%7B%22ownership%22%3A%7B%22owner%22%3A%22UQASp_CpNEoFI-HvTurh74NTxdV_vuXGGd1PzsJsinnJjUkp%22%7D%2C%22attributes%22%3A%7B%22Level%22%3A%5B%22Special%22%5D%7D%7D',
+    info: 'orbital_power_plant_modal',
+    benefits: [
+      'orbital_benefit_1',
+      'orbital_benefit_2',
+      'orbital_benefit_3'
+    ]
+  },
+  {
+    shop: true,
+    name: 'Buy NFT',
+    type: 'Jarvis Bot',
+    price: 0.99, // В SOL (было 99 TON)
+    rarity: 'class_4',
+    enableSale: true,
+    salePercent: 50,
+    description: 'For Energizers',
+    imagePath: '@/assets/market/Jarvis_NFT_4.webp',
+    link: 'https://getgems.io/tbtc?filter=%7B%22ownership%22%3A%7B%22owner%22%3A%22UQDJMlSoT5-5CdCQROyN4SK_j0kMxpexF0Q3-boppeO7kZdl%22%7D%2C%22attributes%22%3A%7B%22Station+levels%22%3A%5B%221-2-3%22%5D%7D%7D',
+    info: 'gems.jarvis_bot_info',
+    benefits: [
+      'for_energizers',
+      'power_plant_lvl: 1-3',
+      'duration_eternal'
+    ]
+  },
+  {
+    shop: true,
+    name: 'Buy NFT',
+    type: 'Jarvis Bot',
+    price: 1.99, // В SOL (было 199 TON)
+    rarity: 'class_3',
+    enableSale: true,
+    salePercent: 50,
+    description: 'For Energizers',
+    imagePath: '@/assets/market/Jarvis_NFT_3.webp',
+    link: 'https://getgems.io/tbtc?filter=%7B%22ownership%22%3A%7B%22owner%22%3A%22UQDJMlSoT5-5CdCQROyN4SK_j0kMxpexF0Q3-boppeO7kZdl%22%7D%2C%22attributes%22%3A%7B%22Station+levels%22%3A%5B%224-5%22%5D%7D%7D',
+    info: 'gems.jarvis_bot_info',
+    benefits: [
+      'for_energizers',
+      'power_plant_lvl: 4-5',
+      'duration_eternal'
+    ]
+  },
+  {
+    shop: true,
+    name: 'Buy NFT',
+    type: 'Jarvis Bot',
+    price: 3.99, // В SOL (было 399 TON)
+    rarity: 'class_2',
+    enableSale: true,
+    salePercent: 50,
+    description: 'For Energizers',
+    imagePath: '@/assets/market/Jarvis_NFT_2.webp',
+    link: 'https://getgems.io/tbtc?filter=%7B%22ownership%22%3A%7B%22owner%22%3A%22UQDJMlSoT5-5CdCQROyN4SK_j0kMxpexF0Q3-boppeO7kZdl%22%7D%2C%22attributes%22%3A%7B%22Station+levels%22%3A%5B%226-7%22%5D%7D%7D',
+    info: 'gems.jarvis_bot_info',
+    benefits: [
+      'for_energizers',
+      'power_plant_lvl: 6-7',
+      'duration_eternal'
+    ]
+  },
+  {
+    shop: true,
+    name: 'Buy NFT',
+    type: 'Jarvis Bot',
+    price: 6.99, // В SOL (было 699 TON)
+    rarity: 'class_1',
+    enableSale: true,
+    salePercent: 50,
+    description: 'For Energizers',
+    imagePath: '@/assets/market/Jarvis_NFT_1.webp',
+    link: 'https://getgems.io/tbtc?filter=%7B%22ownership%22%3A%7B%22owner%22%3A%22UQDJMlSoT5-5CdCQROyN4SK_j0kMxpexF0Q3-boppeO7kZdl%22%7D%2C%22attributes%22%3A%7B%22Station+levels%22%3A%5B%228-9%22%5D%7D%7D',
+    info: 'gems.jarvis_bot_info',
+    benefits: [
+      'for_energizers',
+      'power_plant_lvl: 8-9',
+      'duration_eternal'
+    ]
+  },
+  {
+    shop: true,
+    name: 'Buy NFT',
+    type: 'Cryochamber',
+    price: 0.99, // В SOL (было 99 TON)
+    rarity: 'class_1',
+    enableSale: true,
+    salePercent: 50,
+    description: 'For Energizers',
+    imagePath: '@/assets/market/Cryo_NFT.webp',
+    link: 'https://getgems.io/tbtc?filter=%7B%22ownership%22%3A%7B%22owner%22%3A%22UQDJMlSoT5-5CdCQROyN4SK_j0kMxpexF0Q3-boppeO7kZdl%22%7D%2C%22attributes%22%3A%7B%22Station+levels%22%3A%5B%22All+stations%22%5D%7D%7D',
+    info: 'gems.cryochamber_info',
+    benefits: [
+      'for_energizers',
+      'power_plant_lvl: 1-10',
+      'duration_eternal'
+    ]
+  },
+  {
+    shop: true,
+    name: 'Buy NFT',
+    type: 'ASIC Manager',
+    price: 0.49, // В SOL (было 49 TON)
+    rarity: 'class_3',
+    enableSale: true,
+    salePercent: 50,
+    description: 'For Miners',
+    imagePath: '@/assets/market/ASIC_M_3.webp',
+    link: 'https://getgems.io/tbtc?filter=%7B%22ownership%22%3A%7B%22owner%22%3A%22UQDJMlSoT5-5CdCQROyN4SK_j0kMxpexF0Q3-boppeO7kZdl%22%7D%2C%22attributes%22%3A%7B%22Mining+power%22%3A%5B%221-299+Gh%2Fs%22%5D%7D%7D',
+    info: 'gems.asic_manager_info',
+    benefits: [
+      'for_miners',
+      'gh_s: 1-299',
+      'duration_eternal'
+    ]
+  },
+  {
+    shop: true,
+    name: 'Buy NFT',
+    type: 'ASIC Manager',
+    price: 0.99, // В SOL (было 99 TON)
+    rarity: 'class_2',
+    enableSale: true,
+    salePercent: 50,
+    description: 'For Miners',
+    imagePath: '@/assets/market/ASIC_M_2.webp',
+    link: 'https://getgems.io/tbtc?filter=%7B%22ownership%22%3A%7B%22owner%22%3A%22UQDJMlSoT5-5CdCQROyN4SK_j0kMxpexF0Q3-boppeO7kZdl%22%7D%2C%22attributes%22%3A%7B%22Mining+power%22%3A%5B%22300-1199+Gh%2Fs%22%5D%7D%7D',
+    info: 'gems.asic_manager_info',
+    benefits: [
+      'for_miners',
+      'gh_s: 300-1199',
+      'duration_eternal'
+    ]
+  },
+  {
+    shop: true,
+    name: 'Buy NFT',
+    type: 'ASIC Manager',
+    price: 1.99, // В SOL (было 199 TON)
+    rarity: 'class_1',
+    enableSale: true,
+    salePercent: 50,
+    description: 'For Miners',
+    imagePath: '@/assets/market/ASIC_M_1.webp',
+    link: 'https://getgems.io/tbtc?filter=%7B%22ownership%22%3A%7B%22owner%22%3A%22UQDJMlSoT5-5CdCQROyN4SK_j0kMxpexF0Q3-boppeO7kZdl%22%7D%2C%22attributes%22%3A%7B%22Mining+power%22%3A%5B%221200%2B+Gh%2Fs%22%5D%7D%7D',
+    info: 'gems.asic_manager_info',
+    benefits: [
+      'for_miners',
+      'gh_s: 1200+',
+      'duration_eternal'
+    ]
+  },
+  {
+    shop: true,
+    name: 'Buy NFT',
+    type: 'Magnetic ring',
+    price: 0.99, // В SOL (было 99 TON)
+    rarity: 'class_2',
+    enableSale: true,
+    salePercent: 50,
+    description: 'For Miners',
+    imagePath: '@/assets/market/Magnetic_2.webp',
+    link: 'https://getgems.io/tbtc?filter=%7B%22ownership%22%3A%7B%22owner%22%3A%22UQDJMlSoT5-5CdCQROyN4SK_j0kMxpexF0Q3-boppeO7kZdl%22%7D%2C%22attributes%22%3A%7B%22Mining+power%22%3A%5B%221-249+Gh%2Fs%22%5D%7D%7D',
+    info: 'gems.magnetic_ring_info',
+    benefits: [
+      'for_miners',
+      'gh_s: 1-249',
+      'duration_eternal'
+    ]
+  },
+  {
+    shop: true,
+    name: 'Buy NFT',
+    type: 'Magnetic ring',
+    price: 1.99, // В SOL (было 199 TON)
+    rarity: 'class_1',
+    enableSale: true,
+    salePercent: 50,
+    description: 'For Miners',
+    imagePath: '@/assets/market/Magnetic_1.webp',
+    link: 'https://getgems.io/tbtc?filter=%7B%22ownership%22%3A%7B%22owner%22%3A%22UQDJMlSoT5-5CdCQROyN4SK_j0kMxpexF0Q3-boppeO7kZdl%22%7D%2C%22attributes%22%3A%7B%22Mining+power%22%3A%5B%22250-599+Gh%2Fs%22%5D%7D%7D',
+    info: 'gems.magnetic_ring_info',
+    benefits: [
+      'for_miners',
+      'gh_s: 250-599',
+      'duration_eternal'
+    ]
+  }
+]
+
+// Функция расчета цены со скидкой
+const getGemPrice = (gem) => {
+  if (!gemsSaleActive) return gem.price
+  if (gem.enableSale === false) return gem.price
+
+  // Используем кастомный процент скидки для этого GEMS или глобальный
+  const salePercent = gem.salePercent || gemsSalePercent
+  const discountedPrice = gem.price * (1 - salePercent / 100)
+
+  // Округляем до десятых (1 знак после запятой)
+  return Math.round(discountedPrice * 10) / 10
+}
+
+// Функция для сортировки GEMS (элементы с акцией вверх, без акции вниз)
+const sortGemsBySale = (gems) => {
+  return [...gems].sort((a, b) => {
+    // Если акция активна
+    if (gemsSaleActive) {
+      const aInSale = a.enableSale !== false
+      const bInSale = b.enableSale !== false
+
+      // Элементы с акцией идут первыми
+      if (aInSale && !bInSale) return -1
+      if (!aInSale && bInSale) return 1
+    }
+
+    return 0
+  })
+}
+
+// Функция расчета цены ASIC со скидкой
+const getAsicPrice = (asic) => {
+  if (!asicsSaleActive) return asic.price
+  if (asic.sold_out) return asic.price
+  // Исключаем ASIC S1 и SX ULTRA PRO из акции
+  if (asic.name === 'ASIC S1' || asic.name === 'ASIC SX ULTRA PRO') return asic.price
+
+  const discountedPrice = asic.price * (1 - asicsSalePercent / 100)
+  // Округляем до целого числа
+  return Math.round(discountedPrice)
+}
+
+// Функция проверки, участвует ли ASIC в акции
+const isAsicInSale = (asic) => {
+  if (!asicsSaleActive) return false
+  if (asic.sold_out) return false
+  // Исключаем ASIC S1 и SX ULTRA PRO из акции
+  if (asic.name === 'ASIC S1' || asic.name === 'ASIC SX ULTRA PRO') return false
+  return true
+}
+
+export { asicsSheet, gemsSheet, gemsSaleActive, gemsSalePercent, gemsSaleEndDate, getGemPrice, sortGemsBySale, asicsSaleActive, asicsSalePercent, asicsSaleEndDate, getAsicPrice, isAsicInSale }
 export default asicsSheet

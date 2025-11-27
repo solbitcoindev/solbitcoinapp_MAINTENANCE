@@ -574,6 +574,13 @@
       "purchase_complete": "ASIC успішно додано!",
       "purchase_error_phantom": "Помилка платежу при підписі в Phantom"
   },
+  "boosters_shop": {
+    "title": "Boosters Shop",
+    "shop": "Boosters",
+    "your": "Your",
+    "no_boosters": "У вас поки немає бустерів",
+    "buy_first_booster": "Купити перший бустер"
+  },
   "miner": {
     "start_mine_btn": "Почати майнінг",
     "stop_mine_btn": "Зупинити майнінг",
