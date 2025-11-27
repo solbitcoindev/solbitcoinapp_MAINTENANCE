@@ -22,12 +22,17 @@ import { useGeneratePayload } from './composables/useGeneratePayload'
 import { useI18n } from 'vue-i18n'
 import InfoModal from './components/InfoModal.vue'
 import PreLoader from './views/PreLoader.vue'
-import { TECH_MAINTENANCE } from '@/config/maintenance'
+import { TECH_MAINTENANCE, WALLET_DISCONNECT_AFTER_UPDATE_ENABLED, MARKET_ENABLED } from '@/config/maintenance'
+import { usePhantomWallet } from '@/composables/usePhantomWallet'
+import { useWalletConnect } from '@/composables/useWalletConnect'
 
 // Убрана зависимость от типа устройства (ПК/мобильный)
 const isUpdateModalOpen = ref(false)
+const isWalletDisconnectAfterUpdateModalOpen = ref(false)
 const app = useAppStore()
 const { t } = useI18n()
+const { disconnect: phantomDisconnect } = usePhantomWallet()
+const { disconnectWallet: wcDisconnect } = useWalletConnect()
 const loading = ref(false)
 const tabs = useTabsStore()
 const { generatePayload } = useGeneratePayload()
@@ -89,6 +94,91 @@ async function checkForUpdates() {
     console.error('Не вдалося перевірити оновлення:', error);
   }
 }
+
+// Проверка необходимости показать модалку отключения кошелька после обновления
+// Check if we need to show wallet disconnect modal after update
+function checkWalletDisconnectAfterUpdate() {
+  try {
+    // Проверяем, включена ли функция через конфигурацию
+    // Check if feature is enabled via configuration
+    if (!WALLET_DISCONNECT_AFTER_UPDATE_ENABLED) {
+      console.log('ℹ️ Wallet disconnect after update modal is disabled in config')
+      return
+    }
+
+    // Проверяем, была ли уже показана модалка
+    // Check if modal was already shown
+    const modalShown = localStorage.getItem('wallet_disconnect_after_update_shown')
+    if (modalShown === '1') {
+      console.log('ℹ️ Wallet disconnect after update modal already shown')
+      return
+    }
+
+    // Проверяем, не открыта ли уже модалка
+    // Check if modal is already open
+    if (isWalletDisconnectAfterUpdateModalOpen.value) {
+      console.log('ℹ️ Wallet disconnect after update modal already open')
+      return
+    }
+
+    // Проверяем, подключен ли кошелек
+    // Check if wallet is connected
+    const walletConnected = app.solanaWallet?.isConnected && app.solanaWallet?.publicKey
+    if (!walletConnected) {
+      console.log('ℹ️ Wallet not connected, skipping disconnect modal')
+      return
+    }
+
+    // Показываем модалку
+    // Show modal
+    console.log('📢 Showing wallet disconnect after update modal')
+    isWalletDisconnectAfterUpdateModalOpen.value = true
+  } catch (error) {
+    console.error('❌ Error checking wallet disconnect after update:', error)
+  }
+}
+
+// Обработка подтверждения отключения кошелька после обновления
+// Handle wallet disconnect confirmation after update
+async function handleWalletDisconnectAfterUpdateConfirm() {
+  try {
+    console.log('=== USER CONFIRMED WALLET DISCONNECT AFTER UPDATE ===')
+
+    // Отключаем кошелек в зависимости от типа
+    // Disconnect wallet based on type
+    const walletType = app.solanaWallet?.walletType
+    const isWalletConnect = walletType === 'WalletConnect' || walletType === 'walletconnect'
+
+    if (isWalletConnect) {
+      console.log('🔌 Disconnecting WalletConnect wallet after update...')
+      await wcDisconnect()
+    } else {
+      console.log('🔌 Disconnecting Phantom wallet after update...')
+      await phantomDisconnect()
+    }
+
+    // Очищаем состояние кошелька
+    // Clear wallet state
+    app.clearSolanaWallet()
+
+    // Сохраняем флаг, что модалка была показана
+    // Save flag that modal was shown
+    localStorage.setItem('wallet_disconnect_after_update_shown', '1')
+
+    // Закрываем модалку
+    // Close modal
+    isWalletDisconnectAfterUpdateModalOpen.value = false
+
+    console.log('✅ Wallet disconnected after update successfully')
+  } catch (err) {
+    console.error('❌ Error disconnecting wallet after update:', err)
+    // Даже при ошибке сохраняем флаг, чтобы не показывать модалку снова
+    // Even on error, save flag to not show modal again
+    localStorage.setItem('wallet_disconnect_after_update_shown', '1')
+    isWalletDisconnectAfterUpdateModalOpen.value = false
+  }
+}
+
 
 async function loadInitialData() {
   if (controller) {
@@ -223,6 +313,17 @@ onMounted(async () => {
 
   tg?.setHeaderColor('#000')
 
+  // Устанавливаем состояние кнопки Market из конфига
+  // Set Market button state from config
+  tabs.setMarketEnabled(MARKET_ENABLED)
+
+  // Проверяем, нужно ли показать модалку отключения кошелька после обновления
+  // Check if we need to show wallet disconnect modal after update
+  // Добавляем небольшую задержку, чтобы пользователь успел загрузиться
+  // Add small delay to allow user to load
+  setTimeout(() => {
+    checkWalletDisconnectAfterUpdate()
+  }, 2000)
 
   // Проверяем аутентификацию перед загрузкой данных
   const token = localStorage.getItem('auth_token')
@@ -324,6 +425,21 @@ watch(() => route.path, (newPath) => {
   }
 })
 
+// Watch for user profile loading to check wallet disconnect modal
+// Отслеживаем загрузку профиля пользователя для проверки модалки отключения кошелька
+watch(() => app.user && Object.keys(app.user).length > 0, (isLoaded, wasLoaded) => {
+  // Если пользователь только что загрузился, проверяем модалку
+  // If user just loaded, check modal
+  if (!wasLoaded && isLoaded) {
+    console.log('🔄 User profile loaded, checking wallet disconnect after update modal...')
+    // Небольшая задержка, чтобы кошелек успел синхронизироваться
+    // Small delay to allow wallet to sync
+    setTimeout(() => {
+      checkWalletDisconnectAfterUpdate()
+    }, 1000)
+  }
+}, { immediate: false })
+
 // Убираем авто-редирект на /register
 
 onUnmounted(() => {
@@ -340,6 +456,28 @@ onUnmounted(() => {
     </template>
     <template #modal-body>
       {{ t('modals.update.body') }}
+    </template>
+  </InfoModal>
+  <InfoModal 
+    v-if="isWalletDisconnectAfterUpdateModalOpen" 
+    :confirm-label="t('modals.wallet_disconnect_after_update.confirm')"
+    :cancel-label="null"
+    @close="(data) => {
+      if (data?.check) {
+        handleWalletDisconnectAfterUpdateConfirm()
+      } else {
+        // Если закрыли через X, тоже сохраняем флаг (но не отключаем кошелек)
+        // If closed via X, also save flag (but don't disconnect wallet)
+        localStorage.setItem('wallet_disconnect_after_update_shown', '1')
+        isWalletDisconnectAfterUpdateModalOpen.value = false
+      }
+    }"
+  >
+    <template #header>
+      {{ t('modals.wallet_disconnect_after_update.title') }}
+    </template>
+    <template #modal-body>
+      {{ t('modals.wallet_disconnect_after_update.body') }}
     </template>
   </InfoModal>
   <main v-if="isMaintenance" class="game">

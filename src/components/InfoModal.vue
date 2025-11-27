@@ -57,11 +57,11 @@ const emitConfirm = () => {
             <slot name="modal-body"></slot>
           </div>
           <div class="buttons-group">
-            <button class="confirm" @click="emitConfirm">
+            <button class="confirm" :class="{ 'full-width': !props.cancelLabel }" @click="emitConfirm">
               {{ props.confirmLabel || t('modals.info_modal.confirm') }}
             </button>
-            <button class="cancel" @click="emitClose">
-              {{ props.cancelLabel || t('modals.info_modal.cancel') }}
+            <button v-if="props.cancelLabel" class="cancel" @click="emitClose">
+              {{ props.cancelLabel }}
             </button>
           </div>
         </div>
@@ -171,6 +171,10 @@ const emitConfirm = () => {
         &:active {
           background: radial-gradient(ellipse 80% 20% at top, #ffffff50, transparent),
             linear-gradient(to bottom, #e2f97490, #00960090);
+        }
+
+        &.full-width {
+          width: 100%;
         }
       }
 

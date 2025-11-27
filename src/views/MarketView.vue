@@ -9,6 +9,8 @@ import axios from 'axios'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'
 import InfoModal from '@/components/InfoModal.vue'
+import SpecialPriceModal from '@/components/SpecialPriceModal.vue'
+import ModalNew from '@/components/ModalNew.vue'
 import asicsSheet from '@/services/data'
 import { getAsicData } from '@/utils/asics'
 import { useScreen } from '@/composables/useScreen'
@@ -38,6 +40,12 @@ const isProcessing = ref(false)
 const openSpecialModal = ref(false)
 const currBuyAsic = ref(null)
 const cachedAsicNfts = ref([])
+
+// Модальное окно для уведомлений
+const openModal = ref(false)
+const modalStatus = ref('')
+const modalTitle = ref('')
+const modalBody = ref('')
 
 // Phantom Verification состояние
 const phantomConfirmOpen = ref(false)
@@ -420,12 +428,19 @@ async function updateSolBalanceAfterTransaction() {
 }
 
 const showModal = (status, title, body) => {
-  // Простая функция для показа модального окна
-  console.log('Modal:', status, title, body)
+  modalStatus.value = status
+  modalTitle.value = title
+  modalBody.value = body
+  openModal.value = true
 }
 
 const buyAsics = async (item, price, link, sale, shop = true) => {
   if (!shop) {
+    return
+  }
+  // Если есть link - редиректим на внешний сайт
+  if (link) {
+    window.open(link, '_blank')
     return
   }
   const displayAsic = getShopAsicByIndex(item)
@@ -516,7 +531,11 @@ const buyAsics = async (item, price, link, sale, shop = true) => {
       }
     } catch (error) {
       console.error('❌ Ошибка при покупке ASIC:', error)
-      showModal('error', t('notification.st_error'), t('asic_shop.purchase_error_phantom'))
+      // Показываем сообщение об ошибке (как в MinerView.vue)
+      // Если ошибка содержит "Insufficient balance", сообщение будет показано с деталями
+      const errorMessage = error?.message || error?.toString() || ''
+      showModal('error', t('notification.st_error'),
+        errorMessage || t('notification.failed_transaction'))
     } finally {
       isProcessing.value = false
     }
@@ -529,6 +548,20 @@ const buyAsics = async (item, price, link, sale, shop = true) => {
   }
 
   await executePurchase()
+}
+
+// Обработка ответа от SpecialPriceModal
+const specialModalResponse = async (res) => {
+  openSpecialModal.value = false
+  if (res.check && currBuyAsic.value) {
+    await buyAsics(
+      currBuyAsic.value?.index ?? asicsSheet.findIndex((el) => el.name == currBuyAsic.value.name),
+      currBuyAsic.value?.payablePrice ?? currBuyAsic.value?.new_price ?? currBuyAsic.value?.price,
+      undefined,
+      false,
+      true,
+    )
+  }
 }
 
 // Функция для открытия ASICs Shop
@@ -802,7 +835,13 @@ onUnmounted(() => {
       @close="handlePhantomConfirm"
     >
       <template #header>{{ t('wallet.phantom_verification_title') }}</template>
-  </InfoModal>
+    </InfoModal>
+
+  <!-- Модальное окно для уведомлений -->
+  <ModalNew v-if="openModal" :status="modalStatus" :title="modalTitle" :body="modalBody" @close="openModal = false" />
+
+  <!-- Модальное окно для Special Price -->
+  <SpecialPriceModal v-if="openSpecialModal" :saleAsic="currBuyAsic" @close="specialModalResponse" />
 
   <!-- ASICs Shop (страница, не модальное окно) -->
   <div v-if="showAsicsShop" class="asics-shop-page">

@@ -452,8 +452,9 @@ const handleWalletConnect = async () => {
     return
   }
 
-  // Show wallet selection modal
-  showWalletSelectionModal.value = true
+  // Directly call WalletConnect instead of showing selection modal
+  // Прямой вызов WalletConnect вместо показа модального окна выбора
+  await connectWalletConnectWallet()
 }
 
 // Handle wallet selection from modal

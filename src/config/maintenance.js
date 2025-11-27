@@ -1,6 +1,8 @@
 export const TECH_MAINTENANCE = false
 export const SOLANA_DEVNET = false
 export const PHANTOM_VERIFICATION_NOTICE = false
+export const WALLET_DISCONNECT_AFTER_UPDATE_ENABLED = true
+export const MARKET_ENABLED = false
 
 // Настройка домена для реферальных ссылок
 // false - использовать тестовый домен https://testapp-gray-beta.vercel.app/

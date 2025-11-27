@@ -37,6 +37,12 @@
       "title": "Update available!",
       "body": "The application will be reloaded in 5 seconds."
     },
+    "wallet_disconnect_after_update": {
+      "title": "Disconnect wallet",
+      "body": "We have released a global update to the wallet connection system. Please disconnect your wallet and then reconnect using wallet connect.",
+      "confirm": "Disconnect",
+      "cancel": "Later"
+    },
     "wallet_disconnect": {
       "title": "Disconnect wallet",
       "message": "Are you sure you want to disconnect your wallet? This action can be undone by reconnecting your wallet.",
