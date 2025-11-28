@@ -2234,6 +2234,7 @@ onUnmounted(() => {
     url('@/assets/asics-shop-bg.webp') no-repeat center 25%,
     radial-gradient(ellipse 45% 50% at top center, #31ff8080, transparent),
     #08150a;
+  background-attachment: fixed, scroll, scroll;
   overflow-y: auto;
   -ms-overflow-style: none;
   scrollbar-width: none;
@@ -3482,6 +3483,7 @@ onUnmounted(() => {
     url('@/assets/asics-shop-bg.webp') no-repeat center 25%,
     radial-gradient(ellipse 45% 50% at top center, rgba(49, 207, 255, 0.5), transparent),
     #0a1a2a;
+  background-attachment: fixed, scroll, scroll;
   overflow-y: auto;
   -ms-overflow-style: none;
   scrollbar-width: none;
