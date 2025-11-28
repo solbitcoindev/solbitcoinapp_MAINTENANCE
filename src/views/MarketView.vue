@@ -984,14 +984,14 @@ onUnmounted(() => {
         <button
           class="market-toggle-btn"
           :class="{ active: isMintMode }"
-          @click="isMintMode = true"
+          @click="() => {}"
         >
           {{ t('market.mint') }}
         </button>
         <button
           class="market-toggle-btn"
           :class="{ active: !isMintMode }"
-          @click="isMintMode = false"
+          @click="() => {}"
         >
           {{ t('market.p2p_market') }}
         </button>
@@ -1027,13 +1027,14 @@ onUnmounted(() => {
       </div>
       -->
       <h2 class="assets-title">In-App Assets</h2>
-      <div class="assets-item">
+      <div class="assets-item" :class="{ 'has-sale-stroke': asicsSaleActive }">
         <img :src="imagePathGems('@/assets/market/mining_equip_market_icon.webp')?.value" class="assets-icon" alt="Mining Equipment" />
         <div class="assets-content">
           <h3 class="assets-item-title">{{ t('market.assets_mining_equipment') }}</h3>
           <p class="assets-item-desc">{{ t('market.assets_mining_equipment_desc') }}</p>
           <button class="assets-buy-btn" @click="openAsicsShop">{{ t('market.assets_buy_asics') }}</button>
         </div>
+        <div v-if="asicsSaleActive" class="assets-sale-badge">-{{ ASIC_SALE_PERCENT }}%</div>
       </div>
       <div class="assets-item">
         <img :src="imagePathGems('@/assets/market/power_plant_market_icon.webp')?.value" class="assets-icon" alt="Power Plants" />
@@ -2038,8 +2039,46 @@ onUnmounted(() => {
     border: 1px solid rgba(255, 255, 255, 0.25);
     border-radius: 15px;
     padding: 0;
-    overflow: hidden;
+    overflow: visible;
     min-height: 124px;
+
+    &.has-sale-stroke {
+      padding: 1px;
+      position: relative;
+      border: none;
+
+      &::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        border-radius: 15px;
+        padding: 1px;
+        background: linear-gradient(
+          90deg,
+          #fcd909 0%,
+          #fea400 20%,
+          #fcd909 40%,
+          #fea400 60%,
+          #fcd909 80%,
+          #fea400 100%
+        );
+        background-size: 200% 100%;
+        -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+        -webkit-mask-composite: xor;
+        mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+        mask-composite: exclude;
+        pointer-events: none;
+        z-index: 0;
+        animation: saleStrokeGradient 3s linear infinite;
+        filter: drop-shadow(0 0 8px rgba(252, 217, 9, 0.6));
+      }
+
+      .assets-icon,
+      .assets-content {
+        position: relative;
+        z-index: 1;
+      }
+    }
 
     .assets-icon {
       width: 133px;
@@ -2105,6 +2144,70 @@ onUnmounted(() => {
         background: radial-gradient(ellipse 100% 30% at bottom center, #ffffff70, transparent),
           linear-gradient(to bottom, #fcd90990, #fea40090);
       }
+    }
+
+    .assets-sale-badge {
+      position: absolute;
+      bottom: 12px;
+      left: 12px;
+      padding: 6px 10px;
+      border-radius: 8px;
+      background: linear-gradient(135deg, #ff3b59 0%, #e00b0b 100%);
+      color: #fff;
+      font-family: 'Inter' !important;
+      font-size: 13px;
+      font-weight: 700;
+      box-shadow: 
+        0 4px 12px rgba(255, 59, 89, 0.5),
+        0 0 20px rgba(255, 59, 89, 0.3),
+        inset 0 1px 0 rgba(255, 255, 255, 0.2);
+      z-index: 20;
+      animation: saleBadgeAnimation 2.5s ease-in-out infinite;
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+      letter-spacing: 0.5px;
+    }
+  }
+
+  @keyframes saleStrokeGradient {
+    0% {
+      background-position: 0% 0%;
+    }
+    50% {
+      background-position: 100% 0%;
+    }
+    100% {
+      background-position: 0% 0%;
+    }
+  }
+
+  @keyframes saleBadgeAnimation {
+    0%, 100% {
+      transform: scale(1) translateY(0);
+      box-shadow: 
+        0 4px 12px rgba(255, 59, 89, 0.5),
+        0 0 20px rgba(255, 59, 89, 0.3),
+        inset 0 1px 0 rgba(255, 255, 255, 0.2);
+    }
+    25% {
+      transform: scale(1.08) translateY(-2px);
+      box-shadow: 
+        0 6px 16px rgba(255, 59, 89, 0.7),
+        0 0 30px rgba(255, 59, 89, 0.5),
+        inset 0 1px 0 rgba(255, 255, 255, 0.3);
+    }
+    50% {
+      transform: scale(1.05) translateY(-1px);
+      box-shadow: 
+        0 5px 14px rgba(255, 59, 89, 0.6),
+        0 0 25px rgba(255, 59, 89, 0.4),
+        inset 0 1px 0 rgba(255, 255, 255, 0.25);
+    }
+    75% {
+      transform: scale(1.08) translateY(-2px);
+      box-shadow: 
+        0 6px 16px rgba(255, 59, 89, 0.7),
+        0 0 30px rgba(255, 59, 89, 0.5),
+        inset 0 1px 0 rgba(255, 255, 255, 0.3);
     }
   }
 
