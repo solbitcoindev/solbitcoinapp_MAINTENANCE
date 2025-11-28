@@ -2231,7 +2231,7 @@ onUnmounted(() => {
   flex-direction: column;
   align-items: center;
   background:
-    url('@/assets/asics-shop-bg.webp') no-repeat center 25%,
+    url('@/assets/asics-shop-bg.webp') no-repeat top center,
     radial-gradient(ellipse 45% 50% at top center, #31ff8080, transparent),
     #08150a;
   background-attachment: fixed, scroll, scroll;
@@ -3480,7 +3480,7 @@ onUnmounted(() => {
   flex-direction: column;
   align-items: center;
   background:
-    url('@/assets/asics-shop-bg.webp') no-repeat center 25%,
+    url('@/assets/asics-shop-bg.webp') no-repeat top center,
     radial-gradient(ellipse 45% 50% at top center, rgba(49, 207, 255, 0.5), transparent),
     #0a1a2a;
   background-attachment: fixed, scroll, scroll;
