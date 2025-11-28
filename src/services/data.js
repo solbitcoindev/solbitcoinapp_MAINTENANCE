@@ -273,7 +273,7 @@ const gemsSheet = [
     shop: true,
     name: 'Buy NFT',
     type: 'Jarvis Bot',
-    price: 0.99, // В SOL (было 99 TON)
+    price: 1.0, // В SOL (обновлено для соответствия бекенду)
     rarity: 'class_4',
     enableSale: true,
     salePercent: 50,
@@ -291,7 +291,7 @@ const gemsSheet = [
     shop: true,
     name: 'Buy NFT',
     type: 'Jarvis Bot',
-    price: 1.99, // В SOL (было 199 TON)
+    price: 2.0, // В SOL (обновлено для соответствия бекенду)
     rarity: 'class_3',
     enableSale: true,
     salePercent: 50,
@@ -309,7 +309,7 @@ const gemsSheet = [
     shop: true,
     name: 'Buy NFT',
     type: 'Jarvis Bot',
-    price: 3.99, // В SOL (было 399 TON)
+    price: 4.0, // В SOL (обновлено для соответствия бекенду)
     rarity: 'class_2',
     enableSale: true,
     salePercent: 50,
@@ -327,7 +327,7 @@ const gemsSheet = [
     shop: true,
     name: 'Buy NFT',
     type: 'Jarvis Bot',
-    price: 6.99, // В SOL (было 699 TON)
+    price: 7.0, // В SOL (обновлено для соответствия бекенду)
     rarity: 'class_1',
     enableSale: true,
     salePercent: 50,
@@ -345,7 +345,7 @@ const gemsSheet = [
     shop: true,
     name: 'Buy NFT',
     type: 'Cryochamber',
-    price: 0.99, // В SOL (было 99 TON)
+    price: 1.0, // В SOL (обновлено для соответствия бекенду)
     rarity: 'class_1',
     enableSale: true,
     salePercent: 50,
@@ -363,7 +363,7 @@ const gemsSheet = [
     shop: true,
     name: 'Buy NFT',
     type: 'ASIC Manager',
-    price: 0.49, // В SOL (было 49 TON)
+    price: 0.5, // В SOL (обновлено для соответствия бекенду)
     rarity: 'class_3',
     enableSale: true,
     salePercent: 50,
@@ -381,7 +381,7 @@ const gemsSheet = [
     shop: true,
     name: 'Buy NFT',
     type: 'ASIC Manager',
-    price: 0.99, // В SOL (было 99 TON)
+    price: 1.0, // В SOL (обновлено для соответствия бекенду)
     rarity: 'class_2',
     enableSale: true,
     salePercent: 50,
@@ -399,7 +399,7 @@ const gemsSheet = [
     shop: true,
     name: 'Buy NFT',
     type: 'ASIC Manager',
-    price: 1.99, // В SOL (было 199 TON)
+    price: 2.0, // В SOL (обновлено для соответствия бекенду)
     rarity: 'class_1',
     enableSale: true,
     salePercent: 50,
@@ -417,7 +417,7 @@ const gemsSheet = [
     shop: true,
     name: 'Buy NFT',
     type: 'Magnetic ring',
-    price: 0.99, // В SOL (было 99 TON)
+    price: 1.0, // В SOL (обновлено для соответствия бекенду)
     rarity: 'class_2',
     enableSale: true,
     salePercent: 50,
@@ -435,7 +435,7 @@ const gemsSheet = [
     shop: true,
     name: 'Buy NFT',
     type: 'Magnetic ring',
-    price: 1.99, // В SOL (было 199 TON)
+    price: 2.0, // В SOL (обновлено для соответствия бекенду)
     rarity: 'class_1',
     enableSale: true,
     salePercent: 50,

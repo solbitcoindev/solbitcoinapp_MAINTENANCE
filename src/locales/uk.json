@@ -579,7 +579,10 @@
     "shop": "Boosters",
     "your": "Your",
     "no_boosters": "У вас поки немає бустерів",
-    "buy_first_booster": "Купити перший бустер"
+    "buy_first_booster": "Купити перший бустер",
+    "purchase_error": "Помилка платежу: {error}",
+    "purchase_success": "Бустер успішно куплено",
+    "class": "клас"
   },
   "power_plants_shop": {
     "title": "Power Plants Shop",

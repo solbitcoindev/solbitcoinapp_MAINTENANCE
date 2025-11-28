@@ -52,6 +52,7 @@ const cachedAsicNfts = ref([])
 // Boosters Shop состояние
 const showBoostersShop = ref(false)
 const showOwnedBoosters = ref(false)
+const cachedBoostAssets = ref([])
 
 // Power Plants Shop состояние
 const showPowerPlantsShop = ref(false)
@@ -602,15 +603,39 @@ const buyAsics = async (item, price, link, sale, shop = true) => {
         console.error('❌ Solana транзакция не удалась:', transactionResult.error)
         purchaseSuccess.value = false
         purchasedAsic.value = null
-        showModal('error', t('notification.st_error'),
-          t('asic_shop.purchase_error', { error: transactionResult.error }))
+        // Проверяем, является ли ошибка недостаточным балансом
+        const errorMsg = transactionResult.error || ''
+        if (errorMsg.toLowerCase().includes('insufficient balance') || errorMsg.toLowerCase().includes('insufficient funds')) {
+          // Если ошибка содержит детали о балансе (Available/Required), показываем полное сообщение
+          if (errorMsg.includes('Available') && errorMsg.includes('Required')) {
+            showModal('error', t('notification.st_error'), errorMsg)
+          } else {
+            showModal('error', t('notification.st_error'),
+              t('notification.insufficient_funds'))
+          }
+        } else {
+          showModal('error', t('notification.st_error'),
+            t('asic_shop.purchase_error', { error: errorMsg }))
+        }
       }
     } catch (err) {
       console.error('Общая ошибка при покупке ASIC:', err)
       purchaseSuccess.value = false
       purchasedAsic.value = null
-      showModal('error', t('notification.st_error'),
-        err.message || t('notification.failed_transaction'))
+      // Проверяем, является ли ошибка недостаточным балансом
+      const errorMsg = err.message || ''
+      if (errorMsg.toLowerCase().includes('insufficient balance') || errorMsg.toLowerCase().includes('insufficient funds')) {
+        // Если ошибка содержит детали о балансе (Available/Required), показываем полное сообщение
+        if (errorMsg.includes('Available') && errorMsg.includes('Required')) {
+          showModal('error', t('notification.st_error'), errorMsg)
+        } else {
+          showModal('error', t('notification.st_error'),
+            t('notification.insufficient_funds'))
+        }
+      } else {
+        showModal('error', t('notification.st_error'),
+          errorMsg || t('notification.failed_transaction'))
+      }
     } finally {
       if (!purchaseSuccess.value) {
         isProcessing.value = false
@@ -742,6 +767,152 @@ const getPowerPlantStats = (powerPlantItem) => {
   }
 }
 
+// Функция для определения boost_type и boost_class из gemItem
+const getBoostTypeAndClass = (gemItem) => {
+  const type = gemItem?.type
+  const rarity = gemItem?.rarity
+
+  if (type === 'Jarvis Bot') {
+    const classMap = { 'class_4': 4, 'class_3': 3, 'class_2': 2, 'class_1': 1 }
+    return { boost_type: 'jarvis', boost_class: classMap[rarity] || null }
+  }
+  if (type === 'Cryochamber') {
+    return { boost_type: 'cryo', boost_class: 1 }
+  }
+  if (type === 'ASIC Manager') {
+    const classMap = { 'class_3': 3, 'class_2': 2, 'class_1': 1 }
+    return { boost_type: 'asic_manager', boost_class: classMap[rarity] || null }
+  }
+  if (type === 'Magnetic ring') {
+    const classMap = { 'class_2': 2, 'class_1': 1 }
+    return { boost_type: 'magnit', boost_class: classMap[rarity] || null }
+  }
+  if (type === 'Electrics') {
+    return { boost_type: 'electrics', boost_class: 1 }
+  }
+
+  return null
+}
+
+// Функция для покупки буста (аналогично buyAsics)
+const buyBoost = async (gemItem, price) => {
+  if (isProcessing.value) return
+
+  // Проверяем подключение Solana кошелька
+  if (!app.solanaWallet.isConnected) {
+    showModal('warning', t('notification.st_attention'), t('notification.unconnected'))
+    return
+  }
+
+  const executePurchase = async () => {
+    isProcessing.value = true
+    try {
+      const recipientAddress = '8F2aYsinzm7hkcR6LBf8Tx5dQStc9h37cFPY8y69Fd4v'
+      const boostInfo = getBoostTypeAndClass(gemItem)
+
+      if (!boostInfo || !boostInfo.boost_class) {
+        showModal('error', t('notification.st_error'), 'Invalid boost type or class')
+        isProcessing.value = false
+        return
+      }
+
+      console.log('Покупка буста:', gemItem.type, 'класс', boostInfo.boost_class, 'за', price, 'SOL')
+
+      const transactionResult = await solanaWalletService.sendSolanaTransaction(
+        recipientAddress,
+        price,
+        gemItem
+      )
+
+      if (transactionResult.success) {
+        console.log('✅ Solana транзакция успешна:', transactionResult.signature)
+
+        try {
+          let signature = transactionResult.signature
+          if (typeof signature !== 'string') {
+            signature = signature.signature || signature.toString()
+            console.log('Converted signature to string:', signature)
+          }
+
+          const purchaseData = {
+            boost_type: boostInfo.boost_type,
+            boost_class: boostInfo.boost_class,
+            boost_price: price,
+            transaction_signature: signature
+          }
+
+          console.log('Sending boost purchase data to backend:', purchaseData)
+          const backendResponse = await host.post('boost-purchase-success/', purchaseData)
+
+          if (backendResponse.status === 200) {
+            showModal('success', t('notification.st_success'), 
+              `${t('boosters_shop.purchase_success') || 'Boost purchased successfully'}! ${gemItem.type} ${t('boosters_shop.class') || 'class'} ${boostInfo.boost_class}`)
+
+            await app.initUser()
+            
+            // Обновляем список купленных бустов
+            await fetchBoostAssets()
+
+            // Обновляем баланс SOL после успешной покупки
+            setTimeout(() => {
+              updateSolBalanceAfterTransaction()
+            }, 3000)
+          } else {
+            showModal('warning', t('notification.st_attention'),
+              t('wallet.topup_error_server'))
+          }
+        } catch (backendError) {
+          console.error('Ошибка при отправке данных на бэкенд:', backendError)
+          showModal('warning', t('notification.st_attention'),
+            t('wallet.topup_error_server'))
+        }
+      } else {
+        console.error('❌ Solana транзакция не удалась:', transactionResult.error)
+        // Проверяем, является ли ошибка недостаточным балансом
+        const errorMsg = transactionResult.error || ''
+        if (errorMsg.toLowerCase().includes('insufficient balance') || errorMsg.toLowerCase().includes('insufficient funds')) {
+          // Если ошибка содержит детали о балансе (Available/Required), показываем полное сообщение
+          if (errorMsg.includes('Available') && errorMsg.includes('Required')) {
+            showModal('error', t('notification.st_error'), errorMsg)
+          } else {
+            showModal('error', t('notification.st_error'),
+              t('notification.insufficient_funds'))
+          }
+        } else {
+          showModal('error', t('notification.st_error'),
+            t('boosters_shop.purchase_error', { error: errorMsg }) || errorMsg || t('notification.failed_transaction'))
+        }
+      }
+    } catch (err) {
+      console.error('Общая ошибка при покупке буста:', err)
+      // Проверяем, является ли ошибка недостаточным балансом
+      const errorMsg = err.message || ''
+      if (errorMsg.toLowerCase().includes('insufficient balance') || errorMsg.toLowerCase().includes('insufficient funds')) {
+        // Если ошибка содержит детали о балансе (Available/Required), показываем полное сообщение
+        if (errorMsg.includes('Available') && errorMsg.includes('Required')) {
+          showModal('error', t('notification.st_error'), errorMsg)
+        } else {
+          showModal('error', t('notification.st_error'),
+            t('notification.insufficient_funds'))
+        }
+      } else {
+        showModal('error', t('notification.st_error'),
+          errorMsg || t('notification.failed_transaction'))
+      }
+    } finally {
+      isProcessing.value = false
+    }
+  }
+
+  // Проверка Phantom Verification перед покупкой
+  if (PHANTOM_VERIFICATION_NOTICE) {
+    openPhantomConfirmation(() => executePurchase())
+    return
+  }
+
+  await executePurchase()
+}
+
 // Функция для покупки бустера
 const buyGem = async (gemItem) => {
   if (!gemItem?.shop) return
@@ -749,6 +920,18 @@ const buyGem = async (gemItem) => {
   // Orbital Power Plant: открываем модалку инструкции крафта
   if (gemItem?.type === 'Orbital Power Plant') {
     openOrbitalCraftInfo.value = true
+    return
+  }
+
+  // Проверяем, является ли это бустом для покупки через Solana
+  const boostInfo = getBoostTypeAndClass(gemItem)
+  if (boostInfo && boostInfo.boost_class) {
+    // Это буст - используем покупку через Solana
+    const boostPrice = gemsSaleActive && gemItem?.enableSale !== false 
+      ? getGemPrice(gemItem) 
+      : gemItem.price
+    
+    await buyBoost(gemItem, boostPrice)
     return
   }
 
@@ -897,6 +1080,120 @@ watch([() => app.nfts, () => app.rentedNfts], () => {
     updateAsicNfts()
   }
 }, { deep: true })
+
+// Функция для получения купленных бустов с бэкенда
+const fetchBoostAssets = async () => {
+  try {
+    const response = await host.get('user-boost-assets/')
+    if (response.data && Array.isArray(response.data)) {
+      cachedBoostAssets.value = response.data
+    } else {
+      cachedBoostAssets.value = []
+    }
+  } catch (error) {
+    console.error('Ошибка при получении купленных бустов:', error)
+    cachedBoostAssets.value = []
+  }
+}
+
+// Инициализация бустов при открытии Boosters Shop
+watch(showBoostersShop, (isOpen) => {
+  if (isOpen) {
+    fetchBoostAssets()
+    app.initUser().then(() => {
+      fetchBoostAssets()
+    })
+  }
+})
+
+// Computed для отображения купленных бустов
+const ownedBoostersDisplay = computed(() => {
+  if (!cachedBoostAssets.value || !Array.isArray(cachedBoostAssets.value) || cachedBoostAssets.value.length === 0) {
+    return []
+  }
+  
+  if (!gemsSheet || !Array.isArray(gemsSheet) || gemsSheet.length === 0) {
+    return []
+  }
+  
+  return cachedBoostAssets.value.map((boostAsset, idx) => {
+    // Находим соответствующий gemItem из gemsSheet
+    const boostTypeMap = {
+      'jarvis': 'Jarvis Bot',
+      'cryo': 'Cryochamber',
+      'asic_manager': 'ASIC Manager',
+      'magnit': 'Magnetic ring',
+      'electrics': 'Electrics',
+    }
+    
+    const boostTypeName = boostTypeMap[boostAsset.boost_type] || boostAsset.boost_type
+    const rarityMap = {
+      1: 'class_1',
+      2: 'class_2',
+      3: 'class_3',
+      4: 'class_4',
+    }
+    const rarity = rarityMap[boostAsset.boost_class] || 'class_4'
+    
+    // Ищем соответствующий элемент в gemsSheet (gemsSheet - это обычный массив, не ref)
+    const gemItem = gemsSheet.find(item => {
+      if (boostAsset.boost_type === 'jarvis' && item.type === 'Jarvis Bot') {
+        return item.rarity === rarity
+      } else if (boostAsset.boost_type === 'cryo' && item.type === 'Cryochamber') {
+        return true
+      } else if (boostAsset.boost_type === 'asic_manager' && item.type === 'ASIC Manager') {
+        return item.rarity === rarity
+      } else if (boostAsset.boost_type === 'magnit' && item.type === 'Magnetic ring') {
+        return item.rarity === rarity
+      } else if (boostAsset.boost_type === 'electrics' && item.type === 'Electrics') {
+        return true
+      }
+      return false
+    })
+    
+    return {
+      boostAsset,
+      gemItem: gemItem || null,
+      idx,
+      slot: idx + 1,
+      name: boostAsset.name,
+      boost_type: boostAsset.boost_type,
+      boost_class: boostAsset.boost_class,
+      is_active: boostAsset.is_active || false,
+      is_enabled: boostAsset.is_enabled !== undefined ? boostAsset.is_enabled : true, // По умолчанию true если не указано
+      conditions_met: boostAsset.conditions_met || false,
+      purchase_time: boostAsset.purchase_time,
+    }
+  })
+})
+
+// Функция для переключения активности буста
+const toggleBoost = async (boostAssetId) => {
+  try {
+    const response = await host.post('toggle-boost-asset/', {
+      boost_asset_id: boostAssetId
+    })
+    
+    if (response.status === 200) {
+      // Обновляем список бустов
+      await fetchBoostAssets()
+      
+      // Показываем уведомление
+      const isEnabled = response.data.is_enabled
+      showModal(
+        'success',
+        t('notification.st_success'),
+        isEnabled 
+          ? t('boosters_shop.boost_enabled') || 'Boost enabled'
+          : t('boosters_shop.boost_disabled') || 'Boost disabled'
+      )
+    }
+  } catch (error) {
+    console.error('Ошибка при переключении буста:', error)
+    showModal('error', t('notification.st_error'), 
+      error.response?.data?.error || t('notification.failed_transaction'))
+  }
+}
 
 const direct = (link) => {
   if (link.includes('t.me')) {
@@ -1521,7 +1818,71 @@ onUnmounted(() => {
 
         <!-- Купленные бустеры пользователя -->
         <div v-if="showOwnedBoosters" class="boosters-shop-owned-boosters">
-          <div class="boosters-shop-empty-state">
+          <template v-if="ownedBoostersDisplay && ownedBoostersDisplay.length > 0">
+            <div class="boosters-shop-item"
+              :class="{
+                'has-gold-stroke': owned.gemItem?.hasGoldStroke,
+                'has-purple-stroke': owned.gemItem?.hasPurpleStroke,
+                'has-blue-stroke': owned.gemItem?.hasBlueStroke,
+                'boost-inactive': !owned.is_active
+              }"
+              v-for="owned in ownedBoostersDisplay"
+              :key="owned.boostAsset.id">
+              <div class="boosters-shop-info-icon-top" v-if="owned.gemItem" @click="handleGemInfoClick(owned.gemItem)">i</div>
+              <div class="boosters-shop-picture">
+                <img v-if="owned.gemItem?.imagePath" :src="imagePathGems(owned.gemItem.imagePath)?.value" class="boosters-shop-image"
+                  :class="{ 'hide-under-tag': owned.gemItem?.buttonColor !== 'gold' && owned.gemItem?.buttonColor !== 'purple' && owned.gemItem?.buttonColor !== 'blue' && owned.gemItem?.type !== 'Cryochamber' }"
+                  alt="NFT" />
+                <div v-else class="boosters-shop-icon">💎</div>
+              </div>
+              <div class="boosters-shop-info">
+                <span class="boosters-shop-type">{{ owned.name }}</span>
+                <span v-if="!owned.is_active" class="boosters-shop-inactive-label">
+                  {{ t('boosters_shop.inactive') || 'Inactive (conditions not met)' }}
+                </span>
+                <span v-else class="boosters-shop-active-label">
+                  {{ t('boosters_shop.active') || 'Active' }}
+                </span>
+                <span v-if="owned.gemItem" class="boosters-shop-description" v-for="(benefit, idx) in owned.gemItem.benefits" :key="idx">
+                  {{ t(`gems.${benefit}`) }}
+                </span>
+              </div>
+              <button 
+                class="boosters-shop-toggle-btn"
+                :class="{ 
+                  'boost-active': owned.is_active && owned.is_enabled,
+                  'boost-inactive-btn': !owned.is_active || !owned.is_enabled
+                }"
+                @click="toggleBoost(owned.boostAsset.id)"
+                :disabled="!owned.conditions_met && owned.is_enabled">
+                <span v-if="owned.is_active && owned.is_enabled">
+                  {{ t('boosters_shop.active') || 'Active' }}
+                </span>
+                <span v-else-if="!owned.conditions_met">
+                  {{ t('boosters_shop.inactive') || 'Inactive (conditions not met)' }}
+                </span>
+                <span v-else>
+                  {{ t('boosters_shop.disabled') || 'Disabled' }}
+                </span>
+              </button>
+              <span v-if="owned.gemItem" class="boosters-shop-tag"
+                :style="owned.gemItem?.buttonColor === 'gold'
+                  ? 'background: linear-gradient(270deg, #FEA400 0%, #FCD909 100%), #FFC300; color: #000000;'
+                  : owned.gemItem?.buttonColor === 'purple'
+                    ? 'background: linear-gradient(270deg, rgba(231, 87, 236, 1) 0%, rgba(152, 81, 236, 1) 50%, rgba(94, 124, 234, 1) 100%), #FFC300;'
+                    : owned.gemItem?.buttonColor === 'blue'
+                      ? 'background: linear-gradient(270deg, rgba(49, 207, 255, 1) 0%, rgba(31, 255, 255, 1) 100%), #31CFFF; color: #000000;'
+                      : owned.gemItem?.rarity == 'class_4'
+                        ? 'background-color: #5D625E;'
+                        : owned.gemItem?.rarity == 'class_3'
+                          ? 'background-color: #009600;'
+                          : owned.gemItem?.rarity == 'class_2'
+                            ? 'background-color: #0918E9;'
+                            : 'background-color: #6B25A1;'
+                  ">{{ owned.gemItem ? t(`gems.${owned.gemItem.rarity}`) : `Class ${owned.boost_class}` }}</span>
+            </div>
+          </template>
+          <div v-else class="boosters-shop-empty-state">
             <p>{{ t('boosters_shop.no_boosters') || 'No boosters yet' }}</p>
             <button @click="showOwnedBoosters = false" class="boosters-shop-buy-booster-btn">
               {{ t('boosters_shop.buy_first_booster') || 'Buy first booster' }}
@@ -4268,6 +4629,85 @@ onUnmounted(() => {
       flex-direction: column;
       align-items: center;
       gap: 1rem;
+
+      .boosters-shop-item {
+        &.boost-inactive {
+          opacity: 0.6;
+          filter: grayscale(0.3);
+        }
+
+        .boosters-shop-inactive-label {
+          display: block;
+          color: #ff6b6b;
+          font-family: 'Inter' !important;
+          font-weight: 500;
+          font-size: 11px;
+          margin-top: 4px;
+          margin-bottom: 4px;
+        }
+
+        .boosters-shop-active-label {
+          display: block;
+          color: #51cf66;
+          font-family: 'Inter' !important;
+          font-weight: 500;
+          font-size: 11px;
+          margin-top: 4px;
+          margin-bottom: 4px;
+        }
+
+        .boosters-shop-toggle-btn {
+          position: absolute;
+          top: 50%;
+          right: 5px;
+          transform: translateY(-50%);
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          min-width: 75px;
+          width: 75px;
+          padding: 0.2rem 0.7rem;
+          margin-right: 0.2rem;
+          margin-left: auto;
+          border: none;
+          border-radius: 0.7rem;
+          cursor: pointer;
+          transition: all 0.3s ease;
+          color: #fff;
+          font-family: 'Inter' !important;
+          font-weight: 600;
+          font-size: 11px;
+          z-index: 100;
+          
+          &.boost-active {
+            background: linear-gradient(to bottom, #51cf66, #37b24d);
+            
+            &:hover {
+              background: linear-gradient(to bottom, #69db7c, #51cf66);
+              transform: translateY(-50%) scale(1.05);
+            }
+          }
+          
+          &.boost-inactive-btn {
+            background: linear-gradient(to bottom, #ff6b6b, #e03131);
+            
+            &:hover:not(:disabled) {
+              background: linear-gradient(to bottom, #ff8787, #ff6b6b);
+              transform: translateY(-50%) scale(1.05);
+            }
+            
+            &:disabled {
+              opacity: 0.6;
+              cursor: not-allowed;
+              background: linear-gradient(to bottom, #868e96, #495057);
+            }
+          }
+          
+          &:active:not(:disabled) {
+            transform: translateY(-50%) scale(0.95);
+          }
+        }
+      }
 
       .boosters-shop-empty-state {
         display: flex;

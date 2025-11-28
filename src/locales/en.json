@@ -596,7 +596,19 @@
     "shop": "Boosters",
     "your": "Your",
     "no_boosters": "You don't have any boosters yet",
-    "buy_first_booster": "Buy your first booster"
+    "buy_first_booster": "Buy your first booster",
+    "purchase_error": "Payment error: {error}",
+    "purchase_success": "Boost purchased successfully",
+    "class": "class",
+    "active": "Active",
+    "inactive": "Inactive (conditions not met)",
+    "disabled": "Disabled",
+    "owned": "Owned",
+    "enable": "Enable",
+    "disable": "Disable",
+    "toggle_boost": "Toggle boost",
+    "boost_enabled": "Boost enabled",
+    "boost_disabled": "Boost disabled"
   },
   "power_plants_shop": {
     "title": "Power Plants Shop",
