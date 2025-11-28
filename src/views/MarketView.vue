@@ -999,6 +999,7 @@ onUnmounted(() => {
     </div>
 
     <div class="market-grid">
+      <!-- Временно закомментировано
       <div class="special-offers-header">
         <h2 class="special-offers-title">Special Offers</h2>
         <span class="special-offers-count">1 Item</span>
@@ -1024,6 +1025,7 @@ onUnmounted(() => {
           </button>
           <span class="starter-pack-tag">Special</span>
       </div>
+      -->
       <h2 class="assets-title">In-App Assets</h2>
       <div class="assets-item">
         <img :src="imagePathGems('@/assets/market/mining_equip_market_icon.webp')?.value" class="assets-icon" alt="Mining Equipment" />
@@ -1433,7 +1435,7 @@ onUnmounted(() => {
               'has-purple-stroke': gemItem?.hasPurpleStroke,
               'has-blue-stroke': gemItem?.hasBlueStroke
             }"
-            v-for="gemItem in sortGemsBySale(gemsSheet.filter(el => el.shop && el.type !== 'DAO Owner' && el.type !== 'Hydroelectric Power Plant' && el.type !== 'Orbital Power Plant'))"
+            v-for="gemItem in sortGemsBySale(gemsSheet.filter(el => el.shop && el.type !== 'DAO Owner' && el.type !== 'Hydroelectric Power Plant' && el.type !== 'Orbital Power Plant' && el.type !== 'Starter Pack'))"
             :key="gemItem">
             <div class="boosters-shop-info-icon-top" @click="handleGemInfoClick(gemItem)">i</div>
             <div class="boosters-shop-picture">
@@ -1542,7 +1544,7 @@ onUnmounted(() => {
               'has-purple-stroke': powerPlantItem?.hasPurpleStroke,
               'has-blue-stroke': powerPlantItem?.hasBlueStroke
             }"
-            v-for="powerPlantItem in sortGemsBySale(powerPlantsSheet.filter(el => el.shop))"
+            v-for="powerPlantItem in sortGemsBySale(powerPlantsSheet.filter(el => el.shop && el.type !== 'Starter Pack'))"
             :key="powerPlantItem">
             <div class="boosters-shop-info-icon-top" @click="handleGemInfoClick(powerPlantItem)">i</div>
             <div class="boosters-shop-picture">
