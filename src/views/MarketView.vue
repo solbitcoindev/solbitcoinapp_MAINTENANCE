@@ -1767,7 +1767,7 @@ onUnmounted(() => {
             }"
             v-for="gemItem in sortGemsBySale(gemsSheet.filter(el => el.shop && el.type !== 'DAO Owner' && el.type !== 'Hydroelectric Power Plant' && el.type !== 'Orbital Power Plant' && el.type !== 'Starter Pack'))"
             :key="gemItem">
-            <div class="boosters-shop-info-icon-top" @click="handleGemInfoClick(gemItem)">i</div>
+            <!-- <div class="boosters-shop-info-icon-top" @click="handleGemInfoClick(gemItem)">i</div> -->
             <div class="boosters-shop-picture">
               <img v-if="gemItem?.imagePath" :src="imagePathGems(gemItem.imagePath)?.value" class="boosters-shop-image"
                 :class="{ 'hide-under-tag': gemItem?.buttonColor !== 'gold' && gemItem?.buttonColor !== 'purple' && gemItem?.buttonColor !== 'blue' && gemItem?.type !== 'Cryochamber' }"
@@ -1830,7 +1830,7 @@ onUnmounted(() => {
               }"
               v-for="owned in ownedBoostersDisplay"
               :key="owned.boostAsset.id">
-              <div class="boosters-shop-info-icon-top" v-if="owned.gemItem" @click="handleGemInfoClick(owned.gemItem)">i</div>
+              <!-- <div class="boosters-shop-info-icon-top" v-if="owned.gemItem" @click="handleGemInfoClick(owned.gemItem)">i</div> -->
               <div class="boosters-shop-picture">
                 <img v-if="owned.gemItem?.imagePath" :src="imagePathGems(owned.gemItem.imagePath)?.value" class="boosters-shop-image"
                   :class="{ 'hide-under-tag': owned.gemItem?.buttonColor !== 'gold' && owned.gemItem?.buttonColor !== 'purple' && owned.gemItem?.buttonColor !== 'blue' && owned.gemItem?.type !== 'Cryochamber' }"
@@ -4310,7 +4310,7 @@ onUnmounted(() => {
     display: flex;
     width: 90%;
     flex-direction: column;
-    padding: 10px 0 20px;
+    padding: 10px 0 120px;
     align-items: center;
     gap: 1.5rem;
     overflow-y: scroll;
@@ -4631,6 +4631,7 @@ onUnmounted(() => {
       flex-direction: column;
       align-items: center;
       gap: 1rem;
+      padding-bottom: 120px;
 
       .boosters-shop-item {
         &.boost-inactive {

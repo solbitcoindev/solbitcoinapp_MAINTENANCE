@@ -1094,7 +1094,7 @@ onUnmounted(() => {
     display: flex;
     width: 90%;
     flex-direction: column;
-    padding: 0px 0 20px;
+    padding: 0px 0 120px;
     align-items: center;
     gap: 0.5rem;
     border-radius: 1rem;
