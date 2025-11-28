@@ -21,7 +21,7 @@ import { useScreen } from '@/composables/useScreen'
 import { solanaWalletService } from '@/services/solana-simple'
 import { host } from '../../axios.config'
 import _ from 'lodash'
-import { PHANTOM_VERIFICATION_NOTICE } from '@/config/maintenance'
+import { PHANTOM_VERIFICATION_NOTICE, POWER_PLANT_ENABLED } from '@/config/maintenance'
 
 
 const app = useAppStore()
@@ -1064,7 +1064,14 @@ onUnmounted(() => {
         <div class="assets-content">
           <h3 class="assets-item-title">{{ t('market.assets_power_plants') }}</h3>
           <p class="assets-item-desc">{{ t('market.assets_power_plants_desc') }}</p>
-          <button class="assets-buy-btn" @click="openPowerPlantsShop">{{ t('market.assets_buy_power_plant') }}</button>
+          <button 
+            class="assets-buy-btn" 
+            :class="{ disabled: !POWER_PLANT_ENABLED }"
+            :disabled="!POWER_PLANT_ENABLED"
+            @click="POWER_PLANT_ENABLED && openPowerPlantsShop()"
+          >
+            {{ t('market.assets_buy_power_plant') }}
+          </button>
         </div>
       </div>
       <div class="assets-item">
@@ -2163,9 +2170,18 @@ onUnmounted(() => {
       text-align: center;
       white-space: nowrap;
 
-      &:active {
+      &:active:not(:disabled):not(.disabled) {
         background: radial-gradient(ellipse 100% 30% at bottom center, #ffffff70, transparent),
           linear-gradient(to bottom, #fcd90990, #fea40090);
+      }
+
+      &:disabled,
+      &.disabled {
+        background: radial-gradient(ellipse 80% 20% at top, #ffffff50, transparent),
+          linear-gradient(to bottom, #e2e2e2, #646464);
+        color: rgba(255, 255, 255, 0.5);
+        cursor: not-allowed;
+        opacity: 0.6;
       }
     }
 
