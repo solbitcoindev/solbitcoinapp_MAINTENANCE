@@ -4,6 +4,7 @@ export const useTabsStore = defineStore('tabs', {
   state: () => ({
     tab: 'home',
     category: 'energizer',
+    previousCategory: 'energizer', // Сохраняем предыдущую категорию для возврата с boost
     openAsicShop: false,
     openEquip: false,
     openBoost: false,
@@ -34,6 +35,10 @@ export const useTabsStore = defineStore('tabs', {
       this.tab = tab
     },
     setCategory(category) {
+      // Сохраняем предыдущую категорию, если не переходим в boost
+      if (category !== 'boost' && this.category !== 'boost') {
+        this.previousCategory = this.category
+      }
       this.category = category
     },
     setOpenAsicsShop(openasics) {

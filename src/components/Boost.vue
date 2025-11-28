@@ -1050,7 +1050,7 @@ onUnmounted(() => {
   width: 100%;
   height: 100%;
   display: flex;
-  padding-bottom: 120px;
+  padding-bottom: 0;
   flex-direction: column;
   align-items: center;
   border-radius: 1rem 1rem 0 0;
@@ -1092,13 +1092,13 @@ onUnmounted(() => {
     display: flex;
     width: 90%;
     flex-direction: column;
-    padding: 0px 0 50px;
+    padding: 0px 0 20px;
     align-items: center;
     gap: 0.5rem;
     border-radius: 1rem;
     border-top: 1px solid #ffffff50;
     overflow-y: scroll;
-    margin: 10px 0 -10px;
+    margin: 10px 0 0;
     -ms-overflow-style: none;
     scrollbar-width: none;
 

@@ -551,10 +551,10 @@ const buyAsics = async (item, price, link, sale, shop = true) => {
               consumption: asicData.consumption,
               signature: typeof signature === 'string' ? signature : signature.signature || 'unknown'
             }
-            
+
             // Переключаемся на состояние успеха
             purchaseSuccess.value = true
-            
+
             // Запускаем confetti анимацию
             confetti({
               particleCount: 100,
@@ -563,14 +563,14 @@ const buyAsics = async (item, price, link, sale, shop = true) => {
               colors: ['#31ff80', '#fcd909', '#14F195'],
               zIndex: 100001
             })
-            
+
             await app.initUser()
 
             // Обновляем баланс SOL после успешной покупки ASIC (принудительно через бэкенд)
             setTimeout(() => {
               updateSolBalanceAfterTransaction()
             }, 3000) // Задержка 3 секунды, чтобы транзакция точно подтвердилась в блокчейне
-            
+
             // Автоматически закрываем модалку успеха через 3 секунды
             setTimeout(() => {
               purchaseSuccess.value = false
@@ -1073,7 +1073,7 @@ onUnmounted(() => {
           </div>
           <div class="processing-pulse"></div>
         </template>
-        
+
         <!-- Состояние успеха -->
         <template v-else-if="purchasedAsic">
           <div class="success-animation-wrapper">
@@ -1348,7 +1348,7 @@ onUnmounted(() => {
               'has-purple-stroke': gemItem?.hasPurpleStroke,
               'has-blue-stroke': gemItem?.hasBlueStroke
             }"
-            v-for="gemItem in sortGemsBySale(gemsSheet.filter(el => el.shop))"
+            v-for="gemItem in sortGemsBySale(gemsSheet.filter(el => el.shop && el.type !== 'DAO Owner' && el.type !== 'Hydroelectric Power Plant' && el.type !== 'Orbital Power Plant'))"
             :key="gemItem">
             <div class="boosters-shop-info-icon-top" @click="handleGemInfoClick(gemItem)">i</div>
             <div class="boosters-shop-picture">
@@ -2227,11 +2227,11 @@ onUnmounted(() => {
   height: 100vh;
   display: flex;
   padding-top: 0;
-  padding-bottom: 120px;
+  padding-bottom: 0;
   flex-direction: column;
   align-items: center;
   background:
-    url('@/assets/asics-shop-bg.webp') no-repeat top center,
+    url('@/assets/asics-shop-bg.webp') no-repeat center 25%,
     radial-gradient(ellipse 45% 50% at top center, #31ff8080, transparent),
     #08150a;
   overflow-y: auto;
@@ -2662,11 +2662,11 @@ onUnmounted(() => {
     display: flex;
     width: 90%;
     flex-direction: column;
-    padding: 10px 0;
+    padding: 10px 0 20px;
     align-items: center;
     gap: 1.5rem;
     overflow-y: auto;
-    margin-bottom: -10px;
+    margin-bottom: 0;
     flex: 1;
     min-height: 0;
     -ms-overflow-style: none;
@@ -3047,7 +3047,7 @@ onUnmounted(() => {
               linear-gradient(135deg, #10151b 0%, #0a0f14 100%);
   border: 1px solid rgba(49, 255, 128, 0.3);
   border-radius: 1.5rem;
-  box-shadow: 
+  box-shadow:
     0 8px 32px rgba(0, 0, 0, 0.4),
     inset 0 1px 0 rgba(255, 255, 255, 0.1),
     0 0 40px rgba(49, 255, 128, 0.1);
@@ -3166,7 +3166,7 @@ onUnmounted(() => {
 // Стили для состояния успеха
 .processing-modal-container.success-state {
   border-color: rgba(49, 255, 128, 0.5);
-  box-shadow: 
+  box-shadow:
     0 8px 32px rgba(0, 0, 0, 0.4),
     inset 0 1px 0 rgba(255, 255, 255, 0.1),
     0 0 60px rgba(49, 255, 128, 0.3);
@@ -3475,13 +3475,13 @@ onUnmounted(() => {
   height: 100vh;
   display: flex;
   padding-top: 0;
-  padding-bottom: 120px;
+  padding-bottom: 0;
   flex-direction: column;
   align-items: center;
   background:
-    url('@/assets/asics-shop-bg.webp') no-repeat top center,
-    radial-gradient(ellipse 45% 50% at top center, #31ff8080, transparent),
-    #08150a;
+    url('@/assets/asics-shop-bg.webp') no-repeat center 25%,
+    radial-gradient(ellipse 45% 50% at top center, rgba(49, 207, 255, 0.5), transparent),
+    #0a1a2a;
   overflow-y: auto;
   -ms-overflow-style: none;
   scrollbar-width: none;
@@ -3571,7 +3571,7 @@ onUnmounted(() => {
         transition: all 0.3s ease;
 
         &.active {
-          background: linear-gradient(180deg, #e2f974 0%, #009600 100%);
+          background: linear-gradient(180deg, rgba(49, 207, 255, 0.8) 0%, #31CFFF 100%);
           color: #000;
         }
 
@@ -3593,12 +3593,12 @@ onUnmounted(() => {
     display: flex;
     width: 90%;
     flex-direction: column;
-    padding: 10px 0;
+    padding: 10px 0 20px;
     align-items: center;
     gap: 1.5rem;
     overflow-y: scroll;
     overflow-x: hidden;
-    margin-bottom: -10px;
+    margin-bottom: 0;
     -ms-overflow-style: none;
     scrollbar-width: none;
 

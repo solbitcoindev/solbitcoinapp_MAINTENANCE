@@ -513,7 +513,7 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding-bottom: 120px;
+  padding-bottom: 92px;
   overflow-y: scroll;
   -ms-overflow-style: none;
   /* Internet Explorer 10+ */

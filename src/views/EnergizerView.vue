@@ -3599,7 +3599,7 @@ onUnmounted(() => {
 
 .station-label-group {
   position: absolute;
-  bottom: calc(120px + 50px + 20px + 6%);
+  bottom: calc(92px + 50px + 20px + 6%);
   display: flex;
   justify-content: center;
   align-items: center;
@@ -3636,7 +3636,7 @@ onUnmounted(() => {
 
 .statistic {
   position: absolute;
-  bottom: calc(120px + 50px + 4%);
+  bottom: calc(92px + 50px + 4%);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -3767,7 +3767,7 @@ onUnmounted(() => {
 
 .upgrade-btn {
   position: absolute;
-  bottom: calc(120px + 2%);
+  bottom: calc(92px + 2%);
   display: flex;
   align-items: center;
   justify-content: center;

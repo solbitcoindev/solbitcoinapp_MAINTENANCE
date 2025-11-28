@@ -1683,7 +1683,7 @@ onUnmounted(() => {
   width: 100%;
   height: calc(100vh - 140px);
   display: flex;
-  padding-bottom: 120px;
+  padding-bottom: 92px;
   flex-direction: column;
   align-items: center;
   border-radius: 1rem 1rem 0 0;
@@ -2667,7 +2667,7 @@ onUnmounted(() => {
   width: 100%;
   height: calc(100vh - 140px);
   display: flex;
-  padding-bottom: 120px;
+  padding-bottom: 92px;
   flex-direction: column;
   align-items: center;
   border-radius: 1rem 1rem 0 0;
