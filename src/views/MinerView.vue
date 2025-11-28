@@ -146,7 +146,8 @@ const booostedFarmConsumtion = computed(() => {
     cons -= +app?.user?.powerbank_max_consume
   }
   if (app?.user?.magnit_expires && new Date(app?.user?.magnit_expires) > new Date()) {
-    cons *= 1 - (premiumActive.value ? 24 : app?.boosters?.find((el) => el?.slug == 'magnit')?.n1) / 100
+    const magnitPercent = premiumActive.value ? 24 : (app?.boosters?.find((el) => el?.slug == 'magnit')?.n1 || 20)
+    cons *= 1 - magnitPercent / 100
   }
   return +cons.toFixed(2)
 })
@@ -1627,7 +1628,7 @@ onUnmounted(() => {
               currBoost.name == 'manager'
                 ? 'AM'
                 : currBoost.name == 'magnit'
-                  ? `${premiumActive ? 24 : app?.boosters?.find((el) => el.slug == 'magnit')?.n1 || 0}%`
+                  ? `${premiumActive ? 24 : (app?.boosters?.find((el) => el.slug == 'magnit')?.n1 || 20)}%`
                   : 'PB'
             }}
               {{ currBoost.forever ? t('miner.boost_forever') : t('miner.boost_text', { time: currBoost.time })

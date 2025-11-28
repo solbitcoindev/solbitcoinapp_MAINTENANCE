@@ -603,12 +603,14 @@ const isActiveBooster = (booster) => {
     if (booster?.slug == 'powerbank' && app?.user?.is_powerbank_active) return true
     if (
       booster?.slug == 'magnit' &&
-      (new Date(app?.user?.magnit_expires) - new Date()) / (1000 * 60 * 60 * 24) <= 0
+      app?.user?.magnit_expires &&
+      (new Date(app?.user?.magnit_expires) - new Date()) / (1000 * 60 * 60 * 24) >= 0
     )
       return true
     if (
       booster?.slug == 'asic_manager' &&
-      (new Date(app?.user?.manager_expires) - new Date()) / (1000 * 60 * 60 * 24) <= 0
+      app?.user?.manager_expires &&
+      (new Date(app?.user?.manager_expires) - new Date()) / (1000 * 60 * 60 * 24) >= 0
     )
       return true
     return false

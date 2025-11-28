@@ -1175,6 +1175,8 @@ const toggleBoost = async (boostAssetId) => {
     })
     
     if (response.status === 200) {
+      // ВАЖНО: Обновляем данные пользователя чтобы фронт получил актуальные *_expires поля
+      await app.initUser()
       // Обновляем список бустов
       await fetchBoostAssets()
       
