@@ -475,8 +475,7 @@ const responseHeatSwitch = async () => {
 }
 
 function openAsics() {
-  asicsIsOpen.setCategory('miner')
-  asicsIsOpen.setOpenAsicsShop(true)
+  router.push('/market?openAsics=true')
 }
 
 function openUpgrade() {

@@ -10,7 +10,7 @@ import { useTabsStore } from '@/stores/tabs'
 import { useAppStore } from '@/stores/app'
 // Telegram and TonConnect removed
 import { host } from '../../axios.config'
-import { RouterLink } from 'vue-router'
+import { RouterLink, useRouter } from 'vue-router'
 import ModalNew from '@/components/ModalNew.vue'
 import SpecialPriceModal from '@/components/SpecialPriceModal.vue'
 import WithdrawModal from '@/components/WithdrawModal.vue'
@@ -27,6 +27,7 @@ import { useScreen } from '@/composables/useScreen'
 import SpeedUpModal from '@/components/SpeedUpModal.vue'
 
 const app = useAppStore()
+const router = useRouter()
 const all_asics = computed(() => app.getAsicsFromStorage())
 const tabs = useTabsStore()
 const { width } = useScreen()
@@ -751,11 +752,12 @@ const buyAsics = async (item, price, link, sale, shop = true) => {
 }
 
 function openAsics(side = true) {
-  let opt = side == true ? true : false
-  asicsIsOpen.setOpenAsicsShop(opt)
-  // haptic no-op since Telegram removed
-  if (asicsIsOpen.category !== 'miner') {
-    asicsIsOpen.setCategory('miner')
+  // Временно перенаправляем на Market вместо локального ASICs Shop
+  if (side === true) {
+    router.push('/market?openAsics=true')
+  } else {
+    // Если side === false, закрываем локальный shop (если он открыт)
+    asicsIsOpen.setOpenAsicsShop(false)
   }
 }
 

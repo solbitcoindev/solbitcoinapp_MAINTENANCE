@@ -10,6 +10,8 @@ import { useTelegram } from '@/services/telegram'
 import axios from 'axios'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'
+import { useTabsStore } from '@/stores/tabs'
+import { useRoute } from 'vue-router'
 import InfoModal from '@/components/InfoModal.vue'
 import SpecialPriceModal from '@/components/SpecialPriceModal.vue'
 import ModalNew from '@/components/ModalNew.vue'
@@ -23,6 +25,8 @@ import { PHANTOM_VERIFICATION_NOTICE } from '@/config/maintenance'
 
 
 const app = useAppStore()
+const tabs = useTabsStore()
+const route = useRoute()
 const { tg } = useTelegram()
 const { t } = useI18n()
 const { width } = useScreen()
@@ -956,6 +960,25 @@ const stopInterval = () => {
 onMounted(() => {
   // window.addEventListener('focus', startInterval())
   // window.addEventListener('blur', stopInterval())
+  
+  // Сохраняем текущую категорию перед переходом на Market (если были на Home)
+  const wasOnHome = tabs.tab === 'home'
+  const wasOnBoost = tabs.category === 'boost'
+  if (wasOnHome && !wasOnBoost) {
+    tabs.previousCategory = tabs.category
+  }
+  
+  // Устанавливаем активную вкладку Market
+  tabs.setTab('market')
+  tabs.setBackground('#000000')
+  document.body.style.background = tabs.background
+  tg?.setHeaderColor(tabs.background)
+  
+  // Проверяем query параметр для автоматического открытия ASICs Shop
+  if (route.query.openAsics === 'true') {
+    openAsicsShop()
+  }
+  
   fetchData()
   startInterval()
 
