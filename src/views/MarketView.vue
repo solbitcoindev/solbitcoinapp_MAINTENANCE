@@ -1552,15 +1552,24 @@ onUnmounted(() => {
             </div>
             <div class="boosters-shop-info">
               <span class="boosters-shop-type">{{ powerPlantItem.type === 'Hydroelectric Power Plant' ? 'Hydroelectric\nPower Plant' : powerPlantItem.type }}</span>
-              <span class="boosters-shop-description" v-if="getPowerPlantStats(powerPlantItem).storage">
-                {{ t('power_plants_shop.storage', { value: getPowerPlantStats(powerPlantItem).storage }) }}
-              </span>
-              <span class="boosters-shop-description" v-if="getPowerPlantStats(powerPlantItem).generation">
-                {{ t('power_plants_shop.generation', { value: getPowerPlantStats(powerPlantItem).generation }) }}
-              </span>
-              <span class="boosters-shop-description" v-if="getPowerPlantStats(powerPlantItem).building">
-                {{ t('power_plants_shop.building', { value: getPowerPlantStats(powerPlantItem).building }) }}
-              </span>
+              <!-- Для Starter Pack показываем benefits -->
+              <template v-if="powerPlantItem.type === 'Starter Pack' && powerPlantItem.benefits">
+                <span class="boosters-shop-description" v-for="(benefit, idx) in powerPlantItem.benefits" :key="idx">
+                  {{ t(`gems.${benefit}`) }}
+                </span>
+              </template>
+              <!-- Для остальных электростанций показываем характеристики из бэкенда -->
+              <template v-else>
+                <span class="boosters-shop-description" v-if="getPowerPlantStats(powerPlantItem).storage">
+                  {{ t('power_plants_shop.storage', { value: getPowerPlantStats(powerPlantItem).storage }) }}
+                </span>
+                <span class="boosters-shop-description" v-if="getPowerPlantStats(powerPlantItem).generation">
+                  {{ t('power_plants_shop.generation', { value: getPowerPlantStats(powerPlantItem).generation }) }}
+                </span>
+                <span class="boosters-shop-description" v-if="getPowerPlantStats(powerPlantItem).building">
+                  {{ t('power_plants_shop.building', { value: getPowerPlantStats(powerPlantItem).building }) }}
+                </span>
+              </template>
             </div>
             <button class="boosters-shop-buy-btn"
               :class="{
@@ -1583,18 +1592,20 @@ onUnmounted(() => {
               </div>
             </button>
             <span class="boosters-shop-tag"
-              :style="powerPlantItem?.rarity === 'premium' && powerPlantItem?.rarityColor === 'gray'
-                ? 'background-color: #5D625E;'
-                : powerPlantItem?.rarity === 'premium' && powerPlantItem?.rarityColor === 'green'
-                  ? 'background-color: #009600;'
-                  : powerPlantItem?.rarity === 'premium' && powerPlantItem?.rarityColor === 'blue'
-                    ? 'background-color: #0918E9;'
-                    : powerPlantItem?.rarity === 'premium' && powerPlantItem?.rarityColor === 'purple'
-                      ? 'background-color: #6B25A1;'
-                      : powerPlantItem?.rarity === 'premium' && powerPlantItem?.rarityColor === 'gradient'
-                        ? 'background: linear-gradient(270deg, rgba(231, 87, 236, 1) 0%, rgba(94, 124, 234, 1) 100%);'
-                        : 'background-color: #5D625E;'
-                ">{{ t('power_plants_shop.premium_tag') }}</span>
+              :style="powerPlantItem?.rarity === 'special'
+                ? 'background: linear-gradient(270deg, rgba(231, 87, 236, 1) 0%, rgba(152, 81, 236, 1) 50%, rgba(94, 124, 234, 1) 100%);'
+                : powerPlantItem?.rarity === 'premium' && powerPlantItem?.rarityColor === 'gray'
+                  ? 'background-color: #5D625E;'
+                  : powerPlantItem?.rarity === 'premium' && powerPlantItem?.rarityColor === 'green'
+                    ? 'background-color: #009600;'
+                    : powerPlantItem?.rarity === 'premium' && powerPlantItem?.rarityColor === 'blue'
+                      ? 'background-color: #0918E9;'
+                      : powerPlantItem?.rarity === 'premium' && powerPlantItem?.rarityColor === 'purple'
+                        ? 'background-color: #6B25A1;'
+                        : powerPlantItem?.rarity === 'premium' && powerPlantItem?.rarityColor === 'gradient'
+                          ? 'background: linear-gradient(270deg, rgba(231, 87, 236, 1) 0%, rgba(94, 124, 234, 1) 100%);'
+                          : 'background-color: #5D625E;'
+                ">{{ powerPlantItem?.rarity === 'special' ? t('gems.special') : t('power_plants_shop.premium_tag') }}</span>
           </div>
         </template>
 

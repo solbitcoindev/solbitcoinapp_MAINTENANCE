@@ -506,6 +506,28 @@ const powerPlantsSheet = [
   {
     shop: true,
     name: 'Buy NFT',
+    type: 'Starter Pack',
+    price: 0.99, // В SOL
+    rarity: 'special',
+    rarityColor: 'purple',
+    buttonColor: 'purple',
+    hasPurpleStroke: true,
+    enableSale: true,
+    salePercent: 10,
+    description: 'For Energizers',
+    imagePath: '@/assets/market/Starter_pack.webp',
+    link: '',
+    info: 'starter_pack_modal',
+    benefits: [
+      'starter_pack_benefit_1',
+      'starter_pack_benefit_2',
+      'starter_pack_benefit_3',
+      'starter_pack_benefit_4'
+    ]
+  },
+  {
+    shop: true,
+    name: 'Buy NFT',
     type: 'Nuclear power plant',
     price: 99, // В SOL
     rarity: 'premium',
