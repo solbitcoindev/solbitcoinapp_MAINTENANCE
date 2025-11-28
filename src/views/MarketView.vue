@@ -667,6 +667,77 @@ const closePowerPlantsShop = () => {
   showPowerPlantsShop.value = false
 }
 
+// Функция для форматирования времени постройки в часы
+const formatBuildingTime = (duration) => {
+  if (!duration) return 0
+
+  let totalSeconds = 0
+  let hasDays = false
+
+  // Если duration - строка формата "1 12:00:00" (дни и время)
+  if (typeof duration === 'string' && duration.includes(' ')) {
+    hasDays = true
+    const [daysPart, timePart] = duration.split(' ')
+    const days = parseInt(daysPart) || 0
+    const [hours, minutes, seconds] = (timePart || '0:0:0').split(':').map(Number)
+
+    totalSeconds = days * 24 * 60 * 60 + (hours || 0) * 60 * 60 + (minutes || 0) * 60 + (seconds || 0)
+  }
+  // Если duration - строка формата "12:00:00" (только время)
+  else if (typeof duration === 'string' && duration.includes(':')) {
+    const [hours, minutes, seconds] = duration.split(':').map(Number)
+    totalSeconds = (hours || 0) * 60 * 60 + (minutes || 0) * 60 + (seconds || 0)
+  }
+  // Если duration - число (секунды)
+  else if (typeof duration === 'number') {
+    totalSeconds = duration
+  }
+  // Если duration - строка с числом (секунды)
+  else {
+    totalSeconds = parseInt(duration) || 0
+  }
+
+  // Конвертируем в часы
+  const totalHours = totalSeconds / 3600
+
+  // Если время без дней и >= 23:59:59 (86399 секунд = 23.999722 часа), показываем 24 часа
+  // Для времени с днями просто округляем вверх
+  if (!hasDays && totalSeconds >= 86399 && totalSeconds < 86400) {
+    return 24
+  }
+
+  // Округляем вверх до ближайшего часа
+  return Math.ceil(totalHours)
+}
+
+// Функция для получения характеристик электростанции из бэкенда
+const getPowerPlantStats = (powerPlantItem) => {
+  if (!app.stations?.storage_configs || !app.stations?.gen_configs) {
+    return {
+      storage: powerPlantItem.storage || 0,
+      generation: powerPlantItem.generation || 0,
+      building: powerPlantItem.building || 0
+    }
+  }
+
+  // Находим конфиг для уровня 1 этой электростанции (используем нестрогое сравнение как в других местах)
+  const storageConfig = app.stations.storage_configs.find(
+    (el) => el.station_type == powerPlantItem.type && Number(el.level) === 1
+  )
+  const genConfig = app.stations.gen_configs.find(
+    (el) => el.station_type == powerPlantItem.type && Number(el.level) === 1
+  )
+
+  const duration = storageConfig?.duration
+  const buildingHours = duration ? formatBuildingTime(duration) : (powerPlantItem.building || 0)
+
+  return {
+    storage: storageConfig?.storage_limit || powerPlantItem.storage || 0,
+    generation: genConfig?.generation_rate ? Math.round(genConfig.generation_rate) : (powerPlantItem.generation || 0),
+    building: buildingHours
+  }
+}
+
 // Функция для покупки бустера
 const buyGem = async (gemItem) => {
   if (!gemItem?.shop) return
@@ -1481,8 +1552,14 @@ onUnmounted(() => {
             </div>
             <div class="boosters-shop-info">
               <span class="boosters-shop-type">{{ powerPlantItem.type === 'Hydroelectric Power Plant' ? 'Hydroelectric\nPower Plant' : powerPlantItem.type }}</span>
-              <span class="boosters-shop-description" v-for="(benefit, idx) in powerPlantItem.benefits" :key="idx">
-                {{ t(`gems.${benefit}`) }}
+              <span class="boosters-shop-description" v-if="getPowerPlantStats(powerPlantItem).storage">
+                {{ t('power_plants_shop.storage', { value: getPowerPlantStats(powerPlantItem).storage }) }}
+              </span>
+              <span class="boosters-shop-description" v-if="getPowerPlantStats(powerPlantItem).generation">
+                {{ t('power_plants_shop.generation', { value: getPowerPlantStats(powerPlantItem).generation }) }}
+              </span>
+              <span class="boosters-shop-description" v-if="getPowerPlantStats(powerPlantItem).building">
+                {{ t('power_plants_shop.building', { value: getPowerPlantStats(powerPlantItem).building }) }}
               </span>
             </div>
             <button class="boosters-shop-buy-btn"
@@ -1506,20 +1583,18 @@ onUnmounted(() => {
               </div>
             </button>
             <span class="boosters-shop-tag"
-              :style="powerPlantItem?.buttonColor === 'gold'
-                ? 'background: linear-gradient(270deg, #FEA400 0%, #FCD909 100%), #FFC300; color: #000000;'
-                : powerPlantItem?.buttonColor === 'purple'
-                  ? 'background: linear-gradient(270deg, rgba(231, 87, 236, 1) 0%, rgba(152, 81, 236, 1) 50%, rgba(94, 124, 234, 1) 100%), #FFC300;'
-                  : powerPlantItem?.buttonColor === 'blue'
-                    ? 'background: linear-gradient(270deg, rgba(49, 207, 255, 1) 0%, rgba(31, 255, 255, 1) 100%), #31CFFF; color: #000000;'
-                    : powerPlantItem?.rarity == 'class_4'
-                      ? 'background-color: #5D625E;'
-                      : powerPlantItem?.rarity == 'class_3'
-                        ? 'background-color: #009600;'
-                        : powerPlantItem?.rarity == 'class_2'
-                          ? 'background-color: #0918E9;'
-                          : 'background-color: #6B25A1;'
-                ">{{ t(`gems.${powerPlantItem.rarity}`) }}</span>
+              :style="powerPlantItem?.rarity === 'premium' && powerPlantItem?.rarityColor === 'gray'
+                ? 'background-color: #5D625E;'
+                : powerPlantItem?.rarity === 'premium' && powerPlantItem?.rarityColor === 'green'
+                  ? 'background-color: #009600;'
+                  : powerPlantItem?.rarity === 'premium' && powerPlantItem?.rarityColor === 'blue'
+                    ? 'background-color: #0918E9;'
+                    : powerPlantItem?.rarity === 'premium' && powerPlantItem?.rarityColor === 'purple'
+                      ? 'background-color: #6B25A1;'
+                      : powerPlantItem?.rarity === 'premium' && powerPlantItem?.rarityColor === 'gradient'
+                        ? 'background: linear-gradient(270deg, rgba(231, 87, 236, 1) 0%, rgba(94, 124, 234, 1) 100%);'
+                        : 'background-color: #5D625E;'
+                ">{{ t('power_plants_shop.premium_tag') }}</span>
           </div>
         </template>
 

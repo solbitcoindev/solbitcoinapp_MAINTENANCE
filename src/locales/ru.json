@@ -602,7 +602,11 @@
     "shop": "Power Plants",
     "your": "Your",
     "no_power_plants": "У вас пока нет электростанций",
-    "buy_first_power_plant": "Купить первую электростанцию"
+    "buy_first_power_plant": "Купить первую электростанцию",
+    "premium_tag": "PREMIUM POWER PLANT",
+    "storage": "Storage: {value} kW",
+    "generation": "Generation: {value} kW/h",
+    "building": "Building: {value} h"
   },
   "miner": {
     "start_mine_btn": "Начать майнинг",

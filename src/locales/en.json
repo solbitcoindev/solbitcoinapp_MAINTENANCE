@@ -603,7 +603,11 @@
     "shop": "Power Plants",
     "your": "Your",
     "no_power_plants": "You don't have any power plants yet",
-    "buy_first_power_plant": "Buy your first power plant"
+    "buy_first_power_plant": "Buy your first power plant",
+    "premium_tag": "PREMIUM POWER PLANT",
+    "storage": "Storage: {value} kW",
+    "generation": "Generation: {value} kW/h",
+    "building": "Building: {value} h"
   },
   "miner": {
     "start_mine_btn": "Start mining",
