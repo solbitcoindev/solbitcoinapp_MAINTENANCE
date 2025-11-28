@@ -502,5 +502,98 @@ const isAsicInSale = (asic) => {
   return true
 }
 
-export { asicsSheet, gemsSheet, gemsSaleActive, gemsSalePercent, gemsSaleEndDate, getGemPrice, sortGemsBySale, asicsSaleActive, asicsSalePercent, asicsSaleEndDate, getAsicPrice, isAsicInSale }
+const powerPlantsSheet = [
+  {
+    shop: true,
+    name: 'Buy NFT',
+    type: 'Nuclear power plant',
+    price: 0.99, // В SOL
+    rarity: 'class_4',
+    enableSale: true,
+    salePercent: 50,
+    description: 'For Energizers',
+    imagePath: '@/assets/market/nuclear_market.webp',
+    link: 'https://getgems.io',
+    info: 'gems.power_plant_info',
+    benefits: [
+      'for_energizers',
+      'power_plant_lvl: 1-3',
+      'duration_eternal'
+    ]
+  },
+  {
+    shop: true,
+    name: 'Buy NFT',
+    type: 'Thermonuclear power plant',
+    price: 1.99, // В SOL
+    rarity: 'class_3',
+    enableSale: true,
+    salePercent: 50,
+    description: 'For Energizers',
+    imagePath: '@/assets/market/thermonuclear_market.webp',
+    link: 'https://getgems.io',
+    info: 'gems.power_plant_info',
+    benefits: [
+      'for_energizers',
+      'power_plant_lvl: 4-5',
+      'duration_eternal'
+    ]
+  },
+  {
+    shop: true,
+    name: 'Buy NFT',
+    type: 'Dyson Sphere',
+    price: 3.99, // В SOL
+    rarity: 'class_2',
+    enableSale: true,
+    salePercent: 50,
+    description: 'For Energizers',
+    imagePath: '@/assets/market/dyson_market.webp',
+    link: 'https://getgems.io',
+    info: 'gems.power_plant_info',
+    benefits: [
+      'for_energizers',
+      'power_plant_lvl: 6-7',
+      'duration_eternal'
+    ]
+  },
+  {
+    shop: true,
+    name: 'Buy NFT',
+    type: 'Neutron star',
+    price: 6.99, // В SOL
+    rarity: 'class_1',
+    enableSale: true,
+    salePercent: 50,
+    description: 'For Energizers',
+    imagePath: '@/assets/market/neutron_market.webp',
+    link: 'https://getgems.io',
+    info: 'gems.power_plant_info',
+    benefits: [
+      'for_energizers',
+      'power_plant_lvl: 8-9',
+      'duration_eternal'
+    ]
+  },
+  {
+    shop: true,
+    name: 'Buy NFT',
+    type: 'Antimatter',
+    price: 9.99, // В SOL
+    rarity: 'class_1',
+    enableSale: true,
+    salePercent: 50,
+    description: 'For Energizers',
+    imagePath: '@/assets/market/antimatter_market.webp',
+    link: 'https://getgems.io',
+    info: 'gems.power_plant_info',
+    benefits: [
+      'for_energizers',
+      'power_plant_lvl: 10',
+      'duration_eternal'
+    ]
+  }
+]
+
+export { asicsSheet, gemsSheet, powerPlantsSheet, gemsSaleActive, gemsSalePercent, gemsSaleEndDate, getGemPrice, sortGemsBySale, asicsSaleActive, asicsSalePercent, asicsSaleEndDate, getAsicPrice, isAsicInSale }
 export default asicsSheet

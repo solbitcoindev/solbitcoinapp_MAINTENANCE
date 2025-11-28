@@ -581,6 +581,13 @@
     "no_boosters": "У вас поки немає бустерів",
     "buy_first_booster": "Купити перший бустер"
   },
+  "power_plants_shop": {
+    "title": "Power Plants Shop",
+    "shop": "Power Plants",
+    "your": "Your",
+    "no_power_plants": "У вас поки немає електростанцій",
+    "buy_first_power_plant": "Купити першу електростанцію"
+  },
   "miner": {
     "start_mine_btn": "Почати майнінг",
     "stop_mine_btn": "Зупинити майнінг",
@@ -809,6 +816,8 @@
     "power_plant_lvl: 6-7": "Рівень станції: 6-7",
     "power_plant_lvl: 8-9": "Рівень станції: 8-9",
     "power_plant_lvl: 1-10": "Рівень станції: 1-10",
+    "power_plant_lvl: 10": "Рівень станції: 10",
+    "power_plant_info": "Інформація про електростанцію",
     "gh_s: 1-299": "Gh/s: 1-299",
     "gh_s: 300-1199": "Gh/s: 300-1199",
     "gh_s: 1200+": "Gh/s: 1200+",

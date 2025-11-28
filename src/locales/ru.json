@@ -597,6 +597,13 @@
     "no_boosters": "У вас пока нет бустеров",
     "buy_first_booster": "Купить первый бустер"
   },
+  "power_plants_shop": {
+    "title": "Power Plants Shop",
+    "shop": "Power Plants",
+    "your": "Your",
+    "no_power_plants": "У вас пока нет электростанций",
+    "buy_first_power_plant": "Купить первую электростанцию"
+  },
   "miner": {
     "start_mine_btn": "Начать майнинг",
     "stop_mine_btn": "Остановить майнинг",
@@ -825,6 +832,8 @@
     "power_plant_lvl: 6-7": "Уровень станции: 6-7",
     "power_plant_lvl: 8-9": "Уровень станции: 8-9",
     "power_plant_lvl: 1-10": "Уровень станции: 1-10",
+    "power_plant_lvl: 10": "Уровень станции: 10",
+    "power_plant_info": "Информация об электростанции",
     "gh_s: 1-299": "Gh/s: 1-299",
     "gh_s: 300-1199": "Gh/s: 300-1199",
     "gh_s: 1200+": "Gh/s: 1200+",

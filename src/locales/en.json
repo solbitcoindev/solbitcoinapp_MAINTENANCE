@@ -598,6 +598,13 @@
     "no_boosters": "You don't have any boosters yet",
     "buy_first_booster": "Buy your first booster"
   },
+  "power_plants_shop": {
+    "title": "Power Plants Shop",
+    "shop": "Power Plants",
+    "your": "Your",
+    "no_power_plants": "You don't have any power plants yet",
+    "buy_first_power_plant": "Buy your first power plant"
+  },
   "miner": {
     "start_mine_btn": "Start mining",
     "stop_mine_btn": "Stop mining",
@@ -848,6 +855,8 @@
     "power_plant_lvl: 6-7": "Power plant lvl: 6-7",
     "power_plant_lvl: 8-9": "Power plant lvl: 8-9",
     "power_plant_lvl: 1-10": "Power plant lvl: 1-10",
+    "power_plant_lvl: 10": "Power plant lvl: 10",
+    "power_plant_info": "Power plant information",
     "gh_s: 1-299": "Gh/s: 1-299",
     "gh_s: 300-1199": "Gh/s: 300-1199",
     "gh_s: 1200+": "Gh/s: 1200+",

@@ -13,7 +13,7 @@ import { useAppStore } from '@/stores/app'
 import InfoModal from '@/components/InfoModal.vue'
 import SpecialPriceModal from '@/components/SpecialPriceModal.vue'
 import ModalNew from '@/components/ModalNew.vue'
-import asicsSheet, { gemsSheet, gemsSaleActive, gemsSalePercent, gemsSaleEndDate, getGemPrice, sortGemsBySale } from '@/services/data'
+import asicsSheet, { gemsSheet, powerPlantsSheet, gemsSaleActive, gemsSalePercent, gemsSaleEndDate, getGemPrice, sortGemsBySale } from '@/services/data'
 import { getAsicData } from '@/utils/asics'
 import { useScreen } from '@/composables/useScreen'
 import { solanaWalletService } from '@/services/solana-simple'
@@ -48,6 +48,10 @@ const cachedAsicNfts = ref([])
 // Boosters Shop состояние
 const showBoostersShop = ref(false)
 const showOwnedBoosters = ref(false)
+
+// Power Plants Shop состояние
+const showPowerPlantsShop = ref(false)
+const showOwnedPowerPlants = ref(false)
 const openGemInfo = ref(false)
 const gemInfoText = ref('')
 const currentGemItem = ref(null)
@@ -653,6 +657,16 @@ const closeBoostersShop = () => {
   showBoostersShop.value = false
 }
 
+// Функция для открытия Power Plants Shop
+const openPowerPlantsShop = () => {
+  showPowerPlantsShop.value = true
+}
+
+// Функция для закрытия Power Plants Shop
+const closePowerPlantsShop = () => {
+  showPowerPlantsShop.value = false
+}
+
 // Функция для покупки бустера
 const buyGem = async (gemItem) => {
   if (!gemItem?.shop) return
@@ -891,7 +905,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div v-if="!showAsicsShop && !showBoostersShop" class="screen-box">
+  <div v-if="!showAsicsShop && !showBoostersShop && !showPowerPlantsShop" class="screen-box">
     <h1 class="title">{{ t('market.title') }}</h1>
 
     <div class="market-toggle-panel">
@@ -953,7 +967,7 @@ onUnmounted(() => {
         <div class="assets-content">
           <h3 class="assets-item-title">{{ t('market.assets_power_plants') }}</h3>
           <p class="assets-item-desc">{{ t('market.assets_power_plants_desc') }}</p>
-          <button class="assets-buy-btn">{{ t('market.assets_buy_power_plant') }}</button>
+          <button class="assets-buy-btn" @click="openPowerPlantsShop">{{ t('market.assets_buy_power_plant') }}</button>
         </div>
       </div>
       <div class="assets-item">
@@ -1407,6 +1421,114 @@ onUnmounted(() => {
             <p>{{ t('boosters_shop.no_boosters') || 'No boosters yet' }}</p>
             <button @click="showOwnedBoosters = false" class="boosters-shop-buy-booster-btn">
               {{ t('boosters_shop.buy_first_booster') || 'Buy first booster' }}
+            </button>
+          </div>
+        </div>
+    </div>
+  </div>
+
+  <!-- Power Plants Shop (страница, не модальное окно) -->
+  <div v-if="showPowerPlantsShop" class="boosters-shop-page">
+    <div class="boosters-shop-top-panel">
+        <div class="boosters-shop-balance">
+          <img src="@/assets/SOL.png" width="22px" height="22px" />
+          <span class="boosters-shop-amount">{{ app.getSolBalanceFromCache().toFixed(3) || 0 }}</span>
+        </div>
+        <h1>{{ t('power_plants_shop.title') || 'Power Plants Shop' }}</h1>
+        <button class="boosters-shop-close" @click="closePowerPlantsShop">
+          <Exit :width="16" style="color: #fff" />
+        </button>
+    </div>
+
+    <!-- Кнопка переключения между магазином и купленными электростанциями -->
+    <div class="boosters-shop-toggle-panel">
+        <div class="boosters-shop-toggle-panel-spacer"></div>
+        <div class="boosters-shop-toggle-container">
+          <button
+            class="boosters-shop-toggle-btn"
+            :class="{ active: !showOwnedPowerPlants }"
+            @click="showOwnedPowerPlants = false"
+          >
+            {{ t('power_plants_shop.shop') || 'Power Plants' }}
+          </button>
+          <button
+            class="boosters-shop-toggle-btn"
+            :class="{ active: showOwnedPowerPlants }"
+            @click="showOwnedPowerPlants = true"
+          >
+            {{ t('power_plants_shop.your') || 'Your' }}
+          </button>
+        </div>
+        <div class="boosters-shop-toggle-panel-right"></div>
+    </div>
+
+    <div class="boosters-shop-list" ref="powerPlantsList">
+        <!-- Магазин электростанций -->
+        <template v-if="!showOwnedPowerPlants">
+          <div class="boosters-shop-item"
+            :class="{
+              'has-gold-stroke': powerPlantItem?.hasGoldStroke,
+              'has-purple-stroke': powerPlantItem?.hasPurpleStroke,
+              'has-blue-stroke': powerPlantItem?.hasBlueStroke
+            }"
+            v-for="powerPlantItem in sortGemsBySale(powerPlantsSheet.filter(el => el.shop))"
+            :key="powerPlantItem">
+            <div class="boosters-shop-info-icon-top" @click="handleGemInfoClick(powerPlantItem)">i</div>
+            <div class="boosters-shop-picture">
+              <img v-if="powerPlantItem?.imagePath" :src="imagePathGems(powerPlantItem.imagePath)?.value" class="boosters-shop-image"
+                alt="NFT" />
+              <div v-else class="boosters-shop-icon">💎</div>
+            </div>
+            <div class="boosters-shop-info">
+              <span class="boosters-shop-type">{{ powerPlantItem.type === 'Hydroelectric Power Plant' ? 'Hydroelectric\nPower Plant' : powerPlantItem.type }}</span>
+              <span class="boosters-shop-description" v-for="(benefit, idx) in powerPlantItem.benefits" :key="idx">
+                {{ t(`gems.${benefit}`) }}
+              </span>
+            </div>
+            <button class="boosters-shop-buy-btn"
+              :class="{
+                'btn-gold': powerPlantItem?.buttonColor === 'gold',
+                'btn-purple': powerPlantItem?.buttonColor === 'purple',
+                'btn-blue': powerPlantItem?.buttonColor === 'blue'
+              }"
+              :disabled="!powerPlantItem?.shop"
+              @click="buyGem(powerPlantItem)">
+              <span>{{ powerPlantItem.name }}</span>
+              <span v-if="powerPlantItem?.type !== 'Orbital Power Plant'" class="boosters-shop-price" :class="{ 'boosters-shop-saleprice': gemsSaleActive && powerPlantItem?.enableSale !== false }">
+                <img src="@/assets/SOL.png" width="14px" height="14px" />
+                {{ powerPlantItem.price }}
+              </span>
+              <span v-else class="boosters-shop-price">{{ powerPlantItem.price }}</span>
+              <div v-if="gemsSaleActive && powerPlantItem?.enableSale !== false" class="boosters-shop-sale-perc">-{{ powerPlantItem.salePercent || gemsSalePercent }}%</div>
+              <div v-if="gemsSaleActive && powerPlantItem?.enableSale !== false" class="boosters-shop-sale-newprice">
+                <img src="@/assets/SOL.png" width="12px" height="12px" />
+                {{ getGemPrice(powerPlantItem) }}
+              </div>
+            </button>
+            <span class="boosters-shop-tag"
+              :style="powerPlantItem?.buttonColor === 'gold'
+                ? 'background: linear-gradient(270deg, #FEA400 0%, #FCD909 100%), #FFC300; color: #000000;'
+                : powerPlantItem?.buttonColor === 'purple'
+                  ? 'background: linear-gradient(270deg, rgba(231, 87, 236, 1) 0%, rgba(152, 81, 236, 1) 50%, rgba(94, 124, 234, 1) 100%), #FFC300;'
+                  : powerPlantItem?.buttonColor === 'blue'
+                    ? 'background: linear-gradient(270deg, rgba(49, 207, 255, 1) 0%, rgba(31, 255, 255, 1) 100%), #31CFFF; color: #000000;'
+                    : powerPlantItem?.rarity == 'class_4'
+                      ? 'background-color: #5D625E;'
+                      : powerPlantItem?.rarity == 'class_3'
+                        ? 'background-color: #009600;'
+                        : powerPlantItem?.rarity == 'class_2'
+                          ? 'background-color: #0918E9;'
+                          : 'background-color: #6B25A1;'
+                ">{{ t(`gems.${powerPlantItem.rarity}`) }}</span>
+          </div>
+        </template>
+
+        <!-- Купленные электростанции пользователя -->
+        <div v-if="showOwnedPowerPlants" class="boosters-shop-owned-boosters">
+          <div class="boosters-shop-empty-state">
+            <p>{{ t('power_plants_shop.no_power_plants') || 'No power plants yet' }}</p>
+            <button @click="showOwnedPowerPlants = false" class="boosters-shop-buy-booster-btn">
+              {{ t('power_plants_shop.buy_first_power_plant') || 'Buy first power plant' }}
             </button>
           </div>
         </div>
@@ -3719,6 +3841,8 @@ onUnmounted(() => {
           min-width: 115px;
           margin: -25px 0 -10px;
           height: auto;
+          position: relative;
+          z-index: 1;
 
           &.hide-under-tag {
             z-index: -15;
