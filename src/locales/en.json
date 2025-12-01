@@ -609,7 +609,9 @@
     "disable": "Disable",
     "toggle_boost": "Toggle boost",
     "boost_enabled": "Boost enabled",
-    "boost_disabled": "Boost disabled"
+    "boost_disabled": "Boost disabled",
+    "your_power_plant_lvl": "Your Power Plant Level",
+    "your_asics_hashrate": "Your ASICs Hash Rate"
   },
   "power_plants_shop": {
     "title": "Power Plants Shop",
@@ -862,10 +864,10 @@
     "for_energizers": "For Energizers",
     "for_miners": "For Miners",
     "duration_eternal": "Duration: Eternal",
-    "class_4": "4 class",
-    "class_3": "3 class",
-    "class_2": "2 class",
-    "class_1": "1 class",
+    "class_4": "Common",
+    "class_3": "Rare",
+    "class_2": "Epic",
+    "class_1": "Legendary",
     "special": "Special",
     "power_plant_lvl: 1-3": "Power plant lvl: 1-3",
     "power_plant_lvl: 4-5": "Power plant lvl: 4-5",

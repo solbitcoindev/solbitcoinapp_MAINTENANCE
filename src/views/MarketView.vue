@@ -1096,6 +1096,65 @@ const fetchBoostAssets = async () => {
   }
 }
 
+// Получаем уровень станции пользователя (индекс станции в списке + 1, как в бекенде)
+const userStationLevel = computed(() => {
+  if (!app.user?.station_type) return null
+
+  // Список станций в порядке возрастания уровня (как в бекенде get_station_level)
+  const STATION_LEVELS = [
+    "Boiler house",
+    "Coal power plant",
+    "Thermal power plant",
+    "Geothermal power plant",
+    "Nuclear power plant",
+    "Thermonuclear power plant",
+    "Dyson Sphere",
+    "Neutron star",
+    "Antimatter",
+    "Galactic core",
+  ]
+
+  const stationIndex = STATION_LEVELS.indexOf(app.user.station_type)
+  if (stationIndex === -1) return null
+
+  // Возвращаем индекс + 1 (как в бекенде: get_station_level() + 1)
+  return stationIndex + 1
+})
+
+// Получаем хешрейт пользователя (в Gh/s)
+const userHashrate = computed(() => {
+  if (!app.user?.mining_farm_speed && app.user?.mining_farm_speed !== 0) return null
+  return app.user.mining_farm_speed // Уже в Gh/s
+})
+
+// Функция для проверки соответствия требования power_plant_lvl
+const checkPowerPlantLevelMatch = (benefit) => {
+  if (!benefit || typeof benefit !== 'string') return false
+  if (!benefit.includes('power_plant_lvl:')) return false
+  if (userStationLevel.value === null) return false
+
+  const match = benefit.match(/power_plant_lvl:\s*(\d+)-(\d+)/)
+  if (!match) return false
+
+  const minLevel = parseInt(match[1])
+  const maxLevel = parseInt(match[2])
+  return userStationLevel.value >= minLevel && userStationLevel.value <= maxLevel
+}
+
+// Функция для проверки соответствия требования gh_s
+const checkHashrateMatch = (benefit) => {
+  if (!benefit || typeof benefit !== 'string') return false
+  if (!benefit.includes('gh_s:')) return false
+  if (userHashrate.value === null) return false
+
+  const match = benefit.match(/gh_s:\s*(\d+)-(\d+)/)
+  if (!match) return false
+
+  const minHashrate = parseFloat(match[1])
+  const maxHashrate = parseFloat(match[2])
+  return userHashrate.value >= minHashrate && userHashrate.value <= maxHashrate
+}
+
 // Инициализация бустов при открытии Boosters Shop
 watch(showBoostersShop, (isOpen) => {
   if (isOpen) {
@@ -1761,6 +1820,18 @@ onUnmounted(() => {
         <div class="boosters-shop-toggle-panel-right"></div>
     </div>
 
+    <!-- Информация о пользователе -->
+    <div class="boosters-shop-user-info">
+      <div class="boosters-shop-user-info-item">
+        <span class="boosters-shop-user-info-label">{{ t('boosters_shop.your_power_plant_lvl') || 'Your Power Plant lvl' }}</span>
+        <span class="boosters-shop-user-info-value">{{ userStationLevel !== null ? userStationLevel : '—' }}</span>
+      </div>
+      <div class="boosters-shop-user-info-item">
+        <span class="boosters-shop-user-info-label">{{ t('boosters_shop.your_asics_hashrate') || 'Your ASICs hashrate' }}</span>
+        <span class="boosters-shop-user-info-value">{{ userHashrate !== null ? `${userHashrate.toFixed(1)} Gh/s` : '—' }}</span>
+      </div>
+    </div>
+
     <div class="boosters-shop-list" ref="boostersList">
         <!-- Магазин бустеров -->
         <template v-if="!showOwnedBoosters">
@@ -1781,7 +1852,15 @@ onUnmounted(() => {
             </div>
             <div class="boosters-shop-info">
               <span class="boosters-shop-type">{{ gemItem.type === 'Hydroelectric Power Plant' ? 'Hydroelectric\nPower Plant' : gemItem.type }}</span>
-              <span class="boosters-shop-description" v-for="(benefit, idx) in gemItem.benefits" :key="idx">
+              <span
+                class="boosters-shop-description"
+                v-for="(benefit, idx) in gemItem.benefits"
+                :key="idx"
+                :class="{
+                  'boosters-shop-benefit-match': checkPowerPlantLevelMatch(benefit) || checkHashrateMatch(benefit)
+                }"
+              >
+                <span v-if="checkPowerPlantLevelMatch(benefit) || checkHashrateMatch(benefit)" class="boosters-shop-check-icon">✓</span>
                 {{ t(`gems.${benefit}`) }}
               </span>
             </div>
@@ -4322,6 +4401,43 @@ onUnmounted(() => {
     }
   }
 
+  .boosters-shop-user-info {
+    display: flex;
+    width: 90%;
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+    justify-content: center;
+
+    .boosters-shop-user-info-item {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.25rem;
+      padding: 0.5rem 0.75rem;
+      background: rgba(0, 0, 0, 0.4);
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      backdrop-filter: blur(10px);
+
+      .boosters-shop-user-info-label {
+        font-family: 'Inter' !important;
+        font-size: 11px;
+        color: rgba(255, 255, 255, 0.7);
+        text-align: center;
+        line-height: 1.2;
+      }
+
+      .boosters-shop-user-info-value {
+        font-family: 'Inter' !important;
+        font-size: 16px;
+        font-weight: 600;
+        color: #31CFFF;
+        text-align: center;
+      }
+    }
+  }
+
   .boosters-shop-list {
     display: flex;
     width: 90%;
@@ -4484,6 +4600,28 @@ onUnmounted(() => {
           font-weight: 400;
           font-size: 10px;
           text-wrap: nowrap;
+          display: flex;
+          align-items: center;
+          gap: 0.25rem;
+
+          &.boosters-shop-benefit-match {
+            color: #51cf66;
+            font-weight: 600;
+          }
+
+          .boosters-shop-check-icon {
+            color: #51cf66;
+            font-weight: bold;
+            font-size: 12px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 16px;
+            height: 16px;
+            background: rgba(81, 207, 102, 0.2);
+            border-radius: 50%;
+            flex-shrink: 0;
+          }
         }
       }
 
