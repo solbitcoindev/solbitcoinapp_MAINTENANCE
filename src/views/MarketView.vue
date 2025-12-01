@@ -65,6 +65,8 @@ const openDaoOwnerInfo = ref(false)
 const openHydroelectricInfo = ref(false)
 const openOrbitalInfo = ref(false)
 const openOrbitalCraftInfo = ref(false)
+const openBoostConditionsInfo = ref(false)
+const boostConditionsInfoHtml = ref('')
 
 // Модальное окно для уведомлений
 const openModal = ref(false)
@@ -1231,6 +1233,115 @@ const ownedBoostersDisplay = computed(() => {
   })
 })
 
+// Функция для получения информации о требованиях бустера
+const getBoostRequirements = (owned) => {
+  if (!owned.gemItem || !owned.gemItem.benefits) return { powerPlantLevel: null, hashrate: null }
+
+  let powerPlantLevel = null
+  let hashrate = null
+
+  for (const benefit of owned.gemItem.benefits) {
+    if (benefit.includes('power_plant_lvl:')) {
+      const match = benefit.match(/power_plant_lvl:\s*(\d+)-(\d+)/)
+      if (match) {
+        powerPlantLevel = { min: parseInt(match[1]), max: parseInt(match[2]) }
+      }
+    } else if (benefit.includes('gh_s:')) {
+      const match = benefit.match(/gh_s:\s*(\d+)-(\d+)/)
+      if (match) {
+        hashrate = { min: parseFloat(match[1]), max: parseFloat(match[2]) }
+      }
+    }
+  }
+
+  return { powerPlantLevel, hashrate }
+}
+
+// Функция для определения нужного диапазона уровней для текущего уровня пользователя
+const getRequiredLevelRange = (currentLevel) => {
+  // Диапазоны уровней для бустеров (как в бекенде)
+  const levelRanges = [
+    { min: 1, max: 3 },   // class_4
+    { min: 4, max: 5 },   // class_3
+    { min: 6, max: 7 },   // class_2
+    { min: 8, max: 9 },   // class_1
+  ]
+
+  for (const range of levelRanges) {
+    if (currentLevel >= range.min && currentLevel <= range.max) {
+      return range
+    }
+  }
+
+  return null
+}
+
+// Функция для определения нужного диапазона хешрейта для текущего хешрейта пользователя
+const getRequiredHashrateRange = (currentHashrate, boostType) => {
+  if (boostType === 'asic_manager') {
+    // ASIC Manager: class_3 (1-299), class_2 (300-1199), class_1 (1200+)
+    if (currentHashrate >= 1 && currentHashrate < 300) {
+      return { min: 1, max: 299 }
+    } else if (currentHashrate >= 300 && currentHashrate < 1200) {
+      return { min: 300, max: 1199 }
+    } else if (currentHashrate >= 1200) {
+      return { min: 1200, max: Infinity }
+    }
+  } else if (boostType === 'magnit') {
+    // Magnetic ring: class_2 (1-249), class_1 (250-599)
+    if (currentHashrate >= 1 && currentHashrate < 250) {
+      return { min: 1, max: 249 }
+    } else if (currentHashrate >= 250 && currentHashrate < 600) {
+      return { min: 250, max: 599 }
+    }
+  }
+
+  return null
+}
+
+// Функция для показа модального окна с информацией о несоответствии условий
+const showBoostConditionsModal = (owned) => {
+  const requirements = getBoostRequirements(owned)
+
+  let message = ''
+
+  // Определяем какой тип требования не выполнен
+  if (requirements.powerPlantLevel) {
+    const levelMatch = checkPowerPlantLevelMatch(`power_plant_lvl:${requirements.powerPlantLevel.min}-${requirements.powerPlantLevel.max}`)
+    if (!levelMatch && userStationLevel.value !== null) {
+      const requiredRange = getRequiredLevelRange(userStationLevel.value)
+      const requiredLevelText = requiredRange ? `${requiredRange.min}-${requiredRange.max}` : 'N/A'
+
+      message = `This booster is not designed for your current Power Plant level (Level ${userStationLevel.value}).\n\nThis booster requires Power Plant level <span style="background: #FCD909; color: #000; padding: 2px 6px; border-radius: 4px; font-weight: 500;">${requirements.powerPlantLevel.min}-${requirements.powerPlantLevel.max}</span>.\n\nYou need a booster designed for Power Plant level <span style="background: #FCD909; color: #000; padding: 2px 6px; border-radius: 4px; font-weight: 500;">${requiredLevelText}</span>.`
+    }
+  }
+
+  if (requirements.hashrate) {
+    const hashrateMatch = checkHashrateMatch(`gh_s:${requirements.hashrate.min}-${requirements.hashrate.max}`)
+    if (!hashrateMatch && userHashrate.value !== null) {
+      const requiredRange = getRequiredHashrateRange(userHashrate.value, owned.boost_type)
+      const requiredHashrateText = requiredRange ? `${requiredRange.min}-${requiredRange.max === Infinity ? '∞' : requiredRange.max} Gh/s` : 'N/A'
+
+      if (message) message += '\n\n'
+      message += `This booster is not designed for your current ASICs hashrate (${userHashrate.value.toFixed(1)} Gh/s).\n\nThis booster requires ASICs hashrate <span style="background: #FCD909; color: #000; padding: 2px 6px; border-radius: 4px; font-weight: 500;">${requirements.hashrate.min}-${requirements.hashrate.max} Gh/s</span>.\n\nYou need a booster designed for ASICs hashrate <span style="background: #FCD909; color: #000; padding: 2px 6px; border-radius: 4px; font-weight: 500;">${requiredHashrateText}</span>.`
+    }
+  }
+
+  // Используем v-html в slot, стили применятся автоматически из InfoModal
+  boostConditionsInfoHtml.value = message.replace(/\n/g, '<br>')
+
+  openBoostConditionsInfo.value = true
+}
+
+// Обработчик закрытия модального окна условий бустера
+const handleBoostConditionsModalClose = (payload) => {
+  openBoostConditionsInfo.value = false
+  if (payload?.check) {
+    // Открываем вкладку Boosters
+    showOwnedBoosters.value = false
+  }
+}
+
 // Функция для переключения активности буста
 const toggleBoost = async (boostAssetId) => {
   try {
@@ -1909,8 +2020,7 @@ onUnmounted(() => {
               :class="{
                 'has-gold-stroke': owned.gemItem?.hasGoldStroke,
                 'has-purple-stroke': owned.gemItem?.hasPurpleStroke,
-                'has-blue-stroke': owned.gemItem?.hasBlueStroke,
-                'boost-inactive': !owned.is_active && !owned.conditions_met
+                'has-blue-stroke': owned.gemItem?.hasBlueStroke
               }"
               v-for="owned in ownedBoostersDisplay"
               :key="owned.boostAsset.id">
@@ -1929,7 +2039,18 @@ onUnmounted(() => {
                 <span v-else class="boosters-shop-active-label">
                   {{ t('boosters_shop.active') || 'Active' }}
                 </span>
-                <span v-if="owned.gemItem" class="boosters-shop-description" v-for="(benefit, idx) in owned.gemItem.benefits" :key="idx">
+                <span
+                  v-if="owned.gemItem"
+                  class="boosters-shop-description"
+                  v-for="(benefit, idx) in owned.gemItem.benefits"
+                  :key="idx"
+                  :class="{
+                    'boosters-shop-benefit-match': checkPowerPlantLevelMatch(benefit) || checkHashrateMatch(benefit),
+                    'boosters-shop-benefit-mismatch': !owned.conditions_met && (benefit.includes('power_plant_lvl:') || benefit.includes('gh_s:')) && !checkPowerPlantLevelMatch(benefit) && !checkHashrateMatch(benefit)
+                  }"
+                >
+                  <span v-if="checkPowerPlantLevelMatch(benefit) || checkHashrateMatch(benefit)" class="boosters-shop-check-icon">✓</span>
+                  <span v-else-if="!owned.conditions_met && (benefit.includes('power_plant_lvl:') || benefit.includes('gh_s:')) && !checkPowerPlantLevelMatch(benefit) && !checkHashrateMatch(benefit)" class="boosters-shop-cross-icon">✗</span>
                   {{ t(`gems.${benefit}`) }}
                 </span>
               </div>
@@ -1937,16 +2058,11 @@ onUnmounted(() => {
                 class="boosters-shop-toggle-btn"
                 :class="{
                   'boost-active': owned.is_active && owned.is_enabled,
-                  'boost-conditions-not-met': !owned.conditions_met,
-                  'boost-inactive-btn': !owned.is_active && owned.conditions_met
+                  'boost-inactive-btn': !owned.is_active && (owned.conditions_met || !owned.conditions_met)
                 }"
-                @click="toggleBoost(owned.boostAsset.id)"
-                :disabled="!owned.conditions_met">
+                @click="!owned.conditions_met ? showBoostConditionsModal(owned) : toggleBoost(owned.boostAsset.id)">
                 <span v-if="owned.is_active && owned.is_enabled">
                   {{ t('boosters_shop.disable') || 'Disable' }}
-                </span>
-                <span v-else-if="!owned.conditions_met">
-                  {{ t('boosters_shop.conditions_not_met') || 'Conditions not met' }}
                 </span>
                 <span v-else>
                   {{ t('boosters_shop.activate') || 'Activate' }}
@@ -2103,6 +2219,15 @@ onUnmounted(() => {
   </div>
 
   <!-- Модалки для информации о бустерах -->
+  <InfoModal
+    v-if="openBoostConditionsInfo"
+    :confirm-label="t('boosters_shop.go_to_boosters') || 'Go to Boosters'"
+    @close="handleBoostConditionsModalClose">
+    <template #header>{{ t('boosters_shop.conditions_not_met') || 'Conditions not met' }}</template>
+    <template #modal-body>
+      <div v-html="boostConditionsInfoHtml"></div>
+    </template>
+  </InfoModal>
   <InfoModal v-if="openGemInfo" :confirm-label="t('common.buy')" @close="(e) => { if (e?.check) buyCurrentGem(); openGemInfo = false }">
     <template #header>
       {{ t('asic_shop.information') }}
@@ -4609,6 +4734,11 @@ onUnmounted(() => {
             font-weight: 600;
           }
 
+          &.boosters-shop-benefit-mismatch {
+            color: #ff6b6b;
+            font-weight: 600;
+          }
+
           .boosters-shop-check-icon {
             color: #51cf66;
             font-weight: bold;
@@ -4619,6 +4749,20 @@ onUnmounted(() => {
             width: 16px;
             height: 16px;
             background: rgba(81, 207, 102, 0.2);
+            border-radius: 50%;
+            flex-shrink: 0;
+          }
+
+          .boosters-shop-cross-icon {
+            color: #ff6b6b;
+            font-weight: bold;
+            font-size: 12px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 16px;
+            height: 16px;
+            background: rgba(255, 107, 107, 0.2);
             border-radius: 50%;
             flex-shrink: 0;
           }

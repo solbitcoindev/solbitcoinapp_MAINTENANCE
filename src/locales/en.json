@@ -611,7 +611,8 @@
     "boost_enabled": "Boost enabled",
     "boost_disabled": "Boost disabled",
     "your_power_plant_lvl": "Your Power Plant Level",
-    "your_asics_hashrate": "Your ASICs Hash Rate"
+    "your_asics_hashrate": "Your ASICs Hash Rate",
+    "go_to_boosters": "Go to Boosters"
   },
   "power_plants_shop": {
     "title": "Power Plants Shop",
