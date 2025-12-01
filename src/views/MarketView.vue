@@ -1149,12 +1149,22 @@ const checkHashrateMatch = (benefit) => {
   if (!benefit.includes('gh_s:')) return false
   if (userHashrate.value === null) return false
 
-  const match = benefit.match(/gh_s:\s*(\d+)-(\d+)/)
-  if (!match) return false
+  // Проверяем формат "gh_s: 1200+" (с плюсом)
+  const plusMatch = benefit.match(/gh_s:\s*(\d+)\+/)
+  if (plusMatch) {
+    const minHashrate = parseFloat(plusMatch[1])
+    return userHashrate.value >= minHashrate
+  }
 
-  const minHashrate = parseFloat(match[1])
-  const maxHashrate = parseFloat(match[2])
-  return userHashrate.value >= minHashrate && userHashrate.value <= maxHashrate
+  // Проверяем формат "gh_s: 1-299" (диапазон)
+  const rangeMatch = benefit.match(/gh_s:\s*(\d+)-(\d+)/)
+  if (rangeMatch) {
+    const minHashrate = parseFloat(rangeMatch[1])
+    const maxHashrate = parseFloat(rangeMatch[2])
+    return userHashrate.value >= minHashrate && userHashrate.value <= maxHashrate
+  }
+
+  return false
 }
 
 // Инициализация бустов при открытии Boosters Shop
@@ -1247,9 +1257,16 @@ const getBoostRequirements = (owned) => {
         powerPlantLevel = { min: parseInt(match[1]), max: parseInt(match[2]) }
       }
     } else if (benefit.includes('gh_s:')) {
-      const match = benefit.match(/gh_s:\s*(\d+)-(\d+)/)
-      if (match) {
-        hashrate = { min: parseFloat(match[1]), max: parseFloat(match[2]) }
+      // Проверяем формат "gh_s: 1200+" (с плюсом)
+      const plusMatch = benefit.match(/gh_s:\s*(\d+)\+/)
+      if (plusMatch) {
+        hashrate = { min: parseFloat(plusMatch[1]), max: Infinity }
+      } else {
+        // Проверяем формат "gh_s: 1-299" (диапазон)
+        const rangeMatch = benefit.match(/gh_s:\s*(\d+)-(\d+)/)
+        if (rangeMatch) {
+          hashrate = { min: parseFloat(rangeMatch[1]), max: parseFloat(rangeMatch[2]) }
+        }
       }
     }
   }
@@ -1289,10 +1306,14 @@ const getRequiredHashrateRange = (currentHashrate, boostType) => {
     }
   } else if (boostType === 'magnit') {
     // Magnetic ring: class_2 (1-249), class_1 (250-599)
+    // Максимальный диапазон 250-599, выше не существует
     if (currentHashrate >= 1 && currentHashrate < 250) {
       return { min: 1, max: 249 }
     } else if (currentHashrate >= 250 && currentHashrate < 600) {
       return { min: 250, max: 599 }
+    } else if (currentHashrate >= 600) {
+      // Для хешрейта >= 600 нет подходящего Magnetic ring
+      return null
     }
   }
 
@@ -1320,10 +1341,20 @@ const showBoostConditionsModal = (owned) => {
     const hashrateMatch = checkHashrateMatch(`gh_s:${requirements.hashrate.min}-${requirements.hashrate.max}`)
     if (!hashrateMatch && userHashrate.value !== null) {
       const requiredRange = getRequiredHashrateRange(userHashrate.value, owned.boost_type)
-      const requiredHashrateText = requiredRange ? `${requiredRange.min}-${requiredRange.max === Infinity ? '∞' : requiredRange.max} Gh/s` : 'N/A'
 
       if (message) message += '\n\n'
-      message += `This booster is not designed for your current ASICs hashrate (${userHashrate.value.toFixed(1)} Gh/s).\n\nThis booster requires ASICs hashrate <span style="background: #FCD909; color: #000; padding: 2px 6px; border-radius: 4px; font-weight: 500;">${requirements.hashrate.min}-${requirements.hashrate.max} Gh/s</span>.\n\nYou need a booster designed for ASICs hashrate <span style="background: #FCD909; color: #000; padding: 2px 6px; border-radius: 4px; font-weight: 500;">${requiredHashrateText}</span>.`
+
+      if (owned.boost_type === 'magnit' && userHashrate.value >= 600) {
+        // Для Magnetic ring нет буста для хешрейта >= 600
+        message += `This booster is not designed for your current ASICs hashrate (${userHashrate.value.toFixed(1)} Gh/s).\n\nThis booster requires ASICs hashrate <span style="background: #FCD909; color: #000; padding: 2px 6px; border-radius: 4px; font-weight: 500;">${requirements.hashrate.min}-${requirements.hashrate.max} Gh/s</span>.\n\nA booster for your ASICs hashrate does not exist.`
+      } else {
+        const requiredHashrateText = requiredRange
+          ? (requiredRange.max === Infinity
+              ? `${requiredRange.min}+ Gh/s`
+              : `${requiredRange.min}-${requiredRange.max} Gh/s`)
+          : 'N/A'
+        message += `This booster is not designed for your current ASICs hashrate (${userHashrate.value.toFixed(1)} Gh/s).\n\nThis booster requires ASICs hashrate <span style="background: #FCD909; color: #000; padding: 2px 6px; border-radius: 4px; font-weight: 500;">${requirements.hashrate.min}-${requirements.hashrate.max} Gh/s</span>.\n\nYou need a booster designed for ASICs hashrate <span style="background: #FCD909; color: #000; padding: 2px 6px; border-radius: 4px; font-weight: 500;">${requiredHashrateText}</span>.`
+      }
     }
   }
 
