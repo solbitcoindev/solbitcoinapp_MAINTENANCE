@@ -916,11 +916,19 @@ const onSubmit = async () => {
         // Автоматический логин после регистрации
         try {
           await loginWithIdentifierPassword(email.value.toLowerCase(), password.value)
-    await app.initUser()
+          await app.initUser()
 
           // Очищаем sessionStorage
           sessionStorage.removeItem(REFERRAL_CODE_STORAGE_KEY)
           sessionStorage.removeItem(REGISTRATION_CREDENTIALS_KEY)
+
+          // Проверяем, заблокирован ли пользователь после логина
+          // Если заблокирован, сразу показываем Security Agent на /preload
+          if (app.blocked) {
+            console.log('🚫 User is blocked, redirecting to preload with Security Agent')
+            router.push('/preload')
+            return
+          }
 
           // Переходим на прелоадер
           router.push('/preload')
@@ -958,9 +966,28 @@ const onSubmit = async () => {
 
       sessionStorage.removeItem(REGISTRATION_CREDENTIALS_KEY)
 
-    router.push('/preload')
+      // Проверяем, заблокирован ли пользователь после логина
+      // Если заблокирован, сразу показываем Security Agent на /preload
+      if (app.blocked) {
+        console.log('🚫 User is blocked, redirecting to preload with Security Agent')
+        router.push('/preload')
+        return
+      }
+
+      router.push('/preload')
     }
   } catch (e) {
+    // Проверяем, не заблокирован ли пользователь
+    const isUserBlocked = e?.response?.data?.error === 'User is blocked'
+    
+    if (isUserBlocked) {
+      // Устанавливаем блокировку и редиректим на /preload
+      app.setBlocked(true)
+      console.log('🚫 User is blocked during login, redirecting to preload with Security Agent')
+      router.push('/preload')
+      return
+    }
+    
     const data = e?.response?.data
     if (data && typeof data === 'object') {
       if (data.referral_code) {

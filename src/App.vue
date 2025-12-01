@@ -348,6 +348,13 @@ onMounted(async () => {
     try {
       // Данные грузим в фоне только для аутентифицированных пользователей
       await loadInitialData()
+      
+      // Проверяем, заблокирован ли пользователь после загрузки данных
+      // If user is blocked, redirect to preload to show Security Agent
+      if (app.blocked && route.path !== '/preload') {
+        console.log('🚫 User is blocked, redirecting to preload with Security Agent')
+        router.push('/preload')
+      }
     } catch (error) {
       console.error('❌ Error during initial data loading:', error)
       // Если произошла ошибка при загрузке данных, проверяем токены
@@ -402,6 +409,12 @@ watch(() => route.path, async (newPath, oldPath) => {
       try {
         // Всегда запускаем полную загрузку данных с прогресс-баром для авторизованных пользователей
         await loadInitialData()
+        
+        // Проверяем, заблокирован ли пользователь после загрузки данных
+        // If user is blocked, Security Agent will be shown on preload page
+        if (app.blocked) {
+          console.log('🚫 User is blocked, Security Agent will be displayed')
+        }
       } catch (error) {
         console.error('❌ Error loading data for preloader:', error)
       }

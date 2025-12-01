@@ -35,6 +35,10 @@ export async function getUserProfile(retryCount = 0) {
 
     if (e?.response?.data?.error == 'User is blocked') {
       appStore.setBlocked(true)
+      // НЕ очищаем токены при блокировке - пользователь должен оставаться "залогиненным"
+      // DO NOT clear tokens on block - user should remain "logged in" to see Security Agent
+      // Блокировка обрабатывается в axios interceptor, который редиректит на /preload
+      return {}
     }
 
     // Специальная обработка для user_not_found с retry
@@ -108,6 +112,10 @@ export async function getWallet() {
 
     if (e?.response?.data?.error == 'User is blocked') {
       useAppStore().setBlocked(true)
+      // НЕ очищаем токены при блокировке - пользователь должен оставаться "залогиненным"
+      // DO NOT clear tokens on block - user should remain "logged in" to see Security Agent
+      // Блокировка обрабатывается в axios interceptor, который редиректит на /preload
+      return null
     }
 
     // Специальная обработка для 404 - кошелек не найден

@@ -109,6 +109,31 @@ host.interceptors.response.use(
     const originalRequest = error.config
     const status = error?.response?.status
 
+    // ПРИОРИТЕТНАЯ ПРОВЕРКА: Блокировка пользователя
+    // Если пользователь заблокирован, НЕ очищаем токены и сразу редиректим на /preload
+    const isUserBlocked = error?.response?.data?.error === 'User is blocked'
+    
+    if (isUserBlocked) {
+      console.log('🚫 User is blocked - setting blocked state and redirecting to preload')
+      // Импортируем store для установки блокировки
+      const { useAppStore } = await import('@/stores/app')
+      const app = useAppStore()
+      app.setBlocked(true)
+      
+      // НЕ очищаем токены - пользователь должен оставаться "залогиненным" чтобы видеть Security Agent
+      // DO NOT clear tokens - user should remain "logged in" to see Security Agent
+      
+      // Сразу редиректим на /preload где показывается Security Agent
+      const currentPath = router?.currentRoute?.value?.path
+      if (currentPath !== '/preload') {
+        console.log('🔄 Redirecting blocked user to preload with Security Agent')
+        router.push('/preload')
+      }
+      
+      // Возвращаем ошибку, чтобы компоненты могли обработать её
+      return Promise.reject(error)
+    }
+
     // Если это не 401 или уже пробовали рефрешить → выбрасываем
     // Исключение: 403 с ошибкой невалидного токена тоже считаем критичной и обрабатываем ниже
     const isInvalid403 = status === 403 && (
@@ -210,6 +235,27 @@ host.interceptors.response.use(
       // Повторяем оригинальный запрос
       return host(originalRequest)
     } catch (err) {
+      // Проверяем, не заблокирован ли пользователь при refresh
+      const isUserBlocked = err?.response?.data?.error === 'User is blocked'
+      
+      if (isUserBlocked) {
+        console.log('🚫 User is blocked during token refresh - setting blocked state')
+        const { useAppStore } = await import('@/stores/app')
+        const app = useAppStore()
+        app.setBlocked(true)
+        
+        // НЕ очищаем токены при блокировке
+        // DO NOT clear tokens on block
+        
+        // Редирект на /preload
+        const currentPath = router?.currentRoute?.value?.path
+        if (currentPath !== '/preload') {
+          console.log('🔄 Redirecting blocked user to preload')
+          router.push('/preload')
+        }
+        return Promise.reject(err)
+      }
+      
       // refresh не сработал → чистим
       console.log('Token refresh failed, clearing tokens:', err)
       // Очищаем токены при неудачном обновлении

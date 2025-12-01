@@ -2,6 +2,7 @@ import { createRouter, createWebHistory } from 'vue-router'
 import HomeView from '@/views/HomeView.vue'
 import PreLoader from '@/views/PreLoader.vue'
 import LoginView from '@/views/LoginView.vue'
+import { useAppStore } from '@/stores/app'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -88,11 +89,30 @@ router.beforeEach((to, from, next) => {
     return next({ path: '/auth' })
   }
 
-  // Если пользователь аутентифицирован и находится на странице авторизации
-  if (isAuthenticated && to.path === '/auth') {
-    console.log('✅ Authenticated user on auth page, redirecting to preload')
-    // Всегда переходим на прелоадер после логина
-    return next({ path: '/preload' })
+  // Если пользователь аутентифицирован, проверяем блокировку
+  if (isAuthenticated) {
+    const app = useAppStore()
+    
+    // Если пользователь заблокирован, разрешаем доступ только к /preload (где показывается Security Agent)
+    if (app.blocked) {
+      if (to.path === '/auth') {
+        // Заблокированные пользователи НЕ могут попасть на страницу авторизации
+        console.log('🚫 Blocked user trying to access auth page, redirecting to preload')
+        return next({ path: '/preload' })
+      } else if (to.path !== '/preload') {
+        console.log('🚫 Blocked user trying to access protected route, redirecting to preload')
+        return next({ path: '/preload' })
+      }
+      // Разрешаем доступ к /preload для заблокированных пользователей
+      return next()
+    }
+    
+    // Если пользователь аутентифицирован и находится на странице авторизации
+    if (to.path === '/auth') {
+      console.log('✅ Authenticated user on auth page, redirecting to preload')
+      // Всегда переходим на прелоадер после логина
+      return next({ path: '/preload' })
+    }
   }
 
   console.log('✅ Route access allowed')

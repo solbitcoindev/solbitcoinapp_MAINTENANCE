@@ -315,7 +315,7 @@
       "slide_3_description": "Mine sBTC token as a Miner using NFT Asic equipment",
       "slide_4_title": "<span style='color: #8143FC'>Manage assets</span>",
       "slide_4_description": "Rent out NFT Asic equipment or earn % from sBTC token staking as an Investor",
-      "slide_5_title": "Start mining <span style='color: #FFE431'>kW</span> token in the\nTonBitcoin project and already on <span style='color: #FFE431'>day 7</span> trade it on DEX exchange, getting real <span style='color: #FFE431'>SOL</span>.",
+      "slide_5_title": "Start mining <span style='color: #FFE431'>kW</span> token in the\nSolBitcoin project and already on <span style='color: #FFE431'>day 7</span> trade it on DEX exchange, getting real <span style='color: #FFE431'>SOL</span>.",
       "next": "Next",
       "join": "Join"
     },
@@ -503,7 +503,7 @@
       "investor": "Investor: Earn from those who earn"
     },
     "agent": "Security Agent",
-    "agent_text": "Security system detected suspicious activity. Your account has been blocked for violating <b>TonBitcoin</b> project rules",
+    "agent_text": "Security system detected suspicious activity. Your account has been blocked for violating <b>SolBitcoin</b> project rules. This decision is final and cannot be appealed.",
     "maintenance": "Maintenance",
     "maintenance_text": "Attention! Scheduled maintenance is being performed. Upon completion, users will be notified in the <b>SolBitcoin</b> project Discord.",
     "loading": "Loading...",
