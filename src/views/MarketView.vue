@@ -1527,7 +1527,6 @@ onUnmounted(() => {
     </div>
 
     <div class="market-grid">
-      <!-- Временно закомментировано
       <div class="special-offers-header">
         <h2 class="special-offers-title">Special Offers</h2>
         <span class="special-offers-count">1 Item</span>
@@ -1553,7 +1552,6 @@ onUnmounted(() => {
           </button>
           <span class="starter-pack-tag">Special</span>
       </div>
-      -->
       <h2 class="assets-title">In-App Assets</h2>
       <div class="assets-item" :class="{ 'has-sale-stroke': asicsSaleActive }">
         <img :src="imagePathGems('@/assets/market/mining_equip_market_icon.webp')?.value" class="assets-icon" alt="Mining Equipment" />

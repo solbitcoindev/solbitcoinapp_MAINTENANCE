@@ -3228,9 +3228,8 @@ class ToggleBoostAssetView(APIView):
                 user_profile.electrics_expires = None
                 update_fields_list.append('electrics_expires')
         else:
-            # Включаем буст - устанавливаем expires в 2100 (если условия выполнены)
-            # ВАЖНО: Для вечных бустов (купленных через SOL) всегда устанавливаем expires в 2100,
-            # даже если условия не выполнены - буст будет включен, но не активен до выполнения условий
+            # Включаем буст - устанавливаем expires в 2100 ТОЛЬКО если условия выполнены
+            # ВАЖНО: Если условия не выполнены, expires НЕ устанавливается, чтобы буст не применялся
             if conditions_met:
                 if boost_asset.boost_type == 'jarvis':
                     user_profile.jarvis_expires = infinite_date
@@ -3248,22 +3247,28 @@ class ToggleBoostAssetView(APIView):
                     user_profile.electrics_expires = infinite_date
                     update_fields_list.append('electrics_expires')
             else:
-                # Если условия не выполнены, все равно устанавливаем expires в 2100 для вечных бустов
-                # чтобы фронт видел что буст включен (но не активен)
+                # Если условия не выполнены, НЕ устанавливаем expires - буст включен, но не активен
+                # Очищаем expires чтобы буст не применялся
                 if boost_asset.boost_type == 'jarvis':
-                    user_profile.jarvis_expires = infinite_date
+                    user_profile.jarvis_expires = None
                     update_fields_list.append('jarvis_expires')
                 elif boost_asset.boost_type == 'magnit':
-                    user_profile.magnit_expires = infinite_date
+                    user_profile.magnit_expires = None
                     update_fields_list.append('magnit_expires')
                 elif boost_asset.boost_type == 'asic_manager':
-                    user_profile.manager_expires = infinite_date
+                    user_profile.manager_expires = None
                     update_fields_list.append('manager_expires')
+                    # Для Manager также очищаем даты остановки
+                    user_profile.stop_mining_at1 = None
+                    user_profile.stop_mining_at2 = None
+                    user_profile.stop_mining_at3 = None
+                    user_profile.stop_mining_next = None
+                    update_fields_list.extend(['stop_mining_at1', 'stop_mining_at2', 'stop_mining_at3', 'stop_mining_next'])
                 elif boost_asset.boost_type == 'cryo':
-                    user_profile.cryo_expires = infinite_date
+                    user_profile.cryo_expires = None
                     update_fields_list.append('cryo_expires')
                 elif boost_asset.boost_type == 'electrics':
-                    user_profile.electrics_expires = infinite_date
+                    user_profile.electrics_expires = None
                     update_fields_list.append('electrics_expires')
         
         # Сохраняем изменения в UserProfile

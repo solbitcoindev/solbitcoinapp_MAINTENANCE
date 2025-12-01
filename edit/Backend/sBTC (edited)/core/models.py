@@ -504,12 +504,37 @@ class UserProfile(models.Model):
         
         for asset in boost_assets:
             # Проверяем условия класса (та же логика, что была для NFT)
-            if check_boost_class_conditions(self, asset.boost_type, asset.boost_class):
+            conditions_met = check_boost_class_conditions(self, asset.boost_type, asset.boost_class)
+            
+            if conditions_met:
                 active_boosts[asset.boost_type] = {
                     'source': 'asset',
                     'class': asset.boost_class,
                     'expires': infinite_date,  # Вечный буст (как было с NFT)
                 }
+            else:
+                # ВАЖНО: Если условия не выполнены, очищаем expires чтобы буст не применялся
+                # Это защита от случая когда expires был установлен в 2100, но условия не выполнены
+                if asset.boost_type == 'jarvis' and self.jarvis_expires and self.jarvis_expires.year == 2100:
+                    self.jarvis_expires = None
+                    self.save(update_fields=['jarvis_expires'])
+                elif asset.boost_type == 'magnit' and self.magnit_expires and self.magnit_expires.year == 2100:
+                    self.magnit_expires = None
+                    self.save(update_fields=['magnit_expires'])
+                elif asset.boost_type == 'asic_manager' and self.manager_expires and self.manager_expires.year == 2100:
+                    self.manager_expires = None
+                    # Для Manager также очищаем даты остановки
+                    self.stop_mining_at1 = None
+                    self.stop_mining_at2 = None
+                    self.stop_mining_at3 = None
+                    self.stop_mining_next = None
+                    self.save(update_fields=['manager_expires', 'stop_mining_at1', 'stop_mining_at2', 'stop_mining_at3', 'stop_mining_next'])
+                elif asset.boost_type == 'cryo' and self.cryo_expires and self.cryo_expires.year == 2100:
+                    self.cryo_expires = None
+                    self.save(update_fields=['cryo_expires'])
+                elif asset.boost_type == 'electrics' and self.electrics_expires and self.electrics_expires.year == 2100:
+                    self.electrics_expires = None
+                    self.save(update_fields=['electrics_expires'])
         
         # Проверяем временные бусты (покупка за звезды) - остается как есть
         if self.jarvis_expires and self.jarvis_expires > now and self.jarvis_expires.year != 2100:
