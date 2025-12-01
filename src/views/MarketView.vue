@@ -1546,7 +1546,7 @@ onUnmounted(() => {
           <button class="starter-pack-buy-btn btn-purple" @click="showStarterPackModal = true">
             <span>{{ t('common.buy') }}</span>
             <span class="starter-pack-price">
-              <img src="@/assets/TON.png" width="14px" height="14px" />
+              <img src="@/assets/SOL.png" width="14px" height="14px" />
               99
             </span>
           </button>
@@ -1644,14 +1644,12 @@ onUnmounted(() => {
       confirm-label="Discord"
     >
       <template #header>
-        {{ t('asic_shop.information') }}
+        {{ t('gems.starter_pack_title') }}
       </template>
       <template #modal-body>
         <div class="starter-pack-content">
           <div class="starter-pack-text">
-            {{ t('gems.starter_pack_title') }}<br><br>
             • {{ t('gems.starter_pack_item_1') }}<br>
-            • {{ t('gems.starter_pack_item_2') }}<br>
             • {{ t('gems.starter_pack_item_3') }}<br>
             • {{ t('gems.starter_pack_item_4') }}<br>
             • {{ t('gems.starter_pack_item_5') }}<br>
