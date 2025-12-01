@@ -507,7 +507,7 @@ const powerPlantsSheet = [
     shop: true,
     name: 'Buy NFT',
     type: 'Starter Pack',
-    price: 0.99, // В SOL
+    price: 8.6, // В SOL
     rarity: 'special',
     rarityColor: 'purple',
     buttonColor: 'purple',

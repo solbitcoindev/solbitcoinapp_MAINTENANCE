@@ -887,11 +887,11 @@
     "starter_pack_item_2": "Station NFT to wallet",
     "starter_pack_item_3": "Jarvis Bot included for 30 days",
     "starter_pack_item_4": "Level 30 Engineers included",
-    "starter_pack_item_5": "ASIC S11 XP Epic class, mining 15 fBTC/d",
-    "starter_pack_item_6": "ASIC S15 XP Epic class, mining 37.5 fBTC/d",
+    "starter_pack_item_5": "ASIC S11 XP Epic class, mining 15 sBTC/d",
+    "starter_pack_item_6": "ASIC S15 XP Epic class, mining 37.5 sBTC/d",
     "starter_pack_item_7": "ASIC Manager included for 30 days",
     "starter_pack_item_8": "Important! The process of minting and sending NFTs may take up to 24 hours.",
-    "starter_pack_price_info": "The total base cost of 3 NFTs and their boosts is about 250 TON.",
-    "starter_pack_price_offer": "Package price for beginners is only {price} TON."
+    "starter_pack_price_info": "The total base cost of 3 Assets and their boosts is about 5 Sol.",
+    "starter_pack_price_offer": "Package price for beginners is only {price} Sol."
   }
 }

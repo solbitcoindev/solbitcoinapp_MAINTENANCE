@@ -1043,7 +1043,8 @@ const buyHydroelectricFromCraft = () => {
 }
 
 const getStarterPackPrice = () => {
-  const starterPack = gemsSheet.find(gem => gem.type === 'Starter Pack')
+  // Ищем Starter Pack в powerPlantsSheet, так как он там находится
+  const starterPack = powerPlantsSheet.find(gem => gem.type === 'Starter Pack')
   if (!starterPack) return 99
 
   if (gemsSaleActive && starterPack.enableSale !== false) {
@@ -1528,7 +1529,7 @@ onUnmounted(() => {
 
     <div class="market-grid">
       <div class="special-offers-header">
-        <h2 class="special-offers-title">Special Offers</h2>
+        <h2 class="special-offers-title">Limited Offers</h2>
         <span class="special-offers-count">1 Item</span>
       </div>
       <div class="starter-pack-item has-purple-stroke">
@@ -1547,7 +1548,7 @@ onUnmounted(() => {
             <span>{{ t('common.buy') }}</span>
             <span class="starter-pack-price">
               <img src="@/assets/SOL.png" width="14px" height="14px" />
-              99
+              {{ getStarterPackPrice() }}
             </span>
           </button>
           <span class="starter-pack-tag">Special</span>
@@ -1638,13 +1639,16 @@ onUnmounted(() => {
     </InfoModal>
 
   <!-- Модальное окно для Starter Pack -->
-  <InfoModal
+    <InfoModal
       v-if="showStarterPackModal"
       @close="showStarterPackModal = false"
-      confirm-label="Discord"
+      confirm-label="Confirm"
     >
       <template #header>
-        {{ t('gems.starter_pack_title') }}
+        <div style="text-align: center;">
+          Package offer<br>
+          for new project users:
+        </div>
       </template>
       <template #modal-body>
         <div class="starter-pack-content">
@@ -1656,7 +1660,7 @@ onUnmounted(() => {
             • {{ t('gems.starter_pack_item_6') }}<br>
             • {{ t('gems.starter_pack_item_7') }}<br><br>
             {{ t('gems.starter_pack_price_info') }}<br>
-            {{ t('gems.starter_pack_price_offer', { price: 99 }) }}<br><br>
+            {{ t('gems.starter_pack_price_offer', { price: getStarterPackPrice() }) }}<br><br>
             <span style="color: #ffc300;">{{ t('gems.starter_pack_item_8') }}</span>
           </div>
         </div>
