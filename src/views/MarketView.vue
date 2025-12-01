@@ -3619,7 +3619,7 @@ onUnmounted(() => {
     display: flex;
     width: 90%;
     flex-direction: column;
-    padding: 10px 0 20px;
+    padding: 10px 0 100px;
     align-items: center;
     gap: 1.5rem;
     overflow-y: auto;
@@ -3826,6 +3826,7 @@ onUnmounted(() => {
       width: 100%;
       flex-direction: column;
       gap: 1.5rem;
+      padding-bottom: 100px;
 
       .asics-shop-owned-item {
         position: relative;
