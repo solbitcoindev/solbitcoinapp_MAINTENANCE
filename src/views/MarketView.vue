@@ -845,11 +845,11 @@ const buyBoost = async (gemItem, price) => {
           const backendResponse = await host.post('boost-purchase-success/', purchaseData)
 
           if (backendResponse.status === 200) {
-            showModal('success', t('notification.st_success'), 
+            showModal('success', t('notification.st_success'),
               `${t('boosters_shop.purchase_success') || 'Boost purchased successfully'}! ${gemItem.type} ${t('boosters_shop.class') || 'class'} ${boostInfo.boost_class}`)
 
             await app.initUser()
-            
+
             // Обновляем список купленных бустов
             await fetchBoostAssets()
 
@@ -927,10 +927,10 @@ const buyGem = async (gemItem) => {
   const boostInfo = getBoostTypeAndClass(gemItem)
   if (boostInfo && boostInfo.boost_class) {
     // Это буст - используем покупку через Solana
-    const boostPrice = gemsSaleActive && gemItem?.enableSale !== false 
-      ? getGemPrice(gemItem) 
+    const boostPrice = gemsSaleActive && gemItem?.enableSale !== false
+      ? getGemPrice(gemItem)
       : gemItem.price
-    
+
     await buyBoost(gemItem, boostPrice)
     return
   }
@@ -1111,11 +1111,11 @@ const ownedBoostersDisplay = computed(() => {
   if (!cachedBoostAssets.value || !Array.isArray(cachedBoostAssets.value) || cachedBoostAssets.value.length === 0) {
     return []
   }
-  
+
   if (!gemsSheet || !Array.isArray(gemsSheet) || gemsSheet.length === 0) {
     return []
   }
-  
+
   return cachedBoostAssets.value.map((boostAsset, idx) => {
     // Находим соответствующий gemItem из gemsSheet
     const boostTypeMap = {
@@ -1125,7 +1125,7 @@ const ownedBoostersDisplay = computed(() => {
       'magnit': 'Magnetic ring',
       'electrics': 'Electrics',
     }
-    
+
     const boostTypeName = boostTypeMap[boostAsset.boost_type] || boostAsset.boost_type
     const rarityMap = {
       1: 'class_1',
@@ -1134,7 +1134,7 @@ const ownedBoostersDisplay = computed(() => {
       4: 'class_4',
     }
     const rarity = rarityMap[boostAsset.boost_class] || 'class_4'
-    
+
     // Ищем соответствующий элемент в gemsSheet (gemsSheet - это обычный массив, не ref)
     const gemItem = gemsSheet.find(item => {
       if (boostAsset.boost_type === 'jarvis' && item.type === 'Jarvis Bot') {
@@ -1150,13 +1150,18 @@ const ownedBoostersDisplay = computed(() => {
       }
       return false
     })
-    
+
+    // Убираем класс из названия, так как он отображается в плашке ниже
+    let cleanName = boostAsset.name || ''
+    // Убираем паттерны типа "Class 1", "Class 2", "Class 3", "Class 4" из названия (в любом месте строки)
+    cleanName = cleanName.replace(/\s*Class\s+\d+\s*/gi, '').trim()
+
     return {
       boostAsset,
       gemItem: gemItem || null,
       idx,
       slot: idx + 1,
-      name: boostAsset.name,
+      name: cleanName,
       boost_type: boostAsset.boost_type,
       boost_class: boostAsset.boost_class,
       is_active: boostAsset.is_active || false,
@@ -1173,26 +1178,26 @@ const toggleBoost = async (boostAssetId) => {
     const response = await host.post('toggle-boost-asset/', {
       boost_asset_id: boostAssetId
     })
-    
+
     if (response.status === 200) {
       // ВАЖНО: Обновляем данные пользователя чтобы фронт получил актуальные *_expires поля
       await app.initUser()
       // Обновляем список бустов
       await fetchBoostAssets()
-      
+
       // Показываем уведомление
       const isEnabled = response.data.is_enabled
       showModal(
         'success',
         t('notification.st_success'),
-        isEnabled 
+        isEnabled
           ? t('boosters_shop.boost_enabled') || 'Boost enabled'
           : t('boosters_shop.boost_disabled') || 'Boost disabled'
       )
     }
   } catch (error) {
     console.error('Ошибка при переключении буста:', error)
-    showModal('error', t('notification.st_error'), 
+    showModal('error', t('notification.st_error'),
       error.response?.data?.error || t('notification.failed_transaction'))
   }
 }
@@ -1259,25 +1264,25 @@ const stopInterval = () => {
 onMounted(() => {
   // window.addEventListener('focus', startInterval())
   // window.addEventListener('blur', stopInterval())
-  
+
   // Сохраняем текущую категорию перед переходом на Market (если были на Home)
   const wasOnHome = tabs.tab === 'home'
   const wasOnBoost = tabs.category === 'boost'
   if (wasOnHome && !wasOnBoost) {
     tabs.previousCategory = tabs.category
   }
-  
+
   // Устанавливаем активную вкладку Market
   tabs.setTab('market')
   tabs.setBackground('#000000')
   document.body.style.background = tabs.background
   tg?.setHeaderColor(tabs.background)
-  
+
   // Проверяем query параметр для автоматического открытия ASICs Shop
   if (route.query.openAsics === 'true') {
     openAsicsShop()
   }
-  
+
   fetchData()
   startInterval()
 
@@ -1363,8 +1368,8 @@ onUnmounted(() => {
         <div class="assets-content">
           <h3 class="assets-item-title">{{ t('market.assets_power_plants') }}</h3>
           <p class="assets-item-desc">{{ t('market.assets_power_plants_desc') }}</p>
-          <button 
-            class="assets-buy-btn" 
+          <button
+            class="assets-buy-btn"
             :class="{ disabled: !POWER_PLANT_ENABLED }"
             :disabled="!POWER_PLANT_ENABLED"
             @click="POWER_PLANT_ENABLED && openPowerPlantsShop()"
@@ -1826,7 +1831,7 @@ onUnmounted(() => {
                 'has-gold-stroke': owned.gemItem?.hasGoldStroke,
                 'has-purple-stroke': owned.gemItem?.hasPurpleStroke,
                 'has-blue-stroke': owned.gemItem?.hasBlueStroke,
-                'boost-inactive': !owned.is_active
+                'boost-inactive': !owned.is_active && !owned.conditions_met
               }"
               v-for="owned in ownedBoostersDisplay"
               :key="owned.boostAsset.id">
@@ -1849,22 +1854,23 @@ onUnmounted(() => {
                   {{ t(`gems.${benefit}`) }}
                 </span>
               </div>
-              <button 
+              <button
                 class="boosters-shop-toggle-btn"
-                :class="{ 
+                :class="{
                   'boost-active': owned.is_active && owned.is_enabled,
-                  'boost-inactive-btn': !owned.is_active || !owned.is_enabled
+                  'boost-conditions-not-met': !owned.conditions_met,
+                  'boost-inactive-btn': !owned.is_active && owned.conditions_met
                 }"
                 @click="toggleBoost(owned.boostAsset.id)"
-                :disabled="!owned.conditions_met && owned.is_enabled">
+                :disabled="!owned.conditions_met">
                 <span v-if="owned.is_active && owned.is_enabled">
-                  {{ t('boosters_shop.active') || 'Active' }}
+                  {{ t('boosters_shop.disable') || 'Disable' }}
                 </span>
                 <span v-else-if="!owned.conditions_met">
-                  {{ t('boosters_shop.inactive') || 'Inactive (conditions not met)' }}
+                  {{ t('boosters_shop.conditions_not_met') || 'Conditions not met' }}
                 </span>
                 <span v-else>
-                  {{ t('boosters_shop.disabled') || 'Disabled' }}
+                  {{ t('boosters_shop.activate') || 'Activate' }}
                 </span>
               </button>
               <span v-if="owned.gemItem" class="boosters-shop-tag"
@@ -2559,7 +2565,7 @@ onUnmounted(() => {
       font-family: 'Inter' !important;
       font-size: 13px;
       font-weight: 700;
-      box-shadow: 
+      box-shadow:
         0 4px 12px rgba(255, 59, 89, 0.5),
         0 0 20px rgba(255, 59, 89, 0.3),
         inset 0 1px 0 rgba(255, 255, 255, 0.2);
@@ -2585,28 +2591,28 @@ onUnmounted(() => {
   @keyframes saleBadgeAnimation {
     0%, 100% {
       transform: scale(1) translateY(0);
-      box-shadow: 
+      box-shadow:
         0 4px 12px rgba(255, 59, 89, 0.5),
         0 0 20px rgba(255, 59, 89, 0.3),
         inset 0 1px 0 rgba(255, 255, 255, 0.2);
     }
     25% {
       transform: scale(1.08) translateY(-2px);
-      box-shadow: 
+      box-shadow:
         0 6px 16px rgba(255, 59, 89, 0.7),
         0 0 30px rgba(255, 59, 89, 0.5),
         inset 0 1px 0 rgba(255, 255, 255, 0.3);
     }
     50% {
       transform: scale(1.05) translateY(-1px);
-      box-shadow: 
+      box-shadow:
         0 5px 14px rgba(255, 59, 89, 0.6),
         0 0 25px rgba(255, 59, 89, 0.4),
         inset 0 1px 0 rgba(255, 255, 255, 0.25);
     }
     75% {
       transform: scale(1.08) translateY(-2px);
-      box-shadow: 
+      box-shadow:
         0 6px 16px rgba(255, 59, 89, 0.7),
         0 0 30px rgba(255, 59, 89, 0.5),
         inset 0 1px 0 rgba(255, 255, 255, 0.3);
@@ -4179,6 +4185,16 @@ onUnmounted(() => {
   }
 }
 
+// Анимация пульсации для кнопки Activate
+@keyframes pulse-green {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(81, 207, 102, 0.6);
+  }
+  50% {
+    box-shadow: 0 0 0 6px rgba(81, 207, 102, 0);
+  }
+}
+
 // Boosters Shop стили (страница, не модальное окно)
 .boosters-shop-page {
   position: fixed;
@@ -4681,31 +4697,62 @@ onUnmounted(() => {
           font-weight: 600;
           font-size: 11px;
           z-index: 100;
-          
-          &.boost-active {
+          // Базовый фон - зеленый для кнопки Activate (если не применены другие классы)
+          background: linear-gradient(to bottom, #51cf66, #37b24d);
+
+          &.boost-inactive-btn {
             background: linear-gradient(to bottom, #51cf66, #37b24d);
-            
+            animation: pulse-green 2s ease-in-out infinite;
+
             &:hover {
               background: linear-gradient(to bottom, #69db7c, #51cf66);
               transform: translateY(-50%) scale(1.05);
+              animation: none; // Останавливаем пульсацию при hover
+            }
+
+            &:active {
+              animation: none; // Останавливаем пульсацию при клике
             }
           }
-          
-          &.boost-inactive-btn {
+
+          &.boost-conditions-not-met {
             background: linear-gradient(to bottom, #ff6b6b, #e03131);
-            
+            cursor: not-allowed;
+            opacity: 0.8;
+
+            &:hover {
+              background: linear-gradient(to bottom, #ff6b6b, #e03131);
+              transform: translateY(-50%);
+            }
+
+            &:disabled {
+              opacity: 0.8;
+              cursor: not-allowed;
+              pointer-events: none; // Полностью блокируем клики
+            }
+          }
+
+          &:disabled {
+            opacity: 0.8;
+            cursor: not-allowed;
+            pointer-events: none; // Полностью блокируем клики для всех disabled кнопок
+          }
+
+          &.boost-active {
+            background: linear-gradient(to bottom, #ff6b6b, #e03131);
+
             &:hover:not(:disabled) {
               background: linear-gradient(to bottom, #ff8787, #ff6b6b);
               transform: translateY(-50%) scale(1.05);
             }
-            
+
             &:disabled {
               opacity: 0.6;
               cursor: not-allowed;
               background: linear-gradient(to bottom, #868e96, #495057);
             }
           }
-          
+
           &:active:not(:disabled) {
             transform: translateY(-50%) scale(0.95);
           }

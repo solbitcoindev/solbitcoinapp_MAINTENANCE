@@ -346,7 +346,10 @@ class TapEnergyView(APIView):
         user_profile: UserProfile = request.user_profile
         cache.set(f"last_tap_time_{user_id}", timezone.now(), timeout=1)
 
-        if user_profile.jarvis_expires and user_profile.jarvis_expires > timezone.now():
+        # МИГРАЦИЯ NFT → SOLANA ASSETS: Используем get_active_boosts() вместо проверки jarvis_expires
+        # Проверяем как вечные бусты из БД, так и временные
+        active_boosts = user_profile.get_active_boosts()
+        if 'jarvis' in active_boosts:
             return Response(
                 {"error": "Jarvis is active. Please wait until it expires."},
                 status=status.HTTP_400_BAD_REQUEST,
@@ -3175,15 +3178,24 @@ class ToggleBoostAssetView(APIView):
                 status=status.HTTP_404_NOT_FOUND
             )
         
+        # ВАЖНО: Обновляем профиль перед проверкой условий
+        user_profile.refresh_from_db()
+        
+        # Проверяем условия ПЕРЕД переключением статуса
+        conditions_met = check_boost_class_conditions(user_profile, boost_asset.boost_type, boost_asset.boost_class)
+        
+        # Если пытаемся включить буст, но условия не выполнены - запрещаем
+        if not boost_asset.is_enabled and not conditions_met:
+            return Response(
+                {"error": "Conditions not met. Cannot enable boost."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
         # Переключаем статус
         boost_asset.is_enabled = not boost_asset.is_enabled
         boost_asset.save(update_fields=['is_enabled'])
         
-        # ВАЖНО: После изменения is_enabled обновляем профиль, чтобы получить актуальные данные
-        user_profile.refresh_from_db()
-        
         # Проверяем, активен ли буст (выполнены ли условия)
-        conditions_met = check_boost_class_conditions(user_profile, boost_asset.boost_type, boost_asset.boost_class)
         is_active = conditions_met and boost_asset.is_enabled
         
         # Обновляем поле expires в UserProfile для всех бустеров
@@ -5481,13 +5493,50 @@ class GeckoProxyView(APIView):
 
 
 def get_total_active_generation():
+    """
+    Подсчитывает общую активную генерацию энергии всех станций.
+    
+    МИГРАЦИЯ NFT → SOLANA ASSETS: Учитывает как вечные бусты из БД (BoostAsset),
+    так и временные бусты (jarvis_expires).
+    """
+    from django.db.models import F, Sum
+    from django.utils import timezone
+    
     now = timezone.now()
+    
+    # Получаем пользователей с активным Jarvis из BoostAsset (вечные бусты)
+    users_with_jarvis_from_db = set()
+    boost_assets = BoostAsset.objects.filter(
+        boost_type='jarvis',
+        status='success',
+        is_enabled=True
+    ).select_related('user')
+    
+    for asset in boost_assets:
+        # Проверяем условия класса (та же логика, что была для NFT)
+        if check_boost_class_conditions(asset.user, 'jarvis', asset.boost_class):
+            users_with_jarvis_from_db.add(asset.user_id)
+    
+    # Получаем пользователей с временным Jarvis (jarvis_expires)
+    users_with_temporary_jarvis = set(
+        UserProfile.objects.filter(
+            Q(jarvis_expires__gt=now)
+            & Q(jarvis_expires__isnull=False)
+            & ~Q(jarvis_expires__year=2100)  # Исключаем вечные бусты (год 2100)
+        ).values_list('id', flat=True)
+    )
+    
+    # Объединяем оба списка
+    all_users_with_jarvis = users_with_jarvis_from_db | users_with_temporary_jarvis
+    
+    # Подсчитываем генерацию для всех пользователей:
+    # 1. Станции, которые еще не заполнены (storage < limit)
+    # 2. Станции с активным Jarvis (даже если заполнены)
     total_generation = (
         UserProfile.objects.filter(
             Q(storage__lt=F("storage_limit"))  # Станція ще не заповнена
             | (
-                Q(jarvis_expires__gt=now)
-                & Q(jarvis_expires__isnull=False)
+                Q(id__in=all_users_with_jarvis)
                 & (Q(building_until__lt=now) | Q(building_until__isnull=True))
             )
         ).aggregate(total=Sum(F("generation_rate") * F("power") / 100))
