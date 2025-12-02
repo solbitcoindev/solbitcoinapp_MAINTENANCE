@@ -1781,7 +1781,11 @@ onUnmounted(() => {
               @click="
                 getUpgModal(
                   t('modals.upgrade.hire_eng'),
-                  t('modals.upgrade.hire_eng_desc'),
+                  t(
+                    app.user.has_hydro_station || app.user.has_orbital_station
+                      ? 'modals.upgrade.hire_eng_desc_premium'
+                      : 'modals.upgrade.hire_eng_desc'
+                  ),
                   {
                     kw: app.stations?.eng_configs?.find(
                       (el) => el?.level == app.user?.engineer_level + 1,

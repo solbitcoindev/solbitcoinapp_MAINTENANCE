@@ -147,8 +147,9 @@ const emitClose = () => {
               </div>
               <div v-if="props.kind == 'engineer'" class="eng-container">
                 <div
+                  v-if="!app.user?.has_hydro_station && !app.user?.has_orbital_station"
                   class="energy-side"
-                  :class="{ disabled: !props.price.kw || app.user?.has_hydro_station || app.user?.has_orbital_station }"
+                  :class="{ disabled: !props.price.kw }"
                 >
                   <img src="@/assets/kW.png" width="16px" height="16px" />
                   <span>{{ props?.price?.kw }}</span>
@@ -165,11 +166,11 @@ const emitClose = () => {
               <button v-if="props.kind !== 'engineer'" class="cancel" @click="emitClose">{{
                 t('modals.upgrade_modal.cancel') }}</button>
               <button
-                v-if="props.kind == 'engineer'"
+                v-if="props.kind == 'engineer' && !app.user?.has_hydro_station && !app.user?.has_orbital_station"
                 class="eng-energy"
-                :class="{ disabled: !props.price.kw || app.user?.has_hydro_station || app.user?.has_orbital_station }"
+                :class="{ disabled: !props.price.kw }"
                 @click="upgrade('engineer', 1, 'energy')"
-                :disabled="!props.price.kw || app.user?.has_hydro_station || app.user?.has_orbital_station"
+                :disabled="!props.price.kw"
               >
                 kW
               </button>

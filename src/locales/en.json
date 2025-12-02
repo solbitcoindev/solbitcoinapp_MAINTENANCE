@@ -67,7 +67,8 @@
       "gen_speed": "Generation Speed",
       "upd_station": "Update Station",
       "hire_eng": "Select an asset for purchase",
-      "hire_eng_desc": "Premium stations do not generate energy required to hire engineers. Use sBTC to upgrade your engineers!",
+      "hire_eng_desc": "Not enough kW to buy the right level of engineers? Use sBTC and continue your development without limits!",
+      "hire_eng_desc_premium": "Confirm engineer upgrade.",
       "eff": "Efficiency",
       "spec": "Speacial power plant"
     },
