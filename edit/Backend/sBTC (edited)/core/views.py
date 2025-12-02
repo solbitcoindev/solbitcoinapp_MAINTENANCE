@@ -3286,57 +3286,9 @@ class ToggleBoostAssetView(APIView):
             user_profile.upd_stopper()
             user_profile.refresh_from_db()
         
-        # ВАЖНО: Если включили Manager, нужно проверить майнинг
-        if boost_asset.boost_type == 'asic_manager' and boost_asset.is_enabled:
-            now = timezone.now()
-            user_profile.refresh_from_db()  # Обновляем для получения актуальных данных
-            
-            # Если условия выполнены, проверяем майнинг
-            if conditions_met:
-                # Проверяем, был ли майнинг остановлен из-за Manager
-                if user_profile.mining_was_stopped:
-                    # Проверяем, не находится ли текущее время в датах остановки
-                    stop_dates = [
-                        user_profile.stop_mining_at1,
-                        user_profile.stop_mining_at2,
-                        user_profile.stop_mining_at3,
-                    ]
-                    # Проверяем, есть ли активная дата остановки (в пределах часа)
-                    is_in_stop_period = any(
-                        stop_date and stop_date <= now < stop_date + timedelta(hours=1)
-                        for stop_date in stop_dates if stop_date
-                    )
-                    # Если не в периоде остановки, можно возобновить майнинг
-                    if not is_in_stop_period:
-                        # Автоматически возобновляем майнинг, если он был остановлен из-за Manager
-                        UserProfile.objects.filter(user_id=user_profile.user_id).update(
-                            mining_was_stopped=False,
-                            mining_last_stopped=None,
-                            is_mining=True,  # ВАЖНО: возобновляем майнинг
-                        )
-                        user_profile.refresh_from_db()
-                        action_logger.info(
-                            f"user {user_profile.user_id} | auto-restarted mining after Manager boost enabled"
-                        )
-                # Если майнинг не запущен и не был остановлен, запускаем его
-                elif not user_profile.is_mining:
-                    # Проверяем, есть ли активы для майнинга
-                    has_solana_assets = UserAsset.objects.filter(user=user_profile, status='success').exists()
-                    has_at_least_one_rented_nft = NFTRentalAgreement.objects.filter(
-                        renter=user_profile, end_date__gte=timezone.now()
-                    ).exists()
-                    
-                    if has_at_least_one_rented_nft or has_solana_assets:
-                        # Запускаем майнинг
-                        UserProfile.objects.filter(user_id=user_profile.user_id).update(
-                            mining_was_stopped=False,
-                            mining_last_stopped=None,
-                            is_mining=True,
-                        )
-                        user_profile.refresh_from_db()
-                        action_logger.info(
-                            f"user {user_profile.user_id} | auto-started mining after Manager boost enabled"
-                        )
+        # ВАЖНО: При активации Manager НЕ запускаем майнинг автоматически
+        # Пользователь должен сам запускать майнинг вручную
+        # Это предотвращает автоматический запуск майнинга, если он был остановлен пользователем
         
         action_logger.info(
             f"user {user_profile.user_id} | toggled boost {boost_asset.boost_type} class {boost_asset.boost_class} | "

@@ -1701,24 +1701,32 @@ onUnmounted(() => {
                 <img v-if="app.user.engineer_level >= 50" src="@/assets/stars_eng.png" width="10px" height="10px" />
                 <span class="from">{{ app.user.engineer_level }}</span>
                 <ArrowRight
-                  v-if="app.user?.engineer_level < findMaxLevel(app.stations?.eng_configs) && !app.user.has_hydro_station && !app.user.has_orbital_station"
+                  v-if="app.user?.engineer_level < findMaxLevel(app.stations?.eng_configs)"
                   :width="10" class="mx-[.2rem]" />
                 <!-- <Engineer v-if="app.user?.engineer_level < findMaxLevel(app.stations?.eng_configs)" :width="10" /> -->
-                <img v-if="
-                  !app.user.has_orbital_station &&
-                  !app.user.has_hydro_station &&
-                  app.user.engineer_level < 49 &&
-                  app.user?.engineer_level < findMaxLevel(app.stations?.eng_configs)
-                " src="@/assets/engineer.webp" width="10px" height="10px" />
-                <img v-if="
-                  !app.user.has_orbital_station &&
-                  !app.user.has_hydro_station &&
-                  app.user.engineer_level >= 49 &&
-                  app.user?.engineer_level < findMaxLevel(app.stations?.eng_configs)
-                " src="@/assets/stars_eng.png" width="10px" height="10px" />
+                <img
+                  v-if="
+                    app.user.engineer_level < 49 &&
+                    app.user?.engineer_level < findMaxLevel(app.stations?.eng_configs)
+                  "
+                  src="@/assets/engineer.webp"
+                  width="10px"
+                  height="10px"
+                />
+                <img
+                  v-if="
+                    app.user.engineer_level >= 49 &&
+                    app.user?.engineer_level < findMaxLevel(app.stations?.eng_configs)
+                  "
+                  src="@/assets/stars_eng.png"
+                  width="10px"
+                  height="10px"
+                />
                 <span
-                  v-if="app.user?.engineer_level < findMaxLevel(app.stations?.eng_configs) && !app.user.has_hydro_station && !app.user.has_orbital_station"
-                  class="to">{{
+                  v-if="app.user?.engineer_level < findMaxLevel(app.stations?.eng_configs)"
+                  class="to"
+                >
+                  {{
                     app.stations?.eng_configs?.find(
                       (el) => el?.level == app.user?.engineer_level + 1,
                     )?.level || ''
@@ -1726,8 +1734,9 @@ onUnmounted(() => {
               </div>
             </div>
             <div
-              v-if="app.user?.engineer_level < findMaxLevel(app.stations?.eng_configs) && !app.user.has_hydro_station && !app.user.has_orbital_station"
-              class="upgrade-price">
+              v-if="app.user?.engineer_level < findMaxLevel(app.stations?.eng_configs)"
+              class="upgrade-price"
+            >
               <div class="upgrade-price-item col-span-2">
                 <img src="@/assets/kW_token.png" v-if="
                   (app.user.has_hydro_station || (app.user.has_orbital_station && !app.user.orbital_first_owner)) &&
@@ -1774,8 +1783,10 @@ onUnmounted(() => {
               </div>
             </div>
             <button
-              v-if="app.user?.engineer_level < findMaxLevel(app.stations?.eng_configs) && !app.user.has_hydro_station && !app.user.has_orbital_station"
-              class="upg-btn" :class="{ 'stars-btn': app.user.engineer_level >= 49 }" @click="
+              v-if="app.user?.engineer_level < findMaxLevel(app.stations?.eng_configs)"
+              class="upg-btn"
+              :class="{ 'stars-btn': app.user.engineer_level >= 49 }"
+              @click="
                 getUpgModal(
                   t('modals.upgrade.hire_eng'),
                   t('modals.upgrade.hire_eng_desc'),
@@ -1790,12 +1801,11 @@ onUnmounted(() => {
                   },
                   'engineer',
                 )
-                ">
+              "
+            >
               {{ t('common.upg') }}
             </button>
             <button v-if="
-              !app.user.has_orbital_station &&
-              !app.user.has_hydro_station &&
               app.user?.engineer_level < findMaxLevel(app.stations?.eng_configs) &&
               app.user?.energy <
               app.stations?.eng_configs?.find(
@@ -1807,12 +1817,10 @@ onUnmounted(() => {
               {{ t('common.upg') }}
             </button>
             <button
-              v-if="app.user?.engineer_level == findMaxLevel(app.stations?.eng_configs) && !app.user.has_hydro_station && !app.user.has_orbital_station"
-              class="upg-btn-max">
+              v-if="app.user?.engineer_level == findMaxLevel(app.stations?.eng_configs)"
+              class="upg-btn-max"
+            >
               {{ t('common.maximum') }}
-            </button>
-            <button v-if="app.user.has_hydro_station || app.user.has_orbital_station" class="upg-btn-unactive">
-              {{ t('common.unavailable') }}
             </button>
           </div>
         </div>
