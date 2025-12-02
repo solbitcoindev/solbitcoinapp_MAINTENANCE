@@ -15,7 +15,7 @@ import { useRoute } from 'vue-router'
 import InfoModal from '@/components/InfoModal.vue'
 import SpecialPriceModal from '@/components/SpecialPriceModal.vue'
 import ModalNew from '@/components/ModalNew.vue'
-import asicsSheet, { gemsSheet, powerPlantsSheet, gemsSaleActive, gemsSalePercent, gemsSaleEndDate, getGemPrice, sortGemsBySale } from '@/services/data'
+import asicsSheet, { gemsSheet, powerPlantsSheet, gemsSaleActive, gemsSalePercent, gemsSaleEndDate, getGemPrice, sortGemsBySale, starterPackSaleActive, starterPackSalePercent, getStarterPackPrice } from '@/services/data'
 import { getAsicData } from '@/utils/asics'
 import { useScreen } from '@/composables/useScreen'
 import { solanaWalletService } from '@/services/solana-simple'
@@ -1042,16 +1042,17 @@ const buyHydroelectricFromCraft = () => {
   }, 300)
 }
 
-const getStarterPackPrice = () => {
+const getStarterPackPriceDisplay = () => {
   // Ищем Starter Pack в powerPlantsSheet, так как он там находится
   const starterPack = powerPlantsSheet.find(gem => gem.type === 'Starter Pack')
-  if (!starterPack) return 99
+  if (!starterPack) return 8.6
+  return getStarterPackPrice(starterPack)
+}
 
-  if (gemsSaleActive && starterPack.enableSale !== false) {
-    const discountedPrice = getGemPrice(starterPack)
-    return Math.round(discountedPrice * 10) / 10
-  }
-  return starterPack.price
+const getStarterPackOriginalPrice = () => {
+  const starterPack = powerPlantsSheet.find(gem => gem.type === 'Starter Pack')
+  if (!starterPack) return 17.2
+  return starterPack.originalPrice || starterPack.price
 }
 
 const copyAddress = async (address) => {
@@ -1546,10 +1547,15 @@ onUnmounted(() => {
           </div>
           <button class="starter-pack-buy-btn btn-purple" @click="showStarterPackModal = true">
             <span>{{ t('common.buy') }}</span>
-            <span class="starter-pack-price">
+            <span class="starter-pack-price" :class="{ saleprice: starterPackSaleActive }">
               <img src="@/assets/SOL.png" width="14px" height="14px" />
-              {{ getStarterPackPrice() }}
+              {{ getStarterPackOriginalPrice() }}
             </span>
+            <div v-if="starterPackSaleActive" class="starter-pack-sale-perc">-{{ starterPackSalePercent }}%</div>
+            <div v-if="starterPackSaleActive" class="starter-pack-sale-newprice">
+              <img src="@/assets/SOL.png" width="12px" height="12px" />
+              {{ getStarterPackPriceDisplay() }}
+            </div>
           </button>
           <span class="starter-pack-tag">Special</span>
       </div>
@@ -1660,7 +1666,7 @@ onUnmounted(() => {
             • {{ t('gems.starter_pack_item_6') }}<br>
             • {{ t('gems.starter_pack_item_7') }}<br><br>
             {{ t('gems.starter_pack_price_info') }}<br>
-            {{ t('gems.starter_pack_price_offer', { price: getStarterPackPrice() }) }}<br><br>
+            {{ t('gems.starter_pack_price_offer', { price: getStarterPackPriceDisplay() }) }}<br><br>
             <span style="color: #ffc300;">{{ t('gems.starter_pack_item_8') }}</span>
           </div>
         </div>
@@ -3023,6 +3029,66 @@ onUnmounted(() => {
         line-height: 16pt;
         font-weight: 700;
         font-family: 'Inter' !important;
+        color: #000;
+
+        &.saleprice {
+          position: relative;
+          display: flex;
+          justify-content: center;
+          align-items: center;
+          color: #000;
+
+          &::before {
+            content: '';
+            position: absolute;
+            left: -5%;
+            right: 0;
+            bottom: 40%;
+            height: 3px;
+            width: 110%;
+            background: linear-gradient(to right, #7a060690, #e00b0b 40%, #e00b0b);
+            border-radius: 1rem;
+            z-index: 1;
+            pointer-events: none;
+          }
+        }
+      }
+
+      .starter-pack-sale-perc {
+        position: absolute;
+        left: -10px;
+        top: -15px;
+        padding: 0.1rem 0.2rem;
+        transform: rotate(-10deg);
+        border-radius: 0.3rem;
+        font-family: 'Inter' !important;
+        font-size: 12px;
+        font-weight: bold;
+        box-shadow:
+          0 0 15px 2px #fccd0835,
+          0 0 2px 2px #00000020;
+        background: radial-gradient(ellipse 100% 30% at bottom center, #ffffff70, transparent),
+          linear-gradient(to bottom, #fcd909, #fea400);
+      }
+
+      .starter-pack-sale-newprice {
+        position: absolute;
+        bottom: -12px;
+        right: -8px;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        gap: 0.2rem;
+        font-family: 'Inter' !important;
+        font-size: 10px;
+        font-weight: bold;
+        padding: 0.1rem 0.2rem;
+        border-radius: 0.3rem;
+        box-shadow:
+          0 0 15px 2px #fccd0835,
+          -1px -1px 2px 2px #00000020;
+        background: radial-gradient(ellipse 100% 30% at bottom center, #ffffff70, transparent),
+          linear-gradient(to bottom, #fcd909, #fea400);
         color: #000;
       }
     }
