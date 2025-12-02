@@ -1605,7 +1605,7 @@ onUnmounted(() => {
         <span class="special-offers-count">Only 10 left</span>
       </div>
       <div class="starter-pack-item has-purple-stroke">
-        <div class="starter-pack-info-icon" @click="showStarterPackModal = true">i</div>
+        <!-- <div class="starter-pack-info-icon" @click="showStarterPackModal = true">i</div> -->
           <div class="starter-pack-picture">
             <img :src="imagePathGems('@/assets/market/Starter_pack.webp')?.value" class="starter-pack-image" alt="Starter Pack" />
           </div>
@@ -1724,7 +1724,7 @@ onUnmounted(() => {
       <template #header>
         <div style="text-align: center;">
           Package offer<br>
-          for new project users:
+          for new project users
         </div>
       </template>
       <template #modal-body>
