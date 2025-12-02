@@ -1722,10 +1722,7 @@ onUnmounted(() => {
       confirm-label="Confirm"
     >
       <template #header>
-        <div style="text-align: center;">
-          Package offer<br>
-          for new project users
-        </div>
+        <div style="text-align: center;" v-html="t('gems.starter_pack_title')"></div>
       </template>
       <template #modal-body>
         <div class="starter-pack-content">
@@ -2405,7 +2402,7 @@ onUnmounted(() => {
       <div class="starter-pack-content">
         <div class="starter-pack-text">
           • {{ t('gems.starter_pack_item_1') }}<br>
-          • {{ t('gems.starter_pack_item_2') }}<br>
+          {{ t('gems.starter_pack_item_2') }}<br>
           • {{ t('gems.starter_pack_item_3') }}<br>
           • {{ t('gems.starter_pack_item_4') }}<br>
           • {{ t('gems.starter_pack_item_5') }}<br>
@@ -2413,7 +2410,10 @@ onUnmounted(() => {
           • {{ t('gems.starter_pack_item_7') }}<br><br>
           {{ t('gems.starter_pack_price_info') }}<br>
           {{ t('gems.starter_pack_price_offer', { price: getStarterPackPriceDisplay() }) }}<br><br>
-          <span style="color: #ffc300;">{{ t('gems.starter_pack_item_8') }}</span>
+          <span style="color: #ffc300;">{{ t('gems.starter_pack_item_8') }}
+            <br>{{ t('gems.starter_pack_item_9') }}
+            <br>{{ t('gems.starter_pack_item_10') }}
+          </span>
         </div>
       </div>
     </template>
