@@ -526,7 +526,7 @@ const powerPlantsSheet = [
     ]
   },
   {
-    shop: true,
+    shop: false,
     name: 'Buy NFT',
     type: 'Nuclear power plant',
     price: 99, // В SOL
@@ -543,7 +543,7 @@ const powerPlantsSheet = [
     building: 24
   },
   {
-    shop: true,
+    shop: false,
     name: 'Buy NFT',
     type: 'Thermonuclear power plant',
     price: 99, // В SOL
@@ -560,7 +560,7 @@ const powerPlantsSheet = [
     building: 24
   },
   {
-    shop: true,
+    shop: false,
     name: 'Buy NFT',
     type: 'Dyson Sphere',
     price: 99, // В SOL
@@ -577,7 +577,7 @@ const powerPlantsSheet = [
     building: 24
   },
   {
-    shop: true,
+    shop: false,
     name: 'Buy NFT',
     type: 'Neutron star',
     price: 99, // В SOL
@@ -594,7 +594,7 @@ const powerPlantsSheet = [
     building: 24
   },
   {
-    shop: true,
+    shop: false,
     name: 'Buy NFT',
     type: 'Antimatter',
     price: 99, // В SOL
@@ -609,6 +609,52 @@ const powerPlantsSheet = [
     storage: 1000,
     generation: 250,
     building: 24
+  },
+  {
+    shop: true,
+    name: 'Buy NFT',
+    type: 'Hydroelectric Power Plant',
+    price: 0.99, // В SOL
+    rarity: 'common',
+    rarityColor: 'gray',
+    enableSale: false,
+    salePercent: 0,
+    description: 'For Energizers',
+    imagePath: '@/assets/market/Hydroelectric_power_plant.webp',
+    link: 'https://getgems.io/collection/EQB-pBhnWEYPbIu25uM1Yp5MqGFjQ-8Jes5CT2Dr-OVd705u?filter=%7B%22ownership%22%3A%7B%22owner%22%3A%22UQASp_CpNEoFI-HvTurh74NTxdV_vuXGGd1PzsJsinnJjUkp%22%7D%2C%22attributes%22%3A%7B%22Level%22%3A%5B%22Special%22%5D%7D%7D',
+    info: 'hydroelectric_power_plant_modal',
+    storage: 1000,
+    generation: 250,
+    building: 24,
+    engineers: 30,
+    benefits: [
+      'hydroelectric_benefit_1',
+      'hydroelectric_benefit_2',
+      'hydroelectric_benefit_3'
+    ]
+  },
+  {
+    shop: true,
+    name: 'Buy NFT',
+    type: 'Orbital Power Plant',
+    price: 0.99, // В SOL
+    rarity: 'rare',
+    rarityColor: 'green',
+    enableSale: false,
+    salePercent: 0,
+    description: 'For Energizers',
+    imagePath: '@/assets/market/Orbital_power_plant.webp',
+    link: 'https://getgems.io/collection/EQB-pBhnWEYPbIu25uM1Yp5MqGFjQ-8Jes5CT2Dr-OVd705u?filter=%7B%22ownership%22%3A%7B%22owner%22%3A%22UQASp_CpNEoFI-HvTurh74NTxdV_vuXGGd1PzsJsinnJjUkp%22%7D%2C%22attributes%22%3A%7B%22Level%22%3A%5B%22Special%22%5D%7D%7D',
+    info: 'orbital_power_plant_modal',
+    storage: 2320,
+    generation: 250,
+    building: 24,
+    engineers: 45,
+    benefits: [
+      'orbital_benefit_1',
+      'orbital_benefit_2',
+      'orbital_benefit_3'
+    ]
   }
 ]
 

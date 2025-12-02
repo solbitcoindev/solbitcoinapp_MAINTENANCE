@@ -590,7 +590,12 @@
     "your": "Your",
     "no_power_plants": "У вас поки немає електростанцій",
     "buy_first_power_plant": "Купити першу електростанцію",
-    "premium_tag": "PREMIUM POWER PLANT",
+    "common": "Common",
+    "rare": "Rare",
+    "recommend": "Recommended",
+    "epic": "Epic",
+    "legendary": "Legendary",
+    "mythic": "Mythic",
     "storage": "Storage: {value} kW",
     "generation": "Generation: {value} kW/h",
     "building": "Building: {value} h"

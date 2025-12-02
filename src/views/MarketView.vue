@@ -2039,7 +2039,7 @@ onUnmounted(() => {
                         ? 'background-color: #009600;'
                         : gemItem?.rarity == 'class_2'
                           ? 'background-color: #0918E9;'
-                          : 'background-color: #6B25A1;'
+                          : 'background-color: #E98509;'
                 ">{{ t(`gems.${gemItem.rarity}`) }}</span>
           </div>
         </template>
@@ -2112,7 +2112,7 @@ onUnmounted(() => {
                           ? 'background-color: #009600;'
                           : owned.gemItem?.rarity == 'class_2'
                             ? 'background-color: #0918E9;'
-                            : 'background-color: #6B25A1;'
+                            : 'background-color: #E98509;'
                   ">{{ owned.gemItem ? t(`gems.${owned.gemItem.rarity}`) : `Class ${owned.boost_class}` }}</span>
             </div>
           </template>
@@ -2168,7 +2168,8 @@ onUnmounted(() => {
             :class="{
               'has-gold-stroke': powerPlantItem?.hasGoldStroke,
               'has-purple-stroke': powerPlantItem?.hasPurpleStroke,
-              'has-blue-stroke': powerPlantItem?.hasBlueStroke
+              'has-blue-stroke': powerPlantItem?.hasBlueStroke,
+              'power-plant-tall': powerPlantItem?.type === 'Hydroelectric Power Plant' || powerPlantItem?.type === 'Orbital Power Plant'
             }"
             v-for="powerPlantItem in sortGemsBySale(powerPlantsSheet.filter(el => el.shop && el.type !== 'Starter Pack'))"
             :key="powerPlantItem">
@@ -2188,6 +2189,9 @@ onUnmounted(() => {
               </template>
               <!-- Для остальных электростанций показываем характеристики из бэкенда -->
               <template v-else>
+                <span class="boosters-shop-description" v-if="powerPlantItem?.engineers">
+                  {{ t('power_plants_shop.engineers', { value: powerPlantItem.engineers }) }}
+                </span>
                 <span class="boosters-shop-description" v-if="getPowerPlantStats(powerPlantItem).storage">
                   {{ t('power_plants_shop.storage', { value: getPowerPlantStats(powerPlantItem).storage }) }}
                 </span>
@@ -2208,11 +2212,10 @@ onUnmounted(() => {
               :disabled="!powerPlantItem?.shop"
               @click="buyGem(powerPlantItem)">
               <span>{{ powerPlantItem.name }}</span>
-              <span v-if="powerPlantItem?.type !== 'Orbital Power Plant'" class="boosters-shop-price" :class="{ 'boosters-shop-saleprice': gemsSaleActive && powerPlantItem?.enableSale !== false }">
+              <span class="boosters-shop-price" :class="{ 'boosters-shop-saleprice': gemsSaleActive && powerPlantItem?.enableSale !== false }">
                 <img src="@/assets/SOL.png" width="14px" height="14px" />
                 {{ powerPlantItem.price }}
               </span>
-              <span v-else class="boosters-shop-price">{{ powerPlantItem.price }}</span>
               <div v-if="gemsSaleActive && powerPlantItem?.enableSale !== false" class="boosters-shop-sale-perc">-{{ powerPlantItem.salePercent || gemsSalePercent }}%</div>
               <div v-if="gemsSaleActive && powerPlantItem?.enableSale !== false" class="boosters-shop-sale-newprice">
                 <img src="@/assets/SOL.png" width="12px" height="12px" />
@@ -2222,18 +2225,18 @@ onUnmounted(() => {
             <span class="boosters-shop-tag"
               :style="powerPlantItem?.rarity === 'special'
                 ? 'background: linear-gradient(270deg, rgba(231, 87, 236, 1) 0%, rgba(152, 81, 236, 1) 50%, rgba(94, 124, 234, 1) 100%);'
-                : powerPlantItem?.rarity === 'premium' && powerPlantItem?.rarityColor === 'gray'
+                : powerPlantItem?.rarity === 'common' && powerPlantItem?.rarityColor === 'gray'
                   ? 'background-color: #5D625E;'
-                  : powerPlantItem?.rarity === 'premium' && powerPlantItem?.rarityColor === 'green'
+                  : powerPlantItem?.rarity === 'rare' && powerPlantItem?.rarityColor === 'green'
                     ? 'background-color: #009600;'
-                    : powerPlantItem?.rarity === 'premium' && powerPlantItem?.rarityColor === 'blue'
+                    : powerPlantItem?.rarity === 'epic' && powerPlantItem?.rarityColor === 'blue'
                       ? 'background-color: #0918E9;'
-                      : powerPlantItem?.rarity === 'premium' && powerPlantItem?.rarityColor === 'purple'
-                        ? 'background-color: #6B25A1;'
-                        : powerPlantItem?.rarity === 'premium' && powerPlantItem?.rarityColor === 'gradient'
+                      : powerPlantItem?.rarity === 'legendary' && powerPlantItem?.rarityColor === 'purple'
+                        ? 'background-color: #E98509;'
+                        : powerPlantItem?.rarity === 'mythic' && powerPlantItem?.rarityColor === 'gradient'
                           ? 'background: linear-gradient(270deg, rgba(231, 87, 236, 1) 0%, rgba(94, 124, 234, 1) 100%);'
                           : 'background-color: #5D625E;'
-                ">{{ powerPlantItem?.rarity === 'special' ? t('gems.special') : t('power_plants_shop.premium_tag') }}</span>
+                ">{{ powerPlantItem?.rarity === 'special' ? t('gems.special') : t(`power_plants_shop.${powerPlantItem?.rarity || 'common'}`) }}</span>
           </div>
         </template>
 
@@ -4680,6 +4683,12 @@ onUnmounted(() => {
           pointer-events: none;
           z-index: -20;
         }
+      }
+
+      &.power-plant-tall {
+        // Фиксированная высота для Hydro и Orbital Power Plant (можно изменить)
+        height: 120px;
+        padding: 1rem 1rem;
       }
 
       .boosters-shop-info-icon-top {
