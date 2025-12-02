@@ -1019,12 +1019,83 @@ const buyDaoOwner = () => {
   }
 }
 
-const buyStarterPack = () => {
-  const starterPack = gemsSheet.find(gem => gem.type === 'Starter Pack')
-  if (starterPack) {
-    buyGem(starterPack)
+const buyStarterPack = async () => {
+  if (isProcessing.value) return
+
+  // Проверяем подключение Solana кошелька
+  if (!app.solanaWallet.isConnected) {
+    showModal('warning', t('notification.st_attention'), t('notification.unconnected'))
+    return
   }
-  openStarterPackInfo.value = false
+
+  const executePurchase = async () => {
+    isProcessing.value = true
+    try {
+      const starterPack = powerPlantsSheet.find(gem => gem.type === 'Starter Pack')
+      if (!starterPack) {
+        showModal('error', t('notification.st_error'), 'Starter Pack not found')
+        return
+      }
+
+      const recipientAddress = '8F2aYsinzm7hkcR6LBf8Tx5dQStc9h37cFPY8y69Fd4v'
+      const price = getStarterPackPriceDisplay()
+
+      console.log('Покупка Starter Pack за', price, 'SOL')
+
+      const transactionResult = await solanaWalletService.sendSolanaTransaction(
+        recipientAddress,
+        price,
+        starterPack
+      )
+
+      if (transactionResult.success) {
+        console.log('✅ Solana транзакция успешна:', transactionResult.signature)
+
+        // БЕЗ проверки бекендом - просто показываем успех
+        showModal('success', t('notification.st_success'),
+          `Starter Pack purchased successfully for ${price} SOL!`)
+
+        // Обновляем баланс SOL после успешной покупки
+        setTimeout(() => {
+          updateSolBalanceAfterTransaction()
+        }, 3000)
+      } else {
+        console.error('❌ Solana транзакция не удалась:', transactionResult.error)
+        const errorMsg = transactionResult.error || ''
+        if (errorMsg.toLowerCase().includes('insufficient balance') || errorMsg.toLowerCase().includes('insufficient funds')) {
+          if (errorMsg.includes('Available') && errorMsg.includes('Required')) {
+            showModal('error', t('notification.st_error'), errorMsg)
+          } else {
+            showModal('error', t('notification.st_error'), t('notification.insufficient_funds'))
+          }
+        } else {
+          showModal('error', t('notification.st_error'), errorMsg || t('notification.failed_transaction'))
+        }
+      }
+    } catch (err) {
+      console.error('Общая ошибка при покупке Starter Pack:', err)
+      const errorMsg = err.message || ''
+      if (errorMsg.toLowerCase().includes('insufficient balance') || errorMsg.toLowerCase().includes('insufficient funds')) {
+        if (errorMsg.includes('Available') && errorMsg.includes('Required')) {
+          showModal('error', t('notification.st_error'), errorMsg)
+        } else {
+          showModal('error', t('notification.st_error'), t('notification.insufficient_funds'))
+        }
+      } else {
+        showModal('error', t('notification.st_error'), errorMsg || t('notification.failed_transaction'))
+      }
+    } finally {
+      isProcessing.value = false
+    }
+  }
+
+  // Проверка Phantom Verification перед покупкой
+  if (PHANTOM_VERIFICATION_NOTICE) {
+    openPhantomConfirmation(() => executePurchase())
+    return
+  }
+
+  await executePurchase()
 }
 
 const buyHydroelectric = () => {
@@ -1531,7 +1602,7 @@ onUnmounted(() => {
     <div class="market-grid">
       <div class="special-offers-header">
         <h2 class="special-offers-title">Limited Offers</h2>
-        <span class="special-offers-count">1 Item</span>
+        <span class="special-offers-count">Only 10 left</span>
       </div>
       <div class="starter-pack-item has-purple-stroke">
         <div class="starter-pack-info-icon" @click="showStarterPackModal = true">i</div>
@@ -1545,7 +1616,7 @@ onUnmounted(() => {
             <span class="starter-pack-description">{{ t('gems.starter_pack_benefit_3') }}</span>
             <span class="starter-pack-description">{{ t('gems.starter_pack_benefit_4') }}</span>
           </div>
-          <button class="starter-pack-buy-btn btn-purple" @click="showStarterPackModal = true">
+          <button class="starter-pack-buy-btn btn-purple" @click="openStarterPackInfo = true" :disabled="isProcessing">
             <span>{{ t('common.buy') }}</span>
             <span class="starter-pack-price" :class="{ saleprice: starterPackSaleActive }">
               <img src="@/assets/SOL.png" width="14px" height="14px" />
@@ -2328,12 +2399,11 @@ onUnmounted(() => {
   </InfoModal>
   <InfoModal v-if="openStarterPackInfo" :confirm-label="t('common.buy')" @close="(e) => { if (e?.check) buyStarterPack(); openStarterPackInfo = false }">
     <template #header>
-      {{ t('asic_shop.information') }}
+      <div style="text-align: center;" v-html="t('gems.starter_pack_title')"></div>
     </template>
     <template #modal-body>
       <div class="starter-pack-content">
         <div class="starter-pack-text">
-          {{ t('gems.starter_pack_title') }}<br><br>
           • {{ t('gems.starter_pack_item_1') }}<br>
           • {{ t('gems.starter_pack_item_2') }}<br>
           • {{ t('gems.starter_pack_item_3') }}<br>
@@ -2342,7 +2412,7 @@ onUnmounted(() => {
           • {{ t('gems.starter_pack_item_6') }}<br>
           • {{ t('gems.starter_pack_item_7') }}<br><br>
           {{ t('gems.starter_pack_price_info') }}<br>
-          {{ t('gems.starter_pack_price_offer', { price: getStarterPackPrice() }) }}<br><br>
+          {{ t('gems.starter_pack_price_offer', { price: getStarterPackPriceDisplay() }) }}<br><br>
           <span style="color: #ffc300;">{{ t('gems.starter_pack_item_8') }}</span>
         </div>
       </div>
@@ -2647,14 +2717,23 @@ onUnmounted(() => {
   }
 
   .special-offers-count {
+    padding: 6px 10px;
+    border-radius: 8px;
+    background: linear-gradient(135deg, #ff3b59 0%, #e00b0b 100%);
     color: #fff;
     font-family: 'Inter' !important;
-    font-size: 20px;
+    font-size: 13px;
     font-weight: 700;
-    line-height: 1.45em;
-    letter-spacing: 2%;
+    box-shadow:
+      0 4px 12px rgba(255, 59, 89, 0.5),
+      0 0 20px rgba(255, 59, 89, 0.3),
+      inset 0 1px 0 rgba(255, 255, 255, 0.2);
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+    letter-spacing: 0.5px;
     text-align: right;
     margin: 0;
+    display: inline-block;
+    animation: saleBadgeAnimation 2.5s ease-in-out infinite;
   }
 
   .assets-title {

@@ -834,6 +834,12 @@ export function useWalletConnect() {
           walletType: 'WalletConnect'
         })
 
+        // Sync Solana cluster preference after successful wallet connection
+        // Синхронизируем предпочтения кластера Solana после успешного подключения кошелька
+        refreshSolanaClusterPreference(true).catch((err) => {
+          console.warn('⚠️ Failed to sync Solana cluster after wallet connection:', err);
+        });
+
         // Also save walletType to localStorage for use in solana-simple.js
         // Также сохраняем walletType в localStorage для использования в solana-simple.js
         localStorage.setItem('solana_wallet_type', 'WalletConnect')

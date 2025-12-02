@@ -891,7 +891,7 @@
     "gh_s: 1200+": "Gh/s: 1200+",
     "gh_s: 1-249": "Gh/s: 1-249",
     "gh_s: 250-599": "Gh/s: 250-599",
-    "starter_pack_title": "Package offer for new project users:",
+    "starter_pack_title": "Package offer<br>for new project users",
     "starter_pack_item_1": "Ready-made Hydroelectric Power Plant Level 5, generation: 6000 kW/d",
     "starter_pack_item_2": "Station NFT to wallet",
     "starter_pack_item_3": "Jarvis Bot included for 30 days",
@@ -899,7 +899,7 @@
     "starter_pack_item_5": "ASIC S11 XP Epic class, mining 15 sBTC/d",
     "starter_pack_item_6": "ASIC S15 XP Epic class, mining 37.5 sBTC/d",
     "starter_pack_item_7": "ASIC Manager included for 30 days",
-    "starter_pack_item_8": "Important! The process of minting and sending NFTs may take up to 24 hours.",
+    "starter_pack_item_8": "Important! Setup takes up to 24 hours after purchase. The purchased power plant has maximum level parameters and does not participate in crafting.",
     "starter_pack_price_info": "The total base cost of 3 Assets and their boosts is about 8.6 Sol.",
     "starter_pack_price_offer": "Package price for beginners is only {price} Sol."
   }

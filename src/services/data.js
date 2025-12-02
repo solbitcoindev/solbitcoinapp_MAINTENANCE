@@ -620,7 +620,7 @@ const powerPlantsSheet = [
     shop: true,
     name: 'Buy NFT',
     type: 'Hydroelectric Power Plant',
-    price: 0.99, // В SOL
+    price: 1, // В SOL
     rarity: 'common',
     rarityColor: 'gray',
     enableSale: false,
@@ -643,7 +643,7 @@ const powerPlantsSheet = [
     shop: true,
     name: 'Buy NFT',
     type: 'Orbital Power Plant',
-    price: 0.99, // В SOL
+    price: 2, // В SOL
     rarity: 'rare',
     rarityColor: 'green',
     enableSale: false,

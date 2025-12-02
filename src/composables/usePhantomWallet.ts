@@ -389,6 +389,12 @@ export function usePhantomWallet() {
       loading.value = false;
       clearPending();
 
+      // Sync Solana cluster preference after successful connection
+      // Синхронизируем предпочтения кластера Solana после успешного подключения
+      refreshSolanaClusterPreference(true).catch((err) => {
+        console.warn('⚠️ Failed to sync Solana cluster after wallet connection:', err);
+      });
+
       // Save to localStorage
       localStorage.setItem('solana_wallet_connected', 'true');
       localStorage.setItem('solana_wallet_public_key', pk);
@@ -1024,6 +1030,12 @@ export function usePhantomWallet() {
               walletType: walletType
             })
 
+            // Sync Solana cluster preference after successful wallet connection
+            // Синхронизируем предпочтения кластера Solana после успешного подключения кошелька
+            refreshSolanaClusterPreference(true).catch((err) => {
+              console.warn('⚠️ Failed to sync Solana cluster after wallet connection:', err);
+            });
+
             // Also save walletType to localStorage for use in solana-simple.js
             // Также сохраняем walletType в localStorage для использования в solana-simple.js
             // IMPORTANT: Don't overwrite WalletConnect walletType if wallet is connected via WalletConnect
@@ -1555,6 +1567,12 @@ export function usePhantomWallet() {
                   console.log('⚠️ Preserving WalletConnect walletType during backend sync')
                 }
                 console.log('✅ Wallet state synced from backend to localStorage:', backendWallet);
+
+                // Sync Solana cluster preference after successful wallet connection
+                // Синхронизируем предпочтения кластера Solana после успешного подключения кошелька
+                refreshSolanaClusterPreference(true).catch((err) => {
+                  console.warn('⚠️ Failed to sync Solana cluster after wallet connection:', err);
+                });
               } else {
                 // CRITICAL: Check if we have a pending connection before clearing
                 // If there's a pending connection, the wallet might be in the process of connecting
