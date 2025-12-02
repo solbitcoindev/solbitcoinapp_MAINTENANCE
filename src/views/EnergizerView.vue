@@ -1738,17 +1738,9 @@ onUnmounted(() => {
               class="upgrade-price"
             >
               <div class="upgrade-price-item col-span-2">
-                <img src="@/assets/kW_token.png" v-if="
-                  (app.user.has_hydro_station || (app.user.has_orbital_station && !app.user.orbital_first_owner)) &&
-                  app.stations?.eng_configs?.find(
-                    (el) => el?.level == app.user?.engineer_level + 1,
-                  )?.hire_cost > 0 &&
-                  app.stations?.eng_configs?.find(
-                    (el) => el?.level == app.user?.engineer_level + 1,
-                  )?.level < 50
-                " width="10px" height="10px" />
                 <img src="@/assets/kW.png" v-if="
-                  (!app.user.has_hydro_station || (app.user.has_orbital_station && app.user.orbital_first_owner)) &&
+                  !app.user.has_hydro_station &&
+                  !app.user.has_orbital_station &&
                   app.stations?.eng_configs?.find(
                     (el) => el?.level == app.user?.engineer_level + 1,
                   )?.hire_cost > 0
