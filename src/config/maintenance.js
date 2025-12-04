@@ -1,4 +1,4 @@
-export const TECH_MAINTENANCE = true
+export const TECH_MAINTENANCE = false
 export const SOLANA_DEVNET = false
 export const PHANTOM_VERIFICATION_NOTICE = false
 export const WALLET_DISCONNECT_AFTER_UPDATE_ENABLED = true

@@ -2272,8 +2272,24 @@ onUnmounted(() => {
                 <span class="boosters-shop-description" v-if="getPowerPlantStats(powerPlantItem).generation">
                   {{ t('power_plants_shop.generation', { value: getPowerPlantStats(powerPlantItem).generation }) }}
                 </span>
-                <span class="boosters-shop-description" v-if="getPowerPlantStats(powerPlantItem).building">
-                  {{ t('power_plants_shop.building', { value: getPowerPlantStats(powerPlantItem).building }) }}
+                <span
+                  class="boosters-shop-description"
+                  v-if="getPowerPlantStats(powerPlantItem).building">
+                  <template v-if="getPowerPlantStats(powerPlantItem).building === 'now!'">
+                    {{ t('power_plants_shop.building', { value: '' }).split(':')[0] }}:
+                    <span class="building-now">
+                      <span
+                        v-for="(char, index) in 'now!'.split('')"
+                        :key="index"
+                        class="building-now-letter"
+                        :style="{ animationDelay: `${index * 0.1}s` }">
+                        {{ char === ' ' ? '\u00A0' : char }}
+                      </span>
+                    </span>
+                  </template>
+                  <template v-else>
+                    {{ t('power_plants_shop.building', { value: getPowerPlantStats(powerPlantItem).building }) }}
+                  </template>
                 </span>
               </template>
             </div>
@@ -4952,6 +4968,27 @@ onUnmounted(() => {
             border-radius: 50%;
             flex-shrink: 0;
           }
+
+          .building-now {
+            display: inline-block;
+
+            .building-now-letter {
+              display: inline-block;
+              font-weight: 600;
+              color: #fcd909;
+              text-shadow: 0 0 8px rgba(252, 217, 9, 0.8);
+              animation: building-now-glow 2s ease-in-out infinite;
+            }
+          }
+        }
+      }
+
+      @keyframes building-now-glow {
+        0%, 100% {
+          text-shadow: 0 0 8px rgba(252, 217, 9, 0.8);
+        }
+        50% {
+          text-shadow: 0 0 16px rgba(252, 217, 9, 1), 0 0 24px rgba(252, 217, 9, 0.6);
         }
       }
 
