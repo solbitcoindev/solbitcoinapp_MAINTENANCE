@@ -510,7 +510,7 @@ const isAsicInSale = (asic) => {
 const powerPlantsSheet = [
   {
     shop: true,
-    name: 'Buy NFT',
+    name: 'Buy',
     type: 'Starter Pack',
     price: 4.3, // В SOL (цена со скидкой -50%)
     originalPrice: 8.6, // В SOL (изначальная цена до скидки)
@@ -533,7 +533,7 @@ const powerPlantsSheet = [
   },
   {
     shop: false,
-    name: 'Buy NFT',
+    name: 'Buy',
     type: 'Nuclear power plant',
     price: 99, // В SOL
     rarity: 'premium',
@@ -550,7 +550,7 @@ const powerPlantsSheet = [
   },
   {
     shop: false,
-    name: 'Buy NFT',
+    name: 'Buy',
     type: 'Thermonuclear power plant',
     price: 99, // В SOL
     rarity: 'premium',
@@ -567,7 +567,7 @@ const powerPlantsSheet = [
   },
   {
     shop: false,
-    name: 'Buy NFT',
+    name: 'Buy',
     type: 'Dyson Sphere',
     price: 99, // В SOL
     rarity: 'premium',
@@ -584,7 +584,7 @@ const powerPlantsSheet = [
   },
   {
     shop: false,
-    name: 'Buy NFT',
+    name: 'Buy',
     type: 'Neutron star',
     price: 99, // В SOL
     rarity: 'premium',
@@ -601,7 +601,7 @@ const powerPlantsSheet = [
   },
   {
     shop: false,
-    name: 'Buy NFT',
+    name: 'Buy',
     type: 'Antimatter',
     price: 99, // В SOL
     rarity: 'premium',
@@ -618,7 +618,7 @@ const powerPlantsSheet = [
   },
   {
     shop: true,
-    name: 'Buy NFT',
+    name: 'Buy',
     type: 'Hydroelectric Power Plant',
     price: 1, // В SOL
     rarity: 'common',
@@ -631,8 +631,8 @@ const powerPlantsSheet = [
     info: 'hydroelectric_power_plant_modal',
     storage: 1000,
     generation: 250,
-    building: 24,
-    engineers: 30,
+    building: 'now!',
+    engineers: 25,
     benefits: [
       'hydroelectric_benefit_1',
       'hydroelectric_benefit_2',
@@ -641,7 +641,7 @@ const powerPlantsSheet = [
   },
   {
     shop: true,
-    name: 'Buy NFT',
+    name: 'Buy',
     type: 'Orbital Power Plant',
     price: 2, // В SOL
     rarity: 'rare',
@@ -653,9 +653,77 @@ const powerPlantsSheet = [
     link: 'https://getgems.io/collection/EQB-pBhnWEYPbIu25uM1Yp5MqGFjQ-8Jes5CT2Dr-OVd705u?filter=%7B%22ownership%22%3A%7B%22owner%22%3A%22UQASp_CpNEoFI-HvTurh74NTxdV_vuXGGd1PzsJsinnJjUkp%22%7D%2C%22attributes%22%3A%7B%22Level%22%3A%5B%22Special%22%5D%7D%7D',
     info: 'orbital_power_plant_modal',
     storage: 2320,
-    generation: 250,
-    building: 24,
+    generation: 580,
+    building: 'now!',
+    engineers: 35,
+    benefits: [
+      'orbital_benefit_1',
+      'orbital_benefit_2',
+      'orbital_benefit_3'
+    ]
+  },
+  {
+    shop: true,
+    name: 'Buy',
+    type: 'Singularity Reactor',
+    price: 4, // В SOL
+    rarity: 'epic',
+    rarityColor: 'blue',
+    enableSale: false,
+    salePercent: 0,
+    description: 'For Energizers',
+    imagePath: '@/assets/market/singularity_market.webp',
+    link: 'https://getgems.io/collection/EQB-pBhnWEYPbIu25uM1Yp5MqGFjQ-8Jes5CT2Dr-OVd705u?filter=%7B%22ownership%22%3A%7B%22owner%22%3A%22UQASp_CpNEoFI-HvTurh74NTxdV_vuXGGd1PzsJsinnJjUkp%22%7D%2C%22attributes%22%3A%7B%22Level%22%3A%5B%22Special%22%5D%7D%7D',
+    info: 'orbital_power_plant_modal',
+    storage: 2690,
+    generation: 800,
+    building: 'now!',
     engineers: 45,
+    benefits: [
+      'singularity_benefit_1',
+      'singularity_benefit_2',
+      'singularity_benefit_3'
+    ]
+  },
+  {
+    shop: true,
+    name: 'Buy',
+    type: 'Proton Star',
+    price: 8, // В SOL
+    rarity: 'legendary',
+    rarityColor: 'purple',
+    enableSale: false,
+    salePercent: 0,
+    description: 'For Energizers',
+    imagePath: '@/assets/market/proton_market.webp',
+    link: 'https://getgems.io/collection/EQB-pBhnWEYPbIu25uM1Yp5MqGFjQ-8Jes5CT2Dr-OVd705u?filter=%7B%22ownership%22%3A%7B%22owner%22%3A%22UQASp_CpNEoFI-HvTurh74NTxdV_vuXGGd1PzsJsinnJjUkp%22%7D%2C%22attributes%22%3A%7B%22Level%22%3A%5B%22Special%22%5D%7D%7D',
+    info: 'orbital_power_plant_modal',
+    storage: 5350,
+    generation: 1400,
+    building: 'now!',
+    engineers: 55,
+    benefits: [
+      'proton_benefit_1',
+      'proton_benefit_2',
+      'proton_benefit_3'
+    ]
+  },{
+    shop: true,
+    name: 'Buy',
+    type: 'Dark Matter',
+    price: 16, // В SOL
+    rarity: 'mythic',
+    rarityColor: 'gradient',
+    enableSale: false,
+    salePercent: 0,
+    description: 'For Energizers',
+    imagePath: '@/assets/market/dark_matter_market.webp',
+    link: 'https://getgems.io/collection/EQB-pBhnWEYPbIu25uM1Yp5MqGFjQ-8Jes5CT2Dr-OVd705u?filter=%7B%22ownership%22%3A%7B%22owner%22%3A%22UQASp_CpNEoFI-HvTurh74NTxdV_vuXGGd1PzsJsinnJjUkp%22%7D%2C%22attributes%22%3A%7B%22Level%22%3A%5B%22Special%22%5D%7D%7D',
+    info: 'orbital_power_plant_modal',
+    storage: 9450,
+    generation: 2430,
+    building: 'now!',
+    engineers: 64,
     benefits: [
       'orbital_benefit_1',
       'orbital_benefit_2',

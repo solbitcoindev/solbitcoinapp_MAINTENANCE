@@ -632,7 +632,7 @@
     "engineers": "Engineers: Level {value}",
     "storage": "Storage: {value} kW",
     "generation": "Generation: {value} kW/h",
-    "building": "Building: {value} h"
+    "building": "Building: {value}"
   },
   "miner": {
     "start_mine_btn": "Start mining",
