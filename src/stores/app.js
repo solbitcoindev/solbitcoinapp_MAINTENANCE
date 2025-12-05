@@ -115,6 +115,7 @@ export const useAppStore = defineStore('app', {
           has_dark_matter_station: false,
           has_premium_station: false,
           premium_station_type: '',
+          premium_station_asset: null,
           prev_station_energy: 0,
           prev_station_power: 0,
           prev_station_type: '',
@@ -127,6 +128,10 @@ export const useAppStore = defineStore('app', {
         // has_hydro_station и has_orbital_station устанавливаются ТОЛЬКО когда премиальная станция АКТИВНА
         // (когда premium_station_type установлен), а не на основе флагов владения
         mergedUser.has_premium_station = !!mergedUser.premium_station_type
+        // Обрабатываем premium_station_asset - может быть ID или объект
+        if (mergedUser.premium_station_asset && typeof mergedUser.premium_station_asset === 'number') {
+          mergedUser.premium_station_asset = { id: mergedUser.premium_station_asset }
+        }
         if (mergedUser.premium_station_type === 'Hydroelectric Power Plant') {
           mergedUser.has_hydro_station = true
           mergedUser.has_orbital_station = false
@@ -264,6 +269,7 @@ export const useAppStore = defineStore('app', {
           has_dark_matter_station: false,
           has_premium_station: false,
           premium_station_type: '',
+          premium_station_asset: null,
           prev_station_energy: 0,
           prev_station_power: 0,
           prev_station_type: '',
@@ -275,6 +281,10 @@ export const useAppStore = defineStore('app', {
         // Обратная совместимость со старыми полями
         // has_hydro_station и has_orbital_station устанавливаются ТОЛЬКО когда премиальная станция АКТИВНА
         // (когда premium_station_type установлен), а не на основе флагов владения
+        // Обрабатываем premium_station_asset - может быть ID или объект
+        if (mergedUser.premium_station_asset && typeof mergedUser.premium_station_asset === 'number') {
+          mergedUser.premium_station_asset = { id: mergedUser.premium_station_asset }
+        }
         if (mergedUser.premium_station_type === 'Hydroelectric Power Plant') {
           mergedUser.has_hydro_station = true
           mergedUser.has_orbital_station = false

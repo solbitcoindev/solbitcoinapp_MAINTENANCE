@@ -45,6 +45,9 @@ const promoBannerClosed = ref(false)
 const isProcessing = ref(false)
 const purchaseSuccess = ref(false)
 const purchasedAsic = ref(null)
+const processingType = ref('purchase') // 'purchase' | 'activate' | 'disable'
+const stationActionSuccess = ref(false)
+const stationActionMessage = ref('')
 const openSpecialModal = ref(false)
 const currBuyAsic = ref(null)
 const cachedAsicNfts = ref([])
@@ -68,6 +71,9 @@ const openOrbitalInfo = ref(false)
 const openOrbitalCraftInfo = ref(false)
 const openBoostConditionsInfo = ref(false)
 const boostConditionsInfoHtml = ref('')
+const openSwitchStationConfirm = ref(false)
+const pendingStationToActivate = ref(null)
+const openDisableStationConfirm = ref(false)
 
 // Модальное окно для уведомлений
 const openModal = ref(false)
@@ -513,6 +519,11 @@ const buyAsics = async (item, price, link, sale, shop = true) => {
 
   const executePurchase = async () => {
     isProcessing.value = true
+    processingType.value = 'purchase'
+    purchaseSuccess.value = false
+    purchasedAsic.value = null
+    stationActionSuccess.value = false
+    stationActionMessage.value = ''
     try {
       const recipientAddress = '8F2aYsinzm7hkcR6LBf8Tx5dQStc9h37cFPY8y69Fd4v'
       const asicData = asicsSheet[item]
@@ -809,6 +820,11 @@ const buyBoost = async (gemItem, price) => {
 
   const executePurchase = async () => {
     isProcessing.value = true
+    processingType.value = 'purchase'
+    purchaseSuccess.value = false
+    purchasedAsic.value = null
+    stationActionSuccess.value = false
+    stationActionMessage.value = ''
     try {
       const recipientAddress = '8F2aYsinzm7hkcR6LBf8Tx5dQStc9h37cFPY8y69Fd4v'
       const boostInfo = getBoostTypeAndClass(gemItem)
@@ -933,6 +949,11 @@ const buyPremiumStation = async (gemItem, price) => {
 
   const executePurchase = async () => {
     isProcessing.value = true
+    processingType.value = 'purchase'
+    purchaseSuccess.value = false
+    purchasedAsic.value = null
+    stationActionSuccess.value = false
+    stationActionMessage.value = ''
     try {
       const recipientAddress = '8F2aYsinzm7hkcR6LBf8Tx5dQStc9h37cFPY8y69Fd4v'
 
@@ -1035,10 +1056,16 @@ const buyGem = async (gemItem) => {
   if (gemItem?.type === 'Starter Pack') {
     if (isProcessing.value) return
     isProcessing.value = true
+    processingType.value = 'purchase'
+    purchaseSuccess.value = false
+    purchasedAsic.value = null
+    stationActionSuccess.value = false
+    stationActionMessage.value = ''
 
     if (!app.solanaWallet.isConnected) {
       showModal('warning', t('notification.st_attention'), t('notification.unconnected'))
       isProcessing.value = false
+      processingType.value = 'purchase'
       return
     }
 
@@ -1124,6 +1151,11 @@ const buyStarterPack = async () => {
 
   const executePurchase = async () => {
     isProcessing.value = true
+    processingType.value = 'purchase'
+    purchaseSuccess.value = false
+    purchasedAsic.value = null
+    stationActionSuccess.value = false
+    stationActionMessage.value = ''
     try {
       const starterPack = powerPlantsSheet.find(gem => gem.type === 'Starter Pack')
       if (!starterPack) {
@@ -1209,45 +1241,218 @@ const buyHydroelectricFromCraft = () => {
 
 const disablePremiumStation = async () => {
   if (isProcessing.value) return
+  // Показываем модальное окно подтверждения
+  openDisableStationConfirm.value = true
+}
+
+const executeDisablePremiumStation = async () => {
+  if (isProcessing.value) return
   isProcessing.value = true
+  processingType.value = 'disable'
+  stationActionSuccess.value = false
+  stationActionMessage.value = ''
+  purchaseSuccess.value = false
+  purchasedAsic.value = null
   try {
     const resp = await host.post('disable-premium-station/')
     if (resp.status === 200) {
-      showModal('success', t('notification.st_success'), t('premium_station.disable_success'))
+      stationActionSuccess.value = true
+      stationActionMessage.value = t('premium_station.disable_success')
       await app.initUser()
       // Обновляем список купленных станций
       await fetchPowerPlantsAssets()
+      // Автоматически закрываем модальное окно через 3 секунды
+      setTimeout(() => {
+        stationActionSuccess.value = false
+        isProcessing.value = false
+        processingType.value = 'purchase'
+        stationActionMessage.value = ''
+      }, 3000)
     } else {
+      isProcessing.value = false
+      processingType.value = 'purchase'
       showModal('error', t('notification.st_error'), t('premium_station.disable_error'))
     }
   } catch (err) {
     console.error('Disable premium station error:', err)
-    showModal('error', t('notification.st_error'), t('premium_station.disable_error'))
-  } finally {
     isProcessing.value = false
+    processingType.value = 'purchase'
+    showModal('error', t('notification.st_error'), t('premium_station.disable_error'))
   }
 }
 
-const activatePremiumStation = async (stationType) => {
+const handleDisableStationConfirm = async (event) => {
+  const confirmed = event?.check || false
+  openDisableStationConfirm.value = false
+  if (confirmed) {
+    await executeDisablePremiumStation()
+  }
+}
+
+const activatePremiumStation = async (stationType, assetId) => {
+  if (isProcessing.value) return
+
+  // Проверяем, есть ли уже активная премиальная станция
+  const currentActiveStation = app.user?.premium_station_type
+  if (currentActiveStation && currentActiveStation !== stationType) {
+    // Показываем модальное окно подтверждения
+    pendingStationToActivate.value = { stationType, assetId }
+    openSwitchStationConfirm.value = true
+    return
+  }
+
+  // Если нет активной станции или это та же станция, активируем напрямую
+  await executeActivatePremiumStation(stationType, assetId)
+}
+
+const executeActivatePremiumStation = async (stationType, assetId) => {
   if (isProcessing.value) return
   isProcessing.value = true
+  processingType.value = 'activate'
+  stationActionSuccess.value = false
+  stationActionMessage.value = ''
+  purchaseSuccess.value = false
+  purchasedAsic.value = null
   try {
-    const resp = await host.post('enable-premium-station/', { station_type: stationType })
+    const resp = await host.post('enable-premium-station/', {
+      station_type: stationType,
+      asset_id: assetId
+    })
     if (resp.status === 200) {
-      showModal('success', t('notification.st_success'), 
-        t('premium_station.activate_success', { station: stationType }) || `Premium station ${stationType} activated`)
+      stationActionSuccess.value = true
+      // Убеждаемся, что stationType - это строка, а не объект
+      const stationName = typeof stationType === 'string' ? stationType : (stationType?.stationType || stationType?.name || 'Premium power plant')
+      stationActionMessage.value = t('premium_station.activate_success', { station: stationName }) || `Premium power plant ${stationName} activated`
       await app.initUser()
       // Обновляем список купленных станций
       await fetchPowerPlantsAssets()
+      // Автоматически закрываем модальное окно через 3 секунды
+      setTimeout(() => {
+        stationActionSuccess.value = false
+        isProcessing.value = false
+        processingType.value = 'purchase'
+        stationActionMessage.value = ''
+      }, 3000)
     } else {
+      isProcessing.value = false
+      processingType.value = 'purchase'
       showModal('error', t('notification.st_error'), t('premium_station.activate_error'))
     }
   } catch (err) {
     console.error('Activate premium station error:', err)
-    showModal('error', t('notification.st_error'), 
-      err.response?.data?.error || t('premium_station.activate_error'))
-  } finally {
     isProcessing.value = false
+    processingType.value = 'purchase'
+    showModal('error', t('notification.st_error'),
+      err.response?.data?.error || t('premium_station.activate_error'))
+  }
+}
+
+const getSwitchConfirmationMessage = () => {
+  const currentStation = app.user?.premium_station_type || ''
+  const newStation = typeof pendingStationToActivate.value === 'object'
+    ? pendingStationToActivate.value.stationType
+    : pendingStationToActivate.value || ''
+  const message = t('premium_station.switch_confirmation_message', {
+    current: currentStation,
+    new: newStation
+  })
+  // Выделяем названия станций желтым цветом
+  let formattedMessage = message
+  if (currentStation) {
+    formattedMessage = formattedMessage.replace(
+      currentStation,
+      `<span style="color: #ffc300; font-weight: bold;">${currentStation}</span>`
+    )
+  }
+  if (newStation) {
+    formattedMessage = formattedMessage.replace(
+      newStation,
+      `<span style="color: #ffc300; font-weight: bold;">${newStation}</span>`
+    )
+  }
+  return formattedMessage
+}
+
+const getDisableConfirmationMessage = () => {
+  const currentStation = app.user?.premium_station_type || ''
+  const message = t('premium_station.disable_confirmation_message', {
+    station: currentStation
+  })
+  // Выделяем название станции желтым цветом
+  let formattedMessage = message
+  if (currentStation) {
+    formattedMessage = formattedMessage.replace(
+      currentStation,
+      `<span style="color: #ffc300; font-weight: bold;">${currentStation}</span>`
+    )
+  }
+  return formattedMessage
+}
+
+const handleSwitchStationConfirm = async (event) => {
+  const confirmed = event?.check || false
+  openSwitchStationConfirm.value = false
+  if (!confirmed || !pendingStationToActivate.value) {
+    pendingStationToActivate.value = null
+    return
+  }
+
+  const stationToActivate = pendingStationToActivate.value
+  const stationType = typeof stationToActivate === 'object' ? stationToActivate.stationType : stationToActivate
+  const assetId = typeof stationToActivate === 'object' ? stationToActivate.assetId : null
+  pendingStationToActivate.value = null
+
+  // Сначала отключаем текущую станцию
+  if (isProcessing.value) return
+  isProcessing.value = true
+  processingType.value = 'disable'
+  stationActionSuccess.value = false
+  stationActionMessage.value = ''
+  purchaseSuccess.value = false
+  purchasedAsic.value = null
+
+  try {
+    // Отключаем текущую станцию
+    const disableResp = await host.post('disable-premium-station/')
+    if (disableResp.status === 200) {
+      await app.initUser()
+      await fetchPowerPlantsAssets()
+
+      // Теперь активируем новую станцию
+      processingType.value = 'activate'
+      const activateResp = await host.post('enable-premium-station/', {
+        station_type: stationType,
+        asset_id: assetId
+      })
+      if (activateResp.status === 200) {
+        stationActionSuccess.value = true
+        // Используем stationType, который уже извлечен из объекта
+        stationActionMessage.value = t('premium_station.activate_success', { station: stationType }) || `Premium power plant ${stationType} activated`
+        await app.initUser()
+        await fetchPowerPlantsAssets()
+        // Автоматически закрываем модальное окно через 3 секунды
+        setTimeout(() => {
+          stationActionSuccess.value = false
+          isProcessing.value = false
+          processingType.value = 'purchase'
+          stationActionMessage.value = ''
+        }, 3000)
+      } else {
+        isProcessing.value = false
+        processingType.value = 'purchase'
+        showModal('error', t('notification.st_error'), t('premium_station.activate_error'))
+      }
+    } else {
+      isProcessing.value = false
+      processingType.value = 'purchase'
+      showModal('error', t('notification.st_error'), t('premium_station.disable_error'))
+    }
+  } catch (err) {
+    console.error('Switch premium station error:', err)
+    isProcessing.value = false
+    processingType.value = 'purchase'
+    showModal('error', t('notification.st_error'),
+      err.response?.data?.error || t('premium_station.activate_error'))
   }
 }
 
@@ -1498,12 +1703,14 @@ const ownedPowerPlantsDisplay = computed(() => {
   return cachedPowerPlantsAssets.value.map((asset, idx) => {
     // Получаем название станции из asset_name или metadata
     const stationName = asset.asset_name || asset.metadata?.station_type || asset.metadata?.name || ''
-    
+
     // Находим соответствующий powerPlantItem из powerPlantsSheet
     const powerPlantItem = powerPlantsSheet.find(item => item.type === stationName)
 
-    // Проверяем, активна ли эта станция
-    const isActive = app.user?.premium_station_type === stationName
+    // Проверяем, активна ли эта конкретная станция (по asset.id)
+    // premium_station_asset может быть объектом {id: ...} или просто числом
+    const activeAssetId = app.user?.premium_station_asset?.id || app.user?.premium_station_asset
+    const isActive = activeAssetId === asset.id
 
     return {
       asset,
@@ -1958,22 +2165,30 @@ onUnmounted(() => {
   <!-- Модальное окно для процесса покупки ASIC -->
   <Transition name="fade">
     <div v-if="isProcessing" class="processing-modal-mask" @click.self="false">
-      <div class="processing-modal-container" :class="{ 'success-state': purchaseSuccess }">
+      <div class="processing-modal-container" :class="{ 'success-state': purchaseSuccess || stationActionSuccess }">
         <!-- Состояние обработки -->
-        <template v-if="!purchaseSuccess">
+        <template v-if="!purchaseSuccess && !stationActionSuccess">
           <div class="processing-spinner-wrapper">
             <div class="processing-spinner"></div>
             <div class="processing-spinner-ring"></div>
           </div>
           <div class="processing-content">
-            <h3 class="processing-title">{{ t('asic_shop.processing_purchase') }}</h3>
-            <p class="processing-description">{{ t('asic_shop.processing_description') }}</p>
+            <h3 class="processing-title">
+              <template v-if="processingType === 'purchase'">{{ t('asic_shop.processing_purchase') }}</template>
+              <template v-else-if="processingType === 'activate'">{{ t('premium_station.processing_activate') }}</template>
+              <template v-else-if="processingType === 'disable'">{{ t('premium_station.processing_disable') }}</template>
+            </h3>
+            <p class="processing-description">
+              <template v-if="processingType === 'purchase'">{{ t('asic_shop.processing_description') }}</template>
+              <template v-else-if="processingType === 'activate'">{{ t('premium_station.processing_activate_description') }}</template>
+              <template v-else-if="processingType === 'disable'">{{ t('premium_station.processing_disable_description') }}</template>
+            </p>
           </div>
           <div class="processing-pulse"></div>
         </template>
 
-        <!-- Состояние успеха -->
-        <template v-else-if="purchasedAsic">
+        <!-- Состояние успеха для покупки ASIC -->
+        <template v-else-if="purchaseSuccess && purchasedAsic">
           <div class="success-animation-wrapper">
             <div class="success-checkmark">
               <Success :width="80" :height="80" style="color: #31ff80" />
@@ -2014,6 +2229,23 @@ onUnmounted(() => {
           </div>
           <div class="success-particles">
             <div class="particle" v-for="i in 12" :key="i" :style="`--delay: ${i * 0.1}s`"></div>
+          </div>
+        </template>
+
+        <!-- Состояние успеха для активации/отключения станции -->
+        <template v-else-if="stationActionSuccess">
+          <div class="success-animation-wrapper">
+            <div class="success-checkmark">
+              <Success :width="80" :height="80" style="color: #31ff80" />
+            </div>
+            <div class="success-rings">
+              <div class="success-ring success-ring-1"></div>
+              <div class="success-ring success-ring-2"></div>
+              <div class="success-ring success-ring-3"></div>
+            </div>
+          </div>
+          <div class="success-content">
+            <h3 class="success-title">{{ stationActionMessage }}</h3>
           </div>
         </template>
       </div>
@@ -2268,7 +2500,7 @@ onUnmounted(() => {
               <div v-else class="boosters-shop-icon">💎</div>
             </div>
             <div class="boosters-shop-info">
-              <span class="boosters-shop-type">{{ gemItem.type === 'Hydroelectric Power Plant' ? 'Hydroelectric\nPower Plant' : gemItem.type }}</span>
+              <span class="boosters-shop-type">{{ gemItem.type }}</span>
               <span
                 class="boosters-shop-description"
                 v-for="(benefit, idx) in gemItem.benefits"
@@ -2444,18 +2676,18 @@ onUnmounted(() => {
               'has-gold-stroke': powerPlantItem?.hasGoldStroke,
               'has-purple-stroke': powerPlantItem?.hasPurpleStroke,
               'has-blue-stroke': powerPlantItem?.hasBlueStroke,
-              'power-plant-tall': powerPlantItem?.type === 'Hydroelectric Power Plant' || powerPlantItem?.type === 'Orbital Power Plant'
+              'power-plant-tall': ['Hydroelectric Power Plant', 'Orbital Power Plant', 'Singularity Reactor', 'Proton Star', 'Dark Matter'].includes(powerPlantItem?.type)
             }"
             v-for="powerPlantItem in sortGemsBySale(powerPlantsSheet.filter(el => el.shop && el.type !== 'Starter Pack'))"
             :key="powerPlantItem">
-            <div class="boosters-shop-info-icon-top" @click="handleGemInfoClick(powerPlantItem)">i</div>
+            <!-- <div class="boosters-shop-info-icon-top" @click="handleGemInfoClick(powerPlantItem)">i</div> -->
             <div class="boosters-shop-picture">
               <img v-if="powerPlantItem?.imagePath" :src="imagePathGems(powerPlantItem.imagePath)?.value" class="boosters-shop-image"
                 alt="NFT" />
               <div v-else class="boosters-shop-icon">💎</div>
             </div>
             <div class="boosters-shop-info">
-              <span class="boosters-shop-type">{{ powerPlantItem.type === 'Hydroelectric Power Plant' ? 'Hydroelectric\nPower Plant' : powerPlantItem.type }}</span>
+              <span class="boosters-shop-type">{{ powerPlantItem.type }}</span>
               <!-- Для Starter Pack показываем benefits -->
               <template v-if="powerPlantItem.type === 'Starter Pack' && powerPlantItem.benefits">
                 <span class="boosters-shop-description" v-for="(benefit, idx) in powerPlantItem.benefits" :key="idx">
@@ -2549,7 +2781,7 @@ onUnmounted(() => {
                 <div v-else class="boosters-shop-icon">⚡</div>
               </div>
               <div class="boosters-shop-info">
-                <span class="boosters-shop-type">{{ owned.name === 'Hydroelectric Power Plant' ? 'Hydroelectric\nPower Plant' : owned.name }}</span>
+                <span class="boosters-shop-type">{{ owned.name }}</span>
                 <span v-if="owned.is_active" class="boosters-shop-active-label">
                   {{ t('premium_station.active') || 'Active' }}
                 </span>
@@ -2589,7 +2821,7 @@ onUnmounted(() => {
               <button
                 v-else
                 class="boosters-shop-toggle-btn boost-inactive-btn"
-                @click="activatePremiumStation(owned.name)"
+                @click="activatePremiumStation(owned.name, owned.asset.id)"
                 :disabled="isProcessing">
                 {{ t('premium_station.activate') || 'Activate' }}
               </button>
@@ -2750,6 +2982,30 @@ onUnmounted(() => {
           • {{ t('gems.hydroelectric_info_2') }}
         </div>
       </div>
+    </template>
+  </InfoModal>
+  <InfoModal
+    v-if="openSwitchStationConfirm"
+    :confirm-label="t('premium_station.switch_confirm')"
+    :cancel-label="t('premium_station.switch_cancel')"
+    @close="handleSwitchStationConfirm">
+    <template #header>
+      {{ t('premium_station.switch_confirmation_title') }}
+    </template>
+    <template #modal-body>
+      <div v-html="getSwitchConfirmationMessage()"></div>
+    </template>
+  </InfoModal>
+  <InfoModal
+    v-if="openDisableStationConfirm"
+    :confirm-label="t('premium_station.disable_confirm')"
+    :cancel-label="t('premium_station.disable_cancel')"
+    @close="handleDisableStationConfirm">
+    <template #header>
+      {{ t('premium_station.disable_confirmation_title') }}
+    </template>
+    <template #modal-body>
+      <div v-html="getDisableConfirmationMessage()"></div>
     </template>
   </InfoModal>
 </template>
@@ -5125,7 +5381,7 @@ onUnmounted(() => {
       }
 
       &.power-plant-tall {
-        // Фиксированная высота для Hydro и Orbital Power Plant (можно изменить)
+        // Фиксированная высота для премиальных станций (можно изменить)
         height: 120px;
         padding: 1rem 1rem;
       }

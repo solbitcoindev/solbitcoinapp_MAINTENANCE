@@ -36,6 +36,7 @@ class UserProfileSerializer(serializers.ModelSerializer):
     last_withdrawal_date_tbtc = serializers.SerializerMethodField()
     farm_consumption = serializers.SerializerMethodField()  # Рассчитанное потребление с учетом бустов
     magnit_percent = serializers.SerializerMethodField()  # Процент снижения потребления для Magnit
+    premium_station_asset = serializers.SerializerMethodField()  # Сериализуем premium_station_asset как объект с id
 
     class Meta:
         model = UserProfile
@@ -124,6 +125,12 @@ class UserProfileSerializer(serializers.ModelSerializer):
             return magnit_percent
         
         return 0
+
+    def get_premium_station_asset(self, obj):
+        """Возвращает premium_station_asset как объект с id"""
+        if obj.premium_station_asset:
+            return {'id': obj.premium_station_asset.id}
+        return None
 
 
 from .models import (

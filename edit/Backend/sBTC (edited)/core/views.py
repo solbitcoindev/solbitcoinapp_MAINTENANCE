@@ -2867,19 +2867,41 @@ class EnablePremiumStationView(APIView):
         if not flag_name or not getattr(user_profile, flag_name, False):
             return Response({"error": f"User does not own {station_type}"}, status=400)
 
+        # Получаем asset_id из запроса (если передан)
+        asset_id = request.data.get("asset_id")
+
         # Проверяем, что станция не уже активна
-        if user_profile.premium_station_type == station_type:
-            return Response({"error": "Station is already active"}, status=400)
+        # Если передан asset_id, проверяем, что именно этот ассет не активен
+        if asset_id:
+            if user_profile.premium_station_asset and user_profile.premium_station_asset.id == asset_id:
+                return Response({"error": "This power plant is already active"}, status=400)
+        else:
+            # Если asset_id не передан, проверяем по типу (для обратной совместимости)
+            if user_profile.premium_station_type == station_type:
+                return Response({"error": "Station is already active"}, status=400)
 
         # Получаем ассет этой станции
-        user_asset = UserAsset.objects.filter(
-            user=user_profile,
-            asset_name=station_type,
-            status='success'
-        ).order_by('-purchase_time').first()
+        if asset_id:
+            # Если передан asset_id, используем конкретный ассет
+            try:
+                user_asset = UserAsset.objects.get(
+                    id=asset_id,
+                    user=user_profile,
+                    asset_name=station_type,
+                    status='success'
+                )
+            except UserAsset.DoesNotExist:
+                return Response({"error": f"Asset {asset_id} not found or does not belong to user"}, status=400)
+        else:
+            # Если asset_id не передан, берем первый доступный ассет (для обратной совместимости)
+            user_asset = UserAsset.objects.filter(
+                user=user_profile,
+                asset_name=station_type,
+                status='success'
+            ).order_by('-purchase_time').first()
 
-        if not user_asset:
-            return Response({"error": f"Asset for {station_type} not found"}, status=400)
+            if not user_asset:
+                return Response({"error": f"Asset for {station_type} not found"}, status=400)
 
         # Сохраняем текущее состояние (если это не первая активация)
         with transaction.atomic():

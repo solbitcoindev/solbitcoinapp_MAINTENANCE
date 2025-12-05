@@ -912,15 +912,27 @@
     "starter_pack_price_offer": "Package price for beginners is only {price} Sol."
   },
   "premium_station": {
-    "active_label": "Premium station active",
+    "active_label": "Premium power plant active",
     "active": "Active",
     "inactive": "Inactive",
     "activate": "Activate",
     "disable": "Disable",
-    "activate_success": "Premium station {station} activated",
-    "activate_error": "Failed to activate premium station",
-    "disable_success": "Premium station disabled, previous station restored",
-    "disable_error": "Failed to disable premium station",
-    "purchase_success": "Purchased premium station: {station}"
+    "processing_activate": "Activating Power Plant",
+    "processing_disable": "Disabling Power Plant",
+    "processing_activate_description": "Please wait. Activating power plant...",
+    "processing_disable_description": "Please wait. Disabling power plant...",
+    "activate_success": "Premium power plant {station} activated",
+    "activate_error": "Failed to activate premium power plant",
+    "disable_success": "Premium power plant disabled, previous power plant restored",
+    "disable_error": "Failed to disable premium power plant",
+    "purchase_success": "Purchased premium power plant: {station}",
+    "switch_confirmation_title": "Switch Premium Power Plant?",
+    "switch_confirmation_message": "You already have an active premium power plant {current}. To activate {new}, the current power plant will be disabled first. The energy balance of the previous premium power plant will be reset to zero. Do you want to proceed?",
+    "switch_confirm": "Switch",
+    "switch_cancel": "Cancel",
+    "disable_confirmation_title": "Disable Premium Power Plant?",
+    "disable_confirmation_message": "After confirming the disabling of the premium power plant {station}, the current energy balance will be reset to zero and the saved energy balance of the regular power plant will be restored. Engineers purchased on the premium power plant will be deactivated and the engineers of the regular power plant will be restored. Do you want to proceed?",
+    "disable_confirm": "Disable",
+    "disable_cancel": "Cancel"
   }
 }
