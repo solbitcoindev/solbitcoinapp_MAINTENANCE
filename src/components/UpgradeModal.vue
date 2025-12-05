@@ -181,6 +181,9 @@ const premiumStationTitle = computed(() => {
             <div v-if="props.body" class="modal-body">
               <slot name="body"> {{ props.body }} </slot>
             </div>
+            <div v-if="props.kind === 'engineer' && app.user?.premium_station_type" class="modal-body premium-station-warning">
+              {{ t('modals.upgrade_modal.premium_station_engineer_warning') }}
+            </div>
             <div class="price">
               <div v-if="props.price.kw && props.kind !== 'engineer'" class="kw-price">
                 <span v-if="props.kind == 'engineer'">{{ app.user?.engineer_level >= 49 ?
@@ -458,6 +461,18 @@ $bar-height: 8px;
   color: #8b898b;
   margin: 0 0 10px;
   width: 100%;
+}
+
+.premium-station-warning {
+  color: #FCD909 !important;
+  font-size: 10px !important;
+  font-weight: 500 !important;
+  line-height: 1.4;
+  margin-top: 0.5rem;
+  padding: 0.5rem;
+  background: rgba(252, 217, 9, 0.1);
+  border-radius: 0.5rem;
+  border: 1px solid rgba(252, 217, 9, 0.3);
 }
 
 .modal-default-button {

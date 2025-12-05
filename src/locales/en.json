@@ -346,7 +346,8 @@
       "station_upgraded": "Station upgraded!",
       "station_repaired": "Your power station has been repaired!",
       "engineer_hired": "Engineer hired, single tap power increased!",
-      "insufficient_funds": "Insufficient funds in your balance"
+      "insufficient_funds": "Insufficient funds in your balance",
+      "premium_station_engineer_warning": "Note: Engineer upgrades apply only to this premium power plant. When you disable the premium power plant, your engineer level will return to your regular power plant's level."
     },
     "withdraw_modal": {
       "claim_fbtc": "Claim sBTC",
