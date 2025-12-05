@@ -98,9 +98,7 @@ prev_station_power = models.FloatField(default=100)
 prev_station_type = models.CharField(max_length=255, default="", blank=True)
 prev_station_storage_level = models.IntegerField(default=None, blank=True, null=True)
 prev_station_generation_level = models.IntegerField(default=None, blank=True, null=True)
-# ВАЖНО: prev_station_engineer_level НЕ используется при восстановлении - уровень инженеров остается текущим
-# Поле оставлено для обратной совместимости, но не сохраняется и не восстанавливается
-prev_station_engineer_level = models.IntegerField(default=None, blank=True, null=True)
+prev_station_engineer_level = models.IntegerField(default=None, blank=True, null=True)  # Сохраняем и используем при восстановлении
 
 # Обратная совместимость (оставить старые поля для миграции существующих пользователей)
 # has_hydro_station, has_orbital_station остаются для совместимости
@@ -349,7 +347,7 @@ class PremiumStationPurchaseSuccessView(APIView):
             prev_station_type = user_profile.station_type
             prev_storage_level = user_profile.storage_level
             prev_generation_level = user_profile.generation_level
-            # ВАЖНО: prev_engineer_level НЕ сохраняем - уровень инженеров остается при отключении станции
+            prev_engineer_level = user_profile.engineer_level  # Сохраняем прошлый уровень инженеров для восстановления
             
             # Логика инженеров: устанавливаем максимум (максимальный уровень = 64)
             # Если у пользователя больше инженеров чем у станции, остается текущий уровень
@@ -375,14 +373,12 @@ class PremiumStationPurchaseSuccessView(APIView):
                 premium_station_asset=user_asset,
                 
                 # Сохраняем предыдущее состояние (для восстановления при disable)
-                # ВАЖНО: engineer_level НЕ сохраняем, так как при отключении он остается текущим
                 prev_station_energy=prev_energy,
                 prev_station_power=prev_power,
                 prev_station_type=prev_station_type,
                 prev_station_storage_level=prev_storage_level,
                 prev_station_generation_level=prev_generation_level,
-                # prev_station_engineer_level НЕ сохраняем - инженеры остаются при отключении
-                # Пример: было 15, купил станцию (45), улучшил до 47, отключил → остается 47
+                prev_station_engineer_level=prev_engineer_level,
                 
                 # Устанавливаем параметры премиальной станции после покупки:
                 station_type=station_config['station_type_mapping'],
@@ -502,13 +498,12 @@ class DisablePremiumStationView(APIView):
                 station_type=user_profile.prev_station_type,
                 storage_level=user_profile.prev_station_storage_level,
                 generation_level=user_profile.prev_station_generation_level,
-                # ВАЖНО: engineer_level НЕ восстанавливаем - уровень инженеров остается текущим!
-                # Например: было 15, купил станцию (45), улучшил до 47, отключил → остается 47
+                engineer_level=user_profile.prev_station_engineer_level,  # Восстанавливаем сохраненный уровень инженеров
                 storage=0,  # ВАЖНО: Storage всегда равен 0 при переключении станции
                 storage_limit=prev_storage_config.storage_limit,
                 generation_rate=prev_generation_config.generation_rate,
                 kw_per_tap=EngineerConfig.objects.get(
-                    level=user_profile.engineer_level  # Используем текущий уровень инженеров
+                    level=user_profile.prev_station_engineer_level  # Используем сохраненный уровень инженеров
                 ).tap_power,
                 
                 # Очищаем предыдущее состояние (так как станция отключена)
@@ -517,7 +512,7 @@ class DisablePremiumStationView(APIView):
                 prev_station_type="",
                 prev_station_storage_level=None,
                 prev_station_generation_level=None,
-                # prev_station_engineer_level не очищаем, так как не сохраняли
+                prev_station_engineer_level=None,
                 
                 # Обратная совместимость
                 has_hydro_station=False,
@@ -908,23 +903,21 @@ class Command(BaseCommand):
    - Если у пользователя 50 инженеров и покупает Hydro (25), итог = 50
    - Если у пользователя 60 инженеров и покупает Dark Matter (64), итог = 64
    - Если у пользователя 70 инженеров (невозможно, но для примера) и покупает любую станцию, итог = 64 (максимум)
-   - **ВАЖНО**: При отключении станции уровень инженеров НЕ возвращается к предыдущему, а остается текущим
-   - **Пример**: Было 15 → купил Singularity Reactor (45) → стало 45 → улучшил до 47 → отключил станцию → остается 47
+   - **ВАЖНО**: При отключении станции уровень инженеров возвращается к сохраненному `prev_station_engineer_level`
+   - **Пример**: Было 15 → купил Singularity Reactor (+45) → стало 60 → улучшил до 62 → отключил станцию → вернулось к 15 (сохраненному уровню)
 
 3. **Сохранение и восстановление предыдущего состояния:**
    - При покупке премиальной станции сохраняется текущее состояние:
      - `prev_station_energy` - баланс энергии (важно для восстановления!)
-     - `prev_station_power`, `prev_station_type`, `prev_station_storage_level`, `prev_station_generation_level`
-     - **ВАЖНО**: `prev_station_engineer_level` НЕ сохраняется, так как уровень инженеров остается при отключении
+     - `prev_station_power`, `prev_station_type`, `prev_station_storage_level`, `prev_station_generation_level`, `prev_station_engineer_level`
    - При отключении (disable) восстанавливается сохраненное состояние:
      - Восстанавливается `energy` (баланс энергии, который был сохранен)
-     - Восстанавливается `station_type`, `storage_level`, `generation_level`
-     - **ВАЖНО**: `engineer_level` НЕ восстанавливается - остается текущий уровень инженеров
+     - Восстанавливаются `station_type`, `storage_level`, `generation_level`, `engineer_level` (из `prev_station_engineer_level`)
      - **ВАЖНО**: `storage` всегда устанавливается в 0 при переключении станции (эта логика уже существует)
    - **Пример логики инженеров:**
      - Было 15 инженеров → купил Singularity Reactor (45) → стало max(15, 45) = 45
      - Улучшил инженеров на 2 уровня → стало 47
-     - Отключил станцию → остается 47 (НЕ возвращается к 15)
+     - Отключил станцию → вернулось к 15 (сохраненному уровню)
 
 4. **Функция disable (аналогично бустерам):**
    - Пользователь может отключить премиальную станцию через кнопку "Disable" (как в бустерах)
