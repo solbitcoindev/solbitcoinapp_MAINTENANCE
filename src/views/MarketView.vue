@@ -57,6 +57,7 @@ const cachedBoostAssets = ref([])
 // Power Plants Shop состояние
 const showPowerPlantsShop = ref(false)
 const showOwnedPowerPlants = ref(false)
+const cachedPowerPlantsAssets = ref([])
 const openGemInfo = ref(false)
 const gemInfoText = ref('')
 const currentGemItem = ref(null)
@@ -915,13 +916,106 @@ const buyBoost = async (gemItem, price) => {
   await executePurchase()
 }
 
-// Функция для покупки бустера
+const premiumStationTypes = powerPlantsSheet
+  .filter(item => item.shop && item.type !== 'Starter Pack')
+  .map(item => item.type)
+
+const hasActivePremiumStation = computed(() => !!app.user?.premium_station_type)
+const activePremiumStationLabel = computed(() => app.user?.premium_station_type || '')
+
+const buyPremiumStation = async (gemItem, price) => {
+  if (isProcessing.value) return
+
+  if (!app.solanaWallet.isConnected) {
+    showModal('warning', t('notification.st_attention'), t('notification.unconnected'))
+    return
+  }
+
+  const executePurchase = async () => {
+    isProcessing.value = true
+    try {
+      const recipientAddress = '8F2aYsinzm7hkcR6LBf8Tx5dQStc9h37cFPY8y69Fd4v'
+
+      const transactionResult = await solanaWalletService.sendSolanaTransaction(
+        recipientAddress,
+        price,
+        gemItem
+      )
+
+      if (transactionResult.success) {
+        try {
+          let signature = transactionResult.signature
+          if (typeof signature !== 'string') {
+            signature = signature.signature || signature.toString()
+          }
+
+          const payload = {
+            station_type: gemItem.type,
+            station_price: price,
+            transaction_signature: signature,
+          }
+
+          const backendResponse = await host.post('premium-station-purchase-success/', payload)
+          if (backendResponse.status === 200) {
+            showModal('success', t('notification.st_success'),
+              t('premium_station.purchase_success', { station: gemItem.type }))
+            await app.initUser()
+            // Обновляем список купленных станций
+            await fetchPowerPlantsAssets()
+            setTimeout(() => {
+              updateSolBalanceAfterTransaction()
+            }, 3000)
+          } else {
+            showModal('warning', t('notification.st_attention'), t('wallet.topup_error_server'))
+          }
+        } catch (backendError) {
+          console.error('Ошибка при отправке данных на бэкенд:', backendError)
+          showModal('warning', t('notification.st_attention'), t('wallet.topup_error_server'))
+        }
+      } else {
+        const errorMsg = transactionResult.error || ''
+        if (errorMsg.toLowerCase().includes('insufficient balance') || errorMsg.toLowerCase().includes('insufficient funds')) {
+          if (errorMsg.includes('Available') && errorMsg.includes('Required')) {
+            showModal('error', t('notification.st_error'), errorMsg)
+          } else {
+            showModal('error', t('notification.st_error'), t('notification.insufficient_funds'))
+          }
+        } else {
+          showModal('error', t('notification.st_error'), errorMsg || t('notification.failed_transaction'))
+        }
+      }
+    } catch (err) {
+      const errorMsg = err.message || ''
+      if (errorMsg.toLowerCase().includes('insufficient balance') || errorMsg.toLowerCase().includes('insufficient funds')) {
+        if (errorMsg.includes('Available') && errorMsg.includes('Required')) {
+          showModal('error', t('notification.st_error'), errorMsg)
+        } else {
+          showModal('error', t('notification.st_error'), t('notification.insufficient_funds'))
+        }
+      } else {
+        showModal('error', t('notification.st_error'), errorMsg || t('notification.failed_transaction'))
+      }
+    } finally {
+      isProcessing.value = false
+    }
+  }
+
+  if (PHANTOM_VERIFICATION_NOTICE) {
+    openPhantomConfirmation(() => executePurchase())
+    return
+  }
+
+  await executePurchase()
+}
+
+// Функция для покупки бустера/станции/стартер пака
 const buyGem = async (gemItem) => {
   if (!gemItem?.shop) return
 
-  // Orbital Power Plant: открываем модалку инструкции крафта
-  if (gemItem?.type === 'Orbital Power Plant') {
-    openOrbitalCraftInfo.value = true
+  // Премиальные станции через бекенд SOL
+  if (premiumStationTypes.includes(gemItem?.type)) {
+    const stationPrice = gemsSaleActive && gemItem?.enableSale !== false ? getGemPrice(gemItem) : gemItem.price
+    await buyPremiumStation(gemItem, stationPrice)
     return
   }
 
@@ -1113,6 +1207,50 @@ const buyHydroelectricFromCraft = () => {
   }, 300)
 }
 
+const disablePremiumStation = async () => {
+  if (isProcessing.value) return
+  isProcessing.value = true
+  try {
+    const resp = await host.post('disable-premium-station/')
+    if (resp.status === 200) {
+      showModal('success', t('notification.st_success'), t('premium_station.disable_success'))
+      await app.initUser()
+      // Обновляем список купленных станций
+      await fetchPowerPlantsAssets()
+    } else {
+      showModal('error', t('notification.st_error'), t('premium_station.disable_error'))
+    }
+  } catch (err) {
+    console.error('Disable premium station error:', err)
+    showModal('error', t('notification.st_error'), t('premium_station.disable_error'))
+  } finally {
+    isProcessing.value = false
+  }
+}
+
+const activatePremiumStation = async (stationType) => {
+  if (isProcessing.value) return
+  isProcessing.value = true
+  try {
+    const resp = await host.post('enable-premium-station/', { station_type: stationType })
+    if (resp.status === 200) {
+      showModal('success', t('notification.st_success'), 
+        t('premium_station.activate_success', { station: stationType }) || `Premium station ${stationType} activated`)
+      await app.initUser()
+      // Обновляем список купленных станций
+      await fetchPowerPlantsAssets()
+    } else {
+      showModal('error', t('notification.st_error'), t('premium_station.activate_error'))
+    }
+  } catch (err) {
+    console.error('Activate premium station error:', err)
+    showModal('error', t('notification.st_error'), 
+      err.response?.data?.error || t('premium_station.activate_error'))
+  } finally {
+    isProcessing.value = false
+  }
+}
+
 const getStarterPackPriceDisplay = () => {
   // Ищем Starter Pack в powerPlantsSheet, так как он там находится
   const starterPack = powerPlantsSheet.find(gem => gem.type === 'Starter Pack')
@@ -1168,6 +1306,21 @@ const fetchBoostAssets = async () => {
   } catch (error) {
     console.error('Ошибка при получении купленных бустов:', error)
     cachedBoostAssets.value = []
+  }
+}
+
+// Функция для получения купленных премиальных станций с бэкенда
+const fetchPowerPlantsAssets = async () => {
+  try {
+    const response = await host.get('user-premium-stations/')
+    if (response.data && Array.isArray(response.data)) {
+      cachedPowerPlantsAssets.value = response.data
+    } else {
+      cachedPowerPlantsAssets.value = []
+    }
+  } catch (error) {
+    console.error('Ошибка при получении купленных премиальных станций:', error)
+    cachedPowerPlantsAssets.value = []
   }
 }
 
@@ -1250,6 +1403,16 @@ watch(showBoostersShop, (isOpen) => {
   }
 })
 
+// Инициализация премиальных станций при открытии Power Plants Shop
+watch(showPowerPlantsShop, (isOpen) => {
+  if (isOpen) {
+    fetchPowerPlantsAssets()
+    app.initUser().then(() => {
+      fetchPowerPlantsAssets()
+    })
+  }
+})
+
 // Computed для отображения купленных бустов
 const ownedBoostersDisplay = computed(() => {
   if (!cachedBoostAssets.value || !Array.isArray(cachedBoostAssets.value) || cachedBoostAssets.value.length === 0) {
@@ -1312,6 +1475,44 @@ const ownedBoostersDisplay = computed(() => {
       is_enabled: boostAsset.is_enabled !== undefined ? boostAsset.is_enabled : true, // По умолчанию true если не указано
       conditions_met: boostAsset.conditions_met || false,
       purchase_time: boostAsset.purchase_time,
+    }
+  })
+})
+
+// Обработчик переключения на вкладку Your
+const handleShowOwnedPowerPlants = async () => {
+  showOwnedPowerPlants.value = true
+  await fetchPowerPlantsAssets()
+}
+
+// Computed для отображения купленных премиальных станций
+const ownedPowerPlantsDisplay = computed(() => {
+  if (!cachedPowerPlantsAssets.value || !Array.isArray(cachedPowerPlantsAssets.value) || cachedPowerPlantsAssets.value.length === 0) {
+    return []
+  }
+
+  if (!powerPlantsSheet || !Array.isArray(powerPlantsSheet) || powerPlantsSheet.length === 0) {
+    return []
+  }
+
+  return cachedPowerPlantsAssets.value.map((asset, idx) => {
+    // Получаем название станции из asset_name или metadata
+    const stationName = asset.asset_name || asset.metadata?.station_type || asset.metadata?.name || ''
+    
+    // Находим соответствующий powerPlantItem из powerPlantsSheet
+    const powerPlantItem = powerPlantsSheet.find(item => item.type === stationName)
+
+    // Проверяем, активна ли эта станция
+    const isActive = app.user?.premium_station_type === stationName
+
+    return {
+      asset,
+      powerPlantItem: powerPlantItem || null,
+      idx,
+      slot: idx + 1,
+      name: stationName,
+      is_active: isActive,
+      purchase_time: asset.purchase_time,
     }
   })
 })
@@ -2227,7 +2428,7 @@ onUnmounted(() => {
           <button
             class="boosters-shop-toggle-btn"
             :class="{ active: showOwnedPowerPlants }"
-            @click="showOwnedPowerPlants = true"
+            @click="handleShowOwnedPowerPlants"
           >
             {{ t('power_plants_shop.your') || 'Your' }}
           </button>
@@ -2332,7 +2533,84 @@ onUnmounted(() => {
 
         <!-- Купленные электростанции пользователя -->
         <div v-if="showOwnedPowerPlants" class="boosters-shop-owned-boosters">
-          <div class="boosters-shop-empty-state">
+          <template v-if="ownedPowerPlantsDisplay && ownedPowerPlantsDisplay.length > 0">
+            <div class="boosters-shop-item"
+              :class="{
+                'has-gold-stroke': owned.powerPlantItem?.hasGoldStroke,
+                'has-purple-stroke': owned.powerPlantItem?.hasPurpleStroke,
+                'has-blue-stroke': owned.powerPlantItem?.hasBlueStroke,
+                'power-plant-tall': owned.powerPlantItem?.type === 'Hydroelectric Power Plant' || owned.powerPlantItem?.type === 'Orbital Power Plant'
+              }"
+              v-for="owned in ownedPowerPlantsDisplay"
+              :key="owned.asset.id">
+              <div class="boosters-shop-picture">
+                <img v-if="owned.powerPlantItem?.imagePath" :src="imagePathGems(owned.powerPlantItem.imagePath)?.value" class="boosters-shop-image"
+                  alt="Power Plant" />
+                <div v-else class="boosters-shop-icon">⚡</div>
+              </div>
+              <div class="boosters-shop-info">
+                <span class="boosters-shop-type">{{ owned.name === 'Hydroelectric Power Plant' ? 'Hydroelectric\nPower Plant' : owned.name }}</span>
+                <span v-if="owned.is_active" class="boosters-shop-active-label">
+                  {{ t('premium_station.active') || 'Active' }}
+                </span>
+                <span v-else class="boosters-shop-inactive-label">
+                  {{ t('premium_station.inactive') || 'Inactive' }}
+                </span>
+                <template v-if="owned.powerPlantItem">
+                  <span class="boosters-shop-description" v-if="owned.powerPlantItem.engineers">
+                    {{ t('power_plants_shop.engineers', { value: owned.powerPlantItem.engineers }) }}
+                  </span>
+                  <span class="boosters-shop-description" v-if="getPowerPlantStats(owned.powerPlantItem).storage">
+                    {{ t('power_plants_shop.storage', { value: getPowerPlantStats(owned.powerPlantItem).storage }) }}
+                  </span>
+                  <span class="boosters-shop-description" v-if="getPowerPlantStats(owned.powerPlantItem).generation">
+                    {{ t('power_plants_shop.generation', { value: getPowerPlantStats(owned.powerPlantItem).generation }) }}
+                  </span>
+                </template>
+                <template v-else>
+                  <span class="boosters-shop-description" v-if="owned.asset.metadata?.engineers">
+                    {{ t('power_plants_shop.engineers', { value: owned.asset.metadata.engineers }) }}
+                  </span>
+                  <span class="boosters-shop-description" v-if="owned.asset.metadata?.storage">
+                    {{ t('power_plants_shop.storage', { value: owned.asset.metadata.storage }) }}
+                  </span>
+                  <span class="boosters-shop-description" v-if="owned.asset.metadata?.generation">
+                    {{ t('power_plants_shop.generation', { value: owned.asset.metadata.generation }) }}
+                  </span>
+                </template>
+              </div>
+              <button
+                v-if="owned.is_active"
+                class="boosters-shop-toggle-btn boost-active"
+                @click="disablePremiumStation()"
+                :disabled="isProcessing">
+                {{ t('premium_station.disable') || 'Disable' }}
+              </button>
+              <button
+                v-else
+                class="boosters-shop-toggle-btn boost-inactive-btn"
+                @click="activatePremiumStation(owned.name)"
+                :disabled="isProcessing">
+                {{ t('premium_station.activate') || 'Activate' }}
+              </button>
+              <span v-if="owned.powerPlantItem" class="boosters-shop-tag"
+                :style="owned.powerPlantItem?.rarity === 'special'
+                  ? 'background: linear-gradient(270deg, rgba(231, 87, 236, 1) 0%, rgba(152, 81, 236, 1) 50%, rgba(94, 124, 234, 1) 100%);'
+                  : owned.powerPlantItem?.rarity === 'common' && owned.powerPlantItem?.rarityColor === 'gray'
+                    ? 'background-color: #5D625E;'
+                    : owned.powerPlantItem?.rarity === 'rare' && owned.powerPlantItem?.rarityColor === 'green'
+                      ? 'background-color: #009600;'
+                      : owned.powerPlantItem?.rarity === 'epic' && owned.powerPlantItem?.rarityColor === 'blue'
+                        ? 'background-color: #0918E9;'
+                        : owned.powerPlantItem?.rarity === 'legendary' && owned.powerPlantItem?.rarityColor === 'purple'
+                          ? 'background-color: #E98509;'
+                          : owned.powerPlantItem?.rarity === 'mythic' && owned.powerPlantItem?.rarityColor === 'gradient'
+                            ? 'background: linear-gradient(270deg, rgba(231, 87, 236, 1) 0%, rgba(94, 124, 234, 1) 100%);'
+                            : 'background-color: #5D625E;'
+                  ">{{ owned.powerPlantItem?.rarity === 'special' ? t('gems.special') : t(`power_plants_shop.${owned.powerPlantItem?.rarity || 'common'}`) }}</span>
+            </div>
+          </template>
+          <div v-else class="boosters-shop-empty-state">
             <p>{{ t('power_plants_shop.no_power_plants') || 'No power plants yet' }}</p>
             <button @click="showOwnedPowerPlants = false" class="boosters-shop-buy-booster-btn">
               {{ t('power_plants_shop.buy_first_power_plant') || 'Buy first power plant' }}
@@ -5299,6 +5577,41 @@ onUnmounted(() => {
             transform: scale(0.95);
           }
         }
+      }
+
+      .premium-station-status {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 12px 14px;
+        margin: 12px 0;
+        border: 1px solid #3f3f46;
+        border-radius: 10px;
+        background: #0f1319;
+      }
+
+      .premium-station-status__title {
+        color: #9ca3af;
+        font-size: 12px;
+      }
+
+      .premium-station-status__value {
+        color: #fff;
+        font-weight: 700;
+      }
+
+      .premium-station-status__disable {
+        margin-left: auto;
+        padding: 8px 12px;
+        border-radius: 8px;
+        background: #fe3b59;
+        color: #fff;
+        font-weight: 600;
+        border: none;
+      }
+
+      .premium-station-status__disable:disabled {
+        opacity: 0.6;
       }
     }
   }

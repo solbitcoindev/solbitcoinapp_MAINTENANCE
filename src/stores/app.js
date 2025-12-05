@@ -107,8 +107,39 @@ export const useAppStore = defineStore('app', {
           power: 0,
           overheated_until: null,
           last_withdrawal_date: null,
+          // Новые флаги/поля премиальных станций
+          has_hydroelectric_power_plant_station: false,
+          has_orbital_power_plant_station: false,
+          has_singularity_reactor_station: false,
+          has_proton_star_station: false,
+          has_dark_matter_station: false,
+          has_premium_station: false,
+          premium_station_type: '',
+          prev_station_energy: 0,
+          prev_station_power: 0,
+          prev_station_type: '',
+          prev_station_storage_level: null,
+          prev_station_generation_level: null,
+          prev_station_engineer_level: null,
         }
-        this.user = { ...defaultUser, ...(fetched || {}) }
+        const mergedUser = { ...defaultUser, ...(fetched || {}) }
+        // Обратная совместимость со старыми полями
+        // has_hydro_station и has_orbital_station устанавливаются ТОЛЬКО когда премиальная станция АКТИВНА
+        // (когда premium_station_type установлен), а не на основе флагов владения
+        mergedUser.has_premium_station = !!mergedUser.premium_station_type
+        if (mergedUser.premium_station_type === 'Hydroelectric Power Plant') {
+          mergedUser.has_hydro_station = true
+          mergedUser.has_orbital_station = false
+        } else if (mergedUser.premium_station_type && ['Orbital Power Plant', 'Singularity Reactor', 'Proton Star', 'Dark Matter'].includes(mergedUser.premium_station_type)) {
+          mergedUser.has_hydro_station = false
+          mergedUser.has_orbital_station = true
+        } else {
+          // Если премиальная станция не активна, сбрасываем эти флаги
+          // Они не должны влиять на отображение станции
+          mergedUser.has_hydro_station = false
+          mergedUser.has_orbital_station = false
+        }
+        this.user = mergedUser
       } catch (e) {
         console.error(e)
       }
@@ -226,9 +257,39 @@ export const useAppStore = defineStore('app', {
           power: 0,
           overheated_until: null,
           last_withdrawal_date: null,
+          has_hydroelectric_power_plant_station: false,
+          has_orbital_power_plant_station: false,
+          has_singularity_reactor_station: false,
+          has_proton_star_station: false,
+          has_dark_matter_station: false,
+          has_premium_station: false,
+          premium_station_type: '',
+          prev_station_energy: 0,
+          prev_station_power: 0,
+          prev_station_type: '',
+          prev_station_storage_level: null,
+          prev_station_generation_level: null,
+          prev_station_engineer_level: null,
         }
-        this.user = { ...defaultUser, ...(fetched || {}) }
-        
+        const mergedUser = { ...defaultUser, ...(fetched || {}) }
+        // Обратная совместимость со старыми полями
+        // has_hydro_station и has_orbital_station устанавливаются ТОЛЬКО когда премиальная станция АКТИВНА
+        // (когда premium_station_type установлен), а не на основе флагов владения
+        if (mergedUser.premium_station_type === 'Hydroelectric Power Plant') {
+          mergedUser.has_hydro_station = true
+          mergedUser.has_orbital_station = false
+        } else if (mergedUser.premium_station_type && ['Orbital Power Plant', 'Singularity Reactor', 'Proton Star', 'Dark Matter'].includes(mergedUser.premium_station_type)) {
+          mergedUser.has_hydro_station = false
+          mergedUser.has_orbital_station = true
+        } else {
+          // Если премиальная станция не активна, сбрасываем эти флаги
+          // Они не должны влиять на отображение станции
+          mergedUser.has_hydro_station = false
+          mergedUser.has_orbital_station = false
+        }
+        mergedUser.has_premium_station = !!mergedUser.premium_station_type
+        this.user = mergedUser
+
         // Синхронизируем состояние кошелька сразу после загрузки user profile
         // Бекенд является источником истины
         const backendWallet = this.user?.ton_wallet
@@ -237,8 +298,8 @@ export const useAppStore = defineStore('app', {
           // ВАЖНО: Сохраняем walletType из localStorage, если он есть, чтобы не потерять тип подключения
           // IMPORTANT: Preserve walletType from localStorage if it exists, to not lose connection type
           const existingWalletType = localStorage.getItem('solana_wallet_type') || this.solanaWallet?.walletType || null
-          this.setSolanaWallet({ 
-            publicKey: backendWallet, 
+          this.setSolanaWallet({
+            publicKey: backendWallet,
             isConnected: true,
             walletType: existingWalletType // Сохраняем walletType при синхронизации
           })
@@ -277,6 +338,19 @@ export const useAppStore = defineStore('app', {
           power: 0,
           overheated_until: null,
           last_withdrawal_date: null,
+          has_hydroelectric_power_plant_station: false,
+          has_orbital_power_plant_station: false,
+          has_singularity_reactor_station: false,
+          has_proton_star_station: false,
+          has_dark_matter_station: false,
+          has_premium_station: false,
+          premium_station_type: '',
+          prev_station_energy: 0,
+          prev_station_power: 0,
+          prev_station_type: '',
+          prev_station_storage_level: null,
+          prev_station_generation_level: null,
+          prev_station_engineer_level: null,
         }
         // При ошибке загрузки профиля очищаем состояние кошелька
         this.clearSolanaWallet()
@@ -371,16 +445,16 @@ export const useAppStore = defineStore('app', {
       if (!publicKey) {
         return 0
       }
-      
+
       try {
         const cacheKey = `sol_balance_cache_${publicKey}`
         const cached = localStorage.getItem(cacheKey)
-        
+
         if (cached) {
           const { balance, timestamp } = JSON.parse(cached)
           const cacheAge = Date.now() - timestamp
           const maxCacheAge = 21600000 // 6 часов
-          
+
           if (cacheAge < maxCacheAge && balance !== null && balance !== undefined) {
             return balance / 10 ** 9 // Возвращаем в SOL, не lamports
           }
@@ -388,7 +462,7 @@ export const useAppStore = defineStore('app', {
       } catch (e) {
         console.warn('⚠️ Failed to get SOL balance from cache:', e)
       }
-      
+
       return 0
     },
     setStationsNft(station_nft) {
@@ -480,7 +554,7 @@ export const useAppStore = defineStore('app', {
     incrementUserProfileErrorCount() {
       this.userProfileErrorCount += 1
       console.log(`⚠️ User profile error count: ${this.userProfileErrorCount}/3`)
-      
+
       // Если достигли 3 ошибок подряд - разлогиниваем пользователя
       if (this.userProfileErrorCount >= 3) {
         console.error('❌ User profile failed 3 times in a row, logging out user')

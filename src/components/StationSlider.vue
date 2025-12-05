@@ -6,14 +6,25 @@ import { useI18n } from 'vue-i18n'
 const { t } = useI18n()
 
 const app = useAppStore()
+const hasPremiumStation = computed(() => !!app.user?.premium_station_type)
 // const CurrBase = defineAsyncComponent(() => import(`@/assets/${app.user.station_type}-${app.user.storage_level}.png`))
 const currBase = computed(() => {
-  if (app?.user?.has_orbital_station) {
-    return new URL(`../assets/Orbital power plant.webp`, import.meta.url).href
+  // Используем только premium_station_type для определения активной премиальной станции
+  // Флаги has_hydro_station и has_orbital_station не должны влиять на отображение,
+  // так как они показывают только владение станцией, а не её активность
+  if (app?.user?.premium_station_type) {
+    // Маппинг названий премиальных станций на имена файлов
+    const imageMap = {
+      'Hydroelectric Power Plant': 'Hydroelectric power plant.webp',
+      'Orbital Power Plant': 'Orbital Power Plant.webp',
+      'Singularity Reactor': 'Singularity Reactor.webp',
+      'Proton Star': 'Proton Star.webp',
+      'Dark Matter': 'Dark Matter.webp',
+    }
+    const imageName = imageMap[app.user.premium_station_type] || `${app.user.premium_station_type}.webp`
+    return new URL(`../assets/${imageName}`, import.meta.url).href
   }
-  if (app?.user?.has_hydro_station) {
-    return new URL(`../assets/Hydroelectric power plant.webp`, import.meta.url).href
-  }
+  // Если премиальная станция не активна, показываем обычную станцию
   return new URL(`../assets/${app?.user?.station_type}-${app?.user?.storage_level}.webp`, import.meta.url).href
 })
 
@@ -23,7 +34,27 @@ const otherBasePath = (base, lvl) => {
   return com
 }
 
-const allStations = app.stations?.storage_configs ? [...new Set(app.stations?.storage_configs?.filter(el => !app.user.has_hydro_station ? el?.station_type !== 'Hydroelectric power plant' : !app.user.has_orbital_station ? el?.station_type !== 'Orbital power plant' : el)?.map((el) => el?.station_type))] : []
+const allStations = app.stations?.storage_configs
+  ? [...new Set(
+    app.stations?.storage_configs
+      ?.filter(el => {
+        if (hasPremiumStation.value) {
+          return el?.station_type && !['Hydroelectric power plant', 'Orbital power plant'].includes(el?.station_type)
+        }
+        // Если премиальная станция не активна, но куплена, всё равно показываем обычные станции
+        // Старые флаги has_hydro_station и has_orbital_station используются только для обратной совместимости
+        // и не должны влиять на фильтрацию, если premium_station_type не установлен
+        if (!hasPremiumStation.value && app.user.has_hydro_station && el?.station_type === 'Hydroelectric power plant') {
+          return false
+        }
+        if (!hasPremiumStation.value && app.user.has_orbital_station && el?.station_type === 'Orbital power plant') {
+          return false
+        }
+        return el
+      })
+      ?.map((el) => el?.station_type)
+  )]
+  : []
 
 const currStation = ref(app.user?.station_type)
 
@@ -245,7 +276,7 @@ watch(activeSlide, (newActiveSlide) => {
               app.user.storage_level == 3 &&
               app.user.generation_level == 3
             " width="200px" class="station object-contain" :class="{
-              unavailable: app.user.has_hydro_station || app.user?.has_orbital_station
+              unavailable: app.user.has_hydro_station || app.user?.has_orbital_station || hasPremiumStation
             }" />
             <img :src="otherBasePath(slide, 3)?.value" v-if="
               slide !== app.user.station_type &&
@@ -260,6 +291,7 @@ watch(activeSlide, (newActiveSlide) => {
               <div v-if="
                 !app.user.has_orbital_station &&
                 !app.user.has_hydro_station &&
+                !hasPremiumStation &&
                 allStations.indexOf(slide) == allStations.indexOf(app.user.station_type) + 1 &&
                 app.user.storage_level == 3 &&
                 app.user.generation_level == 3 &&
@@ -268,8 +300,7 @@ watch(activeSlide, (newActiveSlide) => {
                 {{ t('common.buy') }}
               </div>
               <div v-if="
-                !app.user.has_orbital_station &&
-                !app.user.has_hydro_station &&
+                !hasPremiumStation &&
                 allStations.indexOf(slide) == allStations.indexOf(app.user.station_type) + 1 &&
                 app.user.storage_level == 3 &&
                 app.user.generation_level == 3 &&

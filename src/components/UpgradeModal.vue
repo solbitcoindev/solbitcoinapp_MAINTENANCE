@@ -2,7 +2,7 @@
 const Exit = defineAsyncComponent(() => import('@/assets/upg-modal-close.svg'))
 
 import { useAppStore } from '@/stores/app'
-import { defineAsyncComponent, ref } from 'vue'
+import { defineAsyncComponent, ref, computed } from 'vue'
 import { host } from '../../axios.config'
 import ModalNew from './ModalNew.vue'
 import { useTelegram } from '@/services/telegram'
@@ -108,6 +108,55 @@ const emit = defineEmits(['close'])
 const emitClose = () => {
   emit('close')
 }
+
+// Изображение премиальной станции для модалки
+const premiumStationImage = computed(() => {
+  // Используем premium_station_type для определения активной премиальной станции
+  if (app.user?.premium_station_type) {
+    const imageMap = {
+      'Hydroelectric Power Plant': 'Hydroelectric power plant.webp',
+      'Orbital Power Plant': 'Orbital Power Plant.webp',
+      'Singularity Reactor': 'Singularity Reactor.webp',
+      'Proton Star': 'Proton Star.webp',
+      'Dark Matter': 'Dark Matter.webp',
+    }
+    const imageName = imageMap[app.user.premium_station_type]
+    if (!imageName) return null
+    try {
+      // Используем тот же подход, что и в StationSlider.vue
+      const imageUrl = new URL(`../assets/${imageName}`, import.meta.url).href
+      console.log('Premium station image URL:', imageUrl, 'for station:', app.user.premium_station_type)
+      return imageUrl
+    } catch (error) {
+      console.error('Error creating image URL:', error)
+      return null
+    }
+  }
+  // Обратная совместимость со старыми флагами
+  if (app.user?.has_orbital_station) {
+    try {
+      return new URL(`../assets/Orbital Power Plant.webp`, import.meta.url).href
+    } catch (error) {
+      console.error('Error creating orbital station image URL:', error)
+      return null
+    }
+  }
+  if (app.user?.has_hydro_station) {
+    try {
+      return new URL(`../assets/Hydroelectric power plant.webp`, import.meta.url).href
+    } catch (error) {
+      console.error('Error creating hydro station image URL:', error)
+      return null
+    }
+  }
+  return null
+})
+
+// Название премиальной станции для заголовка модалки
+const premiumStationTitle = computed(() => {
+  if (!app.user?.premium_station_type || props.kind !== 'engineer') return null
+  return t(`stations.${app.user.premium_station_type}`)
+})
 </script>
 
 <template>
@@ -120,8 +169,14 @@ const emitClose = () => {
             <Exit style="color: #fff" />
           </button>
           <div class="grouping">
+            <!-- Изображение премиальной станции -->
+            <div v-if="premiumStationImage" class="premium-station-image">
+              <img :src="premiumStationImage" alt="Premium Station"
+                   @error="(e) => { console.error('Image load error:', premiumStationImage, e.target.src); e.target.style.display = 'none'; }"
+                   @load="() => console.log('Image loaded successfully:', premiumStationImage)" />
+            </div>
             <div class="modal-header">
-              <slot name="header">{{ props.title }}</slot>
+              <slot name="header">{{ premiumStationTitle || props.title }}</slot>
             </div>
             <div v-if="props.body" class="modal-body">
               <slot name="body"> {{ props.body }} </slot>
@@ -166,7 +221,7 @@ const emitClose = () => {
               <button v-if="props.kind !== 'engineer'" class="cancel" @click="emitClose">{{
                 t('modals.upgrade_modal.cancel') }}</button>
               <button
-                v-if="props.kind == 'engineer' && !app.user?.has_hydro_station && !app.user?.has_orbital_station"
+                v-if="props.kind == 'engineer' && !app.user?.has_hydro_station && !app.user?.has_orbital_station && !app.user?.premium_station_type"
                 class="eng-energy"
                 :class="{ disabled: !props.price.kw }"
                 @click="upgrade('engineer', 1, 'energy')"
@@ -367,6 +422,20 @@ $bar-height: 8px;
         }
       }
     }
+  }
+}
+
+.premium-station-image {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  margin-bottom: 1rem;
+
+  img {
+    max-width: 200px;
+    max-height: 200px;
+    object-fit: contain;
   }
 }
 

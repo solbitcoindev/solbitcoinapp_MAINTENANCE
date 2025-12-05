@@ -12,6 +12,11 @@
     "Galactic core": "Galactic core",
     "Hydroelectric power plant": "Hydroelectric power plant",
     "Orbital power plant": "Orbital power plant",
+    "Hydroelectric Power Plant": "Hydroelectric Power Plant",
+    "Orbital Power Plant": "Orbital Power Plant",
+    "Singularity Reactor": "Singularity Reactor",
+    "Proton Star": "Proton Star",
+    "Dark Matter": "Dark Matter",
     "Unknown": "Unknown Station"
   },
   "modals": {
@@ -904,5 +909,17 @@
     "starter_pack_item_10": "Power Plant has maximum upgraded and does not participate in crafting.",
     "starter_pack_price_info": "The total base cost of 3 Assets and their boosts is about 8.6 Sol.",
     "starter_pack_price_offer": "Package price for beginners is only {price} Sol."
+  },
+  "premium_station": {
+    "active_label": "Premium station active",
+    "active": "Active",
+    "inactive": "Inactive",
+    "activate": "Activate",
+    "disable": "Disable",
+    "activate_success": "Premium station {station} activated",
+    "activate_error": "Failed to activate premium station",
+    "disable_success": "Premium station disabled, previous station restored",
+    "disable_error": "Failed to disable premium station",
+    "purchase_success": "Purchased premium station: {station}"
   }
 }

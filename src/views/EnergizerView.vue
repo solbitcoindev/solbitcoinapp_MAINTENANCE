@@ -483,8 +483,21 @@ function openUpgrade() {
 }
 
 const imagePath = computed(() => {
+  // Используем premium_station_type для определения активной премиальной станции
+  if (app.user?.premium_station_type) {
+    const imageMap = {
+      'Hydroelectric Power Plant': 'Hydroelectric power plant.webp',
+      'Orbital Power Plant': 'Orbital Power Plant.webp',
+      'Singularity Reactor': 'Singularity Reactor.webp',
+      'Proton Star': 'Proton Star.webp',
+      'Dark Matter': 'Dark Matter.webp',
+    }
+    const imageName = imageMap[app.user.premium_station_type] || `${app.user.premium_station_type}.webp`
+    return new URL(`../assets/${imageName}`, import.meta.url).href
+  }
+  // Обратная совместимость со старыми флагами
   if (app.user?.has_orbital_station) {
-    return new URL(`../assets/Orbital power plant.webp`, import.meta.url).href
+    return new URL(`../assets/Orbital Power Plant.webp`, import.meta.url).href
   }
   if (app?.user?.has_hydro_station) {
     return new URL(`../assets/Hydroelectric power plant.webp`, import.meta.url).href
@@ -493,6 +506,10 @@ const imagePath = computed(() => {
 })
 
 const activeStationTitle = computed(() => {
+  // Используем premium_station_type для определения активной премиальной станции
+  if (app.user?.premium_station_type) {
+    return t(`stations.${app.user.premium_station_type}`)
+  }
   const station = activeStation.value || app.user?.station_type
   if (app.user.has_orbital_station && station === 'Dyson Sphere') {
     return t(`stations.${'Orbital power plant'}`)
@@ -523,12 +540,26 @@ const allStations = computed(() => {
 })
 
 const imagePathCard = computed(() => {
+  // Используем premium_station_type для определения активной премиальной станции
+  if (app.user?.premium_station_type) {
+    const imageMap = {
+      'Hydroelectric Power Plant': 'Hydroelectric power plant.webp',
+      'Orbital Power Plant': 'Orbital Power Plant.webp',
+      'Singularity Reactor': 'Singularity Reactor.webp',
+      'Proton Star': 'Proton Star.webp',
+      'Dark Matter': 'Dark Matter.webp',
+    }
+    const imageName = imageMap[app.user.premium_station_type] || `${app.user.premium_station_type}.webp`
+    return new URL(`../assets/${imageName}`, import.meta.url).href
+  }
+  
   const stations = allStations.value
   const currentStationIndex = stations.indexOf(app.user.station_type)
   const currentLevel = app.user.storage_level
 
+  // Обратная совместимость со старыми флагами
   if (app.user.has_orbital_station) {
-    return new URL(`../assets/Orbital power plant.webp`, import.meta.url).href
+    return new URL(`../assets/Orbital Power Plant.webp`, import.meta.url).href
   }
   if (app.user.has_hydro_station) {
     return new URL(`../assets/Hydroelectric power plant.webp`, import.meta.url).href
@@ -758,7 +789,8 @@ async function increment(event) {
   //   showMeModal('warning', t('notification.st_attention'), t('notification.unconnected'))
   //   return
   // }
-  if (app.user?.building_until && getTimeRemaining(app.user?.building_until).remain > 0) return
+  // Не блокируем тапы на премиальной станции, даже если building_until установлен
+  if (app.user?.building_until && getTimeRemaining(app.user?.building_until).remain > 0 && !app.user?.premium_station_type) return
   if (!unlockedWallet.value.bool) return
   if (orbitalStation.value.lock) return
   if (hydroStation.value.lock) return
@@ -1303,21 +1335,20 @@ onUnmounted(() => {
         <div class="upgrade-station-panel">
           <div class="upgrade-card">
             <div v-if="
-              app.user.has_orbital_station ||
-              app.user.has_hydro_station ||
+              app.user.premium_station_type ||
               app.user.storage_level < 3 ||
               allStations.indexOf(app.user.station_type) == allStations.length - 1" class="level"
               :class="{ mint: allStations?.indexOf(app?.user?.station_type) > 3 }">
               {{ t('common.lvl') }} {{ app.user.storage_level }}
             </div>
             <div
-              v-if="!app.user.has_hydro_station && !app.user.has_orbital_station && app.user.storage_level == 3 && allStations.indexOf(app.user.station_type) !== allStations.length - 1"
+              v-if="!app.user.premium_station_type && app.user.storage_level == 3 && allStations.indexOf(app.user.station_type) !== allStations.length - 1"
               class="level-upgrade-station">
               {{ t('modals.upgrade.next_station') }}
             </div>
             <div class="service-title">
               {{
-                app.user.storage_level == 3 && !app.user.has_hydro_station && !app.user.has_orbital_station &&
+                app.user.storage_level == 3 && !app.user.premium_station_type &&
                   allStations.indexOf(app.user.station_type) !== allStations.length - 1
                   ? t(`stations.${allStations?.[allStations.indexOf(app.user?.station_type) + 1]}`)
                   : t('modals.upgrade.upg_station')
@@ -1334,15 +1365,15 @@ onUnmounted(() => {
                 {{ t('modals.upgrade.incr_capacity') }}
               </div>
               <div
-                v-if="app.user?.storage_level == findMaxLevel(app.stations?.storage_configs) && !app.user.has_hydro_station && !app.user.has_orbital_station"
+                v-if="app.user?.storage_level == findMaxLevel(app.stations?.storage_configs) && !app.user.premium_station_type"
                 class="service-title-loc">
                 {{ t('modals.upgrade.upd_station') }}
               </div>
-              <div v-if="app.user.has_hydro_station || app.user.has_orbital_station" class="service-title-loc spec">
+              <div v-if="app.user.premium_station_type" class="service-title-loc spec">
                 {{ t('modals.upgrade.spec') }}
               </div>
               <div
-                v-if="app.user?.storage_level !== findMaxLevel(app.stations?.storage_configs) || app.user.has_hydro_station || app.user.has_orbital_station"
+                v-if="app.user?.storage_level !== findMaxLevel(app.stations?.storage_configs) || app.user.premium_station_type"
                 class="increase-group">
                 <Storage :width="10" />
                 <span class="from">{{ +app.user.storage_limit }}</span>
@@ -1374,7 +1405,7 @@ onUnmounted(() => {
               </div>
             </div>
             <div
-              v-if="app.user?.storage_level < findMaxLevel(app.stations?.storage_configs) && !app.user.has_hydro_station && !app.user.has_orbital_station"
+              v-if="app.user?.storage_level < findMaxLevel(app.stations?.storage_configs) && !app.user.premium_station_type"
               class="upgrade-price">
               <div class="upgrade-price-item col-span-2">
                 <div class="flex items-center justify-center gap-1">
@@ -1428,8 +1459,7 @@ onUnmounted(() => {
               </div>
             </div>
             <div v-if="
-              !app.user.has_orbital_station &&
-              !app.user.has_hydro_station &&
+              !app.user.premium_station_type &&
               app.user?.storage_level == findMaxLevel(app.stations?.storage_configs) &&
               app.user?.station_type !== allStations?.[allStations.length - 1]
             " class="upgrade-price">
@@ -1490,9 +1520,9 @@ onUnmounted(() => {
                 }}</span>
               </div>
             </div>
-            <button v-if="app.user?.building_until && getTimeRemaining(app.user?.building_until).remain > 0"
+            <button v-if="app.user?.building_until && getTimeRemaining(app.user?.building_until).remain > 0 && !app.user?.premium_station_type"
               class="upg-btn-unactive"> {{ getTimeRemaining(app.user?.building_until).time }}</button>
-            <button v-if="app.user?.storage_level < findMaxLevel(app.stations?.storage_configs) && (!app.user?.building_until || getTimeRemaining(app.user?.building_until).remain <= 0)
+            <button v-if="app.user?.storage_level < findMaxLevel(app.stations?.storage_configs) && !app.user.premium_station_type && (!app.user?.building_until || getTimeRemaining(app.user?.building_until).remain <= 0)
             " class="upg-btn" @click="upgrade('storage')">
               {{ t('common.upg') }}
             </button>
@@ -1555,14 +1585,13 @@ onUnmounted(() => {
               {{ t('common.upg') }}
             </button>
             <button v-if="
-              !app.user.has_orbital_station &&
-              !app.user.has_hydro_station &&
+              !app.user.premium_station_type &&
               app.user?.station_type == allStations?.[allStations.length - 1] &&
               app.user?.storage_level == findMaxLevel(app.stations?.storage_configs)
             " class="upg-btn-max">
               {{ t('common.maximum') }}
             </button>
-            <button v-else-if="app.user.has_hydro_station || app.user.has_orbital_station" class="upg-btn-unactive">
+            <button v-else-if="app.user.premium_station_type" class="upg-btn-unactive">
               {{ t('common.unavailable') }}
             </button>
           </div>
@@ -1579,7 +1608,7 @@ onUnmounted(() => {
               <div class="service-title-loc">{{ t('modals.upgrade.gen_speed') }}</div>
               <div class="increase-group">
                 <img
-                  v-if="app.user.has_hydro_station || (app.user.has_orbital_station && !app.user.orbital_first_owner)"
+                  v-if="app.user.premium_station_type"
                   src="@/assets/kW_token.png" width="10px" height="10px" />
                 <img v-else src="@/assets/kW.png" width="10px" height="10px" />
                 <span class="from">{{ +app.user.generation_rate }} {{ t('common.per_h', { value: "kW" }) }}</span>
@@ -1651,9 +1680,9 @@ onUnmounted(() => {
                 }}</span>
               </div>
             </div>
-            <button v-if="app.user?.building_until && getTimeRemaining(app.user?.building_until).remain > 0"
+            <button v-if="app.user?.building_until && getTimeRemaining(app.user?.building_until).remain > 0 && !app.user?.premium_station_type"
               class="upg-btn-unactive"> {{ getTimeRemaining(app.user?.building_until).time }}</button>
-            <button v-if="app.user?.generation_level < findMaxLevel(app.stations?.gen_configs) && (!app.user?.building_until || getTimeRemaining(app.user?.building_until).remain <= 0)
+            <button v-if="app.user?.generation_level < findMaxLevel(app.stations?.gen_configs) && !app.user.premium_station_type && (!app.user?.building_until || getTimeRemaining(app.user?.building_until).remain <= 0)
             " class="upg-btn" @click="upgrade('generation')">
               {{ t('common.upg') }}
             </button>
@@ -1671,14 +1700,13 @@ onUnmounted(() => {
               {{ t('common.upg') }}
             </button>
             <button v-if="
-              !app.user.has_orbital_station &&
-              !app.user.has_hydro_station &&
+              !app.user.premium_station_type &&
               app.user?.station_type == allStations?.[allStations.length - 1] &&
               app.user?.generation_level == findMaxLevel(app.stations?.gen_configs)
             " class="upg-btn-max">
               {{ t('common.maximum') }}
             </button>
-            <button v-else-if="app.user.has_hydro_station || app.user.has_orbital_station" class="upg-btn-unactive">
+            <button v-else-if="app.user.premium_station_type" class="upg-btn-unactive">
               {{ t('common.maximum') }}
             </button>
           </div>
@@ -2074,7 +2102,7 @@ onUnmounted(() => {
             </div>
           </div>
           <div
-            v-if="((app?.user?.building_until && getTimeRemaining(app.user?.building_until).remain > 0) || hydroStation.lock || orbitalStation.lock) && unlockedWallet.bool"
+            v-if="((app?.user?.building_until && getTimeRemaining(app.user?.building_until).remain > 0 && !app.user?.premium_station_type) || hydroStation.lock || orbitalStation.lock) && unlockedWallet.bool"
             class="building-wrapper">
             <img src="@/assets/build-station.webp" width="320px" />
             <div class="building">
@@ -2158,13 +2186,16 @@ onUnmounted(() => {
             </div>
           </div>
           <img :src="imagePath" rel="preload" class="factory lightup"
-            :class="{ heated: app?.user?.overheated_until, onbuild: (app.user?.building_until && getTimeRemaining(app.user?.building_until).remain > 0), locked: (hydroStation.lock || orbitalStation.lock) && !unlockedWallet.bool }"
+            :class="{ heated: app?.user?.overheated_until, onbuild: (app.user?.building_until && getTimeRemaining(app.user?.building_until).remain > 0 && !app.user?.premium_station_type), locked: (hydroStation.lock || orbitalStation.lock) && !unlockedWallet.bool }"
             ref="factory" />
         </div>
         <div class="station-label-group">
-          <span class="station-label">{{ app?.user?.has_orbital_station ? t(`stations.${'Orbital power plant'}`) :
+          <span class="station-label">{{
+            app.user?.premium_station_type ? t(`stations.${app.user.premium_station_type}`) :
+            app?.user?.has_orbital_station ? t(`stations.${'Orbital power plant'}`) :
             app?.user?.has_hydro_station ? t(`stations.${'Hydroelectric power plant'}`) :
-              (app.user?.station_type ? t(`stations.${app.user?.station_type}`) : '') }}</span>
+            (app.user?.station_type ? t(`stations.${app.user?.station_type}`) : '')
+          }}</span>
           <button class="station-label-btn" v-if="
             !app.user.has_orbital_station &&
             !app.user.has_hydro_station &&

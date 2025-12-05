@@ -338,6 +338,19 @@ class BoostPurchaseSerializer(serializers.Serializer):
     transaction_signature = serializers.CharField()
 
 
+class PremiumStationPurchaseSerializer(serializers.Serializer):
+    """Сериализатор для покупки премиальной станции через Solana"""
+    station_type = serializers.ChoiceField(choices=[
+        ('Hydroelectric Power Plant', 'Hydroelectric Power Plant'),
+        ('Orbital Power Plant', 'Orbital Power Plant'),
+        ('Singularity Reactor', 'Singularity Reactor'),
+        ('Proton Star', 'Proton Star'),
+        ('Dark Matter', 'Dark Matter'),
+    ])
+    station_price = serializers.DecimalField(max_digits=20, decimal_places=9)
+    transaction_signature = serializers.CharField()
+
+
 class UserAssetSerializer(serializers.ModelSerializer):
     class Meta:
         from .models import UserAsset

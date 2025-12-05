@@ -2,7 +2,7 @@ from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
 from . import views
-from .views import AccelerateRentBlockView, RefreshTokenView, SwitchOrbitalView, TimedUserNFTView, UserBurnedTBTCView, UserAssetsView  # Import the new view
+from .views import AccelerateRentBlockView, RefreshTokenView, SwitchOrbitalView, TimedUserNFTView, UserBurnedTBTCView, UserAssetsView, UserPremiumStationsView, EnablePremiumStationView  # Import the new view
 from .views import AddTonWalletView  # Import the new view
 from .views import AvailableNFTRentalsView  # Import the new view
 from .views import BufferTransactionView  # Import the new view
@@ -249,9 +249,13 @@ urlpatterns = [
     path('add-solana-wallet/', views.AddSolanaWalletView.as_view(), name='add_solana_wallet'),  # New endpoint
     path('asic-purchase-success/', views.AsicPurchaseSuccessView.as_view(), name='asic_purchase_success'),  # МИГРАЦИЯ NFT → SOLANA
     path('boost-purchase-success/', views.BoostPurchaseSuccessView.as_view(), name='boost_purchase_success'),  # МИГРАЦИЯ NFT → SOLANA: Boost Assets
+    path('premium-station-purchase-success/', views.PremiumStationPurchaseSuccessView.as_view(), name='premium_station_purchase_success'),
+    path('enable-premium-station/', views.EnablePremiumStationView.as_view(), name='enable_premium_station'),
+    path('disable-premium-station/', views.DisablePremiumStationView.as_view(), name='disable_premium_station'),
     path('user-boost-assets/', views.UserBoostAssetsView.as_view(), name='user_boost_assets'),  # МИГРАЦИЯ NFT → SOLANA: Boost Assets
     path('toggle-boost-asset/', views.ToggleBoostAssetView.as_view(), name='toggle_boost_asset'),  # МИГРАЦИЯ NFT → SOLANA: Boost Assets
     path('user-assets/', views.UserAssetsView.as_view(), name='user_assets'),  # МИГРАЦИЯ NFT → SOLANA
+    path('user-premium-stations/', views.UserPremiumStationsView.as_view(), name='user_premium_stations'),  # Премиальные станции
     path('solana-network-settings/', views.SolanaNetworkSettingsView.as_view(), name='solana_network_settings'),  # Настройки сети Solana
     path('wallet-topup-exchange-rate/', views.WalletTopupExchangeRateView.as_view(), name='wallet_topup_exchange_rate'),  # Курс обмена для пополнения
     path('wallet-topup-success/', views.WalletTopupSuccessView.as_view(), name='wallet_topup_success'),  # Обработка пополнения кошелька

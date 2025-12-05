@@ -132,6 +132,15 @@ class UserProfileAdmin(admin.ModelAdmin):
         "last_staking_bonus_claimed_at",
         "register_date",
     )
+    exclude = (
+        "current_station_nft",
+        "hydro_prev_energy",
+        "hydro_prev_power",
+        "hydro_prev_station_type",
+        "hydro_prev_storage_level",
+        "hydro_prev_generation_level",
+        "hydro_prev_engineer_level",
+    )
 
     def formatted_energy(self, obj):
         return f"{obj.energy:.3f}"

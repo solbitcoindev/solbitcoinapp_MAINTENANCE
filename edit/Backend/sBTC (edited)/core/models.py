@@ -148,6 +148,45 @@ boosts_data = {
     ('electrics', 1): 1.0,
 }
 
+# Конфигурация премиальных станций (Solana)
+premium_stations_data = {
+    'Hydroelectric Power Plant': {
+        'price_sol': 1.0,
+        'storage': 1000,
+        'generation': 250,
+        'engineers': 25,
+        'station_type_mapping': 'Nuclear power plant',
+    },
+    'Orbital Power Plant': {
+        'price_sol': 2.0,
+        'storage': 2320,
+        'generation': 580,
+        'engineers': 35,
+        'station_type_mapping': 'Thermonuclear power plant',
+    },
+    'Singularity Reactor': {
+        'price_sol': 4.0,
+        'storage': 2690,
+        'generation': 800,
+        'engineers': 45,
+        'station_type_mapping': 'Dyson Sphere',
+    },
+    'Proton Star': {
+        'price_sol': 8.0,
+        'storage': 5350,
+        'generation': 1400,
+        'engineers': 55,
+        'station_type_mapping': 'Neutron star',
+    },
+    'Dark Matter': {
+        'price_sol': 16.0,
+        'storage': 9450,
+        'generation': 2430,
+        'engineers': 64,
+        'station_type_mapping': 'Antimatter',
+    },
+}
+
 from django.conf import settings
 from telebot import TeleBot
 from django.contrib.auth.hashers import make_password, check_password
@@ -205,6 +244,27 @@ class UserProfile(models.Model):
     hydro_prev_generation_level = models.IntegerField(default=None, blank=True, null=True)
     hydro_prev_engineer_level = models.IntegerField(default=None, blank=True, null=True)  # Рівень інженера
     # ============
+
+    # Премиальные станции (Solana)
+    has_hydroelectric_power_plant_station = models.BooleanField(default=False)
+    has_orbital_power_plant_station = models.BooleanField(default=False)
+    has_singularity_reactor_station = models.BooleanField(default=False)
+    has_proton_star_station = models.BooleanField(default=False)
+    has_dark_matter_station = models.BooleanField(default=False)
+
+    premium_station_type = models.CharField(max_length=255, default="", blank=True)
+    premium_station_asset = models.ForeignKey(
+        'UserAsset', null=True, blank=True, on_delete=models.SET_NULL, related_name='premium_station_user'
+    )
+
+    # Сохраненное состояние до активации премиальной станции
+    prev_station_energy = models.FloatField(default=0)
+    prev_station_power = models.FloatField(default=100)
+    prev_station_type = models.CharField(max_length=255, default="", blank=True)
+    prev_station_storage_level = models.IntegerField(default=None, blank=True, null=True)
+    prev_station_generation_level = models.IntegerField(default=None, blank=True, null=True)
+    prev_station_engineer_level = models.IntegerField(default=None, blank=True, null=True)
+    prev_station_building_until = models.DateTimeField(null=True, blank=True)  # Сохраненный таймер постройки
     
     past_engineer_level = models.IntegerField(default=0)  # Рівень інженера
     kw_per_tap = models.FloatField(default=0.025)  # Кількість кВ на тап
@@ -1190,6 +1250,10 @@ ASIC возвращён в раздел "Оборудование", чтобы �
         ).first().storage_limit
 
     def calc_generation_rate(self):
+        # Если активна премиальная станция, используем её generation_rate напрямую
+        if self.premium_station_type:
+            # Возвращаем сохраненное значение generation_rate (установлено при покупке)
+            return self.generation_rate
         if self.has_orbital_station:
             if self.orbital_first_owner:
                 if self.orbital_is_blue:
@@ -2034,6 +2098,9 @@ class SolanaPayment(models.Model):
     asic_index = models.IntegerField(null=True, blank=True, verbose_name="ASIC Index")
     asic_price = models.DecimalField(max_digits=20, decimal_places=9, verbose_name="Price in SOL")
     asic_data = models.JSONField(null=True, blank=True, verbose_name="ASIC Metadata")
+    # Премиальные станции
+    station_type = models.CharField(max_length=128, null=True, blank=True, verbose_name="Station Type")
+    station_price = models.DecimalField(max_digits=20, decimal_places=9, null=True, blank=True, verbose_name="Station Price in SOL")
     network = models.CharField(max_length=16, default="devnet", verbose_name="Network")
     created_at = models.DateTimeField(auto_now_add=True, verbose_name="Created At")
 

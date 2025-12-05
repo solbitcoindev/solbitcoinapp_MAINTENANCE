@@ -55,6 +55,7 @@ from .models import (  # Import the Notification model
     UserAsset,  # МИГРАЦИЯ NFT → SOLANA ASSETS
     BoostAsset,  # МИГРАЦИЯ NFT → SOLANA ASSETS: Boost Assets
     BoostAssetConfig,  # МИГРАЦИЯ NFT → SOLANA ASSETS: Boost Assets
+    premium_stations_data,  # Премиальные станции
     WalletTopupExchangeRate,  # Пополнение кошелька
     WalletTopup,  # Пополнение кошелька
     SolanaNetworkSettings,  # Настройки сети Solana
@@ -69,6 +70,7 @@ from .serializers import NotificationSerializer  # Import the Notification seria
 from .serializers import (
     AsicPurchaseSerializer,  # МИГРАЦИЯ NFT → SOLANA ASSETS
     BoostPurchaseSerializer,  # МИГРАЦИЯ NFT → SOLANA ASSETS: Boost Assets
+    PremiumStationPurchaseSerializer,  # Премиальные станции (Solana)
     EngineerConfigSerializer,
     HashrateInfoSerializer,
     NFTRentalConfigSerializer,
@@ -2493,6 +2495,467 @@ class BoostPurchaseSuccessView(APIView):
         }, status=200)
 
 
+# МИГРАЦИЯ NFT → SOLANA ASSETS: Premium Stations
+class PremiumStationPurchaseSuccessView(APIView):
+    """Верификация и обработка покупки премиальной станции через Solana"""
+
+    @swagger_auto_schema(
+        tags=["station"],
+        operation_description="Регистрация успешной покупки премиальной станции через Solana",
+        request_body=PremiumStationPurchaseSerializer,
+        responses={
+            200: openapi.Response(description="Покупка зарегистрирована"),
+            400: "Ошибка валидации или верификации",
+        },
+    )
+    @require_auth
+    def post(self, request):
+        user_profile: UserProfile = request.user_profile
+        action_logger.info(f"Premium station purchase request: {request.data}")
+        serializer = PremiumStationPurchaseSerializer(data=request.data)
+        if not serializer.is_valid():
+            action_logger.error(f"Serializer validation error: {serializer.errors}")
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+
+        try:
+            signature = sanitize_signature(data["transaction_signature"])
+        except (KeyError, ValueError) as e:
+            action_logger.error(f"Invalid transaction signature for premium station purchase: {e}")
+            return Response(
+                {"error": "Invalid transaction signature format"},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        station_type = data["station_type"]
+        station_price = float(data["station_price"])
+
+        # Проверка настройки сети Solana
+        network_settings = SolanaNetworkSettings.objects.first()
+        if not network_settings:
+            network_settings = SolanaNetworkSettings.objects.create(devnet_enabled=False, mainnet_enabled=True)
+
+        allowed_networks = []
+        if network_settings.mainnet_enabled:
+            allowed_networks.append('mainnet-beta')
+        if network_settings.devnet_enabled:
+            allowed_networks.append('devnet')
+        if not allowed_networks:
+            allowed_networks = ['mainnet-beta']
+
+        transaction_network = None
+        for candidate_network in allowed_networks:
+            if is_signature_confirmed(signature, candidate_network):
+                transaction_network = candidate_network
+                break
+
+        if not transaction_network:
+            detected_network = detect_transaction_network(signature)
+            if detected_network and detected_network not in allowed_networks:
+                action_logger.warning(
+                    f"Transaction processing for {detected_network} is disabled in admin panel. "
+                    f"Transaction {signature[:16]}... rejected"
+                )
+                return Response(
+                    {"error": f"Transaction processing for {detected_network} is currently disabled"},
+                    status=status.HTTP_503_SERVICE_UNAVAILABLE
+                )
+            action_logger.error(f"Transaction {signature[:16]}... not found in any network")
+            return Response(
+                {"error": "Transaction not found in any Solana network"},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        # Идемпотентность
+        payment = SolanaPayment.objects.filter(signature=signature).first()
+        if payment:
+            return Response({
+                "status": "ok",
+                "signature": signature,
+                "idempotent": True,
+                "message": "Transaction already processed"
+            }, status=200)
+
+        # Проверка подтверждения
+        if not is_signature_confirmed(signature, transaction_network):
+            return Response({"error": "Transaction not confirmed or failed"}, status=400)
+
+        # Проверяем конфиг станции
+        from .models import premium_stations_data
+        station_config = premium_stations_data.get(station_type)
+        if not station_config:
+            action_logger.error(f"Security: Invalid station type '{station_type}' from user {user_profile.user_id}")
+            return Response({"error": "Invalid station type"}, status=400)
+
+        # Проверяем сумму
+        expected_recipient = settings.SOL_RECEIVER
+        if not verify_transaction_amount(signature, station_price, expected_recipient, transaction_network):
+            action_logger.error(
+                f"Security: Transaction amount mismatch for user {user_profile.user_id}. "
+                f"Expected: {station_price} SOL to {expected_recipient}"
+            )
+            return Response({"error": "Transaction amount mismatch"}, status=400)
+
+        # Проверяем соответствие цене
+        if abs(station_price - station_config["price_sol"]) > 0.001:
+            action_logger.error(
+                f"Security: Price mismatch for station {station_type}. Expected {station_config['price_sol']}, got {station_price}"
+            )
+            return Response({"error": "Station price mismatch"}, status=400)
+
+        # Создаем платеж
+        payment = SolanaPayment.objects.create(
+            user=user_profile,
+            signature=signature,
+            asic_name=station_type,  # Для совместимости с моделью
+            asic_index=None,
+            asic_price=station_price,  # Используем station_price для asic_price
+            asic_data={"station_type": station_type, "station_price": str(station_price)},
+            station_type=station_type,
+            station_price=station_price,
+            network=transaction_network,
+        )
+
+        # Генерируем ассет
+        asset_hash = base58.b58encode(
+            hashlib.sha256(f"{user_profile.user_id}_{signature}_{time.time()}".encode()).digest()
+        ).decode()
+
+        user_asset = UserAsset.objects.create(
+            user=user_profile,
+            asset_hash=asset_hash,
+            asset_name=station_type,
+            status='success',
+            payment=payment,
+            metadata={
+                "station_type": station_type,
+                "storage": station_config["storage"],
+                "generation": station_config["generation"],
+                "engineers": station_config["engineers"],
+                "station_type_mapping": station_config["station_type_mapping"],
+            },
+        )
+
+        # Сохраняем прошлое состояние
+        with transaction.atomic():
+            # Если уже активна премиальная станция, сохраняем её параметры
+            # Иначе сохраняем параметры обычной станции
+            if user_profile.premium_station_type:
+                # Уже активна премиальная станция - сохраняем её параметры
+                # НЕ перезаписываем prev_station_* поля, которые были сохранены до покупки первой прем станции
+                prev_energy = user_profile.energy  # Текущий energy премиальной станции
+                prev_power = float(user_profile.power)
+                prev_station_type = user_profile.station_type
+                prev_storage_level = user_profile.storage_level
+                prev_generation_level = user_profile.generation_level
+                prev_engineer_level = user_profile.engineer_level
+            else:
+                # Первая премиальная станция - сохраняем параметры обычной станции
+                prev_energy = user_profile.energy
+                prev_power = float(user_profile.power)
+                prev_station_type = user_profile.station_type
+                prev_station_storage_level = user_profile.storage_level
+                prev_station_generation_level = user_profile.generation_level
+                prev_station_engineer_level = user_profile.engineer_level
+                prev_station_building_until = user_profile.building_until  # Сохраняем таймер постройки
+
+            # Инженеры устанавливаются равными инженерам премиальной станции (без суммирования с обычной станцией)
+            new_engineer_level = min(
+                station_config["engineers"],
+                64
+            )
+
+            station_flags = {
+                'Hydroelectric Power Plant': {'has_hydroelectric_power_plant_station': True},
+                'Orbital Power Plant': {'has_orbital_power_plant_station': True},
+                'Singularity Reactor': {'has_singularity_reactor_station': True},
+                'Proton Star': {'has_proton_star_station': True},
+                'Dark Matter': {'has_dark_matter_station': True},
+            }
+
+            # Формируем update_data
+            update_data = {
+                "premium_station_type": station_type,
+                "premium_station_asset": user_asset,
+                "station_type": station_config["station_type_mapping"],
+                "storage_level": 3,
+                "generation_level": 3,
+                "engineer_level": new_engineer_level,
+                "energy": 0,  # Обнуляем energy при покупке премиальной станции
+                "storage": 0,
+                "storage_limit": station_config["storage"],
+                "generation_rate": station_config["generation"],
+                "kw_per_tap": EngineerConfig.objects.get(level=new_engineer_level).tap_power,
+                "has_hydro_station": (station_type == 'Hydroelectric Power Plant'),
+                "has_orbital_station": (station_type in ['Orbital Power Plant', 'Singularity Reactor', 'Proton Star', 'Dark Matter']),
+                "building_until": None,  # На премиальной станции постройка не работает
+            }
+            
+            # Если это первая премиальная станция, сохраняем параметры обычной станции
+            if not user_profile.premium_station_type:
+                update_data.update({
+                    "prev_station_energy": prev_energy,
+                    "prev_station_power": prev_power,
+                    "prev_station_type": prev_station_type,
+                    "prev_station_storage_level": prev_station_storage_level,
+                    "prev_station_generation_level": prev_station_generation_level,
+                    "prev_station_engineer_level": prev_station_engineer_level,
+                    "prev_station_building_until": prev_station_building_until,  # Сохраняем таймер постройки
+                })
+            # Если уже активна премиальная станция, НЕ перезаписываем prev_station_* поля
+            # Они остаются от обычной станции, которая была до покупки первой премиальной
+            # При отключении премиальной станции всегда возвращаемся к обычной станции
+            
+            # Устанавливаем флаг владения для новой станции
+            update_data.update(station_flags.get(station_type, {}))
+            
+            # Если уже активна другая премиальная станция, сохраняем её флаг владения
+            # чтобы при отключении новой станции можно было включить предыдущую
+            if user_profile.premium_station_type and user_profile.premium_station_type != station_type:
+                # Сохраняем флаг владения предыдущей премиальной станции
+                prev_station_flags = station_flags.get(user_profile.premium_station_type, {})
+                update_data.update(prev_station_flags)
+
+            UserProfile.objects.filter(id=user_profile.id).update(**update_data)
+            user_profile.refresh_from_db()
+            # НЕ вызываем check_storage_generation() для премиальных станций,
+            # так как generation_rate уже установлен вручную и не должен перезаписываться
+            # user_profile.check_storage_generation()
+
+        action_logger.info(
+            f"user {user_profile.user_id} | purchased premium station {station_type} via Solana | "
+            f"storage: {station_config['storage']}, generation: {station_config['generation']}, engineers: {new_engineer_level}"
+        )
+
+        return Response({
+            "status": "ok",
+            "signature": signature,
+            "asset_id": user_asset.id,
+            "asset_hash": asset_hash,
+            "message": f"Premium station {station_type} purchased successfully",
+            "storage": station_config["storage"],
+            "generation": station_config["generation"],
+            "engineers": new_engineer_level,
+        }, status=200)
+
+
+class DisablePremiumStationView(APIView):
+    """Отключение премиальной станции и восстановление предыдущей"""
+
+    @swagger_auto_schema(
+        tags=["station"],
+        operation_description="Отключение активной премиальной станции и восстановление предыдущей станции",
+        responses={
+            200: "Станция отключена",
+            400: "Ошибка",
+        },
+    )
+    @require_auth
+    def post(self, request):
+        user_profile: UserProfile = request.user_profile
+
+        has_premium = (
+            user_profile.has_hydroelectric_power_plant_station or
+            user_profile.has_orbital_power_plant_station or
+            user_profile.has_singularity_reactor_station or
+            user_profile.has_proton_star_station or
+            user_profile.has_dark_matter_station
+        )
+        if not has_premium:
+            return Response({"error": "User does not have an active premium station"}, status=400)
+
+        if not user_profile.prev_station_type:
+            return Response({"error": "No previous station state to restore"}, status=400)
+
+        with transaction.atomic():
+            prev_storage_config = StoragePowerStationConfig.objects.filter(
+                station_type=user_profile.prev_station_type,
+                level=user_profile.prev_station_storage_level,
+            ).first()
+            prev_generation_config = GenPowerStationConfig.objects.filter(
+                station_type=user_profile.prev_station_type,
+                level=user_profile.prev_station_generation_level,
+            ).first()
+            if not prev_storage_config or not prev_generation_config:
+                return Response({"error": "Previous station configuration not found"}, status=400)
+
+            # НЕ сбрасываем флаги владения станциями (has_*_station) - они показывают, что станция куплена
+            # Сбрасываем только premium_station_type и premium_station_asset, которые показывают активную станцию
+            UserProfile.objects.filter(id=user_profile.id).update(
+                premium_station_type="",
+                premium_station_asset=None,
+                energy=user_profile.prev_station_energy,
+                power=user_profile.prev_station_power,
+                station_type=user_profile.prev_station_type,
+                storage_level=user_profile.prev_station_storage_level,
+                generation_level=user_profile.prev_station_generation_level,
+                engineer_level=user_profile.prev_station_engineer_level,
+                building_until=user_profile.prev_station_building_until,  # Восстанавливаем таймер постройки
+                storage=0,
+                storage_limit=prev_storage_config.storage_limit,
+                generation_rate=prev_generation_config.generation_rate,
+                kw_per_tap=EngineerConfig.objects.get(level=user_profile.prev_station_engineer_level).tap_power if user_profile.prev_station_engineer_level else user_profile.kw_per_tap,
+                prev_station_energy=0,
+                prev_station_power=100,
+                prev_station_type="",
+                prev_station_storage_level=None,
+                prev_station_generation_level=None,
+                prev_station_engineer_level=None,
+                prev_station_building_until=None,  # Очищаем сохраненный таймер
+                has_hydro_station=False,
+                has_orbital_station=False,
+            )
+
+            user_profile.refresh_from_db()
+            user_profile.check_storage_generation()
+
+        action_logger.info(
+            f"user {user_profile.user_id} | disabled premium station, restored {user_profile.station_type} with energy {user_profile.energy}"
+        )
+
+        return Response({
+            "success": True,
+            "message": "Premium station disabled, previous station restored",
+            "station_type": user_profile.station_type,
+            "energy": float(user_profile.energy),
+        }, status=200)
+
+
+class EnablePremiumStationView(APIView):
+    """Активация купленной премиальной станции"""
+
+    @swagger_auto_schema(
+        tags=["station"],
+        operation_description="Активация купленной премиальной станции",
+        request_body=openapi.Schema(
+            type=openapi.TYPE_OBJECT,
+            required=["station_type"],
+            properties={
+                "station_type": openapi.Schema(type=openapi.TYPE_STRING, description="Тип премиальной станции"),
+            },
+        ),
+        responses={
+            200: "Станция активирована",
+            400: "Ошибка",
+        },
+    )
+    @require_auth
+    def post(self, request):
+        user_profile: UserProfile = request.user_profile
+        station_type = request.data.get("station_type")
+
+        if not station_type:
+            return Response({"error": "station_type is required"}, status=400)
+
+        # Проверяем, что станция существует в конфигурации
+        from .models import premium_stations_data
+        if station_type not in premium_stations_data:
+            return Response({"error": f"Unknown premium station type: {station_type}"}, status=400)
+
+        station_config = premium_stations_data[station_type]
+
+        # Проверяем, что у пользователя есть эта станция
+        station_flags = {
+            'Hydroelectric Power Plant': 'has_hydroelectric_power_plant_station',
+            'Orbital Power Plant': 'has_orbital_power_plant_station',
+            'Singularity Reactor': 'has_singularity_reactor_station',
+            'Proton Star': 'has_proton_star_station',
+            'Dark Matter': 'has_dark_matter_station',
+        }
+
+        flag_name = station_flags.get(station_type)
+        if not flag_name or not getattr(user_profile, flag_name, False):
+            return Response({"error": f"User does not own {station_type}"}, status=400)
+
+        # Проверяем, что станция не уже активна
+        if user_profile.premium_station_type == station_type:
+            return Response({"error": "Station is already active"}, status=400)
+
+        # Получаем ассет этой станции
+        user_asset = UserAsset.objects.filter(
+            user=user_profile,
+            asset_name=station_type,
+            status='success'
+        ).order_by('-purchase_time').first()
+
+        if not user_asset:
+            return Response({"error": f"Asset for {station_type} not found"}, status=400)
+
+        # Сохраняем текущее состояние (если это не первая активация)
+        with transaction.atomic():
+            if user_profile.premium_station_type:
+                # Уже активна другая премиальная станция - сохраняем её параметры
+                # НЕ перезаписываем prev_station_* поля (они остаются от обычной станции)
+                pass
+            else:
+                # Активируем первую премиальную станцию - сохраняем параметры обычной станции
+                prev_energy = user_profile.energy
+                prev_power = float(user_profile.power)
+                prev_station_type = user_profile.station_type
+                prev_storage_level = user_profile.storage_level
+                prev_generation_level = user_profile.generation_level
+                prev_engineer_level = user_profile.engineer_level
+                prev_station_building_until = user_profile.building_until  # Сохраняем таймер постройки
+
+                UserProfile.objects.filter(id=user_profile.id).update(
+                    prev_station_energy=prev_energy,
+                    prev_station_power=prev_power,
+                    prev_station_type=prev_station_type,
+                    prev_station_storage_level=prev_storage_level,
+                    prev_station_generation_level=prev_generation_level,
+                    prev_station_engineer_level=prev_engineer_level,
+                    prev_station_building_until=prev_station_building_until,  # Сохраняем таймер постройки
+                )
+
+            # Инженеры устанавливаются равными инженерам премиальной станции (без суммирования с обычной станцией)
+            new_engineer_level = min(
+                station_config["engineers"],
+                64
+            )
+
+            # Обновляем параметры пользователя
+            update_data = {
+                "premium_station_type": station_type,
+                "premium_station_asset": user_asset,
+                "station_type": station_config["station_type_mapping"],
+                "storage_level": 3,
+                "generation_level": 3,
+                "engineer_level": new_engineer_level,
+                "energy": 0,  # Обнуляем energy при активации премиальной станции
+                "storage": 0,
+                "storage_limit": station_config["storage"],
+                "generation_rate": station_config["generation"],
+                "kw_per_tap": EngineerConfig.objects.get(level=new_engineer_level).tap_power,
+                "has_hydro_station": (station_type == 'Hydroelectric Power Plant'),
+                "has_orbital_station": (station_type in ['Orbital Power Plant', 'Singularity Reactor', 'Proton Star', 'Dark Matter']),
+                "building_until": None,  # На премиальной станции постройка не работает
+            }
+
+            # Устанавливаем флаг владения для активируемой станции
+            # Сохраняем флаги владения других уже купленных станций (не перезаписываем их)
+            flag_name = station_flags.get(station_type)
+            if flag_name:
+                update_data[flag_name] = True
+            # Флаги других станций не трогаем - они должны остаться как есть
+
+            UserProfile.objects.filter(id=user_profile.id).update(**update_data)
+            user_profile.refresh_from_db()
+
+        action_logger.info(
+            f"user {user_profile.user_id} | activated premium station {station_type} | "
+            f"storage: {station_config['storage']}, generation: {station_config['generation']}, engineers: {new_engineer_level}"
+        )
+
+        return Response({
+            "success": True,
+            "message": f"Premium station {station_type} activated",
+            "station_type": station_config["station_type_mapping"],
+            "storage": station_config["storage"],
+            "generation": station_config["generation"],
+            "engineers": new_engineer_level,
+        }, status=200)
+
+
 # Эндпоинт для получения курса обмена
 class SolanaNetworkSettingsView(APIView):
     """Получение настроек сети Solana"""
@@ -3128,6 +3591,54 @@ class UserBoostAssetsView(APIView):
                 "is_active": is_active,
                 "is_enabled": asset.is_enabled,
                 "conditions_met": conditions_met,
+                "metadata": asset.metadata or {},
+            })
+        
+        return Response(result, status=200)
+
+
+class UserPremiumStationsView(APIView):
+    """Возвращает купленные премиальные станции пользователя"""
+    
+    @swagger_auto_schema(
+        tags=["premium_station"],
+        operation_description="Получить купленные премиальные станции пользователя",
+        responses={
+            200: openapi.Response(description="Список купленных премиальных станций"),
+        },
+    )
+    @require_auth
+    def get(self, request):
+        user_profile: UserProfile = request.user_profile
+        
+        # Получаем все успешные премиальные станции пользователя
+        premium_station_names = [
+            'Hydroelectric Power Plant',
+            'Orbital Power Plant',
+            'Singularity Reactor',
+            'Proton Star',
+            'Dark Matter'
+        ]
+        
+        user_assets = UserAsset.objects.filter(
+            user=user_profile,
+            status='success',
+            asset_name__in=premium_station_names
+        ).order_by('-purchase_time')
+        
+        # Преобразуем в формат для фронтенда
+        result = []
+        for asset in user_assets:
+            # Проверяем, активна ли эта станция
+            is_active = user_profile.premium_station_type == asset.asset_name
+            
+            result.append({
+                "id": asset.id,
+                "asset_hash": asset.asset_hash,
+                "asset_name": asset.asset_name,
+                "name": asset.asset_name,
+                "purchase_time": asset.purchase_time.isoformat(),
+                "is_active": is_active,
                 "metadata": asset.metadata or {},
             })
         
@@ -5489,6 +6000,7 @@ def get_total_active_generation():
     # Подсчитываем генерацию для всех пользователей:
     # 1. Станции, которые еще не заполнены (storage < limit)
     # 2. Станции с активным Jarvis (даже если заполнены)
+    # 3. Премиальные станции (работают независимо от building_until)
     total_generation = (
         UserProfile.objects.filter(
             Q(storage__lt=F("storage_limit"))  # Станція ще не заповнена
@@ -5496,6 +6008,7 @@ def get_total_active_generation():
                 Q(id__in=all_users_with_jarvis)
                 & (Q(building_until__lt=now) | Q(building_until__isnull=True))
             )
+            | Q(premium_station_type__isnull=False) & ~Q(premium_station_type="")  # Премиальные станции работают всегда
         ).aggregate(total=Sum(F("generation_rate") * F("power") / 100))
     )["total"] or 0
     return total_generation
