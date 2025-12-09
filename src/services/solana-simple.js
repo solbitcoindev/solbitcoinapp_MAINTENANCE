@@ -4076,6 +4076,94 @@ export class SolanaWalletService {
     }
   }
 
+  // Get SPL token balance for a specific mint address
+  // Получить баланс SPL токена для указанного mint адреса
+  async getSPLTokenBalance(publicKey, mintAddress, decimals = 9, cluster = null) {
+    try {
+      if (!publicKey || !mintAddress) {
+        throw new Error('Public key and mint address are required')
+      }
+
+      // Ensure publicKey is a string
+      let publicKeyStr = publicKey
+      if (typeof publicKey !== 'string') {
+        if (publicKey && typeof publicKey.toString === 'function') {
+          publicKeyStr = publicKey.toString()
+        } else {
+          throw new Error(`Invalid publicKey type: ${typeof publicKey}. Expected string or PublicKey object.`)
+        }
+      }
+
+      if (!window.solanaWeb3) {
+        throw new Error('Solana Web3 library not loaded')
+      }
+
+      const solanaWeb3 = window.solanaWeb3
+      const senderPubkey = new solanaWeb3.PublicKey(publicKeyStr)
+      const mintPubkey = new solanaWeb3.PublicKey(mintAddress)
+
+      // Get Associated Token Account address
+      const senderATA = await this.getAssociatedTokenAddress(mintPubkey, senderPubkey)
+
+      // Определяем кластер и создаем connection
+      const targetCluster = cluster || await refreshSolanaClusterPreference()
+      const rpcUrl = targetCluster === 'devnet' 
+        ? 'https://api.devnet.solana.com'
+        : 'https://api.mainnet-beta.solana.com'
+      
+      const connection = new solanaWeb3.Connection(rpcUrl)
+
+      // Get token account balance
+      try {
+        const tokenAccountInfo = await connection.getTokenAccountBalance(senderATA)
+        
+        if (tokenAccountInfo && tokenAccountInfo.value) {
+          // Return balance in token units (considering decimals)
+          const balance = tokenAccountInfo.value.uiAmount || 0
+          const balanceRaw = tokenAccountInfo.value.amount || '0'
+          
+          console.log(`✅ SPL token balance fetched: ${balance} (raw: ${balanceRaw})`)
+          return {
+            balance: balance, // Human-readable balance
+            balanceRaw: balanceRaw, // Raw balance in smallest units
+            decimals: tokenAccountInfo.value.decimals || decimals
+          }
+        } else {
+          // Token account doesn't exist, return 0
+          console.log(`ℹ️ Token account doesn't exist for mint ${mintAddress}, returning 0`)
+          return {
+            balance: 0,
+            balanceRaw: '0',
+            decimals: decimals
+          }
+        }
+      } catch (error) {
+        // If token account doesn't exist, getTokenAccountBalance throws error
+        // Если токен аккаунт не существует, getTokenAccountBalance выбрасывает ошибку
+        if (error.message && error.message.includes('Invalid param')) {
+          console.log(`ℹ️ Token account doesn't exist for mint ${mintAddress}, returning 0`)
+          return {
+            balance: 0,
+            balanceRaw: '0',
+            decimals: decimals
+          }
+        }
+        throw error
+      }
+
+    } catch (error) {
+      console.error('❌ Error getting SPL token balance:', error)
+      // Return 0 balance on error to allow UI to continue working
+      // Возвращаем баланс 0 при ошибке, чтобы UI продолжал работать
+      console.warn('⚠️ Error fetching SPL token balance, returning 0')
+      return {
+        balance: 0,
+        balanceRaw: '0',
+        decimals: decimals || 9
+      }
+    }
+  }
+
   // Получение latest blockhash через бэкенд (API ключ Helius скрыт от клиента)
   // Getting latest blockhash through backend (Helius API key hidden from client)
   async getLatestBlockhashFromBackend(cluster = null) {
