@@ -7,7 +7,7 @@ import WithdrawModal from '@/components/WithdrawModal.vue'
 import InfoModal from '@/components/InfoModal.vue'
 import { useI18n } from 'vue-i18n'
 import { solanaWalletService } from '@/services/solana-simple'
-import { PHANTOM_VERIFICATION_NOTICE } from '@/config/maintenance'
+import { PHANTOM_VERIFICATION_NOTICE, TOPUP_ENABLED } from '@/config/maintenance'
 import { defineAsyncComponent } from 'vue'
 const Success = defineAsyncComponent(() => import('@/assets/success.svg'))
 
@@ -1776,7 +1776,7 @@ onUnmounted(() => {
           id="topup-amount" @focus="handleTopUpFocus" />
       </div>
       <div class="topup-buttons">
-        <button class="topup-btn" @click="topup" :disabled="isProcessing || !isAmountValid">
+        <button class="topup-btn" @click="topup" :disabled="!TOPUP_ENABLED || isProcessing || !isAmountValid">
           {{ t('wallet.topup_btn') }}
         </button>
         <button class="buy-btn" @click="topupWithSOL" :disabled="isProcessing || !isAmountValid || calculateSolAmount <= 0">

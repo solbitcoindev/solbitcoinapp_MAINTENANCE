@@ -4,6 +4,7 @@ export const PHANTOM_VERIFICATION_NOTICE = false
 export const WALLET_DISCONNECT_AFTER_UPDATE_ENABLED = true
 export const MARKET_ENABLED = true
 export const POWER_PLANT_ENABLED = true
+export const TOPUP_ENABLED = false  // Когда true - кнопка TopUp в Wallet работает
 
 // Контроль выводов на блокчейн и в приложение
 // Флаги для kW токенов
