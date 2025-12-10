@@ -3932,12 +3932,17 @@ export class SolanaWalletService {
       }
 
       const solanaWeb3 = window.solanaWeb3
-      const connection = new solanaWeb3.Connection('https://api.devnet.solana.com')
+      
+      // Получаем правильный кластер и RPC endpoint
+      const cluster = this.getCluster()
+      const rpcEndpoint = this.getClusterEndpoint(cluster)
+      const connection = new solanaWeb3.Connection(rpcEndpoint)
 
       const mintPubkey = new solanaWeb3.PublicKey(mintAddress)
       const recipientPubkey = new solanaWeb3.PublicKey(recipientAddress)
       const senderPubkey = new solanaWeb3.PublicKey(this.publicKey || window.solana.publicKey.toString())
 
+      // ВАЖНО: Получаем decimals из минта ПЕРЕД вычислением amountInTokenUnits
       // Попробуем обновить decimals по данным минта (Phantom ветка)
       try {
         const mintInfo = await connection.getParsedAccountInfo(mintPubkey)
@@ -3945,10 +3950,14 @@ export class SolanaWalletService {
         if (Number.isFinite(parsedDecimals)) {
           effectiveDecimals = parsedDecimals
           amountInTokenUnits = Math.floor(amount * Math.pow(10, effectiveDecimals))
-          console.log('🔢 Using on-chain mint decimals (Phantom path):', effectiveDecimals, 'amountInTokenUnits:', amountInTokenUnits)
+          console.log('🔢 Using on-chain mint decimals (Phantom path):', effectiveDecimals, 'amountInTokenUnits:', amountInTokenUnits, 'for amount:', amount, 'tokens')
+        } else {
+          console.warn('⚠️ Mint decimals not found in account info, using provided decimals:', effectiveDecimals)
+          amountInTokenUnits = Math.floor(amount * Math.pow(10, effectiveDecimals))
         }
       } catch (e) {
         console.warn('⚠️ Could not fetch mint decimals on Phantom path, using provided:', effectiveDecimals, e.message || e)
+        amountInTokenUnits = Math.floor(amount * Math.pow(10, effectiveDecimals))
       }
 
       // Get or create Associated Token Accounts
