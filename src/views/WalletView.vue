@@ -8,6 +8,8 @@ import InfoModal from '@/components/InfoModal.vue'
 import { useI18n } from 'vue-i18n'
 import { solanaWalletService } from '@/services/solana-simple'
 import { PHANTOM_VERIFICATION_NOTICE } from '@/config/maintenance'
+import { defineAsyncComponent } from 'vue'
+const Success = defineAsyncComponent(() => import('@/assets/success.svg'))
 
 const app = useAppStore()
 const { t } = useI18n()
@@ -24,6 +26,9 @@ const KW_RECEIVER_ADDRESS = '2mV34vFdpyi2k5Ecg2igVL5yjAkg3p7x9PMmSqTbNdMP' // А
 const isChecked = ref('kw')
 const topUpAmount = ref('')
 const isProcessing = ref(false)
+const topupSuccess = ref(false)
+const topupData = ref(null) // { amount, tokenType, balanceBefore, balanceAfter }
+const balanceBeforeTopup = ref(0) // Сохраняем баланс до пополнения
 
 // Курсы и расчеты
 const exchangeRate = ref(null) // Курс из админки (количество токенов за 1 SOL)
@@ -201,7 +206,14 @@ async function topupWithSPL() {
     return
   }
 
+  // Сохраняем баланс до пополнения
+  balanceBeforeTopup.value = isChecked.value === 'kw' 
+    ? parseFloat(app.user?.kw_wallet || 0)
+    : parseFloat(app.user?.tbtc_wallet || 0)
+  
   isProcessing.value = true
+  topupSuccess.value = false
+  topupData.value = null
 
   try {
     const amount = parseFloat(topUpAmount.value)
@@ -235,13 +247,52 @@ async function topupWithSPL() {
         mint_address: mintAddress,
       })
     } else {
-      showModal('error', t('notification.st_error'), result.error || t('wallet.topup_error_transaction'))
+      // Обрабатываем ошибку с указанием конкретного токена
+      let errorMessage = result.error || t('wallet.topup_error_transaction')
+      const tokenName = isChecked.value === 'kw' ? 'kW' : 'sBTC'
+      
+      // Если ошибка о недостаточном балансе, показываем правильное сообщение
+      if (errorMessage.toLowerCase().includes('insufficient')) {
+        if (!errorMessage.includes(tokenName)) {
+          // Извлекаем детали из сообщения (если есть "Available: X, Required: Y")
+          const detailsMatch = errorMessage.match(/(Available:[\s\S]*?Required:[\s\S]*?)$/i)
+          const details = detailsMatch ? detailsMatch[1] : errorMessage.replace(/Insufficient[^.]*\.?\s*/i, '')
+          errorMessage = `Insufficient ${tokenName} balance${details ? '. ' + details : ''}`
+        }
+      }
+      
+      showModal('error', t('notification.st_error'), errorMessage)
     }
   } catch (error) {
     console.error('Ошибка при оплате SPL токенами:', error)
-    showModal('error', t('notification.st_error'), error.message || t('wallet.topup_error_general'))
+    
+    // Обрабатываем ошибку с указанием конкретного токена
+    let errorMessage = error.message || t('wallet.topup_error_general')
+    const tokenName = isChecked.value === 'kw' ? 'kW' : 'sBTC'
+    
+    // Если ошибка о недостаточном балансе, показываем правильное сообщение
+    if (errorMessage.toLowerCase().includes('insufficient')) {
+      if (!errorMessage.includes(tokenName)) {
+        // Извлекаем детали из сообщения (если есть "Available: X, Required: Y")
+        const detailsMatch = errorMessage.match(/(Available:[\s\S]*?Required:[\s\S]*?)$/i)
+        const details = detailsMatch ? detailsMatch[1] : ''
+        errorMessage = `Insufficient ${tokenName} balance${details ? '. ' + details : ''}`
+      }
+    } else if (errorMessage.toLowerCase().includes('cannot fetch') || errorMessage.toLowerCase().includes('balance')) {
+      // Если ошибка о невозможности получить баланс
+      if (!errorMessage.includes(tokenName)) {
+        errorMessage = errorMessage.replace(/SPL tokens?/gi, tokenName)
+      }
+    }
+    
+    showModal('error', t('notification.st_error'), errorMessage)
+    topupSuccess.value = false
+    topupData.value = null
   } finally {
-    isProcessing.value = false
+    // Закрываем модальное окно только если не было успеха (успех закрывается отдельно через setTimeout)
+    if (!topupSuccess.value) {
+      isProcessing.value = false
+    }
   }
 }
 
@@ -293,8 +344,15 @@ async function topupWithSOL() {
     return
   }
 
+  // Сохраняем баланс до пополнения
+  balanceBeforeTopup.value = isChecked.value === 'kw' 
+    ? parseFloat(app.user?.kw_wallet || 0)
+    : parseFloat(app.user?.tbtc_wallet || 0)
+
   const executeTopup = async () => {
     isProcessing.value = true
+    topupSuccess.value = false
+    topupData.value = null
     try {
       const result = await solanaWalletService.sendSolanaTransaction(
         SOL_RECEIVER_ADDRESS,
@@ -325,12 +383,19 @@ async function topupWithSOL() {
         })
       } else {
         showModal('error', t('notification.st_error'), result.error || t('wallet.topup_error_transaction'))
+        topupSuccess.value = false
+        topupData.value = null
       }
     } catch (error) {
       console.error('Ошибка при оплате SOL:', error)
       showModal('error', t('notification.st_error'), error.message || t('wallet.topup_error_general'))
+      topupSuccess.value = false
+      topupData.value = null
     } finally {
-      isProcessing.value = false
+      // Закрываем модальное окно только если не было успеха (успех закрывается отдельно через setTimeout)
+      if (!topupSuccess.value) {
+        isProcessing.value = false
+      }
     }
   }
 
@@ -360,6 +425,9 @@ async function sendTopUpToBackend(data, retryCount = 0) {
           t('wallet.topup_idempotent'))
         await app.initUser()
         topUpAmount.value = ''
+        topupSuccess.value = false
+        topupData.value = null
+        isProcessing.value = false
         return
       }
 
@@ -368,18 +436,26 @@ async function sendTopUpToBackend(data, retryCount = 0) {
         ? data.transaction_signature
         : data.transaction_signature?.signature || String(data.transaction_signature)
 
-      showModal('success', t('notification.st_success'),
-        t('wallet.topup_success', {
-          amount: data.amount,
-          tokenType: isChecked.value === 'kw' ? 'kW' : 'sBTC',
-          signature: sigStr.substring(0, 8)
-        }))
-
       // Устанавливаем флаг, чтобы watch не обновлял баланс при app.initUser()
       isUpdatingAfterPayment.value = true
 
       // Обновляем данные пользователя
       await app.initUser()
+      
+      // Сохраняем баланс после пополнения
+      const balanceAfter = isChecked.value === 'kw'
+        ? parseFloat(app.user?.kw_wallet || 0)
+        : parseFloat(app.user?.tbtc_wallet || 0)
+      
+      // Сохраняем данные для успешного состояния
+      topupData.value = {
+        amount: parseFloat(data.amount),
+        tokenType: isChecked.value === 'kw' ? 'kW' : 'sBTC',
+        balanceBefore: balanceBeforeTopup.value,
+        balanceAfter: balanceAfter
+      }
+      
+      topupSuccess.value = true
       topUpAmount.value = ''
 
       // Обновляем балансы после успешного пополнения (без кеша, принудительно)
@@ -393,9 +469,19 @@ async function sendTopUpToBackend(data, retryCount = 0) {
         }
         isUpdatingAfterPayment.value = false // Сбрасываем флаг после обновления
       }, 3000) // Задержка 3 секунды, чтобы транзакция точно подтвердилась в блокчейне
+      
+      // Закрываем модальное окно через 3 секунды после успеха
+      setTimeout(() => {
+        isProcessing.value = false
+        topupSuccess.value = false
+        topupData.value = null
+      }, 3000)
     } else {
       const errorMsg = response.data?.error || t('wallet.topup_error_unknown')
       showModal('error', t('notification.st_error'), errorMsg)
+      topupSuccess.value = false
+      topupData.value = null
+      isProcessing.value = false
     }
   } catch (error) {
     console.error('Ошибка при отправке на бекенд:', error)
@@ -443,6 +529,9 @@ async function sendTopUpToBackend(data, retryCount = 0) {
     }
 
     showModal('error', t('notification.st_error'), errorMessage)
+    topupSuccess.value = false
+    topupData.value = null
+    isProcessing.value = false
   }
 }
 
@@ -1732,6 +1821,62 @@ onUnmounted(() => {
       </div>
     </div>
   </div>
+
+  <!-- Processing modal for wallet top-up -->
+  <Transition name="fade">
+    <div v-if="isProcessing" class="processing-modal-mask" @click.self="false">
+      <div class="processing-modal-container" :class="{ 'success-state': topupSuccess }">
+        <!-- Состояние обработки -->
+        <template v-if="!topupSuccess">
+          <div class="processing-spinner-wrapper">
+            <div class="processing-spinner"></div>
+            <div class="processing-spinner-ring"></div>
+          </div>
+          <div class="processing-content">
+            <h3 class="processing-title">{{ t('wallet.processing_topup') }}</h3>
+            <p class="processing-description">{{ t('wallet.processing_topup_description') }}</p>
+          </div>
+          <div class="processing-pulse"></div>
+        </template>
+
+        <!-- Состояние успеха -->
+        <template v-else-if="topupSuccess && topupData">
+          <div class="success-animation-wrapper">
+            <div class="success-checkmark">
+              <Success :width="80" :height="80" style="color: #31ff80" />
+            </div>
+            <div class="success-rings">
+              <div class="success-ring success-ring-1"></div>
+              <div class="success-ring success-ring-2"></div>
+              <div class="success-ring success-ring-3"></div>
+            </div>
+          </div>
+          <div class="success-content">
+            <h3 class="success-title">{{ t('wallet.topup_complete') }}</h3>
+            <div class="success-topup-info">
+              <div class="success-balance-info">
+                <div class="success-topup-amount">
+                  <span class="success-topup-label">{{ t('wallet.topup_amount') }}</span>
+                  <span class="success-topup-value">+{{ topupData.amount.toFixed(2) }} {{ topupData.tokenType }}</span>
+                </div>
+                <div class="success-balance-item">
+                  <span class="success-balance-label">{{ t('wallet.balance_before') }}</span>
+                  <span class="success-balance-value">{{ topupData.balanceBefore.toFixed(2) }} {{ topupData.tokenType }}</span>
+                </div>
+                <div class="success-balance-item">
+                  <span class="success-balance-label">{{ t('wallet.balance_after') }}</span>
+                  <span class="success-balance-value">{{ topupData.balanceAfter.toFixed(2) }} {{ topupData.tokenType }}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="success-particles">
+            <div class="particle" v-for="i in 12" :key="i" :style="`--delay: ${i * 0.1}s`"></div>
+          </div>
+        </template>
+      </div>
+    </div>
+  </Transition>
 </template>
 
 <style lang="scss" scoped>
@@ -2049,6 +2194,388 @@ onUnmounted(() => {
           linear-gradient(to bottom, #fcd90990, #fea40090);
       }
     }
+  }
+}
+
+// Processing modal styles
+.processing-modal-mask {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 100000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.75);
+  backdrop-filter: blur(8px);
+  animation: fadeIn 0.3s ease-out;
+}
+
+.processing-modal-container {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 90%;
+  max-width: 400px;
+  padding: 2.5rem 2rem;
+  background: radial-gradient(ellipse 80% 40% at top center, rgba(49, 255, 128, 0.15), transparent),
+              linear-gradient(135deg, #10151b 0%, #0a0f14 100%);
+  border: 1px solid rgba(49, 255, 128, 0.3);
+  border-radius: 1.5rem;
+  box-shadow:
+    0 8px 32px rgba(0, 0, 0, 0.4),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    0 0 40px rgba(49, 255, 128, 0.1);
+  overflow: hidden;
+}
+
+.processing-spinner-wrapper {
+  position: relative;
+  width: 80px;
+  height: 80px;
+  margin-bottom: 1.5rem;
+}
+
+.processing-spinner {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 64px;
+  height: 64px;
+  border: 4px solid rgba(49, 255, 128, 0.2);
+  border-top: 4px solid #31ff80;
+  border-radius: 50%;
+  animation: spin 1s linear infinite;
+}
+
+.processing-spinner-ring {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 80px;
+  height: 80px;
+  border: 2px solid rgba(49, 255, 128, 0.1);
+  border-top: 2px solid rgba(49, 255, 128, 0.4);
+  border-radius: 50%;
+  animation: spin 1.5s linear infinite reverse;
+}
+
+.processing-content {
+  text-align: center;
+  z-index: 2;
+}
+
+.processing-title {
+  color: #31ff80;
+  font-family: 'Inter' !important;
+  font-weight: 700;
+  font-size: 20px;
+  margin: 0 0 0.75rem 0;
+  text-shadow: 0 0 10px rgba(49, 255, 128, 0.5);
+  letter-spacing: 0.02em;
+}
+
+.processing-description {
+  color: rgba(255, 255, 255, 0.7);
+  font-family: 'Inter' !important;
+  font-weight: 400;
+  font-size: 14px;
+  line-height: 1.5;
+  margin: 0;
+}
+
+.processing-pulse {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 120px;
+  height: 120px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(49, 255, 128, 0.2) 0%, transparent 70%);
+  animation: pulse 2s ease-in-out infinite;
+  z-index: 0;
+}
+
+@keyframes spin {
+  0% {
+    transform: translate(-50%, -50%) rotate(0deg);
+  }
+  100% {
+    transform: translate(-50%, -50%) rotate(360deg);
+  }
+}
+
+@keyframes pulse {
+  0%, 100% {
+    opacity: 0.4;
+    transform: translate(-50%, -50%) scale(1);
+  }
+  50% {
+    opacity: 0.8;
+    transform: translate(-50%, -50%) scale(1.2);
+  }
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.fade-enter-active,
+.fade-leave-active {
+  transition: opacity 0.3s ease;
+}
+
+.fade-enter-from,
+.fade-leave-to {
+  opacity: 0;
+}
+
+// Стили для состояния успеха
+.processing-modal-container.success-state {
+  border-color: rgba(49, 255, 128, 0.5);
+  box-shadow:
+    0 8px 32px rgba(0, 0, 0, 0.4),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    0 0 60px rgba(49, 255, 128, 0.3);
+  background: radial-gradient(ellipse 80% 40% at top center, rgba(49, 255, 128, 0.25), transparent),
+              linear-gradient(135deg, #10151b 0%, #0a0f14 100%);
+}
+
+.success-animation-wrapper {
+  position: relative;
+  width: 120px;
+  height: 120px;
+  margin-bottom: 1.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.success-checkmark {
+  position: relative;
+  z-index: 3;
+  animation: checkmarkScale 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+  filter: drop-shadow(0 0 20px rgba(49, 255, 128, 0.8));
+}
+
+.success-rings {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 120px;
+  height: 120px;
+}
+
+.success-ring {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  border: 2px solid rgba(49, 255, 128, 0.4);
+  border-radius: 50%;
+  animation: ringExpand 1.5s ease-out infinite;
+}
+
+.success-ring-1 {
+  width: 80px;
+  height: 80px;
+  animation-delay: 0s;
+}
+
+.success-ring-2 {
+  width: 100px;
+  height: 100px;
+  animation-delay: 0.3s;
+}
+
+.success-ring-3 {
+  width: 120px;
+  height: 120px;
+  animation-delay: 0.6s;
+}
+
+.success-content {
+  text-align: center;
+  z-index: 2;
+  width: 100%;
+}
+
+.success-title {
+  color: #31ff80;
+  font-family: 'Inter' !important;
+  font-weight: 700;
+  font-size: 24px;
+  margin: 0 0 1.25rem 0;
+  text-shadow: 0 0 15px rgba(49, 255, 128, 0.6);
+  letter-spacing: 0.02em;
+  animation: titleFadeIn 0.5s ease-out 0.3s both;
+}
+
+.success-topup-info {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1rem;
+  animation: contentFadeIn 0.6s ease-out 0.5s both;
+}
+
+.success-balance-info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  width: 100%;
+  padding: 1rem;
+  background: rgba(0, 0, 0, 0.3);
+  border-radius: 0.75rem;
+  border: 1px solid rgba(49, 255, 128, 0.2);
+}
+
+.success-balance-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-family: 'Inter' !important;
+  font-size: 14px;
+}
+
+.success-balance-label {
+  color: rgba(255, 255, 255, 0.6);
+  font-weight: 400;
+}
+
+.success-balance-value {
+  color: #fff;
+  font-weight: 600;
+}
+
+.success-topup-amount {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-family: 'Inter' !important;
+  font-size: 16px;
+  padding: 0.75rem 0;
+  border-bottom: 1px solid rgba(49, 255, 128, 0.2);
+  margin-bottom: 0.5rem;
+}
+
+.success-topup-label {
+  color: rgba(255, 255, 255, 0.7);
+  font-weight: 500;
+}
+
+.success-topup-value {
+  color: #31ff80;
+  font-weight: 700;
+  font-size: 18px;
+}
+
+.success-particles {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.particle {
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  background: #31ff80;
+  border-radius: 50%;
+  top: 50%;
+  left: 50%;
+  animation: particleFloat 2s ease-out infinite;
+  animation-delay: var(--delay);
+  box-shadow: 0 0 10px rgba(49, 255, 128, 0.8);
+}
+
+.particle:nth-child(1) { transform: translate(-50%, -50%) rotate(0deg) translateY(-60px); }
+.particle:nth-child(2) { transform: translate(-50%, -50%) rotate(30deg) translateY(-60px); }
+.particle:nth-child(3) { transform: translate(-50%, -50%) rotate(60deg) translateY(-60px); }
+.particle:nth-child(4) { transform: translate(-50%, -50%) rotate(90deg) translateY(-60px); }
+.particle:nth-child(5) { transform: translate(-50%, -50%) rotate(120deg) translateY(-60px); }
+.particle:nth-child(6) { transform: translate(-50%, -50%) rotate(150deg) translateY(-60px); }
+.particle:nth-child(7) { transform: translate(-50%, -50%) rotate(180deg) translateY(-60px); }
+.particle:nth-child(8) { transform: translate(-50%, -50%) rotate(210deg) translateY(-60px); }
+.particle:nth-child(9) { transform: translate(-50%, -50%) rotate(240deg) translateY(-60px); }
+.particle:nth-child(10) { transform: translate(-50%, -50%) rotate(270deg) translateY(-60px); }
+.particle:nth-child(11) { transform: translate(-50%, -50%) rotate(300deg) translateY(-60px); }
+.particle:nth-child(12) { transform: translate(-50%, -50%) rotate(330deg) translateY(-60px); }
+
+@keyframes checkmarkScale {
+  0% {
+    transform: scale(0);
+    opacity: 0;
+  }
+  50% {
+    transform: scale(1.2);
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes ringExpand {
+  0% {
+    width: 60px;
+    height: 60px;
+    opacity: 1;
+  }
+  100% {
+    width: 140px;
+    height: 140px;
+    opacity: 0;
+  }
+}
+
+@keyframes titleFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes contentFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes particleFloat {
+  0% {
+    opacity: 1;
+    transform: translate(-50%, -50%) translateY(0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) translateY(-80px) scale(0);
   }
 }
 </style>

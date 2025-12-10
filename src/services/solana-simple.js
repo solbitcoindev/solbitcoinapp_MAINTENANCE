@@ -3825,14 +3825,16 @@ export class SolanaWalletService {
           const sendAmount = BigInt(amountInTokenUnits)
           if (senderTokenAmount < sendAmount) {
             const uiAmount = senderTokenBalance?.value?.uiAmountString || senderTokenBalance?.value?.uiAmount || '0'
-            throw new Error(`Insufficient SPL balance: have ${uiAmount}, need ${amount}`)
+            const tokenName = tokenType === 'kw' ? 'kW' : (tokenType === 'tbtc' ? 'sBTC' : 'SPL tokens')
+            throw new Error(`Insufficient ${tokenName} balance. Available: ${uiAmount}, Required: ${amount}`)
           }
         } catch (e) {
           // Если ATA не существует или запрос упал, явно сообщаем
-          if (e?.message?.includes('Insufficient SPL balance')) {
+          if (e?.message?.includes('Insufficient') || e?.message?.includes('insufficient')) {
             throw e
           }
-          throw new Error('Cannot fetch SPL balance for sender ATA (wallet likely has 0 tokens)')
+          const tokenName = tokenType === 'kw' ? 'kW' : (tokenType === 'tbtc' ? 'sBTC' : 'SPL tokens')
+          throw new Error(`Cannot fetch ${tokenName} balance. You likely have 0 tokens of this type.`)
         }
 
         // Блокхеш из WC connection
