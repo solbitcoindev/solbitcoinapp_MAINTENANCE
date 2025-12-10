@@ -1907,7 +1907,7 @@ const fetchData = async () => {
     }),
 
     // Второй запрос
-    axios.get('https://api.ston.fi/v1/assets/EQBOqBiArR45GUlifxdzZ40ZahdVhjtU7GjY-lVtqruHvQEc', {
+    axios.get('https://api.ston.fi/v1/assets/6A7dtp5EvGrNVPP6NaVhVDEo2Q4FwBjbNVewPsWZSF3n', {
       signal: controller2.signal
     })
   ]

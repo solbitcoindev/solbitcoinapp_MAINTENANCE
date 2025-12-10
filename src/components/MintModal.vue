@@ -7,13 +7,41 @@ import { host } from '../../axios.config'
 import { useI18n } from 'vue-i18n'
 import CustomSlider from './CustomSlider.vue'
 import { SOLANA_CONTRACTS } from '@/utils/solanaContracts'
+import { BLOCKCHAIN_WITHDRAWAL_ENABLED, INAPP_WITHDRAWAL_ENABLED } from '@/config/maintenance'
 
 const app = useAppStore()
 const { t } = useI18n()
+
+// Переключатель Blockchain/In-App
+const withdrawalType = ref('blockchain') // 'blockchain' | 'inapp'
+
 const min = computed(() => app.withdraw_config?.min_kw || 300)
-const max = computed(() => Math.floor(app?.user?.energy))
-const available = computed(() => Math.max(0, Math.min(Math.floor(app?.wallet_info?.kw_amount), max.value)))
-const amount = ref(Math.min(available.value, max.value))
+const max = computed(() => Math.floor(app?.user?.energy || 0))
+const available = computed(() => Math.max(0, Math.min(Math.floor(app?.wallet_info?.kw_amount || 0), max.value)))
+const amount = ref(Math.min(available.value || 0, max.value || 0) || 0)
+
+// Computed для расчета количества токенов к получению
+const tokensToReceive = computed(() => {
+  const amt = amount.value || 0
+  if (!amt || isNaN(amt)) return 0
+
+  if (withdrawalType.value === 'inapp') {
+    return Math.floor(amt * 0.9)
+  }
+
+  // Blockchain: -20% комиссия (или с учетом SBT/Premium)
+  const multiplier = (app?.user?.has_silver_sbt && app?.user?.has_silver_sbt_nft) ? 0.82 :
+                     ((app?.user?.has_gold_sbt && app?.user?.has_gold_sbt_nft) || premiumActive.value) ? 0.84 : 0.8
+  return Math.floor(amt * multiplier)
+})
+
+// Computed для расчета оставшегося баланса
+const balanceRemaining = computed(() => {
+  const energy = +app?.user?.energy || 0
+  const amt = +amount.value || 0
+  if (isNaN(energy) || isNaN(amt)) return 0
+  return Math.max(0, Math.floor(energy - amt))
+})
 
 // Computed property для адреса кошелька
 const walletAddress = computed(() => {
@@ -28,8 +56,6 @@ const emit = defineEmits(['close'])
 const emitClose = () => {
   emit('close')
 }
-
-const MINT_TEMP_DISABLED = true
 
 function getTimeUntil(date) {
   const now = new Date()
@@ -48,11 +74,31 @@ function getTimeUntil(date) {
 }
 
 async function claim() {
-  if (MINT_TEMP_DISABLED) {
+  // Проверка типа вывода
+  if (withdrawalType.value !== 'blockchain' && withdrawalType.value !== 'inapp') {
+    emit('close', {
+      status: 'error',
+      title: t('notification.st_error'),
+      body: 'Invalid withdrawal type',
+    })
+    return
+  }
+
+  // Проверка доступности типа вывода
+  if (withdrawalType.value === 'blockchain' && !BLOCKCHAIN_WITHDRAWAL_ENABLED) {
     emit('close', {
       status: 'warning',
-      title: 'Mint temporarily unavailable',
-      body: 'Minting is temporarily unavailable right now. It will be back soon.',
+      title: 'Blockchain withdrawal unavailable',
+      body: 'Blockchain withdrawal is temporarily unavailable right now. It will be back soon.',
+    })
+    return
+  }
+
+  if (withdrawalType.value === 'inapp' && !INAPP_WITHDRAWAL_ENABLED) {
+    emit('close', {
+      status: 'warning',
+      title: 'In-App transfer unavailable',
+      body: 'In-App transfer is temporarily unavailable right now. It will be back soon.',
     })
     return
   }
@@ -60,7 +106,8 @@ async function claim() {
   const user_id = user?.id
   const receiveWallet = app.solanaWallet.publicKey
 
-  if (!receiveWallet) {
+  // Для blockchain требуется подключенный кошелек
+  if (withdrawalType.value === 'blockchain' && !receiveWallet) {
     emit('close', {
       status: 'error',
       title: t('notification.st_error'),
@@ -71,16 +118,21 @@ async function claim() {
 
   const reqData = {
     user_id: user_id,
-    wallet_address: receiveWallet,
+    wallet_address: withdrawalType.value === 'blockchain' ? receiveWallet : null, // Для In-App не нужен адрес
     token_amount: +amount.value,
     token_contract_address: SOLANA_CONTRACTS.KW_TOKEN,
     isMining: false,
+    withdrawal_type: withdrawalType.value, // 'blockchain' | 'inapp'
   }
   try {
     await host
       .post('create-withdrawal-request/', reqData)
       .then(() => {
-        const tokens = Math.floor(amount.value * 0.9)
+        // Рассчитываем количество токенов в зависимости от типа вывода
+        const tokens = withdrawalType.value === 'inapp'
+          ? Math.floor(amount.value * 0.9)  // -10% для In-App
+          : Math.floor(amount.value * ((app?.user?.has_silver_sbt && app?.user?.has_silver_sbt_nft) ? 0.82 :
+                                      ((app?.user?.has_gold_sbt && app?.user?.has_gold_sbt_nft) || premiumActive.value) ? 0.84 : 0.8))  // -20% для blockchain
         const time = amount.value < app.withdraw_config?.max_auto_kw ? t('modals.mint_modal.few_minutes') : t('modals.mint_modal.24_hours')
         emit('close', {
           status: 'success',
@@ -135,6 +187,29 @@ async function claim() {
             address: walletAddress?.slice(0, 5) + '...' +
               walletAddress?.slice(-5)
           }) }}</div>
+
+          <!-- Переключатель Blockchain/In-App -->
+          <div class="toggle-panel">
+            <div class="toggle-panel-spacer"></div>
+            <div class="toggle-container">
+              <button
+                class="toggle-btn"
+                :class="{ active: withdrawalType === 'blockchain' }"
+                @click="withdrawalType = 'blockchain'"
+              >
+                {{ t('modals.mint_modal.blockchain') }}
+              </button>
+              <button
+                class="toggle-btn"
+                :class="{ active: withdrawalType === 'inapp' }"
+                @click="withdrawalType = 'inapp'"
+              >
+                {{ t('modals.mint_modal.inapp') }}
+              </button>
+            </div>
+            <div class="toggle-panel-spacer"></div>
+          </div>
+
           <CustomSlider v-model="amount" :min="min" :max="Math.max(max, available)" :available="available" />
           <!-- <VueSlider v-model="amount" :height="8" :dotSize="25" :dotStyle="{ boxShadow: 'none' }" :width="'100%'"
             :min="min" :max="max" :tooltip="'none'" :enableCross="false"
@@ -153,33 +228,30 @@ async function claim() {
             <div class="kw-price">
               <span>{{ t('modals.mint_modal.mint_fee') }}</span>
               <span class="font-semibold flex gap-1"
-                :class="{ '!text-[#FCD909]': (app?.user?.has_silver_sbt && app?.user?.has_silver_sbt_nft) || (app?.user?.has_gold_sbt && app?.user?.has_gold_sbt_nft) || premiumActive }">{{
-                  (app?.user?.has_silver_sbt && app?.user?.has_silver_sbt_nft) ? '4.5% (SBT)' : ((app?.user?.has_gold_sbt
-                    && app?.user?.has_gold_sbt_nft) || premiumActive) ? `4% (${premiumActive ? t('boost.king') : 'SBT'})` :
-                    '5%' }}</span>
+                :class="{ '!text-[#FCD909]': withdrawalType === 'blockchain' && ((app?.user?.has_silver_sbt && app?.user?.has_silver_sbt_nft) || (app?.user?.has_gold_sbt && app?.user?.has_gold_sbt_nft) || premiumActive) }">{{
+                  withdrawalType === 'inapp' ? '10%' :
+                  (app?.user?.has_silver_sbt && app?.user?.has_silver_sbt_nft) ? '9% (SBT)' :
+                  ((app?.user?.has_gold_sbt && app?.user?.has_gold_sbt_nft) || premiumActive) ? `8% (${premiumActive ? t('boost.king') : 'SBT'})` :
+                  '10%' }}</span>
             </div>
             <div class="kw-price">
               <span>{{ t('modals.mint_modal.liquidity_pool') }}</span>
               <span class="font-semibold flex gap-1"
-                :class="{ '!text-[#FCD909]': (app?.user?.has_silver_sbt && app?.user?.has_silver_sbt_nft) || (app?.user?.has_gold_sbt && app?.user?.has_gold_sbt_nft) || premiumActive }">{{
-                  (app?.user?.has_silver_sbt && app?.user?.has_silver_sbt_nft) ? '4.5% (SBT)' : ((app?.user?.has_gold_sbt
-                    && app?.user?.has_gold_sbt_nft) || premiumActive) ? `4% (${premiumActive ? t('boost.king') : 'SBT'})` :
-                    '5%' }}</span>
+                :class="{ '!text-[#FCD909]': withdrawalType === 'blockchain' && ((app?.user?.has_silver_sbt && app?.user?.has_silver_sbt_nft) || (app?.user?.has_gold_sbt && app?.user?.has_gold_sbt_nft) || premiumActive) }">{{
+                  withdrawalType === 'inapp' ? '0%' :
+                  (app?.user?.has_silver_sbt && app?.user?.has_silver_sbt_nft) ? '9% (SBT)' :
+                  ((app?.user?.has_gold_sbt && app?.user?.has_gold_sbt_nft) || premiumActive) ? `8% (${premiumActive ? t('boost.king') : 'SBT'})` :
+                  '10%' }}</span>
             </div>
             <div class="kw-price">
               <span>{{ t('modals.mint_modal.tokens_to_receive') }}</span>
-              <span class="font-semibold flex gap-1">{{ Math.floor(amount * ((app?.user?.has_silver_sbt &&
-                app?.user?.has_silver_sbt_nft) ? 0.91 : ((app?.user?.has_gold_sbt && app?.user?.has_gold_sbt_nft) ||
-                  premiumActive) ? 0.92
-                : 0.9))
-              }}<img class="ml-1" src="@/assets/kW_token.png" width="16px" height="16px" /></span>
+              <span class="font-semibold flex gap-1">{{ tokensToReceive }}<img class="ml-1" src="@/assets/kW_token.png" width="16px" height="16px" /></span>
             </div>
             <div class="tbtc-price">
               <span>{{ t('modals.mint_modal.balance_remaining') }}</span>
               <span class="font-semibold flex gap-1">
-                {{ Math.floor(+app?.user?.energy - amount) }}
-                <img v-if="app.user.has_hydro_station || (app.user.has_orbital_station && !app.user.orbital_first_owner)" class="ml-1" src="@/assets/kW_token.png" width="16px"
-                  height="16px" />
+                {{ balanceRemaining }}
+                <img v-if="app.user.has_hydro_station || (app.user.has_orbital_station && !app.user.orbital_first_owner)" class="ml-1" src="@/assets/kW_token.png" width="16px" height="16px" />
                 <img v-else class="ml-1" src="@/assets/kW.png" width="16px" height="16px" />
               </span>
             </div>
@@ -338,5 +410,56 @@ async function claim() {
 .modal-leave-active .modal-container {
   -webkit-transform: scale(1.1);
   transform: scale(1.1);
+}
+
+// Стили для переключателя Blockchain/In-App
+.toggle-panel {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  width: 100%;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0.5rem 0;
+  position: relative;
+}
+
+.toggle-panel-spacer {
+  min-width: 0;
+}
+
+.toggle-container {
+  display: flex;
+  background: rgba(0, 0, 0, 0.5);
+  border-radius: 20px;
+  padding: 2px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  grid-column: 2;
+  justify-self: center;
+  width: 100%;
+  max-width: 280px;
+}
+
+.toggle-btn {
+  flex: 1;
+  padding: 6px 16px;
+  border-radius: 18px;
+  border: none;
+  background: transparent;
+  color: #fff;
+  font-family: 'Inter' !important;
+  font-weight: 600;
+  font-size: 14px;
+  cursor: pointer;
+  transition: all 0.3s ease;
+
+  &.active {
+    background: linear-gradient(135deg, rgba(49, 255, 128, 0.2), rgba(49, 255, 128, 0.1));
+    color: #31ff80;
+    box-shadow: 0 0 10px rgba(49, 255, 128, 0.3);
+  }
+
+  &:hover:not(.active) {
+    background: rgba(255, 255, 255, 0.05);
+  }
 }
 </style>

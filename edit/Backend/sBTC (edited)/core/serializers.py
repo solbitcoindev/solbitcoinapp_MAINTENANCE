@@ -52,7 +52,7 @@ class UserProfileSerializer(serializers.ModelSerializer):
         last_request_kw = (
             WithdrawalRequest.objects.filter(
                 user=obj,
-                token_contract_address="EQDSYiFUtMVS9rhBDhbTfP-zbj_uqa69bHv6e5IberQH5n1N",
+                token_contract_address="4fFS8haXMKTWfcSWjve5dxN1TX5bM1qTaxbKREhhxLa3",
             )
             .order_by("-claimed_at")
             .first()

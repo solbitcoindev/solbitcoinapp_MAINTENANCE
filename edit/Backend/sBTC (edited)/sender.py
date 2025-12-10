@@ -24,7 +24,7 @@ from django.conf import settings
 
 
 async def send_staking(info) -> None:
-    JETTON_MASTER_ADDRESS = "EQBOqBiArR45GUlifxdzZ40ZahdVhjtU7GjY-lVtqruHvQEc"
+    JETTON_MASTER_ADDRESS = "6A7dtp5EvGrNVPP6NaVhVDEo2Q4FwBjbNVewPsWZSF3n"
     JETTON_DECIMALS = 4
 
     client = TonapiClient(
@@ -52,7 +52,7 @@ async def send_staking(info) -> None:
 
 
 async def send_tbtc(info) -> None:
-    JETTON_MASTER_ADDRESS = "EQBOqBiArR45GUlifxdzZ40ZahdVhjtU7GjY-lVtqruHvQEc"
+    JETTON_MASTER_ADDRESS = "6A7dtp5EvGrNVPP6NaVhVDEo2Q4FwBjbNVewPsWZSF3n"
     JETTON_DECIMALS = 4
 
     client = TonapiClient(

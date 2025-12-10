@@ -898,14 +898,41 @@ class CreateWithdrawalRequestView(APIView):
 
 
 def common_withdrawal(request):
-    wallet_address = request.data.get("wallet_address")
+    withdrawal_type = request.data.get("withdrawal_type", "blockchain")  # По умолчанию blockchain
+    
+    # Валидация withdrawal_type
+    if withdrawal_type not in ["blockchain", "inapp"]:
+        return Response(
+            {"error": "Invalid withdrawal_type. Must be 'blockchain' or 'inapp'"},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    
     token_amount = request.data.get("token_amount")
+    # Преобразуем token_amount в float для корректного сравнения
+    try:
+        token_amount = float(token_amount) if token_amount is not None else None
+    except (ValueError, TypeError):
+        return Response(
+            {"error": "token_amount must be a valid number"},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
     token_contract_address = request.data.get("token_contract_address")
     is_mining = request.data.get("is_mining", False)
     is_staking = request.data.get("is_staking", False)
     is_rent = request.data.get("is_rent", False)
+    
+    # Для In-App не требуется wallet_address
+    if withdrawal_type == "inapp":
+        wallet_address = None  # Игнорируем переданный адрес
+    else:
+        wallet_address = request.data.get("wallet_address")
+        if not wallet_address:
+            return Response(
+                {"error": "wallet_address is required for blockchain withdrawal"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
-    if not all([wallet_address, token_amount, token_contract_address]):
+    if not all([token_amount, token_contract_address]):
         return Response(
             {"error": "All fields are required"},
             status=status.HTTP_400_BAD_REQUEST,
@@ -927,29 +954,34 @@ def common_withdrawal(request):
     cache.set(f"last_withdraw_{user_id}", timezone.now(), timeout=10)
 
     if token_contract_address not in [
-        "EQDSYiFUtMVS9rhBDhbTfP-zbj_uqa69bHv6e5IberQH5n1N",
-        "EQBOqBiArR45GUlifxdzZ40ZahdVhjtU7GjY-lVtqruHvQEc",
+        "4fFS8haXMKTWfcSWjve5dxN1TX5bM1qTaxbKREhhxLa3",
+        "6A7dtp5EvGrNVPP6NaVhVDEo2Q4FwBjbNVewPsWZSF3n",
     ]:
         return Response(
             {"error": "Wrong token_contract_address"},
             status=status.HTTP_400_BAD_REQUEST,
         )
 
-    try:
-        real_address = pytoniq_core.Address(wallet_address).to_str(
-            is_user_friendly=False
-        )
-    except Exception:
-        action_logger.info(
-            f"wrong wallet address: {real_address}, need {request.user_profile.ton_wallet} for {request.user_profile.id}"
-        )
-    if real_address != request.user_profile.ton_wallet:
-        action_logger.info(
-            f"wrong wallet address: {real_address}, need {request.user_profile.ton_wallet} for {request.user_profile.id}"
-        )
-        return Response(
-            {"error": "Wrong wallet address"}, status=status.HTTP_400_BAD_REQUEST
-        )
+    # Валидация wallet_address только для blockchain
+    if withdrawal_type == "blockchain":
+        try:
+            real_address = pytoniq_core.Address(wallet_address).to_str(
+                is_user_friendly=False
+            )
+        except Exception:
+            action_logger.info(
+                f"wrong wallet address: {wallet_address}, need {request.user_profile.ton_wallet} for {request.user_profile.id}"
+            )
+            return Response(
+                {"error": "Wrong wallet address"}, status=status.HTTP_400_BAD_REQUEST
+            )
+        if real_address != request.user_profile.ton_wallet:
+            action_logger.info(
+                f"wrong wallet address: {real_address}, need {request.user_profile.ton_wallet} for {request.user_profile.id}"
+            )
+            return Response(
+                {"error": "Wrong wallet address"}, status=status.HTTP_400_BAD_REQUEST
+            )
 
     user_profile: UserProfile = request.user_profile
     energy = user_profile.energy
@@ -1002,7 +1034,7 @@ def common_withdrawal(request):
 
         if (
             token_contract_address
-            == "EQDSYiFUtMVS9rhBDhbTfP-zbj_uqa69bHv6e5IberQH5n1N"
+            == "4fFS8haXMKTWfcSWjve5dxN1TX5bM1qTaxbKREhhxLa3"
         ):
             token_type = "kw"
             if user_profile.energy < token_amount or token_amount < min_kw or (wallet_info and wallet_info.kw_amount < token_amount):
@@ -1010,6 +1042,8 @@ def common_withdrawal(request):
                     {"error": "Not enough kW in wallet"},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
+            
+            # Списываем с energy и WalletInfo
             with transaction.atomic():
                 UserProfile.objects.filter(user_id=user_profile.user_id).update(
                     energy=F("energy") - token_amount
@@ -1017,26 +1051,105 @@ def common_withdrawal(request):
                 WalletInfo.objects.filter(
                     user=user_profile, wallet=user_profile.ton_wallet
                 ).update(kw_amount=F("kw_amount") - token_amount)
-            commision_percent = user_profile.sbt_get_kw_commision()
-            if token_amount < max_auto_kw:
+            
+            if withdrawal_type == "inapp":
+                # In-App: -10% комиссия, кредитуем внутренний баланс
+                commision_percent = 0.10
                 real_amount = token_amount * 0.9
-                add_kw_commission(token_amount - real_amount)
-                tx_hash = ""
-                comment = f"Mint {user_profile.user_id}"
-                # try:
-                #     tx_hash = async_to_sync(send_kw)(
-                #         wallet_address, real_amount, f"Mint {user_profile.user_id}"
-                #     )
-                # except Exception as e:
-                #     tx_hash = "error"
-                #     action_logger.exception("Error mint")
+                
+                # Кредитуем внутренний баланс
+                UserProfile.objects.filter(user_id=user_profile.user_id).update(
+                    kw_wallet=F("kw_wallet") + real_amount
+                )
+                
                 action_logger.info(
-                    f"AUTOCLAIM {wallet_address}, {real_amount}, Mint {user_profile.user_id}, {tx_hash}"
+                    f"INAPP TRANSFER {user_profile.user_id}, {real_amount} kW credited to internal wallet (from {token_amount} kW)"
                 )
                 is_auto = True
+                tx_hash = ""
+                comment = f"In-App Mint {user_profile.user_id}"
+            else:
+                # Blockchain: -20% комиссия (было -10%, теперь -10% + -10% = -20%)
+                commision_percent = user_profile.sbt_get_kw_commision()  # Возвращает 0.10 или 0.09/0.08 для SBT
+                # Увеличиваем комиссию в 2 раза для blockchain
+                commision_percent = commision_percent * 2  # 0.20, 0.18, или 0.16
+                
+                if token_amount < max_auto_kw:
+                    real_amount = token_amount * (1 - commision_percent)
+                    add_kw_commission(token_amount - real_amount)
+                    tx_hash = ""
+                    comment = f"Mint {user_profile.user_id}"
+                    # try:
+                    #     tx_hash = async_to_sync(send_kw)(
+                    #         wallet_address, real_amount, f"Mint {user_profile.user_id}"
+                    #     )
+                    # except Exception as e:
+                    #     tx_hash = "error"
+                    #     action_logger.exception("Error mint")
+                    action_logger.info(
+                        f"AUTOCLAIM {wallet_address}, {real_amount}, Mint {user_profile.user_id}, {tx_hash}"
+                    )
+                    is_auto = True
         else:
             token_type = "tbtc"
-            if is_mining:
+            
+            if withdrawal_type == "inapp":
+                # In-App: без комиссии, списание ТОЛЬКО с mined_tokens_balance
+                commision_percent = 0.0
+                real_amount = token_amount
+                
+                # Проверяем баланс mined_tokens_balance
+                total_mined_tokens_balance = user_profile.total_mined_tokens_balance()
+                if total_mined_tokens_balance < token_amount:
+                    return Response(
+                        {"error": "Not enough tBTC in mined balance"},
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+                
+                # Распределяем списание пропорционально между mined_tokens_balance, s21, sx
+                s1s19_available = user_profile.mined_tokens_balance
+                s21_available = user_profile.mined_tokens_balance_s21
+                sx_available = user_profile.mined_tokens_balance_sx
+                
+                # Сначала списываем с s1-s19
+                s1s19_to_deduct = min(token_amount, s1s19_available)
+                remaining = token_amount - s1s19_to_deduct
+                
+                # Затем с s21
+                s21_to_deduct = min(remaining, s21_available)
+                remaining = remaining - s21_to_deduct
+                
+                # Затем с sx
+                sx_to_deduct = min(remaining, sx_available)
+                
+                # Списываем с mined_tokens_balance
+                with transaction.atomic():
+                    UserProfile.objects.filter(user_id=user_profile.user_id).update(
+                        mined_tokens_balance=F("mined_tokens_balance") - s1s19_to_deduct,
+                        mined_tokens_balance_s21=F("mined_tokens_balance_s21") - s21_to_deduct,
+                        mined_tokens_balance_sx=F("mined_tokens_balance_sx") - sx_to_deduct,
+                    )
+                    
+                    WalletInfo.objects.filter(
+                        user=user_profile, wallet=user_profile.ton_wallet
+                    ).update(
+                        tbtc_amount=F("tbtc_amount") - s1s19_to_deduct,
+                        tbtc_amount_s21=F("tbtc_amount_s21") - s21_to_deduct,
+                        tbtc_amount_sx=F("tbtc_amount_sx") - sx_to_deduct
+                    )
+                
+                # Кредитуем внутренний баланс
+                UserProfile.objects.filter(user_id=user_profile.user_id).update(
+                    tbtc_wallet=F("tbtc_wallet") + real_amount
+                )
+                
+                action_logger.info(
+                    f"INAPP TRANSFER {user_profile.user_id}, {real_amount} sBTC credited to internal wallet (from {token_amount} sBTC mined balance)"
+                )
+                is_auto = True
+                tx_hash = ""
+                comment = f"In-App {'Claim' if is_mining else 'Withdraw'} {user_profile.user_id}"
+            elif is_mining:
                 with transaction.atomic():
                     total_mined_tokens_balance = (
                         user_profile.total_mined_tokens_balance()
@@ -1349,13 +1462,13 @@ def common_withdrawal(request):
                 claimed_at=timezone.now(),
                 status="wait_auto",
                 tx_id=tx_hash,
-                wallet_address=wallet_address,
+                wallet_address=wallet_address if withdrawal_type == "blockchain" else "",  # Для In-App wallet_address = пустая строка
                 comment=comment,
             )
 
         withdrawal_request = WithdrawalRequest.objects.create(
             user=user_profile,
-            wallet_address=wallet_address,
+            wallet_address=wallet_address if withdrawal_type == "blockchain" else "",  # Для In-App wallet_address = пустая строка
             token_amount=token_amount,
             token_contract_address=token_contract_address,
             claimed_at=timezone.now(),

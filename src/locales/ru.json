@@ -205,6 +205,8 @@
     "mint_modal": {
       "title": "Минт kW",
       "description": "Выберите количество для создания токена kW \nдобытые {address}",
+      "blockchain": "Блокчейн",
+      "inapp": "В приложении",
       "volume": "Объем:",
       "mint_fee": "Плата за MINT:",
       "liquidity_pool": "Пополнение торговой пары kW/SOL:",
@@ -353,6 +355,8 @@
       "withdraw_fbtc": "Вывод sBTC",
       "claim_fbtc_desc": "sBTC, доступные к клейму, добытые\n{address}",
       "withdraw_fbtc_desc": "sBTC, доступные к выводу, добытые\n{address}",
+      "blockchain": "Блокчейн",
+      "inapp": "В приложении",
       "volume": "Объем:",
       "fee_for_claim": "Плата за клейм:",
       "fee_for_withdraw": "Плата за вывод:",

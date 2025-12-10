@@ -7,6 +7,7 @@ import { host } from '../../axios.config'
 import { useI18n } from 'vue-i18n'
 import CustomSlider from './CustomSlider.vue'
 import { SOLANA_CONTRACTS } from '@/utils/solanaContracts'
+import { BLOCKCHAIN_WITHDRAWAL_ENABLED, INAPP_WITHDRAWAL_ENABLED } from '@/config/maintenance'
 
 const { t } = useI18n()
 
@@ -16,7 +17,8 @@ const props = defineProps({
   claim: Boolean,
 })
 
-const CLAIM_TEMP_DISABLED = true
+// Переключатель Blockchain/In-App
+const withdrawalType = ref('blockchain') // 'blockchain' | 'inapp'
 
 // Computed property для адреса кошелька
 const walletAddress = computed(() => {
@@ -25,23 +27,70 @@ const walletAddress = computed(() => {
 
 
 const totalBalance = computed(() => {
-  return app?.user?.mined_tokens_balance + app?.user?.mined_tokens_balance_s21 + app?.user?.mined_tokens_balance_sx
+  const balance = (+app?.user?.mined_tokens_balance || 0) + (+app?.user?.mined_tokens_balance_s21 || 0) + (+app?.user?.mined_tokens_balance_sx || 0)
+  return isNaN(balance) ? 0 : balance
 })
 
 const premiumActive = computed(() => new Date(app.user?.premium_sub_expires) >= new Date())
 
+// Computed для расчета оставшегося баланса
+const balanceRemaining = computed(() => {
+  const withdrawAmt = +withdraw_amount.value || 0
+  if (isNaN(withdrawAmt)) return 0
+  
+  if (withdrawalType.value === 'inapp') {
+    const total = totalBalance.value || 0
+    return Math.max(0, Math.floor(total - withdrawAmt))
+  }
+  
+  // Для blockchain
+  const balance = props?.claim ? totalBalance.value : (+app?.user?.tbtc_wallet || 0)
+  if (isNaN(balance)) return 0
+  return Math.max(0, Math.floor(balance - withdrawAmt))
+})
+
 const min = computed(() => props?.claim ? app.withdraw_config?.min_claim || 2 : app.withdraw_config?.min_tbtc || 50)
-const max = computed(() => Math.floor(props.claim ? totalBalance.value : app?.user?.tbtc_wallet))
-const available = computed(() => Math.max(0, Math.min(Math.floor(app?.wallet_info?.tbtc_amount + app?.wallet_info?.tbtc_amount_s21 + app?.wallet_info?.tbtc_amount_sx), max.value)))
+
+// ВАЖНО: Для In-App доступный баланс ТОЛЬКО из mined_tokens_balance
+const max = computed(() => {
+  if (withdrawalType.value === 'inapp') {
+    // Для In-App всегда используем totalBalance (mined_tokens_balance)
+    return Math.floor(totalBalance.value)
+  }
+  // Для blockchain логика остается прежней
+  return Math.floor(props.claim ? totalBalance.value : app?.user?.tbtc_wallet)
+})
+
+const available = computed(() => {
+  if (withdrawalType.value === 'inapp') {
+    // Для In-App доступный баланс только из mined_tokens_balance
+    return Math.max(0, Math.min(
+      Math.floor(app?.wallet_info?.tbtc_amount + app?.wallet_info?.tbtc_amount_s21 + app?.wallet_info?.tbtc_amount_sx),
+      max.value
+    ))
+  }
+  // Для blockchain логика остается прежней
+  return Math.max(0, Math.min(
+    Math.floor(app?.wallet_info?.tbtc_amount + app?.wallet_info?.tbtc_amount_s21 + app?.wallet_info?.tbtc_amount_sx),
+    max.value
+  ))
+})
 
 // Виправляємо ініціалізацію withdraw_amount
 const withdraw_amount = ref(Math.min(available.value, max.value)?.toFixed(2))
 
 const commissionRate = computed(() => {
+  if (withdrawalType.value === 'inapp') {
+    return 0 // Без комиссии для In-App
+  }
+  // Для blockchain комиссия остается прежней
   return (app?.user?.has_silver_sbt && app?.user?.has_silver_sbt_nft) ? 0.0085 : ((app?.user?.has_gold_sbt && app?.user?.has_gold_sbt_nft) || premiumActive.value) ? 0.007 : 0.01
 })
 
 const totalCommission = computed(() => {
+  if (withdrawalType.value === 'inapp') {
+    return 0 // Без комиссии для In-App
+  }
   return withdraw_amount.value < 100 ? 1 : +(withdraw_amount.value * commissionRate.value).toFixed(2)
 })
 
@@ -172,11 +221,31 @@ function getTimeUntil(date) {
 }
 
 async function withdrawTBTC() {
-  if (props?.claim && CLAIM_TEMP_DISABLED) {
+  // Проверка типа вывода
+  if (withdrawalType.value !== 'blockchain' && withdrawalType.value !== 'inapp') {
+    emit('close', {
+      status: 'error',
+      title: t('notification.st_error'),
+      body: 'Invalid withdrawal type',
+    })
+    return
+  }
+
+  // Проверка доступности типа вывода
+  if (withdrawalType.value === 'blockchain' && !BLOCKCHAIN_WITHDRAWAL_ENABLED) {
     emit('close', {
       status: 'warning',
-      title: 'Claim temporarily unavailable',
-      body: 'Claiming is temporarily unavailable right now. It will be back soon.',
+      title: 'Blockchain withdrawal unavailable',
+      body: 'Blockchain withdrawal is temporarily unavailable right now. It will be back soon.',
+    })
+    return
+  }
+
+  if (withdrawalType.value === 'inapp' && !INAPP_WITHDRAWAL_ENABLED) {
+    emit('close', {
+      status: 'warning',
+      title: 'In-App transfer unavailable',
+      body: 'In-App transfer is temporarily unavailable right now. It will be back soon.',
     })
     return
   }
@@ -184,7 +253,8 @@ async function withdrawTBTC() {
   const user_id = user?.id
   const receiveWallet = app.solanaWallet.publicKey
 
-  if (!receiveWallet) {
+  // Для blockchain требуется подключенный кошелек
+  if (withdrawalType.value === 'blockchain' && !receiveWallet) {
     emit('close', {
       status: 'error',
       title: t('notification.st_error'),
@@ -193,14 +263,15 @@ async function withdrawTBTC() {
     return
   }
 
-  const tbtcToWithdraw = withdraw_amount.value
+  const tbtcToWithdraw = +withdraw_amount.value || 0 // Преобразуем строку в число
   const mining = props?.claim ? true : false
   const reqData = {
     user_id: user_id,
-    wallet_address: receiveWallet,
+    wallet_address: withdrawalType.value === 'blockchain' ? receiveWallet : null, // Для In-App не нужен адрес
     token_amount: tbtcToWithdraw,
     token_contract_address: SOLANA_CONTRACTS.TBTC_TOKEN,
     is_mining: mining,
+    withdrawal_type: withdrawalType.value, // 'blockchain' | 'inapp'
   }
   try {
     await host
@@ -266,6 +337,29 @@ async function withdrawTBTC() {
                 })
             }}
           </div>
+
+          <!-- Переключатель Blockchain/In-App -->
+          <div class="toggle-panel">
+            <div class="toggle-panel-spacer"></div>
+            <div class="toggle-container">
+              <button
+                class="toggle-btn"
+                :class="{ active: withdrawalType === 'blockchain' }"
+                @click="withdrawalType = 'blockchain'"
+              >
+                {{ t('modals.withdraw_modal.blockchain') }}
+              </button>
+              <button
+                class="toggle-btn"
+                :class="{ active: withdrawalType === 'inapp' }"
+                @click="withdrawalType = 'inapp'"
+              >
+                {{ t('modals.withdraw_modal.inapp') }}
+              </button>
+            </div>
+            <div class="toggle-panel-spacer"></div>
+          </div>
+
           <CustomSlider v-model="withdraw_amount" :min="min" :max="Math.max(max, available)" :available="available"
             disabled />
           <div class="price">
@@ -278,43 +372,56 @@ async function withdrawTBTC() {
               <span>{{ props?.claim ? t('modals.withdraw_modal.fee_for_claim') :
                 t('modals.withdraw_modal.fee_for_withdraw') }}</span>
               <span class="font-semibold flex gap-1"
-                :class="{ 'text-[#FCD909]': (app?.user?.has_silver_sbt && app?.user?.has_silver_sbt_nft) || (app?.user?.has_gold_sbt && app?.user?.has_gold_sbt_nft) || premiumActive }">
-                {{ totalCommission }}
+                :class="{ 'text-[#FCD909]': withdrawalType === 'blockchain' && ((app?.user?.has_silver_sbt && app?.user?.has_silver_sbt_nft) || (app?.user?.has_gold_sbt && app?.user?.has_gold_sbt_nft) || premiumActive) }">
+                {{ withdrawalType === 'inapp' ? '0' : totalCommission }}
                 <img class="ml-1" src="@/assets/sBTC.webp" width="16px" height="16px" /> {{
-                  ((app?.user?.has_silver_sbt && app?.user?.has_silver_sbt_nft) || (app?.user?.has_gold_sbt &&
+                  withdrawalType === 'blockchain' && ((app?.user?.has_silver_sbt && app?.user?.has_silver_sbt_nft) || (app?.user?.has_gold_sbt &&
                     app?.user?.has_gold_sbt_nft) || premiumActive) ? `(${premiumActive ? t('boost.king') : 'SBT'})` : "" }}
               </span>
             </div>
-            <div class="tbtc-price">
-              <span>{{ t('modals.withdraw_modal.asics_s1_s19') }}</span>
-              <span class="font-semibold flex gap-1">{{ s1s19Balance }}<img class="ml-1" src="@/assets/sBTC.webp"
-                  width="16px" height="16px" />
-              </span>
-            </div>
-            <div class="tbtc-price">
-              <span>{{ t('modals.withdraw_modal.asics_s21_sx') }}</span>
-              <span class="font-semibold flex gap-1">{{ s21sxBalance }}<img class="ml-1" src="@/assets/sBTC.webp"
-                  width="16px" height="16px" />
-              </span>
-            </div>
-            <div class="tbtc-price">
-              <span>{{ t('modals.withdraw_modal.to_wallet_fbtc') }}</span>
-              <span class="font-semibold flex gap-1">
-                {{ toWalletAmount }}
-                <img class="ml-1" src="@/assets/sBTC.webp" width="16px" height="16px" />
-              </span>
-            </div>
-            <div class="tbtc-price">
-              <span>{{ t('modals.withdraw_modal.staking_amount') }}</span>
-              <span class="font-semibold flex gap-1">{{ toStakingAmount }}<img class="ml-1" src="@/assets/sBTC.webp"
-                  width="16px" height="16px" />
-              </span>
-            </div>
+            <!-- Детали по ASIC показываем только для blockchain -->
+            <template v-if="withdrawalType === 'blockchain'">
+              <div class="tbtc-price">
+                <span>{{ t('modals.withdraw_modal.asics_s1_s19') }}</span>
+                <span class="font-semibold flex gap-1">{{ s1s19Balance }}<img class="ml-1" src="@/assets/sBTC.webp"
+                    width="16px" height="16px" />
+                </span>
+              </div>
+              <div class="tbtc-price">
+                <span>{{ t('modals.withdraw_modal.asics_s21_sx') }}</span>
+                <span class="font-semibold flex gap-1">{{ s21sxBalance }}<img class="ml-1" src="@/assets/sBTC.webp"
+                    width="16px" height="16px" />
+                </span>
+              </div>
+              <div class="tbtc-price">
+                <span>{{ t('modals.withdraw_modal.to_wallet_fbtc') }}</span>
+                <span class="font-semibold flex gap-1">
+                  {{ toWalletAmount }}
+                  <img class="ml-1" src="@/assets/sBTC.webp" width="16px" height="16px" />
+                </span>
+              </div>
+              <div class="tbtc-price">
+                <span>{{ t('modals.withdraw_modal.staking_amount') }}</span>
+                <span class="font-semibold flex gap-1">{{ toStakingAmount }}<img class="ml-1" src="@/assets/sBTC.webp"
+                    width="16px" height="16px" />
+                </span>
+              </div>
+            </template>
+            <!-- Для In-App показываем только сумму к зачислению -->
+            <template v-else>
+              <div class="tbtc-price">
+                <span>{{ t('modals.withdraw_modal.to_wallet_fbtc') }}</span>
+                <span class="font-semibold flex gap-1">
+                  {{ withdraw_amount }} <!-- Без комиссии для In-App -->
+                  <img class="ml-1" src="@/assets/sBTC.webp" width="16px" height="16px" />
+                </span>
+              </div>
+            </template>
             <div class="tbtc-price">
               <span>{{ t('modals.withdraw_modal.remaining_balance') }}</span>
-              <span class="font-semibold flex gap-1">{{
-                Math.max(0, Math.floor(+(props?.claim ? totalBalance : app?.user?.tbtc_wallet) - withdraw_amount))
-              }}<img class="ml-1" src="@/assets/sBTC.webp" width="16px" height="16px" /></span>
+              <span class="font-semibold flex gap-1">
+                {{ balanceRemaining }}<img class="ml-1" src="@/assets/sBTC.webp" width="16px" height="16px" />
+              </span>
             </div>
           </div>
           <div class="buttons-group">
@@ -471,5 +578,56 @@ async function withdrawTBTC() {
 .modal-leave-active .modal-container {
   -webkit-transform: scale(1.1);
   transform: scale(1.1);
+}
+
+// Стили для переключателя Blockchain/In-App
+.toggle-panel {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  width: 100%;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0.5rem 0;
+  position: relative;
+}
+
+.toggle-panel-spacer {
+  min-width: 0;
+}
+
+.toggle-container {
+  display: flex;
+  background: rgba(0, 0, 0, 0.5);
+  border-radius: 20px;
+  padding: 2px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  grid-column: 2;
+  justify-self: center;
+  width: 100%;
+  max-width: 280px;
+}
+
+.toggle-btn {
+  flex: 1;
+  padding: 6px 16px;
+  border-radius: 18px;
+  border: none;
+  background: transparent;
+  color: #fff;
+  font-family: 'Inter' !important;
+  font-weight: 600;
+  font-size: 14px;
+  cursor: pointer;
+  transition: all 0.3s ease;
+
+  &.active {
+    background: linear-gradient(135deg, rgba(49, 255, 128, 0.2), rgba(49, 255, 128, 0.1));
+    color: #31ff80;
+    box-shadow: 0 0 10px rgba(49, 255, 128, 0.3);
+  }
+
+  &:hover:not(.active) {
+    background: rgba(255, 255, 255, 0.05);
+  }
 }
 </style>

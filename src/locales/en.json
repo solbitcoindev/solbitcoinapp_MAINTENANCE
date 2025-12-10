@@ -206,6 +206,8 @@
     "mint_modal": {
       "title": "Mint kW",
       "description": "Select the amount to create kW token \nmined by {address}",
+      "blockchain": "Blockchain",
+      "inapp": "In-App",
       "volume": "Volume:",
       "mint_fee": "MINT fee:",
       "liquidity_pool": "kW/SOL trading pair replenishment:",
@@ -354,6 +356,8 @@
       "withdraw_fbtc": "Withdraw sBTC",
       "claim_fbtc_desc": "sBTC, available for claim, mined by\n{address}",
       "withdraw_fbtc_desc": "sBTC, available for withdraw, mined by\n{address}",
+      "blockchain": "Blockchain",
+      "inapp": "In-App",
       "volume": "Volume:",
       "fee_for_claim": "Fee for Claim:",
       "fee_for_withdraw": "Fee for Withdraw:",
