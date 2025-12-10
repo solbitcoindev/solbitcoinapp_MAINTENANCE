@@ -4077,7 +4077,7 @@ export class SolanaWalletService {
   }
 
   // Get SPL token balance for a specific mint address
-  // Получить баланс SPL токена для указанного mint адреса
+  // Получить баланс SPL токена для указанного mint адреса через бэкенд API
   async getSPLTokenBalance(publicKey, mintAddress, decimals = 9, cluster = null) {
     try {
       if (!publicKey || !mintAddress) {
@@ -4094,68 +4094,35 @@ export class SolanaWalletService {
         }
       }
 
-      if (!window.solanaWeb3) {
-        throw new Error('Solana Web3 library not loaded')
-      }
-
-      const solanaWeb3 = window.solanaWeb3
-      const senderPubkey = new solanaWeb3.PublicKey(publicKeyStr)
-      const mintPubkey = new solanaWeb3.PublicKey(mintAddress)
-
-      // Get Associated Token Account address
-      const senderATA = await this.getAssociatedTokenAddress(mintPubkey, senderPubkey)
-
-      // Определяем кластер и создаем connection
+      // Определяем кластер
       const targetCluster = cluster || await refreshSolanaClusterPreference()
-      const rpcUrl = targetCluster === 'devnet' 
-        ? 'https://api.devnet.solana.com'
-        : 'https://api.mainnet-beta.solana.com'
-      
-      const connection = new solanaWeb3.Connection(rpcUrl)
 
-      // Get token account balance
-      try {
-        const tokenAccountInfo = await connection.getTokenAccountBalance(senderATA)
-        
-        if (tokenAccountInfo && tokenAccountInfo.value) {
-          // Return balance in token units (considering decimals)
-          const balance = tokenAccountInfo.value.uiAmount || 0
-          const balanceRaw = tokenAccountInfo.value.amount || '0'
-          
-          console.log(`✅ SPL token balance fetched: ${balance} (raw: ${balanceRaw})`)
-          return {
-            balance: balance, // Human-readable balance
-            balanceRaw: balanceRaw, // Raw balance in smallest units
-            decimals: tokenAccountInfo.value.decimals || decimals
-          }
-        } else {
-          // Token account doesn't exist, return 0
-          console.log(`ℹ️ Token account doesn't exist for mint ${mintAddress}, returning 0`)
-          return {
-            balance: 0,
-            balanceRaw: '0',
-            decimals: decimals
-          }
+      // Получаем баланс только через бэкенд (API ключ скрыт от клиента)
+      // Django backend expects snake_case 'public_key' and 'mint_address', not camelCase
+      // Django бэкенд ожидает snake_case 'public_key' и 'mint_address', а не camelCase
+      const backendResponse = await host.post('solana/spl-balance/', {
+        public_key: publicKeyStr,  // snake_case для Django бэкенда
+        mint_address: mintAddress,  // snake_case для Django бэкенда
+        cluster: targetCluster
+      })
+
+      if (backendResponse.status === 200 && backendResponse.data) {
+        console.log('✅ SPL token balance fetched from backend (API key hidden)')
+        const result = backendResponse.data
+        return {
+          balance: result.balance !== null && result.balance !== undefined ? result.balance : 0,
+          balanceRaw: result.balanceRaw || '0',
+          decimals: result.decimals || decimals
         }
-      } catch (error) {
-        // If token account doesn't exist, getTokenAccountBalance throws error
-        // Если токен аккаунт не существует, getTokenAccountBalance выбрасывает ошибку
-        if (error.message && error.message.includes('Invalid param')) {
-          console.log(`ℹ️ Token account doesn't exist for mint ${mintAddress}, returning 0`)
-          return {
-            balance: 0,
-            balanceRaw: '0',
-            decimals: decimals
-          }
-        }
-        throw error
       }
+
+      throw new Error('Invalid response from backend')
 
     } catch (error) {
-      console.error('❌ Error getting SPL token balance:', error)
+      console.error('❌ Error getting SPL token balance from backend:', error)
       // Return 0 balance on error to allow UI to continue working
       // Возвращаем баланс 0 при ошибке, чтобы UI продолжал работать
-      console.warn('⚠️ Error fetching SPL token balance, returning 0')
+      console.warn('⚠️ Backend unavailable, returning 0 balance')
       return {
         balance: 0,
         balanceRaw: '0',

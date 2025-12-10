@@ -537,6 +537,143 @@ def get_sol_latest_blockhash(network: str = None) -> dict:
         raise
 
 
+def get_spl_token_balance(public_key: str, mint_address: str, network: str = None) -> dict:
+    """
+    Получить баланс SPL токена для указанного публичного ключа через RPC
+    
+    Args:
+        public_key: Публичный ключ Solana кошелька (base58 строка)
+        mint_address: Адрес mint токена (base58 строка)
+        network: Сеть ('mainnet-beta' или 'devnet'), если None - используется SOLANA_RPC_URL
+        
+    Returns:
+        dict с ключами:
+            - balance: float - баланс в токенах (читаемый формат)
+            - balanceRaw: str - баланс в наименьших единицах (raw)
+            - decimals: int - количество decimals токена
+            
+    Raises:
+        requests.RequestException: При ошибке RPC запроса
+        ValueError: При невалидном публичном ключе или mint адресе
+    """
+    try:
+        from solders.pubkey import Pubkey
+        from solders.system_program import ID as SYSTEM_PROGRAM_ID
+        
+        # Константы для SPL Token Program
+        TOKEN_PROGRAM_ID = Pubkey.from_string("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA")
+        ASSOCIATED_TOKEN_PROGRAM_ID = Pubkey.from_string("ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL")
+        
+        # Конвертируем адреса в Pubkey
+        owner_pubkey = Pubkey.from_string(public_key)
+        mint_pubkey = Pubkey.from_string(mint_address)
+        
+        # Вычисляем ATA (Associated Token Account) адрес
+        # Используем стандартную формулу: findProgramAddress([owner, TOKEN_PROGRAM_ID, mint], ASSOCIATED_TOKEN_PROGRAM_ID)
+        seeds = [
+            bytes(owner_pubkey),
+            bytes(TOKEN_PROGRAM_ID),
+            bytes(mint_pubkey)
+        ]
+        
+        # Вычисляем PDA (Program Derived Address)
+        ata_pubkey, _ = Pubkey.find_program_address(seeds, ASSOCIATED_TOKEN_PROGRAM_ID)
+        ata_address = str(ata_pubkey)
+        
+    except ImportError:
+        # Fallback: если solders не установлен, используем getTokenAccountsByOwner
+        action_logger.warning("solders library not available, using getTokenAccountsByOwner fallback")
+        ata_address = None
+    
+    rpc_url = get_solana_client(network)
+    
+    # Если ATA вычислен, используем getTokenAccountBalance
+    if ata_address:
+        payload = {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "getTokenAccountBalance",
+            "params": [ata_address, {"commitment": "confirmed"}],
+        }
+    else:
+        # Fallback: используем getTokenAccountsByOwner для поиска токен аккаунта
+        payload = {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "getTokenAccountsByOwner",
+            "params": [
+                public_key,
+                {"mint": mint_address},
+                {"encoding": "jsonParsed", "commitment": "confirmed"}
+            ],
+        }
+    
+    try:
+        response = requests.post(rpc_url, json=payload, timeout=10)
+        response.raise_for_status()
+        
+        result = response.json()
+        if "error" in result:
+            # Если токен аккаунт не существует, возвращаем 0
+            error_code = result["error"].get("code")
+            if error_code == -32602:  # Invalid param (account doesn't exist)
+                action_logger.info(f"Token account doesn't exist for {public_key[:8]}... mint {mint_address[:8]}...")
+                return {
+                    "balance": 0.0,
+                    "balanceRaw": "0",
+                    "decimals": 9
+                }
+            action_logger.error(f"RPC error getting token balance: {result['error']}")
+            raise requests.RequestException(f"RPC error: {result['error']}")
+        
+        if ata_address:
+            # Используем результат getTokenAccountBalance
+            token_account_info = result.get("result", {}).get("value", {})
+            if not token_account_info:
+                return {
+                    "balance": 0.0,
+                    "balanceRaw": "0",
+                    "decimals": 9
+                }
+            
+            ui_amount = token_account_info.get("uiAmount")
+            amount = token_account_info.get("amount", "0")
+            decimals = token_account_info.get("decimals", 9)
+            
+            balance = float(ui_amount) if ui_amount is not None else 0.0
+            
+        else:
+            # Используем результат getTokenAccountsByOwner
+            accounts = result.get("result", {}).get("value", [])
+            if not accounts:
+                return {
+                    "balance": 0.0,
+                    "balanceRaw": "0",
+                    "decimals": 9
+                }
+            
+            # Берем первый аккаунт (должен быть только один для конкретного mint)
+            account_info = accounts[0].get("account", {}).get("data", {}).get("parsed", {}).get("info", {})
+            token_amount = account_info.get("tokenAmount", {})
+            
+            ui_amount = token_amount.get("uiAmount")
+            amount = token_amount.get("amount", "0")
+            decimals = token_amount.get("decimals", 9)
+            
+            balance = float(ui_amount) if ui_amount is not None else 0.0
+        
+        action_logger.info(f"SPL token balance fetched for {public_key[:8]}... mint {mint_address[:8]}...: {balance}")
+        return {
+            "balance": balance,
+            "balanceRaw": str(amount),
+            "decimals": decimals
+        }
+        
+    except requests.RequestException as e:
+        action_logger.error(f"Error fetching SPL token balance for {public_key[:8]}...: {e}")
+        raise
+
+
 # МИГРАЦИЯ NFT → SOLANA ASSETS: Boost Assets
 def check_boost_class_conditions(user, boost_type: str, boost_class: int) -> bool:
     """

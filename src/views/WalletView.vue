@@ -17,7 +17,8 @@ let controller = null
 const SBTC_MINT_ADDRESS = '6A7dtp5EvGrNVPP6NaVhVDEo2Q4FwBjbNVewPsWZSF3n'
 const KW_MINT_ADDRESS = '4fFS8haXMKTWfcSWjve5dxN1TX5bM1qTaxbKREhhxLa3' // kW токен
 const SOL_RECEIVER_ADDRESS = '8F2aYsinzm7hkcR6LBf8Tx5dQStc9h37cFPY8y69Fd4v' // Адрес для приема SOL платежей (пополнения и покупка ASIC)
-const SPL_TOKEN_RECEIVER_ADDRESS = '4nw36sLhKp4FVTr6zDip24H2XsEysrxHu5FaUgikDPjK' // Адрес для приема SPL токенов (sBTC и kW)
+const SBTC_RECEIVER_ADDRESS = '4nw36sLhKp4FVTr6zDip24H2XsEysrxHu5FaUgikDPjK' // Адрес для приема sBTC токенов при пополнении
+const KW_RECEIVER_ADDRESS = '2mV34vFdpyi2k5Ecg2igVL5yjAkg3p7x9PMmSqTbNdMP' // Адрес для приема kW токенов при пополнении
 
 // Состояние формы
 const isChecked = ref('kw')
@@ -26,6 +27,8 @@ const isProcessing = ref(false)
 
 // Курсы и расчеты
 const exchangeRate = ref(null) // Курс из админки (количество токенов за 1 SOL)
+const sbtcExchangeRate = ref(null) // Курс sBTC из админки (количество sBTC за 1 SOL)
+const kwExchangeRate = ref(null) // Курс kW из админки (количество kW за 1 SOL)
 const minAmount = ref(0) // Минимальная сумма из админки
 const maxAmount = ref(null) // Максимальная сумма из админки
 const calculatedSolAmount = ref(0)
@@ -93,6 +96,29 @@ async function fetchExchangeRate() {
     maxAmount.value = null
   }
   return exchangeRate.value
+}
+
+// Загрузка курсов для обоих токенов (для расчета цены в долларах)
+async function fetchAllExchangeRates() {
+  try {
+    // Загружаем курс для sBTC
+    const sbtcResponse = await host.get(`wallet-topup-exchange-rate/?token_type=tbtc`)
+    if (sbtcResponse.data && sbtcResponse.data.rate) {
+      sbtcExchangeRate.value = sbtcResponse.data.rate
+    }
+  } catch (error) {
+    console.error('Ошибка получения курса sBTC:', error)
+  }
+
+  try {
+    // Загружаем курс для kW
+    const kwResponse = await host.get(`wallet-topup-exchange-rate/?token_type=kw`)
+    if (kwResponse.data && kwResponse.data.rate) {
+      kwExchangeRate.value = kwResponse.data.rate
+    }
+  } catch (error) {
+    console.error('Ошибка получения курса kW:', error)
+  }
 }
 
 // Расчет количества SOL на основе введенной суммы
@@ -180,12 +206,13 @@ async function topupWithSPL() {
   try {
     const amount = parseFloat(topUpAmount.value)
     const mintAddress = isChecked.value === 'kw' ? KW_MINT_ADDRESS : SBTC_MINT_ADDRESS
+    const receiverAddress = isChecked.value === 'kw' ? KW_RECEIVER_ADDRESS : SBTC_RECEIVER_ADDRESS
     const decimals = isChecked.value === 'kw' ? 9 : 9 // TODO: Получить decimals из on-chain metadata
 
     // Отправка SPL токена
     const result = await solanaWalletService.sendSPLTokenTransaction(
       mintAddress,
-      SPL_TOKEN_RECEIVER_ADDRESS,
+      receiverAddress,
       amount,
       decimals,
       isChecked.value
@@ -855,25 +882,40 @@ async function fetchBlockchainWalletSbtcBalance(useCache = true) {
       blockchainWalletSbtcBalance.value = cachedBalance
       console.log('✅ Using cached sBTC balance:', cachedBalance)
 
-      // Проверяем, нужно ли делать запрос
-      const shouldFetch = shouldMakeSPLRequest(publicKey, SBTC_MINT_ADDRESS)
-      if (!shouldFetch) {
-        console.log('⏸️ Skipping sBTC request: last request was less than 6 hours ago')
-        return
+      // Если баланс в кеше = 0, принудительно обновляем (возможно токены были получены)
+      if (cachedBalance === 0) {
+        console.log('🔄 Cached sBTC balance is 0, forcing refresh to check for new tokens...')
+        // Продолжаем выполнение для принудительного обновления
+      } else {
+        // Проверяем, нужно ли делать запрос
+        const shouldFetch = shouldMakeSPLRequest(publicKey, SBTC_MINT_ADDRESS)
+        if (!shouldFetch) {
+          console.log('⏸️ Skipping sBTC request: last request was less than 6 hours ago')
+          return
+        }
+        console.log('🔄 Last sBTC request was more than 6 hours ago, fetching fresh balance...')
       }
-      console.log('🔄 Last sBTC request was more than 6 hours ago, fetching fresh balance...')
     }
   }
 
   isLoadingSbtcBalance.value = true
   try {
-    console.log('🔄 Fetching blockchain wallet sBTC balance for:', publicKey.substring(0, 8) + '...')
+    console.log('🔄 Fetching blockchain wallet sBTC balance for:', publicKey.substring(0, 8) + '...', 'mint:', SBTC_MINT_ADDRESS.substring(0, 16) + '...')
     const result = await solanaWalletService.getSPLTokenBalance(publicKey, SBTC_MINT_ADDRESS, 9)
-    const balance = result.balance || 0
+    
+    console.log('📊 sBTC balance result:', result)
+    
+    if (!result) {
+      console.warn('⚠️ No result returned from getSPLTokenBalance, using 0')
+      blockchainWalletSbtcBalance.value = 0
+      return
+    }
+    
+    const balance = result.balance !== null && result.balance !== undefined ? result.balance : 0
 
     const oldBalance = blockchainWalletSbtcBalance.value
     if (oldBalance !== balance) {
-      console.log('✅ sBTC balance updated:', { old: oldBalance, new: balance })
+      console.log('✅ sBTC balance updated:', { old: oldBalance, new: balance, raw: result.balanceRaw })
       blockchainWalletSbtcBalance.value = balance
       saveSPLBalanceToCache(publicKey, SBTC_MINT_ADDRESS, balance, true)
     } else {
@@ -882,6 +924,11 @@ async function fetchBlockchainWalletSbtcBalance(useCache = true) {
     }
   } catch (error) {
     console.error('❌ Error fetching blockchain wallet sBTC balance:', error)
+    console.error('❌ Error details:', {
+      message: error.message,
+      stack: error.stack,
+      name: error.name
+    })
     const cachedBalance = loadSPLBalanceFromCache(publicKey, SBTC_MINT_ADDRESS)
     if (cachedBalance !== null) {
       blockchainWalletSbtcBalance.value = cachedBalance
@@ -915,25 +962,40 @@ async function fetchBlockchainWalletKwBalance(useCache = true) {
       blockchainWalletKwBalance.value = cachedBalance
       console.log('✅ Using cached kW balance:', cachedBalance)
 
-      // Проверяем, нужно ли делать запрос
-      const shouldFetch = shouldMakeSPLRequest(publicKey, KW_MINT_ADDRESS)
-      if (!shouldFetch) {
-        console.log('⏸️ Skipping kW request: last request was less than 6 hours ago')
-        return
+      // Если баланс в кеше = 0, принудительно обновляем (возможно токены были получены)
+      if (cachedBalance === 0) {
+        console.log('🔄 Cached kW balance is 0, forcing refresh to check for new tokens...')
+        // Продолжаем выполнение для принудительного обновления
+      } else {
+        // Проверяем, нужно ли делать запрос
+        const shouldFetch = shouldMakeSPLRequest(publicKey, KW_MINT_ADDRESS)
+        if (!shouldFetch) {
+          console.log('⏸️ Skipping kW request: last request was less than 6 hours ago')
+          return
+        }
+        console.log('🔄 Last kW request was more than 6 hours ago, fetching fresh balance...')
       }
-      console.log('🔄 Last kW request was more than 6 hours ago, fetching fresh balance...')
     }
   }
 
   isLoadingKwBalance.value = true
   try {
-    console.log('🔄 Fetching blockchain wallet kW balance for:', publicKey.substring(0, 8) + '...')
+    console.log('🔄 Fetching blockchain wallet kW balance for:', publicKey.substring(0, 8) + '...', 'mint:', KW_MINT_ADDRESS.substring(0, 16) + '...')
     const result = await solanaWalletService.getSPLTokenBalance(publicKey, KW_MINT_ADDRESS, 9)
-    const balance = result.balance || 0
+    
+    console.log('📊 kW balance result:', result)
+    
+    if (!result) {
+      console.warn('⚠️ No result returned from getSPLTokenBalance, using 0')
+      blockchainWalletKwBalance.value = 0
+      return
+    }
+    
+    const balance = result.balance !== null && result.balance !== undefined ? result.balance : 0
 
     const oldBalance = blockchainWalletKwBalance.value
     if (oldBalance !== balance) {
-      console.log('✅ kW balance updated:', { old: oldBalance, new: balance })
+      console.log('✅ kW balance updated:', { old: oldBalance, new: balance, raw: result.balanceRaw })
       blockchainWalletKwBalance.value = balance
       saveSPLBalanceToCache(publicKey, KW_MINT_ADDRESS, balance, true)
     } else {
@@ -942,6 +1004,11 @@ async function fetchBlockchainWalletKwBalance(useCache = true) {
     }
   } catch (error) {
     console.error('❌ Error fetching blockchain wallet kW balance:', error)
+    console.error('❌ Error details:', {
+      message: error.message,
+      stack: error.stack,
+      name: error.name
+    })
     const cachedBalance = loadSPLBalanceFromCache(publicKey, KW_MINT_ADDRESS)
     if (cachedBalance !== null) {
       blockchainWalletKwBalance.value = cachedBalance
@@ -1059,6 +1126,33 @@ const blockchainWalletKwBalanceDisplay = computed(() => {
 
   // Для больших значений показываем 2 знака
   return balance.toFixed(2)
+})
+
+// Цена sBTC в долларах на основе курса конвертации из админки
+const sbtcPriceUsd = computed(() => {
+  const solPrice = solPriceUsd.value || app.prices?.['SOL'] || 0
+  const rate = sbtcExchangeRate.value
+  
+  if (!rate || rate === 0 || !solPrice) {
+    return 0
+  }
+  
+  // Цена токена = цена SOL / курс конвертации
+  // Например: если SOL = $100, курс = 100 токенов за 1 SOL, то цена токена = $100 / 100 = $1
+  return solPrice / rate
+})
+
+// Цена kW в долларах на основе курса конвертации из админки
+const kwPriceUsd = computed(() => {
+  const solPrice = solPriceUsd.value || app.prices?.['SOL'] || 0
+  const rate = kwExchangeRate.value
+  
+  if (!rate || rate === 0 || !solPrice) {
+    return 0
+  }
+  
+  // Цена токена = цена SOL / курс конвертации
+  return solPrice / rate
 })
 
 // Обработчик события обновления баланса после транзакций
@@ -1375,6 +1469,7 @@ watch(() => app.solanaWallet?.publicKey || app.user?.ton_wallet, (newPublicKey, 
 onMounted(async () => {
   startInfoUpdate()
   await fetchExchangeRate()
+  await fetchAllExchangeRates() // Загружаем курсы для обоих токенов для расчета цены в долларах
 
   // Восстанавливаем состояние кошелька из localStorage при монтировании
   // Только если пользователь авторизован и user profile загружен
@@ -1403,8 +1498,25 @@ onMounted(async () => {
     console.log('🔄 Mount: Loading blockchain wallet balances for:', walletPublicKey)
     // Загружаем из кеша сразу (для быстрого отображения без прыжков)
     fetchBlockchainWalletSolBalance(true) // true = использовать кеш
-    fetchBlockchainWalletSbtcBalance(true) // Загружаем sBTC баланс
-    fetchBlockchainWalletKwBalance(true) // Загружаем kW баланс
+    
+    // Для SPL токенов проверяем кеш и принудительно обновляем если баланс = 0
+    const cachedSbtc = loadSPLBalanceFromCache(walletPublicKey, SBTC_MINT_ADDRESS)
+    const cachedKw = loadSPLBalanceFromCache(walletPublicKey, KW_MINT_ADDRESS)
+    
+    // Если в кеше 0, принудительно обновляем (без кеша)
+    if (cachedSbtc === 0 || cachedSbtc === null) {
+      console.log('🔄 Mount: Forcing sBTC balance refresh (cached value is 0 or null)')
+      fetchBlockchainWalletSbtcBalance(false) // false = не использовать кеш, принудительное обновление
+    } else {
+      fetchBlockchainWalletSbtcBalance(true) // Используем кеш если есть реальный баланс
+    }
+    
+    if (cachedKw === 0 || cachedKw === null) {
+      console.log('🔄 Mount: Forcing kW balance refresh (cached value is 0 or null)')
+      fetchBlockchainWalletKwBalance(false) // false = не использовать кеш, принудительное обновление
+    } else {
+      fetchBlockchainWalletKwBalance(true) // Используем кеш если есть реальный баланс
+    }
 
     // Запускаем периодическое обновление балансов
     startBalanceUpdateInterval()
@@ -1521,7 +1633,7 @@ onUnmounted(() => {
           </div>
         </div>
         <span class="current-val">{{
-          +(+(blockchainWalletSbtcBalance || 0) * (app.prices?.['FBTC'] || +app.raydium_fbtc || 0)).toFixed(2)
+          +(+(blockchainWalletSbtcBalance || 0) * sbtcPriceUsd).toFixed(2)
         }}
           $</span>
       </div>
@@ -1534,7 +1646,7 @@ onUnmounted(() => {
           </div>
         </div>
         <span class="current-val">{{
-          +(+(blockchainWalletKwBalance || 0) * (app.prices?.['KW'] || +app.raydium_kw || 0)).toFixed(2)
+          +(+(blockchainWalletKwBalance || 0) * kwPriceUsd).toFixed(2)
         }}
           $</span>
       </div>

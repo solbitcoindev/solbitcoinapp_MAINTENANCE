@@ -1,0 +1,159 @@
+{% extends "admin/base_site.html" %}
+{% load static %}
+
+{% block extrahead %}
+{{ block.super }}
+{% if media %}{{ media }}{% else %}{{ form.media }}{% endif %}
+{% endblock %}
+
+{% block content %}
+{% if messages %}
+<ul class="messagelist">
+    {% for message in messages %}
+    <li{% if message.tags %} class="{{ message.tags }}"{% endif %}>{{ message }}</li>
+    {% endfor %}
+</ul>
+{% endif %}
+
+<div class="module aligned">
+    <h2>Search User Assets</h2>
+    <form method="get" id="search-form">
+        {% csrf_token %}
+        <fieldset class="module aligned">
+            <div class="form-row field-user">
+                <div>
+                    <label for="{{ form.user.id_for_label }}" class="required">{{ form.user.label }}:</label>
+                    {{ form.user }}
+                    {% if form.user.help_text %}
+                    <p class="help">{{ form.user.help_text }}</p>
+                    {% endif %}
+                    {% if form.user.errors %}
+                    <ul class="errorlist">
+                        {% for error in form.user.errors %}
+                        <li>{{ error }}</li>
+                        {% endfor %}
+                    </ul>
+                    {% endif %}
+                </div>
+            </div>
+        </fieldset>
+        
+        <div class="submit-row">
+            <input type="submit" value="Search Assets" class="default" name="search">
+        </div>
+    </form>
+</div>
+
+{% if selected_user %}
+<div class="module">
+    <h2>Assets for user ID: {{ selected_user.user_id }}</h2>
+
+    {% if user_assets or boost_assets %}
+        {% if user_assets %}
+        <div class="results">
+            <table id="result_list">
+                <thead>
+                    <tr>
+                        <th scope="col" class="column-asset_name">
+                            <div class="text"><span>Asset Name</span></div>
+                        </th>
+                        <th scope="col" class="column-asset_hash">
+                            <div class="text"><span>Asset Hash</span></div>
+                        </th>
+                        <th scope="col" class="column-purchase_time">
+                            <div class="text"><span>Purchase Time</span></div>
+                        </th>
+                        <th scope="col" class="column-status">
+                            <div class="text"><span>Status</span></div>
+                        </th>
+                        <th scope="col" class="action-checkbox-column">
+                            <div class="text"><span>Action</span></div>
+                        </th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for asset in user_assets %}
+                    <tr class="{% cycle 'row1' 'row2' %}">
+                        <td class="field-asset_name">{{ asset.asset_name }}</td>
+                        <td class="field-asset_hash">{{ asset.asset_hash|slice:":16" }}...</td>
+                        <td class="field-purchase_time nowrap">{{ asset.purchase_time|date:"Y-m-d H:i:s" }}</td>
+                        <td class="field-status">{{ asset.get_status_display }}</td>
+                        <td class="action-checkbox">
+                            <form method="post" style="display: inline;">
+                                {% csrf_token %}
+                                <input type="hidden" name="delete_asset" value="{{ asset.asset_hash }}">
+                                <input type="hidden" name="asset_type" value="user_asset">
+                                <input type="hidden" name="user_id" value="{{ selected_user.user_id }}">
+                                <button type="submit" 
+                                        onclick="return confirm('Вы уверены, что хотите удалить ассет {{ asset.asset_name }}?')"
+                                        class="deletelink">Delete</button>
+                            </form>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <p class="errornote">No user assets found.</p>
+        {% endif %}
+        
+        {% if boost_assets %}
+        <h3>Boost Assets</h3>
+        <div class="results">
+            <table id="result_list">
+                <thead>
+                    <tr>
+                        <th scope="col" class="column-boost_type">
+                            <div class="text"><span>Boost Type</span></div>
+                        </th>
+                        <th scope="col" class="column-boost_class">
+                            <div class="text"><span>Boost Class</span></div>
+                        </th>
+                        <th scope="col" class="column-asset_hash">
+                            <div class="text"><span>Asset Hash</span></div>
+                        </th>
+                        <th scope="col" class="column-purchase_time">
+                            <div class="text"><span>Purchase Time</span></div>
+                        </th>
+                        <th scope="col" class="column-status">
+                            <div class="text"><span>Status</span></div>
+                        </th>
+                        <th scope="col" class="action-checkbox-column">
+                            <div class="text"><span>Action</span></div>
+                        </th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for asset in boost_assets %}
+                    <tr class="{% cycle 'row1' 'row2' %}">
+                        <td class="field-boost_type">{{ asset.get_boost_type_display }}</td>
+                        <td class="field-boost_class">{{ asset.boost_class }}</td>
+                        <td class="field-asset_hash">{{ asset.asset_hash|slice:":16" }}...</td>
+                        <td class="field-purchase_time nowrap">{{ asset.purchase_time|date:"Y-m-d H:i:s" }}</td>
+                        <td class="field-status">{{ asset.get_status_display }}</td>
+                        <td class="action-checkbox">
+                            <form method="post" style="display: inline;">
+                                {% csrf_token %}
+                                <input type="hidden" name="delete_asset" value="{{ asset.asset_hash }}">
+                                <input type="hidden" name="asset_type" value="boost_asset">
+                                <input type="hidden" name="user_id" value="{{ selected_user.user_id }}">
+                                <button type="submit" 
+                                        onclick="return confirm('Вы уверены, что хотите удалить буст {{ asset.get_boost_type_display }} класса {{ asset.boost_class }}?')"
+                                        class="deletelink">Delete</button>
+                            </form>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <p class="errornote">No boost assets found.</p>
+        {% endif %}
+    {% else %}
+    <p class="errornote">No assets found for this user.</p>
+    {% endif %}
+</div>
+{% endif %}
+{% endblock %}

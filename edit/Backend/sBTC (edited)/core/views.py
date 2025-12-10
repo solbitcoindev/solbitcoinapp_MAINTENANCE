@@ -20,7 +20,7 @@ from django.core.cache import cache
 from django.shortcuts import render
 from rest_framework.viewsets import ReadOnlyModelViewSet
 
-from core.utils import add_chart_kw, verify_signature, is_signature_confirmed, get_solana_client, verify_transaction_amount, verify_spl_transaction_amount, detect_transaction_network, get_sol_balance, get_sol_latest_blockhash, check_boost_class_conditions
+from core.utils import add_chart_kw, verify_signature, is_signature_confirmed, get_solana_client, verify_transaction_amount, verify_spl_transaction_amount, detect_transaction_network, get_sol_balance, get_sol_latest_blockhash, check_boost_class_conditions, get_spl_token_balance
 from tasks.models import Booster
 from tasks.serializers import UserStakingSerializer
 
@@ -79,6 +79,7 @@ from .serializers import (
     WithdrawConfigSerializer,
     UserBurnedTBTCSerializer,  # Import the missing serializer
     SolBalanceRequestSerializer,  # API для получения баланса SOL
+    SPLBalanceRequestSerializer,  # API для получения баланса SPL токенов
     SolBlockhashRequestSerializer,  # API для получения blockhash
 )
 
@@ -3284,17 +3285,29 @@ class WalletTopupSuccessView(APIView):
                     status=status.HTTP_400_BAD_REQUEST
                 )
             
-            # Для SPL токенов используем отдельный адрес
-            expected_recipient = settings.SPL_TOKEN_RECEIVER
+            # Для SPL токенов используем отдельный адрес в зависимости от типа токена
+            RECEIVER_ADDRESSES = {
+                'kw': settings.KW_RECEIVER_ADDRESS,
+                'tbtc': settings.SBTC_RECEIVER_ADDRESS,
+            }
+            
+            expected_recipient = RECEIVER_ADDRESSES.get(token_type)
+            if not expected_recipient:
+                action_logger.error(
+                    f"Security: No receiver address configured for token_type {token_type}"
+                )
+                return Response(
+                    {"error": f"Receiver address not configured for token type {token_type}"},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
             
             # Проверка SPL токена
             # Получаем decimals из настроек или используем дефолтные
             # Для sBTC и kW используем 9 decimals (стандарт)
             decimals = 9  # TODO: Получить decimals из on-chain metadata или настроек админки
             # Для SPL токенов expected_recipient - это основной адрес, но проверка ищет ATA
-            # Пока передаем None для expected_recipient, так как проверка ATA сложнее
-            # В будущем можно добавить вычисление ATA
-            if not verify_spl_transaction_amount(signature, mint_address, amount, decimals, None, transaction_network):
+            # Передаем expected_recipient для проверки получателя (функция сама вычислит ATA если нужно)
+            if not verify_spl_transaction_amount(signature, mint_address, amount, decimals, expected_recipient, transaction_network):
                 action_logger.error(
                     f"Security: SPL transaction amount mismatch for user {user_profile.user_id}. "
                     f"Expected: {amount} tokens (mint: {mint_address}) to {expected_recipient}"
@@ -3442,6 +3455,93 @@ class SolBalanceView(APIView):
             )
         except Exception as e:
             action_logger.error(f"Unexpected error getting balance: {e}")
+            return Response(
+                {"error": "Internal server error"},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR
+            )
+
+
+class SPLBalanceView(APIView):
+    """Получение баланса SPL токена через бэкенд (скрывает API ключ Helius)"""
+    
+    @swagger_auto_schema(
+        tags=["wallet", "solana"],
+        operation_description="Получить баланс SPL токена для указанного публичного ключа и mint адреса",
+        request_body=SPLBalanceRequestSerializer,
+        responses={
+            200: openapi.Response(
+                description="Баланс токена",
+                schema=openapi.Schema(
+                    type=openapi.TYPE_OBJECT,
+                    properties={
+                        "balance": openapi.Schema(type=openapi.TYPE_NUMBER, description="Баланс в токенах (читаемый формат)"),
+                        "balanceRaw": openapi.Schema(type=openapi.TYPE_STRING, description="Баланс в наименьших единицах"),
+                        "decimals": openapi.Schema(type=openapi.TYPE_INTEGER, description="Количество decimals токена"),
+                    }
+                )
+            ),
+            400: "Ошибка валидации или невалидный публичный ключ/mint адрес",
+            500: "Ошибка RPC запроса",
+        },
+    )
+    def post(self, request):
+        """
+        Получить баланс SPL токена
+        
+        Body:
+        {
+            "public_key": "68g7XUihoLLyToRbwnkAwawicRZNSNfYfNXsbUBPvkvq",
+            "mint_address": "6A7dtp5EvGrNVPP6NaVhVDEo2Q4FwBjbNVewPsWZSF3n",
+            "cluster": "mainnet-beta"  # опционально
+        }
+        
+        Response:
+        {
+            "balance": 1.5,  # в токенах
+            "balanceRaw": "1500000000",  # в наименьших единицах
+            "decimals": 9
+        }
+        """
+        serializer = SPLBalanceRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        
+        data = serializer.validated_data
+        public_key = data["public_key"]
+        mint_address = data["mint_address"]
+        cluster = data.get("cluster", "mainnet-beta")
+        
+        # Валидация публичного ключа и mint адреса
+        if not public_key or len(public_key) < 32:
+            return Response(
+                {"error": "Invalid public key format"},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        if not mint_address or len(mint_address) < 32:
+            return Response(
+                {"error": "Invalid mint address format"},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        try:
+            # Получаем баланс через утилиту (использует Helius с API ключом)
+            result = get_spl_token_balance(public_key, mint_address, cluster)
+            
+            return Response(
+                result,
+                status=status.HTTP_200_OK
+            )
+            
+        except requests.RequestException as e:
+            action_logger.error(f"RPC error getting SPL token balance for {public_key[:8]}... mint {mint_address[:8]}...: {e}")
+            return Response(
+                {"error": "Failed to fetch token balance from RPC"},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR
+            )
+        except Exception as e:
+            action_logger.error(f"Unexpected error getting SPL token balance: {e}")
+            import traceback
+            action_logger.error(traceback.format_exc())
             return Response(
                 {"error": "Internal server error"},
                 status=status.HTTP_500_INTERNAL_SERVER_ERROR

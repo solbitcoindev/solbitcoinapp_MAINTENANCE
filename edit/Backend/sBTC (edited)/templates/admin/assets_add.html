@@ -1,0 +1,50 @@
+{% extends "admin/change_form.html" %}
+{% load static %}
+
+{% block field_sets %}
+{% for fieldset in adminform %}
+  {% include "admin/includes/fieldset.html" %}
+{% endfor %}
+{% endblock %}
+
+{% block submit_buttons_bottom %}
+<div class="submit-row">
+    <input type="submit" value="SAVE" class="default" name="_save">
+    <input type="submit" value="Save and add another" name="_addanother">
+    <input type="submit" value="Save and continue editing" name="_continue">
+</div>
+{% endblock %}
+
+{% block extrahead %}
+{{ block.super }}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const assetTypeSelect = document.getElementById('id_asset_type');
+    const boostTypeRow = document.querySelector('.form-row.field-boost_type');
+    const boostClassRow = document.querySelector('.form-row.field-boost_class');
+    
+    if (assetTypeSelect && boostTypeRow && boostClassRow) {
+        function toggleBoostFields() {
+            if (assetTypeSelect.value === 'boost') {
+                boostTypeRow.style.display = 'block';
+                boostClassRow.style.display = 'block';
+                const boostTypeField = document.getElementById('id_boost_type');
+                const boostClassField = document.getElementById('id_boost_class');
+                if (boostTypeField) boostTypeField.required = true;
+                if (boostClassField) boostClassField.required = true;
+            } else {
+                boostTypeRow.style.display = 'none';
+                boostClassRow.style.display = 'none';
+                const boostTypeField = document.getElementById('id_boost_type');
+                const boostClassField = document.getElementById('id_boost_class');
+                if (boostTypeField) boostTypeField.required = false;
+                if (boostClassField) boostClassField.required = false;
+            }
+        }
+        
+        assetTypeSelect.addEventListener('change', toggleBoostFields);
+        toggleBoostFields(); // Initial call
+    }
+});
+</script>
+{% endblock %}

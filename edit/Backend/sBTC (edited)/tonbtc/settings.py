@@ -281,7 +281,12 @@ SOLANA_RPC_URL = os.getenv(
 )
 # Адреса для приема платежей
 SOL_RECEIVER = os.getenv("SOL_RECEIVER", "8F2aYsinzm7hkcR6LBf8Tx5dQStc9h37cFPY8y69Fd4v")  # Для SOL платежей (пополнения и покупка ASIC)
-SPL_TOKEN_RECEIVER = os.getenv("SPL_TOKEN_RECEIVER", "4nw36sLhKp4FVTr6zDip24H2XsEysrxHu5FaUgikDPjK")  # Для SPL токенов (sBTC и kW)
+SBTC_RECEIVER_ADDRESS = os.getenv("SBTC_RECEIVER_ADDRESS", "4nw36sLhKp4FVTr6zDip24H2XsEysrxHu5FaUgikDPjK")  # Для приема sBTC токенов при пополнении
+KW_RECEIVER_ADDRESS = os.getenv("KW_RECEIVER_ADDRESS", "2mV34vFdpyi2k5Ecg2igVL5yjAkg3p7x9PMmSqTbNdMP")  # Для приема kW токенов при пополнении
+# Обратная совместимость (deprecated, использовать SBTC_RECEIVER_ADDRESS и KW_RECEIVER_ADDRESS)
+# Используем значение по умолчанию напрямую для обратной совместимости
+_SPL_TOKEN_RECEIVER_DEFAULT = "4nw36sLhKp4FVTr6zDip24H2XsEysrxHu5FaUgikDPjK"
+SPL_TOKEN_RECEIVER = os.getenv("SPL_TOKEN_RECEIVER", _SPL_TOKEN_RECEIVER_DEFAULT)  # Deprecated: используйте SBTC_RECEIVER_ADDRESS и KW_RECEIVER_ADDRESS
 
 # Whitelist разрешенных mint адресов для пополнения кошелька
 SBTC_MINT_ADDRESS = "6A7dtp5EvGrNVPP6NaVhVDEo2Q4FwBjbNVewPsWZSF3n"  # sBTC

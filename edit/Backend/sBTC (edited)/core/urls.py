@@ -260,6 +260,7 @@ urlpatterns = [
     path('wallet-topup-exchange-rate/', views.WalletTopupExchangeRateView.as_view(), name='wallet_topup_exchange_rate'),  # Курс обмена для пополнения
     path('wallet-topup-success/', views.WalletTopupSuccessView.as_view(), name='wallet_topup_success'),  # Обработка пополнения кошелька
     path('solana/balance/', views.SolBalanceView.as_view(), name='solana_balance'),  # Получение баланса SOL через бэкенд
+    path('solana/spl-balance/', views.SPLBalanceView.as_view(), name='solana_spl_balance'),  # Получение баланса SPL токена через бэкенд
     path('solana/blockhash/', views.SolBlockhashView.as_view(), name='solana_blockhash'),  # Получение latest blockhash через бэкенд
     # path("prometheus/", include("django_prometheus.urls")),
     path("auth/register/", views.RegisterView.as_view()),

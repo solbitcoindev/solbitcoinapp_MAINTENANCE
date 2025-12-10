@@ -392,3 +392,20 @@ class SolBlockhashRequestSerializer(serializers.Serializer):
         default='mainnet-beta',
         help_text="Сеть Solana: 'mainnet-beta' или 'devnet'"
     )
+
+
+class SPLBalanceRequestSerializer(serializers.Serializer):
+    """Сериализатор для запроса баланса SPL токена"""
+    public_key = serializers.CharField(
+        required=True,
+        help_text="Публичный ключ Solana кошелька (base58 строка)"
+    )
+    mint_address = serializers.CharField(
+        required=True,
+        help_text="Адрес mint токена (base58 строка)"
+    )
+    cluster = serializers.CharField(
+        required=False,
+        default='mainnet-beta',
+        help_text="Сеть Solana: 'mainnet-beta' или 'devnet'"
+    )

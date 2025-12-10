@@ -225,7 +225,7 @@ class UserProfileAdmin(admin.ModelAdmin):
 
     export_as_csv.short_description = "Export Selected"
 
-    search_fields = ("user_id", "station_type", "ton_wallet", "username", "first_name")
+    search_fields = ("user_id", "station_type", "ton_wallet", "username", "first_name", "email")
 
     autocomplete_fields = ["referrer", "referrer_level_2"]
 
@@ -641,6 +641,15 @@ class ChartDataAdmin(admin.ModelAdmin):
 
 
 from django.template.response import TemplateResponse
+from django.contrib import messages
+from django.http import HttpResponseRedirect
+from django.urls import reverse
+import hashlib
+import base58
+import time
+from decimal import Decimal
+from django.db import transaction
+
 @admin.register(GlobalStats)
 class GlobalStatsAdmin(admin.ModelAdmin):
     change_list_template = "admin/globalstats_vertical.html"
@@ -654,6 +663,76 @@ class GlobalStatsAdmin(admin.ModelAdmin):
             "stats": stats,
         }
         return TemplateResponse(request, self.change_list_template, context)
+
+
+# Формы для управления ассетами
+class AddAssetForm(forms.ModelForm):
+    """Форма для добавления ассета"""
+    class Meta:
+        model = models.UserAsset
+        fields = ['user']  # Только user для autocomplete
+    
+    asset_type = forms.ChoiceField(
+        label="Asset Type",
+        choices=[
+            ('asic', 'ASIC'),
+            ('station', 'Premium Station'),
+            ('boost', 'Boost'),
+        ],
+        required=True
+    )
+    asset_name = forms.CharField(
+        label="Asset Name",
+        max_length=255,
+        required=True,
+        help_text="Введите название ассета (например: ASIC S11 XP, Hydroelectric Power Plant)"
+    )
+    boost_type = forms.ChoiceField(
+        label="Boost Type",
+        choices=[
+            ('jarvis', 'Jarvis Bot'),
+            ('asic_manager', 'ASIC Manager'),
+            ('magnit', 'Magnetic ring'),
+            ('cryo', 'Cryochamber'),
+            ('electrics', 'Electrics'),
+        ],
+        required=False,
+        help_text="Выберите тип буста (только для Asset Type = Boost)"
+    )
+    boost_class = forms.IntegerField(
+        label="Boost Class",
+        required=False,
+        min_value=1,
+        max_value=4,
+        help_text="Введите класс буста (только для Asset Type = Boost)"
+    )
+    
+    def save(self, commit=True):
+        """Переопределяем save, чтобы форма не сохраняла объект"""
+        # Не сохраняем, так как логика сохранения в add_view
+        return None
+    
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # Настраиваем отображение в выпадающем списке
+        self.fields['user'].label_from_instance = lambda obj: f"User ID: {obj.user_id} ({obj.username})"
+
+
+class DeleteAssetForm(forms.ModelForm):
+    """Форма для удаления ассета"""
+    class Meta:
+        model = models.UserAsset
+        fields = ['user']  # Только user для autocomplete
+    
+    def save(self, commit=True):
+        """Переопределяем save, чтобы форма не сохраняла объект"""
+        # Не сохраняем, так как логика сохранения в delete_view
+        return None
+    
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # Настраиваем отображение в выпадающем списке
+        self.fields['user'].label_from_instance = lambda obj: f"User ID: {obj.user_id} ({obj.username})"
 
 
 @admin.register(StationUpgradeEvent)
@@ -1135,3 +1214,593 @@ class EmailSubscriptionAdmin(admin.ModelAdmin):
     
     def has_delete_permission(self, request, obj=None):
         return True
+
+
+# Старые функции assets_add_view, assets_delete_view и _render_add_form удалены
+# Логика перенесена в ModelAdmin классы (AssetsAddProxyAdmin и AssetsDeleteProxyAdmin)
+
+# Кастомные URL больше не нужны, так как логика перенесена в ModelAdmin
+# Доступ к страницам теперь через стандартные URL Django Admin:
+# /admin/core/assetsaddproxy/ - для добавления
+# /admin/core/assetsdeleteproxy/ - для удаления
+
+
+# Создаем фиктивные модели для отображения в меню админки
+from django.contrib.admin import ModelAdmin
+from django.db import models
+
+class AssetsAddProxy(models.Model):
+    """Фиктивная модель для отображения страницы добавления ассетов в меню"""
+    class Meta:
+        verbose_name = "Assets Add"
+        verbose_name_plural = "Assets Add"
+        app_label = 'core'
+        managed = False  # Не создавать таблицу в БД
+
+class AssetsDeleteProxy(models.Model):
+    """Фиктивная модель для отображения страницы удаления ассетов в меню"""
+    class Meta:
+        verbose_name = "Assets Delete"
+        verbose_name_plural = "Assets Delete"
+        app_label = 'core'
+        managed = False  # Не создавать таблицу в БД
+
+@admin.register(AssetsAddProxy)
+class AssetsAddProxyAdmin(ModelAdmin):
+    """Админка для страницы добавления ассетов"""
+    form = AddAssetForm
+    change_form_template = 'admin/assets_add.html'
+    
+    def get_fieldsets(self, request, obj=None):
+        """Определяем fieldsets для стандартного шаблона Django"""
+        # Возвращаем fieldsets на основе полей формы, а не модели
+        # Django будет проверять поля формы, а не модели
+        return (
+            ('User', {
+                'fields': ('user',)
+            }),
+            ('Asset Information', {
+                'fields': ('asset_type', 'asset_name')
+            }),
+            ('Boost Information (only for Boost type)', {
+                'fields': ('boost_type', 'boost_class'),
+                'classes': ('collapse',),
+            }),
+        )
+    
+    def get_form(self, request, obj=None, **kwargs):
+        """Переопределяем get_form для правильной работы с формой на основе другой модели"""
+        # Получаем форму напрямую из класса
+        form_class = self.form
+        
+        # Сохраняем admin_site и request для использования в форме
+        admin_site = self.admin_site
+        
+        # Создаем форму с правильной настройкой autocomplete
+        class DynamicAddAssetForm(form_class):
+            def __init__(self, *args, **kwargs):
+                super().__init__(*args, **kwargs)
+                # Настраиваем autocomplete для поля user через UserAssetAdmin
+                if 'user' in self.fields:
+                    from core.models import UserAsset
+                    user_asset_admin = UserAssetAdmin(UserAsset, admin_site)
+                    user_field = UserAsset._meta.get_field('user')
+                    self.fields['user'] = user_asset_admin.formfield_for_foreignkey(
+                        user_field, request, using=None
+                    )
+                    # Настраиваем отображение
+                    self.fields['user'].label_from_instance = lambda obj: f"User ID: {obj.user_id} ({obj.username})"
+        
+        return DynamicAddAssetForm
+    
+    def _get_form_for_get_fields(self, request, obj):
+        """Переопределяем чтобы Django использовал форму для проверки полей"""
+        # Возвращаем форму, чтобы Django проверял поля формы, а не модели
+        return self.get_form(request, obj)
+    
+    def has_add_permission(self, request):
+        return True  # Разрешаем добавление через форму
+    
+    def has_change_permission(self, request, obj=None):
+        return False
+    
+    def has_delete_permission(self, request, obj=None):
+        return False
+    
+    def has_view_permission(self, request, obj=None):
+        return False
+    
+    def changelist_view(self, request, extra_context=None):
+        """Используем стандартный add_view Django"""
+        return self.add_view(request)
+    
+    def add_view(self, request, form_url='', extra_context=None):
+        """Кастомный add_view с обработкой формы, используя стандартный рендеринг Django"""
+        from core.models import UserProfile, SolanaPayment, UserAsset, NFTDatabase, BoostAsset, asics_data, premium_stations_data, boosts_data
+        from core.models import UserActionLog
+        from django.utils import timezone
+        from django.contrib import messages
+        from django.http import HttpResponseRedirect
+        from django.urls import reverse
+        import hashlib
+        import base58
+        import time
+        from decimal import Decimal
+        from django.db import transaction
+        
+        # Для POST запроса обрабатываем данные
+        if request.method == 'POST':
+            form_class = self.get_form(request)
+            form = form_class(request.POST, request.FILES if hasattr(request, 'FILES') else None)
+            if form.is_valid() and not form.errors:
+                # Переопределяем save() чтобы стандартный метод Django не пытался сохранять
+                original_save = form.save
+                def custom_save(commit=True):
+                    # Не сохраняем, так как логика сохранения в этом методе
+                    return None
+                form.save = custom_save
+                # Используем form.cleaned_data, но НЕ form.save()
+                user_profile = form.cleaned_data['user']
+                asset_type = form.cleaned_data['asset_type']
+                asset_name = form.cleaned_data['asset_name']
+                boost_type = form.cleaned_data.get('boost_type')
+                boost_class = form.cleaned_data.get('boost_class')
+                
+                try:
+                    # Генерируем фейковый signature для админки
+                    signature = f"admin_add_{user_profile.user_id}_{int(time.time())}_{hashlib.md5(f'{user_profile.user_id}_{asset_name}'.encode()).hexdigest()[:8]}"
+                    
+                    with transaction.atomic():
+                        if asset_type == 'asic':
+                            # Проверяем существование ASIC
+                            asic_info = None
+                            for name, info in asics_data.items():
+                                if name.lower() == asset_name.lower():
+                                    asic_info = info
+                                    break
+                            
+                            if not asic_info:
+                                messages.error(request, f"ASIC '{asset_name}' не найден в базе данных!")
+                                # Используем стандартный рендеринг Django при ошибке
+                                return super().add_view(request, form_url, extra_context)
+                            
+                            # Создаем SolanaPayment
+                            payment = SolanaPayment.objects.create(
+                                user=user_profile,
+                                signature=signature,
+                                asic_name=asset_name,
+                                asic_index=None,
+                                asic_price=Decimal('0.0'),  # Для админки цена 0
+                                asic_data={
+                                    "hash_rate": asic_info.get("hash_rate", 0),
+                                    "consumption": asic_info.get("consumption_kw", 0),
+                                    "speed": asic_info.get("mining_speed_tbtc", 0),
+                                    "rarity": asic_info.get("rarity", "Common")
+                                },
+                                network='admin',
+                            )
+                            
+                            # Генерируем asset_hash
+                            asset_hash = base58.b58encode(
+                                hashlib.sha256(f"{user_profile.user_id}_{signature}_{time.time()}".encode()).digest()
+                            ).decode()
+                            
+                            # Создаем UserAsset
+                            mining_speed_value = asic_info.get("mining_speed_tbtc", 0)
+                            consumption = asic_info.get("consumption_kw", 0)
+                            hashrate_value = asic_info.get("hash_rate", 0)
+                            
+                            safe_metadata = {
+                                "mining_speed_tbtc": mining_speed_value,
+                                "consumption_kw": consumption,
+                                "hash_rate": hashrate_value,
+                                "rarity": asic_info.get("rarity", "Common"),
+                            }
+                            
+                            user_asset = UserAsset.objects.create(
+                                user=user_profile,
+                                asset_hash=asset_hash,
+                                asset_name=asset_name,
+                                status='success',
+                                payment=payment,
+                                metadata=safe_metadata,
+                            )
+                            
+                            # Создаем NFTDatabase
+                            NFTDatabase.objects.get_or_create(
+                                nft=asset_hash,
+                                defaults={
+                                    'wallet': user_profile.ton_wallet if hasattr(user_profile, 'ton_wallet') and user_profile.ton_wallet else "",
+                                    'hashrate': hashrate_value,
+                                    'collection': 'solana_asic',
+                                    'name': asset_name,
+                                    'mining_speed_tbtc': mining_speed_value,
+                                    'consumption_kw': consumption,
+                                }
+                            )
+                            
+                            # Обновляем nft_string
+                            if user_profile.nft_string:
+                                user_profile.nft_string += ";" + asset_hash
+                            else:
+                                user_profile.nft_string = asset_hash
+                            
+                            # Обновляем характеристики пользователя
+                            mining_farm_speed_value = hashrate_value / 1000
+                            user_profile.total_mining_speed += mining_speed_value
+                            user_profile.total_farm_consumption += consumption
+                            user_profile.mining_farm_speed += mining_farm_speed_value
+                            user_profile.save(update_fields=['nft_string', 'total_mining_speed', 'total_farm_consumption', 'mining_farm_speed'])
+                            
+                            # Логируем действие
+                            UserActionLog.objects.create(
+                                user=user_profile,
+                                action="Admin added ASIC",
+                                details=f"Admin added ASIC {asset_name} to user {user_profile.user_id}",
+                            )
+                            
+                            messages.success(request, f"ASIC '{asset_name}' успешно добавлен пользователю {user_profile.user_id}!")
+                            
+                        elif asset_type == 'station':
+                            # Проверяем существование станции
+                            station_config = premium_stations_data.get(asset_name)
+                            if not station_config:
+                                messages.error(request, f"Станция '{asset_name}' не найдена в базе данных!")
+                                # Используем стандартный рендеринг Django при ошибке
+                                return super().add_view(request, form_url, extra_context)
+                            
+                            # Создаем SolanaPayment
+                            payment = SolanaPayment.objects.create(
+                                user=user_profile,
+                                signature=signature,
+                                asic_name=asset_name,
+                                asic_index=None,
+                                asic_price=station_config['price_sol'],
+                                asic_data={"station_type": asset_name, "station_price": str(station_config['price_sol'])},
+                                station_type=asset_name,
+                                station_price=station_config['price_sol'],
+                                network='admin',
+                            )
+                            
+                            # Генерируем asset_hash
+                            asset_hash = base58.b58encode(
+                                hashlib.sha256(f"{user_profile.user_id}_{signature}_{time.time()}".encode()).digest()
+                            ).decode()
+                            
+                            # Создаем UserAsset
+                            user_asset = UserAsset.objects.create(
+                                user=user_profile,
+                                asset_hash=asset_hash,
+                                asset_name=asset_name,
+                                status='success',
+                                payment=payment,
+                                metadata={
+                                    "station_type": asset_name,
+                                    "storage": station_config["storage"],
+                                    "generation": station_config["generation"],
+                                    "engineers": station_config["engineers"],
+                                    "station_type_mapping": station_config["station_type_mapping"],
+                                },
+                            )
+                            
+                            # Устанавливаем флаги владения (но НЕ активируем станцию)
+                            station_flags = {
+                                'Hydroelectric Power Plant': {'has_hydroelectric_power_plant_station': True},
+                                'Orbital Power Plant': {'has_orbital_power_plant_station': True},
+                                'Singularity Reactor': {'has_singularity_reactor_station': True},
+                                'Proton Star': {'has_proton_star_station': True},
+                                'Dark Matter': {'has_dark_matter_station': True},
+                            }
+                            
+                            update_data = station_flags.get(asset_name, {})
+                            if update_data:
+                                UserProfile.objects.filter(id=user_profile.id).update(**update_data)
+                            
+                            # Логируем действие
+                            UserActionLog.objects.create(
+                                user=user_profile,
+                                action="Admin added Premium Station",
+                                details=f"Admin added Premium Station {asset_name} to user {user_profile.user_id}",
+                            )
+                            
+                            messages.success(request, f"Премиальная станция '{asset_name}' успешно добавлена пользователю {user_profile.user_id}!")
+                            
+                        elif asset_type == 'boost':
+                            # Проверяем параметры буста
+                            if not boost_type or not boost_class:
+                                messages.error(request, "Для буста необходимо указать Boost Type и Boost Class!")
+                                # Используем стандартный рендеринг Django при ошибке
+                                return super().add_view(request, form_url, extra_context)
+                            
+                            # Проверяем существование буста
+                            boost_key = (boost_type, boost_class)
+                            if boost_key not in boosts_data:
+                                messages.error(request, f"Буст '{boost_type}' класса {boost_class} не найден в базе данных!")
+                                # Используем стандартный рендеринг Django при ошибке
+                                return super().add_view(request, form_url, extra_context)
+                            
+                            boost_price = boosts_data[boost_key]
+                            
+                            # Создаем SolanaPayment
+                            payment = SolanaPayment.objects.create(
+                                user=user_profile,
+                                signature=signature,
+                                asic_name=f"{boost_type}_class_{boost_class}",
+                                asic_index=None,
+                                asic_price=boost_price,
+                                asic_data={"boost_type": boost_type, "boost_class": boost_class},
+                                network='admin',
+                            )
+                            
+                            # Генерируем asset_hash
+                            asset_hash = base58.b58encode(
+                                hashlib.sha256(f"{user_profile.user_id}_{signature}_{boost_type}_{boost_class}_{time.time()}".encode()).digest()
+                            ).decode()
+                            
+                            # Создаем BoostAsset
+                            boost_asset = BoostAsset.objects.create(
+                                user=user_profile,
+                                asset_hash=asset_hash,
+                                boost_type=boost_type,
+                                boost_class=boost_class,
+                                status='success',
+                                payment=payment,
+                                metadata={
+                                    "boost_type": boost_type,
+                                    "boost_class": boost_class,
+                                    "price_sol": float(boost_price),
+                                },
+                            )
+                            
+                            # Устанавливаем expires в 2100 год для вечных бустов
+                            from datetime import datetime, timezone as dt_timezone
+                            infinite_date = datetime(2100, 1, 1, 0, 0, 0, tzinfo=dt_timezone.utc)
+                            update_fields = []
+                            
+                            if boost_type == 'jarvis':
+                                user_profile.jarvis_expires = infinite_date
+                                update_fields.append('jarvis_expires')
+                            elif boost_type == 'asic_manager':
+                                user_profile.manager_expires = infinite_date
+                                update_fields.append('manager_expires')
+                            elif boost_type == 'magnit':
+                                user_profile.magnit_expires = infinite_date
+                                update_fields.append('magnit_expires')
+                            elif boost_type == 'cryo':
+                                user_profile.cryo_expires = infinite_date
+                                update_fields.append('cryo_expires')
+                            elif boost_type == 'electrics':
+                                user_profile.electrics_expires = infinite_date
+                                update_fields.append('electrics_expires')
+                            
+                            if update_fields:
+                                user_profile.save(update_fields=update_fields)
+                            
+                            # Создаем UserAsset для совместимости
+                            boost_display_name = {
+                                'jarvis': 'Jarvis Bot',
+                                'cryo': 'Cryochamber',
+                                'asic_manager': 'ASIC Manager',
+                                'magnit': 'Magnetic ring',
+                                'electrics': 'Electrics',
+                            }.get(boost_type, boost_type)
+                            
+                            user_asset = UserAsset.objects.create(
+                                user=user_profile,
+                                asset_hash=asset_hash,
+                                asset_name=f"{boost_display_name} Class {boost_class}",
+                                status='success',
+                                payment=payment,
+                                metadata={
+                                    "boost_type": boost_type,
+                                    "boost_class": boost_class,
+                                    "price_sol": float(boost_price),
+                                    "asset_type": "boost",
+                                },
+                            )
+                            
+                            # Логируем действие
+                            UserActionLog.objects.create(
+                                user=user_profile,
+                                action="Admin added Boost",
+                                details=f"Admin added Boost {boost_type} class {boost_class} to user {user_profile.user_id}",
+                            )
+                            
+                            messages.success(request, f"Буст '{boost_type}' класса {boost_class} успешно добавлен пользователю {user_profile.user_id}!")
+                    
+                    # Перенаправляем на страницу добавления с успешным сообщением
+                    return HttpResponseRedirect(reverse('admin:core_assetsaddproxy_changelist'))
+                    
+                except Exception as e:
+                    messages.error(request, f"Ошибка при добавлении ассета: {str(e)}")
+        
+        # Для GET запроса и при ошибках используем стандартный метод Django для правильного отображения autocomplete
+        # Стандартный метод автоматически использует правильный шаблон из пакета Django
+        return super().add_view(request, form_url, extra_context)
+
+@admin.register(AssetsDeleteProxy)
+class AssetsDeleteProxyAdmin(ModelAdmin):
+    """Админка для страницы удаления ассетов"""
+    form = DeleteAssetForm
+    
+    def get_form(self, request, obj=None, **kwargs):
+        """Переопределяем get_form для правильной работы с формой на основе другой модели"""
+        # Получаем форму напрямую из класса
+        form_class = self.form
+        
+        # Сохраняем admin_site и request для использования в форме
+        admin_site = self.admin_site
+        
+        # Создаем форму с правильной настройкой autocomplete
+        class DynamicDeleteAssetForm(form_class):
+            def __init__(self, *args, **kwargs):
+                super().__init__(*args, **kwargs)
+                # Настраиваем autocomplete для поля user через UserAssetAdmin
+                if 'user' in self.fields:
+                    from core.models import UserAsset
+                    user_asset_admin = UserAssetAdmin(UserAsset, admin_site)
+                    user_field = UserAsset._meta.get_field('user')
+                    self.fields['user'] = user_asset_admin.formfield_for_foreignkey(
+                        user_field, request, using=None
+                    )
+                    # Настраиваем отображение
+                    self.fields['user'].label_from_instance = lambda obj: f"User ID: {obj.user_id} ({obj.username})"
+        
+        return DynamicDeleteAssetForm
+    
+    def _get_form_for_get_fields(self, request, obj):
+        """Переопределяем чтобы Django использовал форму для проверки полей"""
+        # Возвращаем форму, чтобы Django проверял поля формы, а не модели
+        return self.get_form(request, obj)
+    
+    def has_add_permission(self, request):
+        return False
+    
+    def has_change_permission(self, request, obj=None):
+        return False
+    
+    def has_delete_permission(self, request, obj=None):
+        return False
+    
+    def changelist_view(self, request, extra_context=None):
+        """Обрабатываем поиск и удаление ассетов"""
+        from core.models import UserProfile, UserAsset, BoostAsset, NFTDatabase, SolanaPayment, UserActionLog
+        from django.contrib import messages
+        from django.template.response import TemplateResponse
+        
+        user_assets = []
+        boost_assets = []
+        selected_user = None
+        
+        # Обработка поиска (GET запрос)
+        form_class = self.get_form(request)
+        if request.method == 'GET' and 'user' in request.GET:
+            form = form_class(request.GET)
+            if form.is_valid():
+                # form.cleaned_data['user'] возвращает объект UserProfile
+                selected_user = form.cleaned_data['user']
+                if selected_user:
+                    user_assets = UserAsset.objects.filter(user=selected_user, status='success').order_by('-purchase_time')
+                    boost_assets = BoostAsset.objects.filter(user=selected_user, status='success').order_by('-purchase_time')
+        else:
+            form = form_class()
+        
+        # Обработка удаления
+        if request.method == 'POST' and 'delete_asset' in request.POST:
+            asset_hash = request.POST.get('delete_asset')
+            asset_type = request.POST.get('asset_type')
+            
+            try:
+                if asset_type == 'user_asset':
+                    asset = UserAsset.objects.get(asset_hash=asset_hash)
+                    user = asset.user
+                    asset_name = asset.asset_name
+                    payment_id = asset.payment.id if asset.payment else None
+                    
+                    # Проверяем, является ли это премиальной станцией и активна ли она
+                    is_premium_station = asset.asset_name in ['Hydroelectric Power Plant', 'Orbital Power Plant', 
+                                                               'Singularity Reactor', 'Proton Star', 'Dark Matter']
+                    is_active_station = user.premium_station_type == asset.asset_name
+                    
+                    # Удаляем ассет (метод delete() автоматически пересчитает характеристики)
+                    asset.delete()
+                    
+                    # Если это была активная премиальная станция, сбрасываем флаги
+                    if is_premium_station and is_active_station:
+                        UserProfile.objects.filter(id=user.id).update(
+                            premium_station_type="",
+                            premium_station_asset=None,
+                        )
+                    
+                    # Удаляем связанный платеж (если есть)
+                    if payment_id:
+                        SolanaPayment.objects.filter(id=payment_id).delete()
+                    
+                    # Удаляем NFTDatabase
+                    NFTDatabase.objects.filter(nft=asset_hash).delete()
+                    
+                    # Логируем действие
+                    UserActionLog.objects.create(
+                        user=user,
+                        action="Admin deleted UserAsset",
+                        details=f"Admin deleted UserAsset {asset_name} ({asset_hash[:16]}...) from user {user.user_id}",
+                    )
+                    
+                    messages.success(request, f"Ассет '{asset_name}' успешно удален!")
+                    
+                elif asset_type == 'boost_asset':
+                    asset = BoostAsset.objects.get(asset_hash=asset_hash)
+                    user = asset.user
+                    boost_type = asset.boost_type
+                    payment_id = asset.payment.id if asset.payment else None
+                    
+                    # Удаляем ассет
+                    asset.delete()
+                    
+                    # Удаляем связанный UserAsset (если есть)
+                    UserAsset.objects.filter(asset_hash=asset_hash).delete()
+                    
+                    # Удаляем связанный платеж (если есть)
+                    if payment_id:
+                        SolanaPayment.objects.filter(id=payment_id).delete()
+                    
+                    # Сбрасываем expires поле для буста
+                    update_fields = []
+                    if boost_type == 'jarvis':
+                        user.jarvis_expires = None
+                        update_fields.append('jarvis_expires')
+                    elif boost_type == 'asic_manager':
+                        user.manager_expires = None
+                        update_fields.append('manager_expires')
+                    elif boost_type == 'magnit':
+                        user.magnit_expires = None
+                        update_fields.append('magnit_expires')
+                    elif boost_type == 'cryo':
+                        user.cryo_expires = None
+                        update_fields.append('cryo_expires')
+                    elif boost_type == 'electrics':
+                        user.electrics_expires = None
+                        update_fields.append('electrics_expires')
+                    
+                    if update_fields:
+                        user.save(update_fields=update_fields)
+                    
+                    # Логируем действие
+                    UserActionLog.objects.create(
+                        user=user,
+                        action="Admin deleted BoostAsset",
+                        details=f"Admin deleted BoostAsset {boost_type} class {asset.boost_class} ({asset_hash[:16]}...) from user {user.user_id}",
+                    )
+                    
+                    messages.success(request, f"Буст '{boost_type}' класса {asset.boost_class} успешно удален!")
+                
+                # Перезагружаем данные пользователя после удаления
+                user_id = request.POST.get('user_id')
+                if user_id:
+                    try:
+                        selected_user = UserProfile.objects.get(user_id=user_id)
+                        user_assets = UserAsset.objects.filter(user=selected_user, status='success').order_by('-purchase_time')
+                        boost_assets = BoostAsset.objects.filter(user=selected_user, status='success').order_by('-purchase_time')
+                    except UserProfile.DoesNotExist:
+                        pass
+                    
+            except Exception as e:
+                messages.error(request, f"Ошибка при удалении ассета: {str(e)}")
+        
+        # Собираем media для формы (нужно для autocomplete)
+        media = self.media + form.media
+        
+        context = {
+            **self.admin_site.each_context(request),
+            'form': form,
+            'user_assets': user_assets,
+            'boost_assets': boost_assets,
+            'selected_user': selected_user,
+            'title': 'Delete Asset',
+            'opts': self.model._meta,
+            'has_view_permission': False,
+            'has_change_permission': False,
+            'has_delete_permission': False,
+            'media': media,
+        }
+        return TemplateResponse(request, 'admin/assets_delete.html', context)
