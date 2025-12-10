@@ -343,9 +343,12 @@ async function topupWithSOL() {
 }
 
 // Отправка данных на бекенд для проверки транзакции и начисления
-async function sendTopUpToBackend(data) {
+async function sendTopUpToBackend(data, retryCount = 0) {
+  const maxRetries = 3
+  const retryDelay = 2000 // 2 секунды между попытками
+  
   try {
-    console.log('Sending topup data to backend:', data)
+    console.log('Sending topup data to backend:', data, `(attempt ${retryCount + 1}/${maxRetries + 1})`)
     const response = await host.post('wallet-topup-success/', data)
 
     if (response.status === 200) {
@@ -399,11 +402,22 @@ async function sendTopUpToBackend(data) {
 
     // Обработка ошибок от axios
     let errorMessage = t('wallet.topup_error_server')
+    let shouldRetry = false
 
     if (error.response) {
       // Сервер ответил с кодом ошибки
       const errorData = error.response.data
-      if (errorData?.error) {
+      const errorText = errorData?.error || ''
+      
+      // Если ошибка связана с тем, что транзакция не найдена, пробуем повторить
+      if (errorText.includes('Transaction not found') || errorText.includes('not found in any')) {
+        if (retryCount < maxRetries) {
+          console.log(`Transaction not found yet, retrying in ${retryDelay}ms... (attempt ${retryCount + 1}/${maxRetries})`)
+          shouldRetry = true
+        } else {
+          errorMessage = t('wallet.topup_error_transaction_not_found') || 'Транзакция не найдена. Попробуйте обновить баланс через несколько секунд.'
+        }
+      } else if (errorData?.error) {
         errorMessage = errorData.error
       } else if (error.response.status === 400) {
         errorMessage = t('wallet.topup_error_validation')
@@ -413,8 +427,19 @@ async function sendTopUpToBackend(data) {
         errorMessage = t('wallet.topup_error_server_500')
       }
     } else if (error.request) {
-      // Запрос был отправлен, но ответа не получено
-      errorMessage = t('wallet.topup_error_network')
+      // Запрос был отправлен, но ответа не получено - пробуем повторить
+      if (retryCount < maxRetries) {
+        console.log(`Network error, retrying in ${retryDelay}ms... (attempt ${retryCount + 1}/${maxRetries})`)
+        shouldRetry = true
+      } else {
+        errorMessage = t('wallet.topup_error_network')
+      }
+    }
+
+    // Повторная попытка, если нужно
+    if (shouldRetry) {
+      await new Promise(resolve => setTimeout(resolve, retryDelay))
+      return sendTopUpToBackend(data, retryCount + 1)
     }
 
     showModal('error', t('notification.st_error'), errorMessage)
