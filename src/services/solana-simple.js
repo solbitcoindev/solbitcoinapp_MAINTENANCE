@@ -3739,6 +3739,11 @@ export class SolanaWalletService {
       console.log('Amount:', amount, tokenType)
       console.log('Decimals:', decimals)
 
+      // Базовые decimals из параметра (fallback)
+      let effectiveDecimals = decimals
+      let amountInTokenUnits = Math.floor(amount * Math.pow(10, effectiveDecimals))
+      console.log('Amount in token units (initial):', amountInTokenUnits, 'with decimals:', effectiveDecimals)
+
       // Check walletType from localStorage to determine which provider to use
       // Проверяем walletType из localStorage чтобы определить, какой провайдер использовать
       const walletType = localStorage.getItem('solana_wallet_type') ||
@@ -3751,14 +3756,142 @@ export class SolanaWalletService {
       // Если кошелек подключен через WalletConnect, используем WalletConnect провайдер
       if (walletType === 'WalletConnect' || walletType === 'walletconnect') {
         console.log('🔌 Using WalletConnect provider for SPL transaction')
-        // Note: WalletConnect SPL token support may need specific implementation
-        // Примечание: Поддержка SPL токенов через WalletConnect может потребовать специальной реализации
-        // For now, we'll attempt to use WalletConnect, but it might need specific handling
-        // Пока попытаемся использовать WalletConnect, но может потребоваться специальная обработка
-        console.warn('⚠️ WalletConnect SPL token transactions may require specific handling')
-        // TODO: Implement WalletConnect SPL token transaction support
-        // TODO: Реализовать поддержку SPL токен транзакций через WalletConnect
-        throw new Error('SPL token transactions via WalletConnect are not yet fully supported. Please use Phantom wallet for SPL token transactions.')
+
+        // Импортируем standalone-отправку, чтобы не завязываться на Vue lifecycle
+        const { sendTransactionWalletConnectStandalone } = await import('@/composables/useWalletConnect')
+        if (!sendTransactionWalletConnectStandalone || typeof sendTransactionWalletConnectStandalone !== 'function') {
+          throw new Error('sendTransactionWalletConnectStandalone function not available')
+        }
+
+        // Проверяем web3
+        if (!window.solanaWeb3) {
+          throw new Error('Solana Web3 library not loaded')
+        }
+        const solanaWeb3 = window.solanaWeb3
+
+        // Публичный ключ из стора/LS (WC хранит его там же)
+        const walletPublicKey = this.publicKey || localStorage.getItem('solana_wallet_public_key')
+        if (!walletPublicKey) {
+          throw new Error('Wallet public key not found for WalletConnect')
+        }
+
+        // Получаем WC connection (тот же, что в SOL-потоке)
+        const { useAppKitConnection } = await import('@reown/appkit-adapter-solana/vue')
+        const { connection: wcConnection } = useAppKitConnection()
+        let connection = wcConnection
+        if (connection && typeof connection === 'object' && 'value' in connection) {
+          connection = connection.value
+        }
+        if (!connection) {
+          throw new Error('WalletConnect connection not available')
+        }
+
+        // Валидируем адреса
+        let mintPubkey, recipientPubkey, senderPubkey
+        try {
+          mintPubkey = new solanaWeb3.PublicKey(mintAddress)
+          recipientPubkey = new solanaWeb3.PublicKey(recipientAddress)
+          senderPubkey = new solanaWeb3.PublicKey(walletPublicKey)
+        } catch (e) {
+          throw new Error(`Invalid address provided: ${e.message}`)
+        }
+
+        // Определяем decimals из самого минта (предпочтительно)
+        try {
+          const mintInfo = await connection.getParsedAccountInfo(mintPubkey)
+          const parsedDecimals = mintInfo?.value?.data?.parsed?.info?.decimals
+          if (Number.isFinite(parsedDecimals)) {
+            effectiveDecimals = parsedDecimals
+            amountInTokenUnits = Math.floor(amount * Math.pow(10, effectiveDecimals))
+            console.log('🔢 Using on-chain mint decimals:', effectiveDecimals, 'amountInTokenUnits:', amountInTokenUnits)
+          } else {
+            console.warn('⚠️ Mint decimals not found in account info, using provided decimals:', effectiveDecimals)
+          }
+        } catch (e) {
+          console.warn('⚠️ Failed to fetch mint decimals, using provided decimals:', effectiveDecimals, e.message || e)
+        }
+
+        // Получаем ATA
+        const senderATA = await this.getAssociatedTokenAddress(mintPubkey, senderPubkey)
+        const recipientATA = await this.getAssociatedTokenAddress(mintPubkey, recipientPubkey)
+
+        console.log('Sender ATA:', senderATA.toString())
+        console.log('Recipient ATA:', recipientATA.toString())
+
+        // Проверяем баланс SPL до сборки транзакции
+        try {
+          const senderTokenBalance = await connection.getTokenAccountBalance(senderATA)
+          const senderTokenAmount = BigInt(senderTokenBalance?.value?.amount || '0')
+          const sendAmount = BigInt(amountInTokenUnits)
+          if (senderTokenAmount < sendAmount) {
+            const uiAmount = senderTokenBalance?.value?.uiAmountString || senderTokenBalance?.value?.uiAmount || '0'
+            throw new Error(`Insufficient SPL balance: have ${uiAmount}, need ${amount}`)
+          }
+        } catch (e) {
+          // Если ATA не существует или запрос упал, явно сообщаем
+          if (e?.message?.includes('Insufficient SPL balance')) {
+            throw e
+          }
+          throw new Error('Cannot fetch SPL balance for sender ATA (wallet likely has 0 tokens)')
+        }
+
+        // Блокхеш из WC connection
+        const { blockhash } = await connection.getLatestBlockhash('finalized')
+
+        // Собираем транзакцию с учетом ATA создания
+        const transaction = new solanaWeb3.Transaction({
+          recentBlockhash: blockhash,
+          feePayer: senderPubkey,
+        })
+
+        // Если нет ATA у получателя — добавляем инструкцию создания
+        const recipientATAInfo = await connection.getAccountInfo(recipientATA)
+        const needCreateATA = !recipientATAInfo
+        if (needCreateATA) {
+          transaction.add(
+            this.createAssociatedTokenAccountInstruction(
+              senderPubkey,
+              recipientATA,
+              recipientPubkey,
+              mintPubkey
+            )
+          )
+        }
+
+        // Инструкция перевода
+        transaction.add(
+          this.createSPLTransferInstruction(
+            senderATA,
+            recipientATA,
+            senderPubkey,
+            amountInTokenUnits
+          )
+        )
+
+        // Compute-budget / порядок / размер / симуляция — как в SOL-потоке
+        this.addComputeBudgetInstructions(transaction)
+        this.ensureCanonicalAccountOrder(transaction, senderPubkey)
+        this.validateTransactionSize(transaction)
+
+        // Проверяем SOL на комиссии: больше буфер при создании ATA
+        const feeBuffer = needCreateATA ? 10000 : 5000
+        await this.checkBalanceBeforeTransaction(senderPubkey.toString(), feeBuffer, connection)
+
+        await this.simulateTransaction(transaction, connection)
+
+        // Отправляем через WalletConnect (sign+send внутри провайдера)
+        const signature = await sendTransactionWalletConnectStandalone(transaction, connection)
+        const signatureStr = typeof signature === 'string'
+          ? signature
+          : (signature?.signature || signature?.toString())
+
+        console.log('✅ WalletConnect SPL transaction sent, signature:', signatureStr)
+
+        return {
+          success: true,
+          signature: signatureStr,
+          transaction
+        }
       }
 
       // Check wallet connection
@@ -3801,13 +3934,22 @@ export class SolanaWalletService {
       const solanaWeb3 = window.solanaWeb3
       const connection = new solanaWeb3.Connection('https://api.devnet.solana.com')
 
-      // Convert amount to token units (considering decimals)
-      const amountInTokenUnits = Math.floor(amount * Math.pow(10, decimals))
-      console.log('Amount in token units:', amountInTokenUnits)
-
       const mintPubkey = new solanaWeb3.PublicKey(mintAddress)
       const recipientPubkey = new solanaWeb3.PublicKey(recipientAddress)
       const senderPubkey = new solanaWeb3.PublicKey(this.publicKey || window.solana.publicKey.toString())
+
+      // Попробуем обновить decimals по данным минта (Phantom ветка)
+      try {
+        const mintInfo = await connection.getParsedAccountInfo(mintPubkey)
+        const parsedDecimals = mintInfo?.value?.data?.parsed?.info?.decimals
+        if (Number.isFinite(parsedDecimals)) {
+          effectiveDecimals = parsedDecimals
+          amountInTokenUnits = Math.floor(amount * Math.pow(10, effectiveDecimals))
+          console.log('🔢 Using on-chain mint decimals (Phantom path):', effectiveDecimals, 'amountInTokenUnits:', amountInTokenUnits)
+        }
+      } catch (e) {
+        console.warn('⚠️ Could not fetch mint decimals on Phantom path, using provided:', effectiveDecimals, e.message || e)
+      }
 
       // Get or create Associated Token Accounts
       const senderATA = await this.getAssociatedTokenAddress(mintPubkey, senderPubkey)

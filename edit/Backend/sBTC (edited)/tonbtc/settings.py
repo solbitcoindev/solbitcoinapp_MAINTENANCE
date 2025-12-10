@@ -290,7 +290,8 @@ SPL_TOKEN_RECEIVER = os.getenv("SPL_TOKEN_RECEIVER", _SPL_TOKEN_RECEIVER_DEFAULT
 
 # Whitelist разрешенных mint адресов для пополнения кошелька
 SBTC_MINT_ADDRESS = "6A7dtp5EvGrNVPP6NaVhVDEo2Q4FwBjbNVewPsWZSF3n"  # sBTC
-KW_MINT_ADDRESS = os.getenv("KW_MINT_ADDRESS", "")  # kW - будет установлен через переменную окружения
+# Значение по умолчанию ставим рабочий mint kW (можно переопределить через env)
+KW_MINT_ADDRESS = os.getenv("KW_MINT_ADDRESS", "4fFS8haXMKTWfcSWjve5dxN1TX5bM1qTaxbKREhhxLa3")
 
 STATIC_URL = "/static/"
 MEDIA_URL = "/api/media/"

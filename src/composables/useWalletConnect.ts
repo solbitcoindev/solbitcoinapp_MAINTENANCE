@@ -1519,6 +1519,17 @@ export async function sendTransactionWalletConnectStandalone(transaction: any, c
     console.log('✅ Transaction sent successfully, signature:', signature)
     return signature
   } catch (err: any) {
+    // Обогащаем ошибку логами симуляции, если это SendTransactionError
+    try {
+      if (err && typeof err.getLogs === 'function') {
+        const logs = await err.getLogs()
+        console.error('📄 Simulation logs:', logs)
+        err.simulationLogs = logs
+      }
+    } catch (logErr) {
+      console.warn('⚠️ Failed to fetch simulation logs:', logErr)
+    }
+
     console.error('❌ Failed to send transaction:', err)
     throw err
   }
