@@ -963,21 +963,30 @@ def common_withdrawal(request):
         )
 
     # Валидация wallet_address только для blockchain
+    # Теперь используем Solana адреса вместо TON
     if withdrawal_type == "blockchain":
-        try:
-            real_address = pytoniq_core.Address(wallet_address).to_str(
-                is_user_friendly=False
+        if not wallet_address:
+            return Response(
+                {"error": "Wallet address is required for blockchain withdrawal"},
+                status=status.HTTP_400_BAD_REQUEST,
             )
-        except Exception:
+        
+        # Проверяем, что адрес совпадает с сохраненным в профиле пользователя
+        # Solana адреса хранятся в поле ton_wallet (для обратной совместимости)
+        user_wallet = request.user_profile.ton_wallet
+        if not user_wallet:
             action_logger.info(
-                f"wrong wallet address: {wallet_address}, need {request.user_profile.ton_wallet} for {request.user_profile.id}"
+                f"User {request.user_profile.id} has no wallet address in profile"
             )
             return Response(
-                {"error": "Wrong wallet address"}, status=status.HTTP_400_BAD_REQUEST
+                {"error": "Wallet not connected. Please connect your wallet first."},
+                status=status.HTTP_400_BAD_REQUEST,
             )
-        if real_address != request.user_profile.ton_wallet:
+        
+        # Сравниваем адреса напрямую (без преобразования, так как это Solana адреса)
+        if wallet_address != user_wallet:
             action_logger.info(
-                f"wrong wallet address: {real_address}, need {request.user_profile.ton_wallet} for {request.user_profile.id}"
+                f"wrong wallet address: {wallet_address}, need {user_wallet} for {request.user_profile.id}"
             )
             return Response(
                 {"error": "Wrong wallet address"}, status=status.HTTP_400_BAD_REQUEST
@@ -986,14 +995,10 @@ def common_withdrawal(request):
     user_profile: UserProfile = request.user_profile
     energy = user_profile.energy
     tbtc_claimed_period = float(user_profile.tbtc_claimed_period)
-    if is_mining:
-        note = "withdraw"
-    elif is_staking:
-        note = "staking"
-    elif is_rent:
-        note = "rent"
-    else:
-        note = "claim"
+    
+    # Определяем note в зависимости от типа токена и типа вывода
+    # Значение note будет установлено позже, после определения типа токена
+    note = ""  # Будет установлено позже
     comment = ""
     is_auto = False
 
@@ -1037,6 +1042,12 @@ def common_withdrawal(request):
             == "4fFS8haXMKTWfcSWjve5dxN1TX5bM1qTaxbKREhhxLa3"
         ):
             token_type = "kw"
+            # Устанавливаем note для kW токена
+            if withdrawal_type == "inapp":
+                note = "In-app mint"
+            else:
+                note = "mint"
+            
             if user_profile.energy < token_amount or token_amount < min_kw or (wallet_info and wallet_info.kw_amount < token_amount):
                 return Response(
                     {"error": "Not enough kW in wallet"},
@@ -1092,6 +1103,11 @@ def common_withdrawal(request):
                     is_auto = True
         else:
             token_type = "tbtc"
+            # Устанавливаем note для sBTC токена
+            if withdrawal_type == "inapp":
+                note = "In-app claim"
+            else:
+                note = "claim"
             
             if withdrawal_type == "inapp":
                 # In-App: без комиссии, списание ТОЛЬКО с mined_tokens_balance
@@ -1148,7 +1164,7 @@ def common_withdrawal(request):
                 )
                 is_auto = True
                 tx_hash = ""
-                comment = f"In-App {'Claim' if is_mining else 'Withdraw'} {user_profile.user_id}"
+                comment = f"In-App Claim {user_profile.user_id}"
             elif is_mining:
                 with transaction.atomic():
                     total_mined_tokens_balance = (
@@ -1168,12 +1184,13 @@ def common_withdrawal(request):
                     low_sum = total_mined_tokens_balance < 100
                     apply_comission = lambda t: t - 1 if low_sum else t * (1-commision_percent)
 
+                    # Все токены S21/SX теперь идут на кошелек (100% вместо 25%)
                     token_amount_s21 = (1-commision_percent) * user_profile.mined_tokens_balance_s21
                     token_amount_sx = (1-commision_percent) * user_profile.mined_tokens_balance_sx
                     token_amount = (
                         apply_comission(user_profile.mined_tokens_balance)
-                        + token_amount_s21 * 0.25
-                        + token_amount_sx * 0.25
+                        + token_amount_s21  # 100% вместо 25%
+                        + token_amount_sx   # 100% вместо 25%
                     )
                     UserProfile.objects.filter(user_id=user_profile.user_id).update(
                         # mined_tokens_balance=F("mined_tokens_balance")
@@ -1191,75 +1208,8 @@ def common_withdrawal(request):
                         tbtc_amount_sx=F("tbtc_amount_sx") - user_profile.mined_tokens_balance_sx
                     )
 
-                    # today = timezone.now().date()
-                    # next_month = (today.replace(day=1) + timedelta(days=32)).replace(day=2)
-                    # if today.day > 3
-                    # S21 AND ULTRA ASICS STAKING
-                    staking_30 = SpecialAsicStaking.objects.filter(
-                        days=30,
-                        user=user_profile,
-                        end_date__gt=timezone.now(),
-                    ).first()
-                    if staking_30:
-                        SpecialAsicStaking.objects.filter(id=staking_30.id).update(
-                            token_amount=F("token_amount")
-                            + token_amount_s21 * 0.25
-                            + token_amount_sx * 0.25,
-                        )
-                    else:
-                        SpecialAsicStaking.objects.create(
-                            user=user_profile,
-                            token_amount=token_amount_s21 * 0.25
-                            + token_amount_sx * 0.25,
-                            start_date=timezone.now(),
-                            end_date=timezone.now() + timedelta(days=30),
-                            days=30,
-                            apr=25,
-                        )
-
-                    staking_90 = SpecialAsicStaking.objects.filter(
-                        days=90,
-                        user=user_profile,
-                        end_date__gt=timezone.now(),
-                    ).first()
-                    if staking_90:
-                        SpecialAsicStaking.objects.filter(id=staking_90.id).update(
-                            token_amount=F("token_amount")
-                            + token_amount_s21 * 0.25
-                            + token_amount_sx * 0.25,
-                        )
-                    else:
-                        SpecialAsicStaking.objects.create(
-                            user=user_profile,
-                            token_amount=token_amount_s21 * 0.25
-                            + token_amount_sx * 0.25,
-                            start_date=timezone.now(),
-                            end_date=timezone.now() + timedelta(days=90),
-                            days=90,
-                            apr=35,
-                        )
-
-                    staking_180 = SpecialAsicStaking.objects.filter(
-                        days=180,
-                        user=user_profile,
-                        end_date__gt=timezone.now(),
-                    ).first()
-                    if staking_180:
-                        SpecialAsicStaking.objects.filter(id=staking_180.id).update(
-                            token_amount=F("token_amount")
-                            + token_amount_s21 * 0.25
-                            + token_amount_sx * 0.25,
-                        )
-                    else:
-                        SpecialAsicStaking.objects.create(
-                            user=user_profile,
-                            token_amount=token_amount_s21 * 0.25
-                            + token_amount_sx * 0.25,
-                            start_date=timezone.now(),
-                            end_date=timezone.now() + timedelta(days=180),
-                            days=180,
-                            apr=50,
-                        )
+                    # Специальный стейкинг для S21-SX Ultra больше не используется
+                    # Все токены теперь идут на кошелек или In-App
 
                 MiningStats.objects.update(
                     total_tbtc_claimed=F("total_tbtc_claimed") + token_amount

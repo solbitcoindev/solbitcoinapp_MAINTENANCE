@@ -7,7 +7,7 @@ import { host } from '../../axios.config'
 import { useI18n } from 'vue-i18n'
 import CustomSlider from './CustomSlider.vue'
 import { SOLANA_CONTRACTS } from '@/utils/solanaContracts'
-import { BLOCKCHAIN_WITHDRAWAL_ENABLED, INAPP_WITHDRAWAL_ENABLED } from '@/config/maintenance'
+import { BLOCKCHAIN_WITHDRAWAL_ENABLED_SBTC, INAPP_WITHDRAWAL_ENABLED_SBTC } from '@/config/maintenance'
 
 const { t } = useI18n()
 
@@ -98,93 +98,46 @@ const isS21SX = computed(() => {
   return +((app?.wallet_info?.tbtc_amount_s21 || 0) + (app?.wallet_info?.tbtc_amount_sx || 0))
 })
 
-// Виправляємо обчислення балансів
-const s1s19Balance = computed(() => {
+// Объединенное вычисление баланса для всех ASICs
+const asicsBalance = computed(() => {
   const totalWithdraw = withdraw_amount.value || 0
   if (totalWithdraw <= 0) return 0
 
   const s1s19Available = app?.wallet_info?.tbtc_amount || 0
   const s21sxAvailable = isS21SX.value
+  const totalAvailable = s1s19Available + s21sxAvailable
 
-  if (s1s19Available + s21sxAvailable === 0) return 0
+  if (totalAvailable === 0) return 0
 
-  // Розподіляємо вибрану суму пропорційно
-  const s1s19Ratio = s1s19Available / (s1s19Available + s21sxAvailable)
-  const s1s19Part = totalWithdraw * s1s19Ratio
+  // Применяем комиссию ко всей сумме
+  const afterCommission = totalWithdraw - (totalWithdraw * commissionRate.value)
 
-  // Застосовуємо комісію
-  const s1s19AfterCommission = s1s19Part - (s1s19Part * commissionRate.value)
-
-  return +s1s19AfterCommission.toFixed(2)
-})
-
-const s21sxBalance = computed(() => {
-  const totalWithdraw = withdraw_amount.value || 0
-  if (totalWithdraw <= 0) return 0
-
-  const s1s19Available = app?.wallet_info?.tbtc_amount || 0
-  const s21sxAvailable = isS21SX.value
-
-  if (s1s19Available + s21sxAvailable === 0) return 0
-
-  // Розподіляємо вибрану суму пропорційно
-  const s21sxRatio = s21sxAvailable / (s1s19Available + s21sxAvailable)
-  const s21sxPart = totalWithdraw * s21sxRatio
-
-  // Застосовуємо комісію
-  const s21sxAfterCommission = s21sxPart - (s21sxPart * commissionRate.value)
-
-  return +s21sxAfterCommission.toFixed(2)
+  return +afterCommission.toFixed(2)
 })
 
 const toWalletAmount = computed(() => {
   const totalWithdraw = withdraw_amount.value || 0
   if (totalWithdraw <= 0) return 0
 
-  // Розподіляємо суму пропорційно до доступних балансів
+  // Все токены теперь идут на кошелек (100% для S21/SX вместо 25%)
   const s1s19Available = app?.wallet_info?.tbtc_amount || 0
   const s21sxAvailable = isS21SX.value
 
   if (s1s19Available + s21sxAvailable === 0) return 0
 
-  // Розподіляємо вибрану суму пропорційно
+  // Распределяем выбранную сумму пропорционально
   const s1s19Ratio = s1s19Available / (s1s19Available + s21sxAvailable)
   const s21sxRatio = s21sxAvailable / (s1s19Available + s21sxAvailable)
 
   const s1s19Part = totalWithdraw * s1s19Ratio
   const s21sxPart = totalWithdraw * s21sxRatio
 
-  // Застосовуємо комісію
+  // Применяем комиссию
   const s1s19AfterCommission = s1s19Part - (s1s19Part * commissionRate.value)
   const s21sxAfterCommission = s21sxPart - (s21sxPart * commissionRate.value)
 
-  // 25% від S21/SX йде в гаманець
-  const s21sxToWallet = s21sxAfterCommission * 0.25
-
-  return +((s1s19AfterCommission + s21sxToWallet)).toFixed(2)
-})
-
-const toStakingAmount = computed(() => {
-  const totalWithdraw = withdraw_amount.value || 0
-  if (totalWithdraw <= 0) return 0
-
-  const s1s19Available = app?.wallet_info?.tbtc_amount || 0
-  const s21sxAvailable = isS21SX.value
-
-  if (s1s19Available + s21sxAvailable === 0) return 0
-
-  // Розподіляємо вибрану суму пропорційно
-  const s21sxRatio = s21sxAvailable / (s1s19Available + s21sxAvailable)
-
-  const s21sxPart = totalWithdraw * s21sxRatio
-
-  // Застосовуємо комісію
-  const s21sxAfterCommission = s21sxPart - (s21sxPart * commissionRate.value)
-
-  // 75% від S21/SX йде в стейкінг
-  const s21sxToStaking = s21sxAfterCommission * 0.75
-
-  return +s21sxToStaking.toFixed(2)
+  // Все токены S21/SX теперь идут на кошелек (100% вместо 25%)
+  return +((s1s19AfterCommission + s21sxAfterCommission)).toFixed(2)
 })
 
 // Додаємо watch для оновлення withdraw_amount при зміні available
@@ -231,8 +184,8 @@ async function withdrawTBTC() {
     return
   }
 
-  // Проверка доступности типа вывода
-  if (withdrawalType.value === 'blockchain' && !BLOCKCHAIN_WITHDRAWAL_ENABLED) {
+  // Проверка доступности типа вывода для sBTC токенов
+  if (withdrawalType.value === 'blockchain' && !BLOCKCHAIN_WITHDRAWAL_ENABLED_SBTC) {
     emit('close', {
       status: 'warning',
       title: 'Blockchain withdrawal unavailable',
@@ -241,7 +194,7 @@ async function withdrawTBTC() {
     return
   }
 
-  if (withdrawalType.value === 'inapp' && !INAPP_WITHDRAWAL_ENABLED) {
+  if (withdrawalType.value === 'inapp' && !INAPP_WITHDRAWAL_ENABLED_SBTC) {
     emit('close', {
       status: 'warning',
       title: 'In-App transfer unavailable',
@@ -278,12 +231,23 @@ async function withdrawTBTC() {
       .post('create-withdrawal-request/', reqData)
       .then((res) => {
         if (res.status == 200) {
-          const timeText = tbtcToWithdraw < (props?.claim ? app.withdraw_config?.max_auto_claim : app.withdraw_config?.max_auto_tbtc) ? t('modals.withdraw_modal.several_minutes') : t('modals.withdraw_modal.24_hours')
-          emit('close', {
-            status: 'success',
-            title: t('notification.st_success'),
-            body: props?.claim ? t('modals.withdraw_modal.claim_request_accepted', { amount: tbtcToWithdraw, time: timeText }) : t('modals.withdraw_modal.withdraw_request_accepted', { amount: tbtcToWithdraw, time: timeText }),
-          })
+          if (withdrawalType.value === 'inapp') {
+            // In-App вывод: специальное сообщение
+            const tokenName = 'sBTC'
+            emit('close', {
+              status: 'success',
+              title: t('notification.st_success'),
+              body: `Your In-App balance has been topped up, ${tbtcToWithdraw} ${tokenName}. Next withdrawal will be available in 24 hours.`,
+            })
+          } else {
+            // Blockchain вывод: существующее сообщение
+            const timeText = tbtcToWithdraw < (props?.claim ? app.withdraw_config?.max_auto_claim : app.withdraw_config?.max_auto_tbtc) ? t('modals.withdraw_modal.several_minutes') : t('modals.withdraw_modal.24_hours')
+            emit('close', {
+              status: 'success',
+              title: t('notification.st_success'),
+              body: props?.claim ? t('modals.withdraw_modal.claim_request_accepted', { amount: tbtcToWithdraw, time: timeText }) : t('modals.withdraw_modal.withdraw_request_accepted', { amount: tbtcToWithdraw, time: timeText }),
+            })
+          }
         }
       })
       .catch((err) => {
@@ -382,28 +346,10 @@ async function withdrawTBTC() {
             <!-- Детали по ASIC показываем только для blockchain -->
             <template v-if="withdrawalType === 'blockchain'">
               <div class="tbtc-price">
-                <span>{{ t('modals.withdraw_modal.asics_s1_s19') }}</span>
-                <span class="font-semibold flex gap-1">{{ s1s19Balance }}<img class="ml-1" src="@/assets/sBTC.webp"
-                    width="16px" height="16px" />
-                </span>
-              </div>
-              <div class="tbtc-price">
-                <span>{{ t('modals.withdraw_modal.asics_s21_sx') }}</span>
-                <span class="font-semibold flex gap-1">{{ s21sxBalance }}<img class="ml-1" src="@/assets/sBTC.webp"
-                    width="16px" height="16px" />
-                </span>
-              </div>
-              <div class="tbtc-price">
                 <span>{{ t('modals.withdraw_modal.to_wallet_fbtc') }}</span>
                 <span class="font-semibold flex gap-1">
                   {{ toWalletAmount }}
                   <img class="ml-1" src="@/assets/sBTC.webp" width="16px" height="16px" />
-                </span>
-              </div>
-              <div class="tbtc-price">
-                <span>{{ t('modals.withdraw_modal.staking_amount') }}</span>
-                <span class="font-semibold flex gap-1">{{ toStakingAmount }}<img class="ml-1" src="@/assets/sBTC.webp"
-                    width="16px" height="16px" />
                 </span>
               </div>
             </template>

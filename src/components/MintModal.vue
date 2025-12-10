@@ -7,7 +7,7 @@ import { host } from '../../axios.config'
 import { useI18n } from 'vue-i18n'
 import CustomSlider from './CustomSlider.vue'
 import { SOLANA_CONTRACTS } from '@/utils/solanaContracts'
-import { BLOCKCHAIN_WITHDRAWAL_ENABLED, INAPP_WITHDRAWAL_ENABLED } from '@/config/maintenance'
+import { BLOCKCHAIN_WITHDRAWAL_ENABLED_KW, INAPP_WITHDRAWAL_ENABLED_KW } from '@/config/maintenance'
 
 const app = useAppStore()
 const { t } = useI18n()
@@ -45,7 +45,7 @@ const balanceRemaining = computed(() => {
 
 // Computed property для адреса кошелька
 const walletAddress = computed(() => {
-  return app.solanaWallet.publicKey || null
+  return app.user?.ton_wallet || app.solanaWallet.publicKey || null
 })
 
 const { user } = useTelegram()
@@ -84,8 +84,8 @@ async function claim() {
     return
   }
 
-  // Проверка доступности типа вывода
-  if (withdrawalType.value === 'blockchain' && !BLOCKCHAIN_WITHDRAWAL_ENABLED) {
+  // Проверка доступности типа вывода для kW токенов
+  if (withdrawalType.value === 'blockchain' && !BLOCKCHAIN_WITHDRAWAL_ENABLED_KW) {
     emit('close', {
       status: 'warning',
       title: 'Blockchain withdrawal unavailable',
@@ -94,7 +94,7 @@ async function claim() {
     return
   }
 
-  if (withdrawalType.value === 'inapp' && !INAPP_WITHDRAWAL_ENABLED) {
+  if (withdrawalType.value === 'inapp' && !INAPP_WITHDRAWAL_ENABLED_KW) {
     emit('close', {
       status: 'warning',
       title: 'In-App transfer unavailable',
@@ -128,17 +128,25 @@ async function claim() {
     await host
       .post('create-withdrawal-request/', reqData)
       .then(() => {
-        // Рассчитываем количество токенов в зависимости от типа вывода
-        const tokens = withdrawalType.value === 'inapp'
-          ? Math.floor(amount.value * 0.9)  // -10% для In-App
-          : Math.floor(amount.value * ((app?.user?.has_silver_sbt && app?.user?.has_silver_sbt_nft) ? 0.82 :
+        if (withdrawalType.value === 'inapp') {
+          // In-App вывод: специальное сообщение
+          const tokens = Math.floor(amount.value * 0.9)  // -10% для In-App
+          emit('close', {
+            status: 'success',
+            title: t('notification.st_success'),
+            body: `Your In-App balance has been topped up, ${tokens} kW. Next withdrawal will be available in 24 hours.`,
+          })
+        } else {
+          // Blockchain вывод: существующее сообщение
+          const tokens = Math.floor(amount.value * ((app?.user?.has_silver_sbt && app?.user?.has_silver_sbt_nft) ? 0.82 :
                                       ((app?.user?.has_gold_sbt && app?.user?.has_gold_sbt_nft) || premiumActive.value) ? 0.84 : 0.8))  // -20% для blockchain
-        const time = amount.value < app.withdraw_config?.max_auto_kw ? t('modals.mint_modal.few_minutes') : t('modals.mint_modal.24_hours')
-        emit('close', {
-          status: 'success',
-          title: t('notification.st_success'),
-          body: t('modals.mint_modal.request_accepted', { tokens, time }),
-        })
+          const time = amount.value < app.withdraw_config?.max_auto_kw ? t('modals.mint_modal.few_minutes') : t('modals.mint_modal.24_hours')
+          emit('close', {
+            status: 'success',
+            title: t('notification.st_success'),
+            body: t('modals.mint_modal.request_accepted', { tokens, time }),
+          })
+        }
       })
       .catch((e) => {
         let body

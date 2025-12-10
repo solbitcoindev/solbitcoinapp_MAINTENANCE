@@ -127,6 +127,15 @@ const handleTradeModalClose = (e) => {
   showTradeModal.value = false
 }
 
+// Функция для открытия Raydium swap для sBTC
+const openRaydiumSwap = () => {
+  const sbtcTokenAddress = '6A7dtp5EvGrNVPP6NaVhVDEo2Q4FwBjbNVewPsWZSF3n'
+  const raydiumUrl = `https://raydium.io/swap/?inputMint=sol&outputMint=${sbtcTokenAddress}`
+  if (typeof window !== 'undefined') {
+    window.open(raydiumUrl, '_blank', 'noopener,noreferrer')
+  }
+}
+
 const raydiumFBTCPrice = ref(0)
 const raydiumKwPrice = ref(0)
 let controller = null
@@ -2098,7 +2107,7 @@ onUnmounted(() => {
             <!-- <UpTrend /> -->
             <h3>${{ sbtcPriceUsd.toFixed(4) || '0.0000' }}</h3>
           </div>
-          <button class="trade-btn" @click="showTradeModal = true">{{
+          <button class="trade-btn" @click="openRaydiumSwap">{{
               t('market.trade_btn') }} <img src="@/assets/sBTC.webp" width="18px" height="18px" /></button>
         </div>
       </div>
