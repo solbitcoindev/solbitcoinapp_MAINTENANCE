@@ -10,7 +10,7 @@ export const TRADE_ENABLED_SBTC = false // Когда true - кнопка Trade 
 
 // Контроль выводов на блокчейн и в приложение
 // Флаги для kW токенов
-export const BLOCKCHAIN_WITHDRAWAL_ENABLED_KW = false  // Когда true - вывод kW на блокчейн работает
+export const BLOCKCHAIN_WITHDRAWAL_ENABLED_KW = true  // Когда true - вывод kW на блокчейн работает
 export const INAPP_WITHDRAWAL_ENABLED_KW = true  // Когда true - перевод kW в In-App работает
 
 // Флаги для sBTC токенов
