@@ -22,6 +22,7 @@ import { useGeneratePayload } from './composables/useGeneratePayload'
 import { useI18n } from 'vue-i18n'
 import InfoModal from './components/InfoModal.vue'
 import PreLoader from './views/PreLoader.vue'
+import AnnouncementBanner from './components/AnnouncementBanner.vue'
 import { TECH_MAINTENANCE, WALLET_DISCONNECT_AFTER_UPDATE_ENABLED, MARKET_ENABLED } from '@/config/maintenance'
 import { usePhantomWallet } from '@/composables/usePhantomWallet'
 import { useWalletConnect } from '@/composables/useWalletConnect'
@@ -348,7 +349,7 @@ onMounted(async () => {
     try {
       // Данные грузим в фоне только для аутентифицированных пользователей
       await loadInitialData()
-      
+
       // Проверяем, заблокирован ли пользователь после загрузки данных
       // If user is blocked, redirect to preload to show Security Agent
       if (app.blocked && route.path !== '/preload') {
@@ -409,7 +410,7 @@ watch(() => route.path, async (newPath, oldPath) => {
       try {
         // Всегда запускаем полную загрузку данных с прогресс-баром для авторизованных пользователей
         await loadInitialData()
-        
+
         // Проверяем, заблокирован ли пользователь после загрузки данных
         // If user is blocked, Security Agent will be shown on preload page
         if (app.blocked) {
@@ -475,6 +476,7 @@ onUnmounted(() => {
 </script>
 
 <template>
+  <AnnouncementBanner />
   <InfoModal v-if="isUpdateModalOpen" @close="isUpdateModalOpen = false">
     <template #header>
       {{ t('modals.update.title') }}
@@ -483,8 +485,8 @@ onUnmounted(() => {
       {{ t('modals.update.body') }}
     </template>
   </InfoModal>
-  <InfoModal 
-    v-if="isWalletDisconnectAfterUpdateModalOpen" 
+  <InfoModal
+    v-if="isWalletDisconnectAfterUpdateModalOpen"
     :confirm-label="t('modals.wallet_disconnect_after_update.confirm')"
     :cancel-label="null"
     @close="(data) => {
