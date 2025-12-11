@@ -129,11 +129,6 @@ def activate_booster(user: UserProfile, booster: Booster, day_count: int, fbtc=F
     elif booster.slug == "powerbank":
         n1 = int(booster.n1) if booster.n1.isdigit() else 22
         is_first_time_today = user.powerbank_activated is None or timezone.now() - user.powerbank_activated > timezone.timedelta(hours=n1)
-        
-        # Розраховуємо загальну кількість доступних powerbank (безкоштовний + винагороди)
-        total_uses_left = user.powerbank_uses_left
-        if user.powerbank_reward_balance > 0:
-            total_uses_left += user.powerbank_reward_balance
             
         if is_first_time_today:
             UserProfile.objects.filter(id=user.id).update(
@@ -141,6 +136,12 @@ def activate_booster(user: UserProfile, booster: Booster, day_count: int, fbtc=F
                 powerbank_uses_left=1+user.sbt_get_azots(),
             )
             user.refresh_from_db()
+        
+        # Розраховуємо загальну кількість доступних powerbank (безкоштовний + винагороди)
+        # Після оновлення powerbank_uses_left, щоб отримати актуальне значення
+        total_uses_left = user.powerbank_uses_left
+        if user.powerbank_reward_balance > 0:
+            total_uses_left += user.powerbank_reward_balance
             
         if not user.is_powerbank_active and total_uses_left > 0:
             # Спочатку використовуємо безкоштовні uses
