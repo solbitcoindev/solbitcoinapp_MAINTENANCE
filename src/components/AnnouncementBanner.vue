@@ -147,16 +147,9 @@ onUnmounted(() => {
               aria-label="Close announcement"
             >
               <div class="close-button-glow"></div>
-              <svg width="35" height="34" viewBox="0 0 35 34" fill="none" xmlns="http://www.w3.org/2000/svg">
-                <defs>
-                  <linearGradient id="closeGradient" x1="0%" y1="0%" x2="100%" y2="100%">
-                    <stop offset="0%" style="stop-color:#9945FF;stop-opacity:1" />
-                    <stop offset="50%" style="stop-color:#8B5CF6;stop-opacity:1" />
-                    <stop offset="100%" style="stop-color:#9945FF;stop-opacity:1" />
-                  </linearGradient>
-                </defs>
-                <circle cx="12.0714" cy="12.0714" r="11.0714" transform="matrix(-0.710059 0.704142 -0.710059 -0.704142 34.9678 17)" stroke="url(#closeGradient)" stroke-width="2"></circle>
-                <path d="M22.4535 21.5929L17.8181 16.9961M13.1826 12.3993L17.8181 16.9961M17.8181 16.9961L13.1826 21.5929M17.8181 16.9961L22.4535 12.3993" stroke="url(#closeGradient)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path>
+              <svg width="44" height="43" viewBox="0 0 35 34" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <circle cx="12.0714" cy="12.0714" r="11.0714" transform="matrix(-0.710059 0.704142 -0.710059 -0.704142 34.9678 17)" stroke="#ffffff" stroke-width="2"></circle>
+                <path d="M22.4535 21.5929L17.8181 16.9961M13.1826 12.3993L17.8181 16.9961M17.8181 16.9961L13.1826 21.5929M17.8181 16.9961L22.4535 12.3993" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path>
               </svg>
             </button>
           </Transition>
@@ -545,8 +538,8 @@ onUnmounted(() => {
   }
 
   svg {
-    width: 36px;
-    height: 36px;
+    width: 45px;
+    height: 45px;
     transition: all 0.3s ease;
     filter: drop-shadow(0 0 6px rgba(153, 69, 255, 0.7)) drop-shadow(0 0 10px rgba(153, 69, 255, 0.5));
   }
@@ -674,8 +667,8 @@ onUnmounted(() => {
   }
 
   .close-button svg {
-    width: 32px;
-    height: 32px;
+    width: 40px;
+    height: 40px;
   }
 }
 
@@ -703,8 +696,8 @@ onUnmounted(() => {
   }
 
   .close-button svg {
-    width: 30px;
-    height: 30px;
+    width: 38px;
+    height: 38px;
   }
 }
 </style>
