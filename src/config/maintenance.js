@@ -6,7 +6,7 @@ export const MARKET_ENABLED = true
 export const POWER_PLANT_ENABLED = true
 export const TOPUP_ENABLED = true  // Когда true - кнопка TopUp в Wallet работает
 export const TRADE_ENABLED_KW = false   // Когда true - кнопка Trade (kW) открывает Raydium
-export const TRADE_ENABLED_SBTC = false // Когда true - кнопка Trade (sBTC) открывает Raydium
+export const TRADE_ENABLED_SBTC = true // Когда true - кнопка Trade (sBTC) открывает Raydium
 export const ANNOUNCEMENT_BANNER_ENABLED = true  // Когда true - показывается AnnouncementBanner
 
 // Контроль выводов на блокчейн и в приложение

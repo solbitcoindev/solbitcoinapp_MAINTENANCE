@@ -130,7 +130,7 @@ const handleTradeModalClose = (e) => {
 // Функция для открытия Raydium swap для sBTC
 const openRaydiumSwap = () => {
   const sbtcTokenAddress = 'Bed7NA23HErs4AaQuiVbSAuxigb4aDjMGFXDZhWviCL4'
-  const raydiumUrl = `https://raydium.io/swap/?inputMint=sol&outputMint=${sbtcTokenAddress}`
+  const raydiumUrl = `https://raydium.io/swap/?inputMint=${sbtcTokenAddress}`
   if (typeof window !== 'undefined') {
     window.open(raydiumUrl, '_blank', 'noopener,noreferrer')
   }
@@ -139,7 +139,7 @@ const openRaydiumSwap = () => {
 // Открыть Raydium swap для kW
 const openKwRaydiumSwap = () => {
   const kwTokenAddress = '4fFS8haXMKTWfcSWjve5dxN1TX5bM1qTaxbKREhhxLa3'
-  const raydiumUrl = `https://raydium.io/swap/?inputMint=sol&outputMint=${kwTokenAddress}`
+  const raydiumUrl = `https://raydium.io/swap/?inputMint=${kwTokenAddress}`
   if (typeof window !== 'undefined') {
     window.open(raydiumUrl, '_blank', 'noopener,noreferrer')
   }
