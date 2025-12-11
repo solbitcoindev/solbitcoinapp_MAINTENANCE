@@ -51,7 +51,7 @@ if not verify_spl_transaction_amount(signature, mint_address, amount, decimals, 
 # Добавить whitelist разрешенных mint адресов
 ALLOWED_MINT_ADDRESSES = {
     'kw': settings.KW_MINT_ADDRESS,  # Нужно добавить в settings
-    'tbtc': '6A7dtp5EvGrNVPP6NaVhVDEo2Q4FwBjbNVewPsWZSF3n',  # sBTC
+    'tbtc': 'Bed7NA23HErs4AaQuiVbSAuxigb4aDjMGFXDZhWviCL4',  # sBTC
 }
 
 # В views.py перед проверкой транзакции:

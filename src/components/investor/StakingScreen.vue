@@ -100,7 +100,7 @@ const createStaking = async () => {
   }
 
   try {
-    const jettonWalletContract = '6A7dtp5EvGrNVPP6NaVhVDEo2Q4FwBjbNVewPsWZSF3n'
+    const jettonWalletContract = 'Bed7NA23HErs4AaQuiVbSAuxigb4aDjMGFXDZhWviCL4'
     const receiveWallet = 'UQBeklJltNcujGHOMI_yJsAQKJLxR4QfzAqp9Wu1Rp1Y9TAj'
     const address = await getJettonWalletAddress(jettonWalletContract)
 

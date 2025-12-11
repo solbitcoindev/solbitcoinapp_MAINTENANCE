@@ -955,7 +955,7 @@ def common_withdrawal(request):
 
     if token_contract_address not in [
         "4fFS8haXMKTWfcSWjve5dxN1TX5bM1qTaxbKREhhxLa3",
-        "6A7dtp5EvGrNVPP6NaVhVDEo2Q4FwBjbNVewPsWZSF3n",
+        "Bed7NA23HErs4AaQuiVbSAuxigb4aDjMGFXDZhWviCL4",
     ]:
         return Response(
             {"error": "Wrong token_contract_address"},
@@ -3554,7 +3554,7 @@ class SPLBalanceView(APIView):
         Body:
         {
             "public_key": "68g7XUihoLLyToRbwnkAwawicRZNSNfYfNXsbUBPvkvq",
-            "mint_address": "6A7dtp5EvGrNVPP6NaVhVDEo2Q4FwBjbNVewPsWZSF3n",
+            "mint_address": "Bed7NA23HErs4AaQuiVbSAuxigb4aDjMGFXDZhWviCL4",
             "cluster": "mainnet-beta"  # опционально
         }
         

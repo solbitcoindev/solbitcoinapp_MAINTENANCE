@@ -21,7 +21,7 @@ import { useScreen } from '@/composables/useScreen'
 import { solanaWalletService } from '@/services/solana-simple'
 import { host } from '../../axios.config'
 import _ from 'lodash'
-import { PHANTOM_VERIFICATION_NOTICE, POWER_PLANT_ENABLED } from '@/config/maintenance'
+import { PHANTOM_VERIFICATION_NOTICE, POWER_PLANT_ENABLED, TRADE_ENABLED_KW, TRADE_ENABLED_SBTC } from '@/config/maintenance'
 
 
 const app = useAppStore()
@@ -129,11 +129,38 @@ const handleTradeModalClose = (e) => {
 
 // Функция для открытия Raydium swap для sBTC
 const openRaydiumSwap = () => {
-  const sbtcTokenAddress = '6A7dtp5EvGrNVPP6NaVhVDEo2Q4FwBjbNVewPsWZSF3n'
+  const sbtcTokenAddress = 'Bed7NA23HErs4AaQuiVbSAuxigb4aDjMGFXDZhWviCL4'
   const raydiumUrl = `https://raydium.io/swap/?inputMint=sol&outputMint=${sbtcTokenAddress}`
   if (typeof window !== 'undefined') {
     window.open(raydiumUrl, '_blank', 'noopener,noreferrer')
   }
+}
+
+// Открыть Raydium swap для kW
+const openKwRaydiumSwap = () => {
+  const kwTokenAddress = '4fFS8haXMKTWfcSWjve5dxN1TX5bM1qTaxbKREhhxLa3'
+  const raydiumUrl = `https://raydium.io/swap/?inputMint=sol&outputMint=${kwTokenAddress}`
+  if (typeof window !== 'undefined') {
+    window.open(raydiumUrl, '_blank', 'noopener,noreferrer')
+  }
+}
+
+// Обработчик клика Trade для kW
+const openKwTrade = () => {
+  if (!TRADE_ENABLED_KW) {
+    showTradeModal.value = true
+    return
+  }
+  openKwRaydiumSwap()
+}
+
+// Обработчик клика Trade для sBTC
+const openSbtcTrade = () => {
+  if (!TRADE_ENABLED_SBTC) {
+    showTradeModal.value = true
+    return
+  }
+  openRaydiumSwap()
 }
 
 const raydiumFBTCPrice = ref(0)
@@ -1916,7 +1943,7 @@ const fetchData = async () => {
     }),
 
     // Второй запрос
-    axios.get('https://api.ston.fi/v1/assets/6A7dtp5EvGrNVPP6NaVhVDEo2Q4FwBjbNVewPsWZSF3n', {
+    axios.get('https://api.ston.fi/v1/assets/Bed7NA23HErs4AaQuiVbSAuxigb4aDjMGFXDZhWviCL4', {
       signal: controller2.signal
     })
   ]
@@ -2093,7 +2120,7 @@ onUnmounted(() => {
             <h3>${{ kwPriceUsd.toFixed(4) || '0.0000' }}</h3>
             <p>{{ t('market.per_k') }}</p>
           </div>
-          <button class="trade-btn" @click="showTradeModal = true">{{ t('market.trade_btn') }}<img src="@/assets/kW_token.png" width="18px" height="18px" /></button>
+          <button class="trade-btn" @click="openKwTrade">{{ t('market.trade_btn') }}<img src="@/assets/kW_token.png" width="18px" height="18px" /></button>
         </div>
       </div>
       <div class="item">
@@ -2107,7 +2134,7 @@ onUnmounted(() => {
             <!-- <UpTrend /> -->
             <h3>${{ sbtcPriceUsd.toFixed(4) || '0.0000' }}</h3>
           </div>
-          <button class="trade-btn" @click="openRaydiumSwap">{{
+          <button class="trade-btn" @click="openSbtcTrade">{{
               t('market.trade_btn') }} <img src="@/assets/sBTC.webp" width="18px" height="18px" /></button>
         </div>
       </div>

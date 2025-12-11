@@ -16,7 +16,7 @@ const { t } = useI18n()
 let controller = null
 
 // Константы для токенов
-const SBTC_MINT_ADDRESS = '6A7dtp5EvGrNVPP6NaVhVDEo2Q4FwBjbNVewPsWZSF3n'
+const SBTC_MINT_ADDRESS = 'Bed7NA23HErs4AaQuiVbSAuxigb4aDjMGFXDZhWviCL4'
 const KW_MINT_ADDRESS = '4fFS8haXMKTWfcSWjve5dxN1TX5bM1qTaxbKREhhxLa3' // kW токен
 const SOL_RECEIVER_ADDRESS = '8F2aYsinzm7hkcR6LBf8Tx5dQStc9h37cFPY8y69Fd4v' // Адрес для приема SOL платежей (пополнения и покупка ASIC)
 const SBTC_RECEIVER_ADDRESS = '4nw36sLhKp4FVTr6zDip24H2XsEysrxHu5FaUgikDPjK' // Адрес для приема sBTC токенов при пополнении
@@ -207,10 +207,10 @@ async function topupWithSPL() {
   }
 
   // Сохраняем баланс до пополнения
-  balanceBeforeTopup.value = isChecked.value === 'kw' 
+  balanceBeforeTopup.value = isChecked.value === 'kw'
     ? parseFloat(app.user?.kw_wallet || 0)
     : parseFloat(app.user?.tbtc_wallet || 0)
-  
+
   isProcessing.value = true
   topupSuccess.value = false
   topupData.value = null
@@ -250,7 +250,7 @@ async function topupWithSPL() {
       // Обрабатываем ошибку с указанием конкретного токена
       let errorMessage = result.error || t('wallet.topup_error_transaction')
       const tokenName = isChecked.value === 'kw' ? 'kW' : 'sBTC'
-      
+
       // Если ошибка о недостаточном балансе, показываем правильное сообщение
       if (errorMessage.toLowerCase().includes('insufficient')) {
         if (!errorMessage.includes(tokenName)) {
@@ -260,16 +260,16 @@ async function topupWithSPL() {
           errorMessage = `Insufficient ${tokenName} balance${details ? '. ' + details : ''}`
         }
       }
-      
+
       showModal('error', t('notification.st_error'), errorMessage)
     }
   } catch (error) {
     console.error('Ошибка при оплате SPL токенами:', error)
-    
+
     // Обрабатываем ошибку с указанием конкретного токена
     let errorMessage = error.message || t('wallet.topup_error_general')
     const tokenName = isChecked.value === 'kw' ? 'kW' : 'sBTC'
-    
+
     // Если ошибка о недостаточном балансе, показываем правильное сообщение
     if (errorMessage.toLowerCase().includes('insufficient')) {
       if (!errorMessage.includes(tokenName)) {
@@ -284,7 +284,7 @@ async function topupWithSPL() {
         errorMessage = errorMessage.replace(/SPL tokens?/gi, tokenName)
       }
     }
-    
+
     showModal('error', t('notification.st_error'), errorMessage)
     topupSuccess.value = false
     topupData.value = null
@@ -345,7 +345,7 @@ async function topupWithSOL() {
   }
 
   // Сохраняем баланс до пополнения
-  balanceBeforeTopup.value = isChecked.value === 'kw' 
+  balanceBeforeTopup.value = isChecked.value === 'kw'
     ? parseFloat(app.user?.kw_wallet || 0)
     : parseFloat(app.user?.tbtc_wallet || 0)
 
@@ -411,7 +411,7 @@ async function topupWithSOL() {
 async function sendTopUpToBackend(data, retryCount = 0) {
   const maxRetries = 3
   const retryDelay = 2000 // 2 секунды между попытками
-  
+
   try {
     console.log('Sending topup data to backend:', data, `(attempt ${retryCount + 1}/${maxRetries + 1})`)
     const response = await host.post('wallet-topup-success/', data)
@@ -441,12 +441,12 @@ async function sendTopUpToBackend(data, retryCount = 0) {
 
       // Обновляем данные пользователя
       await app.initUser()
-      
+
       // Сохраняем баланс после пополнения
       const balanceAfter = isChecked.value === 'kw'
         ? parseFloat(app.user?.kw_wallet || 0)
         : parseFloat(app.user?.tbtc_wallet || 0)
-      
+
       // Сохраняем данные для успешного состояния
       topupData.value = {
         amount: parseFloat(data.amount),
@@ -454,7 +454,7 @@ async function sendTopUpToBackend(data, retryCount = 0) {
         balanceBefore: balanceBeforeTopup.value,
         balanceAfter: balanceAfter
       }
-      
+
       topupSuccess.value = true
       topUpAmount.value = ''
 
@@ -469,7 +469,7 @@ async function sendTopUpToBackend(data, retryCount = 0) {
         }
         isUpdatingAfterPayment.value = false // Сбрасываем флаг после обновления
       }, 3000) // Задержка 3 секунды, чтобы транзакция точно подтвердилась в блокчейне
-      
+
       // Закрываем модальное окно через 3 секунды после успеха
       setTimeout(() => {
         isProcessing.value = false
@@ -494,7 +494,7 @@ async function sendTopUpToBackend(data, retryCount = 0) {
       // Сервер ответил с кодом ошибки
       const errorData = error.response.data
       const errorText = errorData?.error || ''
-      
+
       // Если ошибка связана с тем, что транзакция не найдена, пробуем повторить
       if (errorText.includes('Transaction not found') || errorText.includes('not found in any')) {
         if (retryCount < maxRetries) {
@@ -1016,15 +1016,15 @@ async function fetchBlockchainWalletSbtcBalance(useCache = true) {
   try {
     console.log('🔄 Fetching blockchain wallet sBTC balance for:', publicKey.substring(0, 8) + '...', 'mint:', SBTC_MINT_ADDRESS.substring(0, 16) + '...')
     const result = await solanaWalletService.getSPLTokenBalance(publicKey, SBTC_MINT_ADDRESS, 9)
-    
+
     console.log('📊 sBTC balance result:', result)
-    
+
     if (!result) {
       console.warn('⚠️ No result returned from getSPLTokenBalance, using 0')
       blockchainWalletSbtcBalance.value = 0
       return
     }
-    
+
     const balance = result.balance !== null && result.balance !== undefined ? result.balance : 0
 
     const oldBalance = blockchainWalletSbtcBalance.value
@@ -1096,15 +1096,15 @@ async function fetchBlockchainWalletKwBalance(useCache = true) {
   try {
     console.log('🔄 Fetching blockchain wallet kW balance for:', publicKey.substring(0, 8) + '...', 'mint:', KW_MINT_ADDRESS.substring(0, 16) + '...')
     const result = await solanaWalletService.getSPLTokenBalance(publicKey, KW_MINT_ADDRESS, 9)
-    
+
     console.log('📊 kW balance result:', result)
-    
+
     if (!result) {
       console.warn('⚠️ No result returned from getSPLTokenBalance, using 0')
       blockchainWalletKwBalance.value = 0
       return
     }
-    
+
     const balance = result.balance !== null && result.balance !== undefined ? result.balance : 0
 
     const oldBalance = blockchainWalletKwBalance.value
@@ -1246,11 +1246,11 @@ const blockchainWalletKwBalanceDisplay = computed(() => {
 const sbtcPriceUsd = computed(() => {
   const solPrice = solPriceUsd.value || app.prices?.['SOL'] || 0
   const rate = sbtcExchangeRate.value
-  
+
   if (!rate || rate === 0 || !solPrice) {
     return 0
   }
-  
+
   // Цена токена = цена SOL / курс конвертации
   // Например: если SOL = $100, курс = 100 токенов за 1 SOL, то цена токена = $100 / 100 = $1
   return solPrice / rate
@@ -1260,11 +1260,11 @@ const sbtcPriceUsd = computed(() => {
 const kwPriceUsd = computed(() => {
   const solPrice = solPriceUsd.value || app.prices?.['SOL'] || 0
   const rate = kwExchangeRate.value
-  
+
   if (!rate || rate === 0 || !solPrice) {
     return 0
   }
-  
+
   // Цена токена = цена SOL / курс конвертации
   return solPrice / rate
 })
@@ -1612,11 +1612,11 @@ onMounted(async () => {
     console.log('🔄 Mount: Loading blockchain wallet balances for:', walletPublicKey)
     // Загружаем из кеша сразу (для быстрого отображения без прыжков)
     fetchBlockchainWalletSolBalance(true) // true = использовать кеш
-    
+
     // Для SPL токенов проверяем кеш и принудительно обновляем если баланс = 0
     const cachedSbtc = loadSPLBalanceFromCache(walletPublicKey, SBTC_MINT_ADDRESS)
     const cachedKw = loadSPLBalanceFromCache(walletPublicKey, KW_MINT_ADDRESS)
-    
+
     // Если в кеше 0, принудительно обновляем (без кеша)
     if (cachedSbtc === 0 || cachedSbtc === null) {
       console.log('🔄 Mount: Forcing sBTC balance refresh (cached value is 0 or null)')
@@ -1624,7 +1624,7 @@ onMounted(async () => {
     } else {
       fetchBlockchainWalletSbtcBalance(true) // Используем кеш если есть реальный баланс
     }
-    
+
     if (cachedKw === 0 || cachedKw === null) {
       console.log('🔄 Mount: Forcing kW balance refresh (cached value is 0 or null)')
       fetchBlockchainWalletKwBalance(false) // false = не использовать кеш, принудительное обновление
