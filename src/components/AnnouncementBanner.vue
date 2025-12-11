@@ -1,5 +1,6 @@
 <script setup>
 import { ref, onMounted, onUnmounted, computed } from 'vue'
+import { ANNOUNCEMENT_BANNER_ENABLED } from '@/config/maintenance'
 
 const STORAGE_KEY = 'announcement_listing_read'
 const TIMER_DURATION = 5 // секунд
@@ -20,6 +21,8 @@ const timerProgress = computed(() => {
 })
 
 const checkShouldShow = () => {
+  if (!ANNOUNCEMENT_BANNER_ENABLED) return
+  
   const isRead = localStorage.getItem(STORAGE_KEY)
   if (!isRead) {
     isVisible.value = true

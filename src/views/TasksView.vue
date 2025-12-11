@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useAppStore } from '@/stores/app'
 import ModalNew from '@/components/ModalNew.vue'
 import InlineSvg from 'vue-inline-svg'
@@ -36,6 +36,41 @@ const currTaskList = computed(() => {
     : myTasks.value
 })
 
+const energizersCount = computed(() => {
+  return myTasks.value?.filter(
+    (el) =>
+      el?.task?.categories?.includes(
+        taskCateg.value?.find((el) => el?.name == 'energizers')?.id,
+      ) && !el?.claimed,
+  ).length || 0
+})
+
+const specialCount = computed(() => {
+  return myTasks.value?.filter(
+    (el) =>
+      el?.task?.categories?.includes(
+        taskCateg.value?.find((el) => el?.name == 'special')?.id,
+      ) && !el?.claimed,
+  ).length || 0
+})
+
+const minersCount = computed(() => {
+  return myTasks.value?.filter(
+    (el) =>
+      el?.task?.categories?.includes(
+        taskCateg.value?.find((el) => el?.name == 'miners')?.id,
+      ) && !el?.claimed,
+  ).length || 0
+})
+
+const newCount = computed(() => {
+  return myTasks.value?.filter(
+    (el) =>
+      el?.task?.categories?.includes(taskCateg.value?.find((el) => el?.name == 'new')?.id) &&
+      !el?.claimed,
+  ).length || 0
+})
+
 const scrollView = ref(null)
 const scrollToTop = () => {
   scrollView.value.scrollTo({ top: 0, behavior: 'smooth' });
@@ -45,7 +80,7 @@ let timeoutId = null
 async function startInfoUpdate() {
   await app
     .initTasks()
-    .then((res) => {
+    .then(() => {
       myTasks.value = app?.tasks
       allTasksLength.value = app?.tasks?.filter((el) => !el.claimed).length
     })
@@ -138,7 +173,7 @@ const handleParam = (param) => {
 
 onMounted(async () => {
   try {
-    const [categRes, tasksRes] = await Promise.all([app.initTaskCateg(), app.initTasks(null)])
+    await Promise.all([app.initTaskCateg(), app.initTasks(null)])
     taskCateg.value = app?.task_categ
     myTasks.value = app?.tasks
     allTasksLength.value = app?.tasks?.filter((el) => !el.claimed).length
@@ -148,16 +183,6 @@ onMounted(async () => {
     startInfoUpdate()
   }
 })
-
-watch(
-  tasksParam.value,
-  async (newVal, oldVal) => {
-    if (newVal === oldVal) return
-    await app.initTasks(taskCateg.value?.find((el) => el?.name === newVal)?.id || null)
-    myTasks.value = app?.tasks
-  },
-  { immediate: true },
-)
 
 onUnmounted(() => {
   if (controller) {
@@ -183,23 +208,7 @@ onUnmounted(() => {
         </div>
         <div class="tasks-navigation-item" :class="{ active: tasksParam == 'energizers' }"
           @click="handleParam('energizers')">
-          <div v-if="
-            myTasks?.filter(
-              (el) =>
-                el?.task?.categories?.includes(
-                  taskCateg?.find((el) => el?.name == 'energizers')?.id,
-                ) && !el?.claimed,
-            ).length
-          " class="tasks-navigation-item-badge">
-            {{
-              myTasks?.filter(
-                (el) =>
-                  el?.task?.categories?.includes(
-                    taskCateg?.find((el) => el?.name == 'energizers')?.id,
-                  ) && !el?.claimed,
-              ).length
-            }}
-          </div>
+          <div v-if="energizersCount" class="tasks-navigation-item-badge">{{ energizersCount }}</div>
           {{ t('tasks.enr_tab') }}
         </div>
         <!-- <div class="tasks-navigation-item" :class="{ active: tasksParam == 'daily' }" @click="tasksParam = 'daily'">
@@ -211,61 +220,15 @@ onUnmounted(() => {
           Ежедневные
         </div> -->
         <div class="tasks-navigation-item" :class="{ active: tasksParam == 'special' }" @click="handleParam('special')">
-          <div v-if="
-            myTasks?.filter(
-              (el) =>
-                el?.task?.categories?.includes(
-                  taskCateg?.find((el) => el?.name == 'special')?.id,
-                ) && !el?.claimed,
-            ).length
-          " class="tasks-navigation-item-badge">
-            {{
-              myTasks?.filter(
-                (el) =>
-                  el?.task?.categories?.includes(
-                    taskCateg?.find((el) => el?.name == 'special')?.id,
-                  ) && !el?.claimed,
-              ).length
-            }}
-          </div>
+          <div v-if="specialCount" class="tasks-navigation-item-badge">{{ specialCount }}</div>
           {{ t('tasks.spec_tab') }}
         </div>
         <div class="tasks-navigation-item" :class="{ active: tasksParam == 'miners' }" @click="handleParam('miners')">
-          <div v-if="
-            myTasks?.map(
-              (el) =>
-                el?.task?.categories?.includes(
-                  taskCateg?.find((el) => el?.name == 'miners')?.id,
-                ) && !el?.claimed,
-            ).length
-          " class="tasks-navigation-item-badge">
-            {{
-              myTasks?.filter(
-                (el) =>
-                  el?.task?.categories?.includes(
-                    taskCateg?.find((el) => el?.name == 'miners')?.id,
-                  ) && !el?.claimed,
-              ).length
-            }}
-          </div>
+          <div v-if="minersCount" class="tasks-navigation-item-badge">{{ minersCount }}</div>
           {{ t('tasks.mine_tab') }}
         </div>
         <div class="tasks-navigation-item" :class="{ active: tasksParam == 'new' }" @click="handleParam('new')">
-          <div v-if="
-            myTasks?.map(
-              (el) =>
-                el?.task?.categories?.includes(taskCateg?.find((el) => el?.name == 'new')?.id) &&
-                !el?.claimed,
-            ).length
-          " class="tasks-navigation-item-badge">
-            {{
-              myTasks?.filter(
-                (el) =>
-                  el?.task?.categories?.includes(taskCateg?.find((el) => el?.name == 'new')?.id) &&
-                  !el?.claimed,
-              ).length
-            }}
-          </div>
+          <div v-if="newCount" class="tasks-navigation-item-badge">{{ newCount }}</div>
           {{ t('tasks.new_tab') }}
         </div>
       </div>

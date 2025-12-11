@@ -397,8 +397,8 @@ export const useAppStore = defineStore('app', {
       return this.tasks
     },
     async initTaskCateg() {
-      this.tasks = (await host.get('tasks/task_categories/'))?.data
-      return this.tasks
+      this.task_categ = (await host.get('tasks/task_categories/'))?.data
+      return this.task_categ
     },
     async initBoosters() {
       this.hashrate = (await host.get('hashrate-info/'))?.data
