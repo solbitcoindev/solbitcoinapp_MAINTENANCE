@@ -213,7 +213,7 @@ const gemsSheet = [
   },
   {
     shop: true,
-    name: 'Buy NFT',
+    name: 'Buy',
     type: 'Starter Pack',
     price: 0.99, // В SOL (было 99 TON)
     rarity: 'special',
@@ -234,7 +234,7 @@ const gemsSheet = [
   },
   {
     shop: true,
-    name: 'Buy NFT',
+    name: 'Buy',
     type: 'Hydroelectric Power Plant',
     price: 0.99, // В SOL (было 99 TON)
     rarity: 'special',
@@ -276,7 +276,7 @@ const gemsSheet = [
   },
   {
     shop: true,
-    name: 'Buy NFT',
+    name: 'Buy',
     type: 'Jarvis Bot',
     price: 1.0, // В SOL (обновлено для соответствия бекенду)
     rarity: 'class_4',
@@ -294,7 +294,7 @@ const gemsSheet = [
   },
   {
     shop: true,
-    name: 'Buy NFT',
+    name: 'Buy',
     type: 'Jarvis Bot',
     price: 2.0, // В SOL (обновлено для соответствия бекенду)
     rarity: 'class_3',
@@ -312,7 +312,7 @@ const gemsSheet = [
   },
   {
     shop: true,
-    name: 'Buy NFT',
+    name: 'Buy',
     type: 'Jarvis Bot',
     price: 4.0, // В SOL (обновлено для соответствия бекенду)
     rarity: 'class_2',
@@ -330,7 +330,7 @@ const gemsSheet = [
   },
   {
     shop: true,
-    name: 'Buy NFT',
+    name: 'Buy',
     type: 'Jarvis Bot',
     price: 7.0, // В SOL (обновлено для соответствия бекенду)
     rarity: 'class_1',
@@ -348,7 +348,7 @@ const gemsSheet = [
   },
   {
     shop: true,
-    name: 'Buy NFT',
+    name: 'Buy',
     type: 'Cryochamber',
     price: 1.0, // В SOL (обновлено для соответствия бекенду)
     rarity: 'class_1',
@@ -366,7 +366,7 @@ const gemsSheet = [
   },
   {
     shop: true,
-    name: 'Buy NFT',
+    name: 'Buy',
     type: 'ASIC Manager',
     price: 0.5, // В SOL (обновлено для соответствия бекенду)
     rarity: 'class_3',
@@ -384,7 +384,7 @@ const gemsSheet = [
   },
   {
     shop: true,
-    name: 'Buy NFT',
+    name: 'Buy',
     type: 'ASIC Manager',
     price: 1.0, // В SOL (обновлено для соответствия бекенду)
     rarity: 'class_2',
@@ -402,7 +402,7 @@ const gemsSheet = [
   },
   {
     shop: true,
-    name: 'Buy NFT',
+    name: 'Buy',
     type: 'ASIC Manager',
     price: 2.0, // В SOL (обновлено для соответствия бекенду)
     rarity: 'class_1',
@@ -420,7 +420,7 @@ const gemsSheet = [
   },
   {
     shop: true,
-    name: 'Buy NFT',
+    name: 'Buy',
     type: 'Magnetic ring',
     price: 1.0, // В SOL (обновлено для соответствия бекенду)
     rarity: 'class_2',
@@ -438,7 +438,7 @@ const gemsSheet = [
   },
   {
     shop: true,
-    name: 'Buy NFT',
+    name: 'Buy',
     type: 'Magnetic ring',
     price: 2.0, // В SOL (обновлено для соответствия бекенду)
     rarity: 'class_1',
