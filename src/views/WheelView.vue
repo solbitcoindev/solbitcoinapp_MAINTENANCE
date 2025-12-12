@@ -346,7 +346,7 @@ const Asic = (name) => {
     <div class="wheel-info">
       <div class="wheel-title">
         {{ t('wheel.title') }}
-        <InfoIcon width="24px" height="24px" />
+          <!-- <InfoIcon width="24px" height="24px" /> -->
       </div>
       <div class="wheel-statistic">
         <div class="wheel-statistic-title">{{ t('wheel.balance') }}</div>
@@ -361,9 +361,11 @@ const Asic = (name) => {
               +(+app.user.tbtc_wallet).toFixed(0) || 0
             }}
           </div>
-          <div class="wheel-statistic-balances-stars">
-            <img src="@/assets/stars.png" width="22px" height="22px" />{{ starsBalance || 0 }}
-          </div>
+            <!--
+            <div class="wheel-statistic-balances-stars">
+              <img src="@/assets/stars.png" width="22px" height="22px" />{{ starsBalance || 0 }}
+            </div>
+            -->
         </div>
       </div>
       <div class="wheel-button-group">
@@ -375,10 +377,12 @@ const Asic = (name) => {
           {{ t('wheel.spin_for', { n: app?.withdraw_config?.wheel_tbtc_cost || 0 }) }}
           <img src="@/assets/sBTC.webp" width="22px" height="22px" />
         </button>
+        <!--
         <button class="btn-spin-stars col-span-2" @click="spinWheel('Stars')">
           {{ t('wheel.super_for', { n: starCost }) }}
           <img src="@/assets/stars.png" width="22px" height="22px" />
         </button>
+        -->
       </div>
       <div class="wheel-history">
         <div class="wheel-history-title">{{ t('wheel.rewards_history') }}</div>

@@ -25,6 +25,7 @@ import { useI18n } from 'vue-i18n'
 import InfoModal from '@/components/InfoModal.vue'
 import { useRouter } from 'vue-router'
 import { SOLANA_CONTRACTS } from '@/utils/solanaContracts'
+import { WHEEL_ENABLED } from '@/config/maintenance'
 
 const { tg, user } = useTelegram()
 const ORBITAL_STATION = 'Orbital Power Station'
@@ -38,6 +39,7 @@ const tabs = useTabsStore()
 const asicsIsOpen = useTabsStore()
 let controller = null
 let infoUpdateTimer = null
+const isWheelEnabled = WHEEL_ENABLED
 
 const img = shallowRef(null)
 const factory = shallowRef(null)
@@ -2043,13 +2045,13 @@ onUnmounted(() => {
 
   <div class="screen-box">
     <div class="panel">
-      <!-- <div class="wheel" @click="router.push('/wheel')">
+      <div v-if="isWheelEnabled" class="wheel" @click="router.push('/wheel')">
         <img src="@/assets/wheel-icon.webp" class="wheel-image" />
         <p>
           <span>{{ t('wheel.home_btn_1') }}<br /></span>{{ t('wheel.home_btn_2') }}
         </p>
-      </div> -->
-      <img src="@/assets/thirst-block11.png" width="52px" height="52px" />
+      </div>
+      <img v-else src="@/assets/thirst-block11.png" width="52px" height="52px" />
       <div class="balance">
         <div class="flex items-center gap-1">
           <Swap v-if="app.user?.has_orbital_station && app.user?.orbital_first_owner" @click="handleSwapToken" />

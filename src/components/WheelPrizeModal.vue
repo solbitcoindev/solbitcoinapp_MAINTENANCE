@@ -73,16 +73,19 @@ onMounted(() => {
 
 <style lang="scss" scoped>
 .wheel-prize-mask {
-  position: absolute;
-  width: 100%;
-  height: 100%;
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
   z-index: 99999;
-  padding-top: 50px;
-  backdrop-filter: blur(10px);
+  padding: 50px 16px 40px;
+  backdrop-filter: blur(12px);
+  background: rgba(0, 0, 0, 0.35);
   display: flex;
   flex-direction: column;
   justify-content: center;
   align-items: center;
+  overflow: hidden;
 
   .get-btn {
     margin-top: 50px;

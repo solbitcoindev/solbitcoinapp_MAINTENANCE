@@ -461,7 +461,7 @@
     "per_h": "{value}/h",
     "hours": "0 hour | {n} hour | {n} hours | {n} hours",
     "times": "0 times | {n} time | {n} times | {n} times",
-    "pcs": "0 pc. | {n} pc. | {n} pcs. | {n} pcs.",
+    "pcs": "0 piece. | {n} piece. | {n} pieces. | {n} pieces.",
     "pers": "0 pers | {n} pers | {n} pers | {n} pers",
     "discount": "off",
     "h": "h",
