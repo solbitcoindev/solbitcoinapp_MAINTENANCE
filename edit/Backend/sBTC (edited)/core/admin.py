@@ -37,6 +37,7 @@ from .models import (
     StakingPeriodConfig,
     StationNFTOwner,
     StationRollbackLog,
+    StationUpgradeCode,  # Коды для перехода между типами станций
     StoragePowerStationConfig,
     TbtcCommissions,
     UserActionLog,
@@ -86,9 +87,31 @@ class StoragePowerStationConfigAdmin(admin.ModelAdmin):
         "price_kw",
         "price_tbtc",
         "storage_limit",
+        "requires_code",  # НОВОЕ: показываем флаг в списке
     )
-    list_filter = ("station_type", "level")
+    list_filter = ("station_type", "level", "requires_code")  # НОВОЕ: фильтр по requires_code
     search_fields = ("station_type",)
+    list_editable = ("requires_code",)  # НОВОЕ: можно редактировать прямо в списке
+    
+    fieldsets = (
+        ('Основная информация', {
+            'fields': ('station_type', 'level', 'order_number')
+        }),
+        ('Цены и характеристики', {
+            'fields': ('price_kw', 'price_tbtc', 'storage_limit', 'duration', 'min_ton_price', 'max_ton_price')
+        }),
+        ('Настройки кода', {
+            'fields': ('requires_code',),
+            'description': 'Требуется ли код для перехода на этот тип станции. Применяется только для level=1.',
+        }),
+    )
+    
+    def formfield_for_dbfield(self, db_field, request, **kwargs):
+        # Для поля requires_code используем выпадающий список Yes/No
+        if db_field.name == 'requires_code':
+            from django import forms
+            kwargs['widget'] = forms.Select(choices=[(True, 'Yes'), (False, 'No')])
+        return super().formfield_for_dbfield(db_field, request, **kwargs)
 
 
 @admin.register(RepairPowerStationConfig)
@@ -1804,3 +1827,151 @@ class AssetsDeleteProxyAdmin(ModelAdmin):
             'media': media,
         }
         return TemplateResponse(request, 'admin/assets_delete.html', context)
+
+
+@admin.register(StationUpgradeCode)
+class StationUpgradeCodeAdmin(admin.ModelAdmin):
+    list_display = ('code', 'status', 'created_at', 'expires_at', 'used_by', 'used_at')
+    list_filter = ('status', 'created_at', 'expires_at')
+    search_fields = ('code', 'used_by__username', 'used_by__user_id')
+    readonly_fields = ('created_at', 'used_at')
+    date_hierarchy = 'created_at'
+    autocomplete_fields = ['used_by']
+    change_list_template = 'admin/core/stationupgradecode/change_list.html'
+    
+    fieldsets = (
+        ('Основная информация', {
+            'fields': ('code', 'status', 'created_at', 'expires_at')
+        }),
+        ('Использование', {
+            'fields': ('used_by', 'used_at')
+        }),
+    )
+    
+    actions = ['mark_as_active', 'mark_as_expired', 'export_to_csv']
+    
+    def mark_as_active(self, request, queryset):
+        queryset.update(status='active')
+    mark_as_active.short_description = "Пометить как активные"
+    
+    def mark_as_expired(self, request, queryset):
+        queryset.update(status='expired')
+    mark_as_expired.short_description = "Пометить как истекшие"
+    
+    def export_to_csv(self, request, queryset):
+        """Экспорт выбранных кодов в CSV"""
+        import csv
+        from django.http import HttpResponse
+        from django.utils import timezone
+        
+        response = HttpResponse(content_type='text/csv; charset=utf-8')
+        response['Content-Disposition'] = 'attachment; filename="station_upgrade_codes_{}.csv"'.format(
+            timezone.now().strftime('%Y%m%d_%H%M%S')
+        )
+        
+        # Добавляем BOM для корректного отображения кириллицы в Excel
+        response.write('\ufeff')
+        
+        writer = csv.writer(response)
+        
+        # Заголовки
+        writer.writerow([
+            'Code',
+            'Status',
+            'Created At',
+            'Expires At',
+            'Used By (User ID)',
+            'Used By (Username)',
+            'Used At'
+        ])
+        
+        # Данные
+        for code in queryset:
+            writer.writerow([
+                code.code,
+                code.get_status_display(),
+                code.created_at.strftime('%Y-%m-%d %H:%M:%S') if code.created_at else '',
+                code.expires_at.strftime('%Y-%m-%d %H:%M:%S') if code.expires_at else '',
+                code.used_by.user_id if code.used_by else '',
+                code.used_by.username if code.used_by else '',
+                code.used_at.strftime('%Y-%m-%d %H:%M:%S') if code.used_at else '',
+            ])
+        
+        return response
+    export_to_csv.short_description = "Экспортировать выбранные коды в CSV"
+    
+    def get_urls(self):
+        from django.urls import path
+        urls = super().get_urls()
+        custom_urls = [
+            path(
+                'generate-codes/',
+                self.admin_site.admin_view(self.generate_codes_view),
+                name='core_stationupgradecode_generate_codes',
+            ),
+        ]
+        return custom_urls + urls
+    
+    def generate_codes_view(self, request):
+        from django import forms
+        from django.shortcuts import redirect, render
+        from django.contrib import messages
+        from datetime import timedelta
+        import secrets
+        import string
+        
+        class GenerateUpgradeCodesForm(forms.Form):
+            count = forms.IntegerField(
+                label="Number of codes",
+                min_value=1,
+                max_value=1000,
+                initial=10
+            )
+            validity_days = forms.IntegerField(
+                label="Validity period (days)",
+                min_value=1,
+                max_value=3650,  # Максимум 10 лет
+                initial=90,
+                help_text="Codes will be valid for the specified number of days from the current date"
+            )
+        
+        if request.method == 'POST':
+            form = GenerateUpgradeCodesForm(request.POST)
+            if form.is_valid():
+                count = form.cleaned_data['count']
+                validity_days = form.cleaned_data['validity_days']
+                
+                # Вычисляем дату окончания действия
+                expires_at = timezone.now() + timedelta(days=validity_days)
+                
+                codes = []
+                for _ in range(count):
+                    # Генерация случайного кода (6 символов, буквы и цифры), формат: R87EQ4
+                    code = ''.join(secrets.choice(string.ascii_uppercase + string.digits) for _ in range(6))
+                    # Проверка уникальности
+                    while StationUpgradeCode.objects.filter(code=code).exists():
+                        code = ''.join(secrets.choice(string.ascii_uppercase + string.digits) for _ in range(6))
+                    
+                    codes.append(StationUpgradeCode(
+                        code=code,
+                        expires_at=expires_at,
+                        status='active'
+                    ))
+                
+                StationUpgradeCode.objects.bulk_create(codes)
+                self.message_user(
+                    request,
+                    f'Successfully created {count} codes. Valid for {validity_days} days (until {expires_at.strftime("%Y-%m-%d %H:%M")})',
+                    messages.SUCCESS
+                )
+                return redirect('admin:core_stationupgradecode_changelist')
+        else:
+            form = GenerateUpgradeCodesForm()
+        
+        context = {
+            'form': form,
+            'opts': self.model._meta,
+            'has_view_permission': self.has_view_permission(request),
+        }
+        from django.template.response import TemplateResponse
+        return TemplateResponse(request, 'admin/core/stationupgradecode/generate_codes.html', context)

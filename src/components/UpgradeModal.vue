@@ -2,7 +2,7 @@
 const Exit = defineAsyncComponent(() => import('@/assets/upg-modal-close.svg'))
 
 import { useAppStore } from '@/stores/app'
-import { defineAsyncComponent, ref, computed } from 'vue'
+import { defineAsyncComponent, ref, computed, onMounted, watch } from 'vue'
 import { host } from '../../axios.config'
 import ModalNew from './ModalNew.vue'
 import { useTelegram } from '@/services/telegram'
@@ -26,6 +26,83 @@ const modalTitle = ref(null)
 const modalBody = ref(null)
 const openModal = ref(false)
 
+// Код для перехода между типами станций
+const codeInput = ref('')
+const showCodeInput = ref(false)
+const codeError = ref('')
+const codeSuccessMessage = ref('')
+const codeIsValid = ref(false)
+const isValidatingCode = ref(false)
+
+// Проверяем, требуется ли код при открытии модального окна
+function checkIfCodeRequired() {
+  if (props.kind !== 'station') {
+    showCodeInput.value = false
+    return
+  }
+  
+  const nextStationType = getNextStationType()
+  const isTypeChange = (
+    nextStationType && 
+    nextStationType !== app.user.station_type &&
+    app.user.storage_level === 3 &&
+    app.user.generation_level === 3
+  )
+  
+  console.log('🔍 Code check:', {
+    currentStation: app.user.station_type,
+    nextStationType,
+    storageLevel: app.user.storage_level,
+    generationLevel: app.user.generation_level,
+    isTypeChange,
+    storageConfigs: app.stations?.storage_configs?.map(c => ({
+      type: c.station_type,
+      level: c.level,
+      requires_code: c.requires_code
+    }))
+  })
+  
+  if (isTypeChange) {
+    // Ищем конфигурацию целевой станции level=1
+    const targetConfig = app.stations?.storage_configs?.find(
+      config => config.station_type === nextStationType && config.level === 1
+    )
+    
+    console.log('🎯 Target config:', {
+      nextStationType,
+      targetConfig,
+      requiresCode: targetConfig?.requires_code
+    })
+    
+    if (targetConfig?.requires_code === true) {
+      console.log('✅ Code required - showing input field')
+      showCodeInput.value = true
+      // НЕ сбрасываем codeError и codeIsValid, если код уже введен
+      // Это позволяет сохранить состояние валидации при обновлении данных
+      if (!codeInput.value) {
+        codeError.value = ''
+      }
+      return
+    }
+  }
+  
+  showCodeInput.value = false
+}
+
+// Проверяем при монтировании и при изменении данных
+onMounted(() => {
+  checkIfCodeRequired()
+})
+
+// Отслеживаем изменения в данных пользователя или станций
+watch(
+  () => [app.user?.station_type, app.user?.storage_level, app.user?.generation_level, app.stations?.storage_configs],
+  () => {
+    checkIfCodeRequired()
+  },
+  { deep: true }
+)
+
 const confirm = () => {
   switch (props.kind) {
     case 'station':
@@ -40,19 +117,189 @@ const confirm = () => {
   }
 }
 
+function getNextStationType() {
+  const stationTypes = [
+    "Boiler house",
+    "Coal power plant",
+    "Thermal power plant",
+    "Geothermal power plant",
+    "Nuclear power plant",
+    "Thermonuclear power plant",
+    "Dyson Sphere",
+    "Neutron star",
+    "Antimatter",
+    "Galactic core",
+  ]
+  const currentIndex = stationTypes.indexOf(app.user.station_type)
+  if (currentIndex < stationTypes.length - 1) {
+    return stationTypes[currentIndex + 1]
+  }
+  return null
+}
+
+// Валидация формата кода на фронтенде
+function validateCodeFormat(code) {
+  // Формат: 6 символов, только буквы и цифры
+  const codeRegex = /^[A-Z0-9]{6}$/
+  return codeRegex.test(code.toUpperCase())
+}
+
+// Храним последний проверенный код
+let lastValidatedCode = ''
+
+// Валидация кода в реальном времени
+async function validateCode() {
+  const codeUpper = codeInput.value.toUpperCase().trim()
+  codeInput.value = codeUpper
+  
+  // Если код не изменился и уже был проверен - сохраняем состояние валидности
+  if (codeUpper === lastValidatedCode && codeUpper.length === 6) {
+    // Восстанавливаем состояние валидности для уже проверенного кода
+    if (codeIsValid.value) {
+      codeError.value = ''
+    }
+    return
+  }
+  
+  // Сбрасываем состояние валидности только если код изменился
+  if (codeUpper !== lastValidatedCode) {
+    codeIsValid.value = false
+    codeError.value = ''
+    codeSuccessMessage.value = ''
+  }
+  
+  if (!codeUpper) {
+    lastValidatedCode = ''
+    codeIsValid.value = false
+    codeError.value = ''
+    codeSuccessMessage.value = ''
+    return
+  }
+  
+  // Проверка формата
+  if (!validateCodeFormat(codeUpper)) {
+    lastValidatedCode = ''
+    codeError.value = t('modals.upgrade_modal.invalid_code_format')
+    codeSuccessMessage.value = ''
+    codeIsValid.value = false
+    return
+  }
+  
+  // Проверка на бекенде
+  isValidatingCode.value = true
+  try {
+    const res = await host.post('validate-upgrade-code/', { code: codeUpper })
+    lastValidatedCode = codeUpper // Сохраняем проверенный код (даже если невалиден)
+    if (res.data.valid) {
+      codeIsValid.value = true
+      codeError.value = ''
+      codeSuccessMessage.value = t('modals.upgrade_modal.valid_code')
+    } else {
+      codeIsValid.value = false
+      codeSuccessMessage.value = ''
+      // Сохраняем ошибку, чтобы она не сбрасывалась
+      codeError.value = res.data.error || t('modals.upgrade_modal.invalid_code')
+    }
+  } catch (err) {
+    lastValidatedCode = codeUpper // Сохраняем код даже при ошибке
+    codeIsValid.value = false
+    codeSuccessMessage.value = ''
+    // Сохраняем ошибку, чтобы она не сбрасывалась
+    codeError.value = err.response?.data?.error || t('modals.upgrade_modal.invalid_code')
+  } finally {
+    isValidatingCode.value = false
+  }
+}
+
+// Computed для определения класса поля ввода
+const codeInputClass = computed(() => {
+  if (!codeInput.value) {
+    return 'code-input'
+  }
+  // Если код валиден - показываем зеленый
+  if (codeIsValid.value) {
+    return 'code-input code-input-valid'
+  }
+  // Если код был проверен и невалиден (даже если codeError сброшен через watch) - показываем красный
+  const codeUpper = codeInput.value.toUpperCase().trim()
+  if (codeError.value || (lastValidatedCode && lastValidatedCode === codeUpper && !codeIsValid.value)) {
+    return 'code-input code-input-invalid'
+  }
+  return 'code-input code-input-pending'
+})
+
 async function upgradeStation() {
   try {
-    const res = await host.post('upgrade-station/')
+    // Проверяем, требуется ли код (переход между типами)
+    const nextStationType = getNextStationType()
+    const isTypeChange = (
+      nextStationType && 
+      nextStationType !== app.user.station_type &&
+      app.user.storage_level === 3 &&
+      app.user.generation_level === 3
+    )
+    
+    // Проверяем настройку целевой станции (требует ли она код)
+    let requiresCode = false
+    if (isTypeChange) {
+      // Ищем конфигурацию целевой станции level=1
+      const targetConfig = app.stations?.storage_configs?.find(
+        config => config.station_type === nextStationType && config.level === 1
+      )
+      requiresCode = targetConfig?.requires_code === true
+    }
+    
+    // Если требуется код, но он не введен или невалиден - показываем ошибку
+    if (requiresCode && !codeInput.value) {
+      showCodeInput.value = true
+      codeError.value = t('modals.upgrade_modal.code_required')
+      return
+    }
+    
+    // Если требуется код, но он невалиден
+    if (requiresCode && codeInput.value && !codeIsValid.value) {
+      codeError.value = t('modals.upgrade_modal.invalid_code')
+      return
+    }
+    
+    // Отправляем запрос с кодом (если требуется)
+    const payload = requiresCode && codeInput.value ? { code: codeInput.value.toUpperCase().trim() } : {}
+    const res = await host.post('upgrade-station/', payload)
+    
     if (res.status == 200) {
       await app.initUser()
-      emit('close', { status: 'success', title: t('notification.st_success'), body: t('modals.upgrade_modal.station_upgraded') })
+      showCodeInput.value = false
+      codeInput.value = ''
+      codeError.value = ''
+      codeSuccessMessage.value = ''
+      codeIsValid.value = false
+      lastValidatedCode = ''
+      emit('close', { 
+        status: 'success', 
+        title: t('notification.st_success'), 
+        body: t('modals.upgrade_modal.station_upgraded') 
+      })
     }
   } catch (err) {
     console.log(err)
+    
+    // Если требуется код
+    if (err.response?.data?.requires_code) {
+      showCodeInput.value = true
+      codeError.value = err.response?.data?.error || t('modals.upgrade_modal.code_required')
+      return
+    }
+    
+    // Если код невалиден
+    if (err.response?.data?.error?.includes('code') || err.response?.data?.error?.includes('Code')) {
+      codeError.value = err.response?.data?.error
+      return
+    }
+    
     emit('close', {
       status: 'error',
       title: t('notification.st_error'),
-      body: t('notification.insufficient_funds'),
+      body: err.response?.data?.error || t('notification.insufficient_funds'),
     })
   }
 }
@@ -106,6 +353,12 @@ async function upgrade(params, eng_side, payment_type = 'energy') {
 const emit = defineEmits(['close'])
 
 const emitClose = () => {
+  showCodeInput.value = false
+  codeInput.value = ''
+  codeError.value = ''
+  codeSuccessMessage.value = ''
+  codeIsValid.value = false
+  lastValidatedCode = ''
   emit('close')
 }
 
@@ -183,6 +436,23 @@ const premiumStationTitle = computed(() => {
             </div>
             <div v-if="props.kind === 'engineer' && app.user?.premium_station_type" class="modal-body premium-station-warning">
               {{ t('modals.upgrade_modal.premium_station_engineer_warning') }}
+            </div>
+            <!-- Поле ввода кода (показывается только при переходе типа) -->
+            <div v-if="showCodeInput && props.kind === 'station'" class="code-input-section">
+              <label class="code-label">{{ t('modals.upgrade_modal.enter_code') }}</label>
+              <input 
+                v-model="codeInput" 
+                type="text" 
+                :class="codeInputClass"
+                :placeholder="t('modals.upgrade_modal.code_placeholder')"
+                @input="validateCode"
+                @blur="validateCode"
+                @keyup.enter="upgradeStation"
+                maxlength="6"
+                style="text-transform: uppercase;"
+              />
+              <p v-if="codeError" class="code-error">{{ codeError }}</p>
+              <p v-if="codeSuccessMessage && !codeError" class="code-success">{{ codeSuccessMessage }}</p>
             </div>
             <div class="price">
               <div v-if="props.price.kw && props.kind !== 'engineer'" class="kw-price">
@@ -517,4 +787,89 @@ $bar-height: 8px;
     width: 100%;
   }
 }
+
+.code-input-section {
+  width: 100%;
+  margin-top: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.code-label {
+  color: #fff;
+  font-family: 'Inter' !important;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.code-input {
+  width: 100%;
+  padding: 0.7rem;
+  border-radius: 0.5rem;
+  background: #1a1f26;
+  border: 1px solid #ffffff30;
+  color: #fff;
+  font-family: 'Inter' !important;
+  font-size: 14px;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  text-align: center;
+  transition: border-color 0.3s ease, box-shadow 0.3s ease;
+  
+  &:focus {
+    outline: none;
+  }
+  
+  &::placeholder {
+    color: #8b898b;
+    text-transform: none;
+  }
+}
+
+.code-input-pending {
+  border-color: #ffffff50;
+  
+  &:focus {
+    border-color: #ffffff70;
+    box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.1);
+  }
+}
+
+.code-input-invalid {
+  border-color: #fe3b59;
+  box-shadow: 0 0 0 2px rgba(254, 59, 89, 0.2);
+  
+  &:focus {
+    border-color: #fe3b59;
+    box-shadow: 0 0 0 2px rgba(254, 59, 89, 0.3);
+  }
+}
+
+.code-input-valid {
+  border-color: #4ade80;
+  box-shadow: 0 0 0 2px rgba(74, 222, 128, 0.2);
+  
+  &:focus {
+    border-color: #4ade80;
+    box-shadow: 0 0 0 2px rgba(74, 222, 128, 0.3);
+  }
+}
+
+.code-error {
+  color: #fe3b59;
+  font-family: 'Inter' !important;
+  font-size: 11px;
+  margin: 0;
+  text-align: center;
+}
+
+.code-success {
+  color: #4ade80;
+  font-family: 'Inter' !important;
+  font-size: 11px;
+  margin: 0;
+  text-align: center;
+}
 </style>
+

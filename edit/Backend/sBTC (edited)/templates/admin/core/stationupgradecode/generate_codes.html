@@ -1,0 +1,35 @@
+{% extends "admin/base_site.html" %}
+{% load i18n %}
+
+{% block content %}
+<h1>Generate Station Upgrade Codes</h1>
+<form method="post">
+    {% csrf_token %}
+    <fieldset class="module aligned">
+        <div class="form-row">
+            <div>
+                <label for="{{ form.count.id_for_label }}">{{ form.count.label }}:</label>
+                {{ form.count }}
+                {% if form.count.help_text %}
+                    <p class="help">{{ form.count.help_text }}</p>
+                {% endif %}
+                {{ form.count.errors }}
+            </div>
+        </div>
+        <div class="form-row">
+            <div>
+                <label for="{{ form.validity_days.id_for_label }}">{{ form.validity_days.label }}:</label>
+                {{ form.validity_days }}
+                {% if form.validity_days.help_text %}
+                    <p class="help">{{ form.validity_days.help_text }}</p>
+                {% endif %}
+                {{ form.validity_days.errors }}
+            </div>
+        </div>
+    </fieldset>
+    <div class="submit-row">
+        <input type="submit" value="Generate Codes" class="default">
+    </div>
+</form>
+{% endblock %}
+

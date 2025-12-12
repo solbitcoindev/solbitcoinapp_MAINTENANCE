@@ -966,7 +966,16 @@ ASIC возвращён в раздел "Оборудование", чтобы �
             
             return False
 
-    def upgrade_station(self):
+    def upgrade_station(self, code=None):
+        """
+        Улучшение станции с проверкой кода при переходе между типами
+        
+        Args:
+            code: Код для перехода между типами станций (требуется только если целевая станция требует код)
+        
+        Returns:
+            tuple: (success: bool, error_message: str)
+        """
         self.refresh_from_db()
         if self.storage_level == 3 and self.generation_level == 3:
             action_logger.info(
@@ -974,52 +983,93 @@ ASIC возвращён в раздел "Оборудование", чтобы �
             )
             next_station_type = self.get_next_station_type()
             print(next_station_type)
-            if next_station_type:
-                config_storage = StoragePowerStationConfig.objects.get(
+            if not next_station_type:
+                return False, "Maximum station level reached"
+            
+            config_storage = StoragePowerStationConfig.objects.get(
+                station_type=next_station_type, level=1
+            )
+            
+            # Проверка: меняется ли тип станции И требует ли целевая станция код?
+            is_type_change = (next_station_type != self.station_type)
+            requires_code = config_storage.requires_code and is_type_change
+            
+            # Если целевая станция требует код - проверяем его
+            if requires_code:
+                if not code:
+                    return False, "Code required for station type change"
+                
+                # Валидация формата кода (6 символов, буквы и цифры)
+                import re
+                if not re.match(r'^[A-Z0-9]{6}$', code.upper()):
+                    return False, "Invalid code format. Code must be 6 characters (letters and numbers)"
+                
+                # Валидация кода
+                try:
+                    upgrade_code = StationUpgradeCode.objects.get(code=code.upper(), status='active')
+                except StationUpgradeCode.DoesNotExist:
+                    return False, "Invalid or expired code"
+                
+                if not upgrade_code.is_valid():
+                    # Автоматически помечаем как expired
+                    upgrade_code.status = 'expired'
+                    upgrade_code.save(update_fields=['status'])
+                    return False, "Code has expired"
+                
+                if upgrade_code.used_by:
+                    return False, "Code already used"
+            
+            if (
+                self.energy >= config_storage.price_kw
+                and self.tbtc_wallet >= config_storage.price_tbtc
+            ):
+                config_gen = GenPowerStationConfig.objects.get(
                     station_type=next_station_type, level=1
                 )
-                if (
-                    self.energy >= config_storage.price_kw
-                    and self.tbtc_wallet >= config_storage.price_tbtc
-                ):
-                    config_gen = GenPowerStationConfig.objects.get(
-                        station_type=next_station_type, level=1
-                    )
-                    GlobalSpendStats.objects.update(
-                        energy_spent_build=F("energy_spent_build")
-                        + config_storage.price_kw,
-                        energy_spent_upgrade=F("energy_spent_upgrade")
-                        + config_storage.price_kw,
-                        tbtc_spent_build=F("tbtc_spent_build")
-                        + config_storage.price_tbtc,
-                        tbtc_spent_upgrade=F("tbtc_spent_upgrade")
-                        + config_storage.price_tbtc
-                    )
+                GlobalSpendStats.objects.update(
+                    energy_spent_build=F("energy_spent_build")
+                    + config_storage.price_kw,
+                    energy_spent_upgrade=F("energy_spent_upgrade")
+                    + config_storage.price_kw,
+                    tbtc_spent_build=F("tbtc_spent_build")
+                    + config_storage.price_tbtc,
+                    tbtc_spent_upgrade=F("tbtc_spent_upgrade")
+                    + config_storage.price_tbtc
+                )
 
-                    print(config_storage.get_duration())
-                    UserProfile.objects.filter(user_id=self.user_id).update(
-                        energy=F("energy") - config_storage.price_kw,
-                        tbtc_wallet=F("tbtc_wallet") - config_storage.price_tbtc,
-                        station_type=next_station_type,
-                        storage_level=1,
-                        generation_level=1,
-                        storage_limit=config_storage.storage_limit,
-                        generation_rate=config_gen.generation_rate,
-                        building_until=timezone.now()
-                        + config_storage.get_duration()
-                        * self.sbt_get_building_reduction(),
-                    )
-                    self.refresh_from_db()
-                    action_logger.info(
-                        f"user {self.user_id} | upgraded station {self.energy} kw, {self.tbtc_wallet} tbtc"
-                    )
-                    
-                    StationUpgradeEvent.objects.create(
-                        user=self,
-                        level=f"{self.get_station_level()+1}-{self.generation_level}"
-                    )
-                    return True
-        return False
+                # Если это переход типа с кодом и код валиден - помечаем код как использованный
+                if requires_code:
+                    upgrade_code.status = 'used'
+                    upgrade_code.used_by = self
+                    upgrade_code.used_at = timezone.now()
+                    upgrade_code.save(update_fields=['status', 'used_by', 'used_at'])
+
+                print(config_storage.get_duration())
+                UserProfile.objects.filter(user_id=self.user_id).update(
+                    energy=F("energy") - config_storage.price_kw,
+                    tbtc_wallet=F("tbtc_wallet") - config_storage.price_tbtc,
+                    station_type=next_station_type,
+                    storage_level=1,
+                    generation_level=1,
+                    storage_limit=config_storage.storage_limit,
+                    generation_rate=config_gen.generation_rate,
+                    building_until=timezone.now()
+                    + config_storage.get_duration()
+                    * self.sbt_get_building_reduction(),
+                )
+                self.refresh_from_db()
+                action_logger.info(
+                    f"user {self.user_id} | upgraded station {self.energy} kw, {self.tbtc_wallet} tbtc"
+                )
+                
+                StationUpgradeEvent.objects.create(
+                    user=self,
+                    level=f"{self.get_station_level()+1}-{self.generation_level}"
+                )
+                return True, None
+            else:
+                return False, "Not enough resources"
+        return False, "Station not ready for upgrade"
 
     def upd_stopper(self):
         # МИГРАЦИЯ NFT → SOLANA ASSETS: Используем get_active_boosts() вместо проверки manager_expires
@@ -1344,6 +1394,11 @@ class StoragePowerStationConfig(models.Model):
     duration = models.DurationField(default=None, null=True, blank=True)
     min_ton_price = models.FloatField(default=0)  # Мінімальна ціна в TON
     max_ton_price = models.FloatField(default=0)
+    requires_code = models.BooleanField(
+        default=False,
+        verbose_name="Requires code",
+        help_text="Требуется ли код для перехода на этот тип станции (только для level=1)"
+    )
 
     order_number = models.FloatField()
 
@@ -2346,3 +2401,52 @@ class SolanaNetworkSettings(models.Model):
             networks.append("Mainnet")
         status = ", ".join(networks) if networks else "All disabled"
         return f"Solana Networks: {status}"
+
+
+class StationUpgradeCode(models.Model):
+    """Модель для кодов перехода между типами станций"""
+    STATUS_CHOICES = [
+        ('active', 'Active'),
+        ('used', 'Used'),
+        ('expired', 'Expired'),
+    ]
+    
+    # Формат кода: 6 символов (буквы и цифры), например R87EQ4
+    code = models.CharField(max_length=6, unique=True, db_index=True, verbose_name="Code")
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="Created At")
+    expires_at = models.DateTimeField(verbose_name="Expires At")
+    status = models.CharField(
+        max_length=10, 
+        choices=STATUS_CHOICES, 
+        default='active',
+        verbose_name="Status"
+    )
+    used_by = models.ForeignKey(
+        UserProfile, 
+        on_delete=models.SET_NULL, 
+        null=True, 
+        blank=True,
+        related_name='used_codes',
+        verbose_name="Used By"
+    )
+    used_at = models.DateTimeField(null=True, blank=True, verbose_name="Used At")
+    
+    class Meta:
+        verbose_name = "Station Upgrade Code"
+        verbose_name_plural = "Station Upgrade Codes"
+        ordering = ['-created_at']
+        indexes = [
+            models.Index(fields=['code', 'status']),
+            models.Index(fields=['status', 'expires_at']),
+        ]
+    
+    def __str__(self):
+        return f"{self.code} - {self.status}"
+    
+    def is_valid(self):
+        """Проверка валидности кода"""
+        if self.status != 'active':
+            return False
+        if timezone.now() > self.expires_at:
+            return False
+        return True

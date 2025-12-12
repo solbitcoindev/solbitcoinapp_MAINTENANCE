@@ -19,6 +19,7 @@ from .views import ReturnNFTRentalView  # Import the new view
 from .views import UpgradeEngineerView  # Import the new view
 from .views import UpgradeGenerationView  # Import the new view
 from .views import UpgradeStationView  # Import the new view
+from .views import ValidateUpgradeCodeView  # Import the new view
 from .views import UpgradeStorageView  # Import the new view
 from .views import UserNotificationsView  # Import the new view
 from .views import UserRentedNFTsView  # Import the new view
@@ -108,6 +109,9 @@ urlpatterns = [
     ),  # New endpoint
     path(
         "upgrade-station/", UpgradeStationView.as_view(), name="upgrade_station"
+    ),  # New endpoint
+    path(
+        "validate-upgrade-code/", ValidateUpgradeCodeView.as_view(), name="validate_upgrade_code"
     ),  # New endpoint
     path(
         "upgrade-engineer/", UpgradeEngineerView.as_view(), name="upgrade_engineer"

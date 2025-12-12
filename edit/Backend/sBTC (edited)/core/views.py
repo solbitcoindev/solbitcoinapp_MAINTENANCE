@@ -43,6 +43,7 @@ from .models import (  # Import the Notification model
     StakingPeriodConfig,
     GradationConfig,
     StationNFTOwner,
+    StationUpgradeCode,  # Коды для перехода между типами станций
     TimedUserNFT,
     UserBurnedTBTC,
     UserStaking,
@@ -4356,6 +4357,15 @@ class UpgradeStationView(APIView):
     @swagger_auto_schema(
         tags=["station"],
         operation_description="Апгрейд станції користувача",
+        request_body=openapi.Schema(
+            type=openapi.TYPE_OBJECT,
+            properties={
+                'code': openapi.Schema(
+                    type=openapi.TYPE_STRING,
+                    description='Код для перехода между типами станций (требуется только если целевая станция требует код)',
+                ),
+            },
+        ),
         responses={
             200: openapi.Response(
                 description="Станцію апгрейдовано успішно",
@@ -4377,23 +4387,124 @@ class UpgradeStationView(APIView):
                     {"error": "Building is in progress"},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
+            
+            # Проверяем, требуется ли код
+            code = request.data.get('code', None)
+            
+            # Определяем, будет ли переход типа и требует ли целевая станция код
+            next_station_type = user_profile.get_next_station_type()
+            is_type_change = (
+                next_station_type and 
+                next_station_type != user_profile.station_type and
+                user_profile.storage_level == 3 and
+                user_profile.generation_level == 3
+            )
+            
+            requires_code = False
+            if is_type_change:
+                try:
+                    config_storage = StoragePowerStationConfig.objects.get(
+                        station_type=next_station_type, level=1
+                    )
+                    requires_code = config_storage.requires_code
+                except StoragePowerStationConfig.DoesNotExist:
+                    pass
+            
+            if requires_code and not code:
+                return Response(
+                    {
+                        "error": "Code required for station type change",
+                        "requires_code": True
+                    },
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            
             with transaction.atomic():
                 user_profile = UserProfile.objects.select_for_update().get(
                     user_id=user_profile.user_id
                 )
-                if user_profile.upgrade_station():
+                success, error_message = user_profile.upgrade_station(code=code)
+                
+                if success:
                     return Response(
                         {"message": "Station upgraded successfully"},
                         status=status.HTTP_200_OK,
                     )
                 else:
                     return Response(
-                        {"error": "Not enough resources or maximum level reached"},
+                        {
+                            "error": error_message or "Not enough resources or maximum level reached",
+                            "requires_code": requires_code and not code
+                        },
                         status=status.HTTP_400_BAD_REQUEST,
                     )
         except UserProfile.DoesNotExist:
             return Response(
-                {"error": "User not found"}, status=status.HTTP_404_NOT_FOUND
+                {"error": "User not found"}, 
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+
+class ValidateUpgradeCodeView(APIView):
+    @swagger_auto_schema(
+        tags=["station"],
+        operation_description="Валидация кода для перехода между типами станций",
+        request_body=openapi.Schema(
+            type=openapi.TYPE_OBJECT,
+            required=['code'],
+            properties={
+                'code': openapi.Schema(
+                    type=openapi.TYPE_STRING,
+                    description='Код для проверки',
+                ),
+            },
+        ),
+        responses={
+            200: openapi.Response(description="Код валиден"),
+            400: openapi.Response(description="Код невалиден"),
+        },
+    )
+    @require_auth
+    def post(self, request):
+        code = request.data.get('code')
+        if not code:
+            return Response(
+                {"error": "Code is required"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        
+        # Валидация формата кода
+        import re
+        code_upper = code.upper().strip()
+        if not re.match(r'^[A-Z0-9]{6}$', code_upper):
+            return Response(
+                {"error": "Invalid code format. Code must be 6 characters (letters and numbers)", "valid": False},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        
+        try:
+            upgrade_code = StationUpgradeCode.objects.get(code=code_upper)
+            
+            if not upgrade_code.is_valid():
+                return Response(
+                    {"error": "Code is expired or invalid", "valid": False},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            
+            if upgrade_code.used_by:
+                return Response(
+                    {"error": "Code already used", "valid": False},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            
+            return Response(
+                {"message": "Code is valid", "valid": True},
+                status=status.HTTP_200_OK,
+            )
+        except StationUpgradeCode.DoesNotExist:
+            return Response(
+                {"error": "Code not found", "valid": False},
+                status=status.HTTP_400_BAD_REQUEST,
             )
 
 
