@@ -21,6 +21,9 @@ const topupHistory = ref([])
 const withdrawHistory = ref([])
 const isHistoryLoading = ref(false)
 const historyError = ref(null)
+const HISTORY_PAGE_SIZE = 20
+const topupPage = ref(1)
+const withdrawPage = ref(1)
 
 // Константы для токенов
 const SBTC_MINT_ADDRESS = 'Bed7NA23HErs4AaQuiVbSAuxigb4aDjMGFXDZhWviCL4'
@@ -83,6 +86,12 @@ const fetchWithdrawHistory = async () => {
 
 const setHistoryTab = (tab) => {
   historyTab.value = tab
+  // При переключении таба всегда показываем первую страницу
+  if (tab === 'topup') {
+    topupPage.value = 1
+  } else {
+    withdrawPage.value = 1
+  }
   if (tab === 'topup' && !topupHistory.value.length) {
     fetchTopupHistory()
   } else if (tab === 'withdraw' && !withdrawHistory.value.length) {
@@ -124,6 +133,42 @@ const getNetHistoryAmount = (item) => {
   if (!comm) return amount
   const net = amount * (1 - comm)
   return net
+}
+
+const topupTotalPages = computed(() => {
+  if (!topupHistory.value.length) return 1
+  return Math.max(1, Math.ceil(topupHistory.value.length / HISTORY_PAGE_SIZE))
+})
+
+const withdrawTotalPages = computed(() => {
+  if (!withdrawHistory.value.length) return 1
+  return Math.max(1, Math.ceil(withdrawHistory.value.length / HISTORY_PAGE_SIZE))
+})
+
+const pagedTopupHistory = computed(() => {
+  const start = (topupPage.value - 1) * HISTORY_PAGE_SIZE
+  return topupHistory.value.slice(start, start + HISTORY_PAGE_SIZE)
+})
+
+const pagedWithdrawHistory = computed(() => {
+  const start = (withdrawPage.value - 1) * HISTORY_PAGE_SIZE
+  return withdrawHistory.value.slice(start, start + HISTORY_PAGE_SIZE)
+})
+
+const nextHistoryPage = () => {
+  if (historyTab.value === 'topup') {
+    if (topupPage.value < topupTotalPages.value) topupPage.value++
+  } else {
+    if (withdrawPage.value < withdrawTotalPages.value) withdrawPage.value++
+  }
+}
+
+const prevHistoryPage = () => {
+  if (historyTab.value === 'topup') {
+    if (topupPage.value > 1) topupPage.value--
+  } else {
+    if (withdrawPage.value > 1) withdrawPage.value--
+  }
 }
 
 // Форматирование сообщения с красным "Proceed Anyway"
@@ -1932,7 +1977,7 @@ onUnmounted(() => {
         <template v-if="historyTab === 'topup'">
           <div v-if="!topupHistory.length" class="history-empty">No top ups yet</div>
           <div
-            v-for="item in topupHistory"
+            v-for="item in pagedTopupHistory"
             :key="`topup-${item.id}`"
             class="history-item"
           >
@@ -1960,7 +2005,7 @@ onUnmounted(() => {
         <template v-else>
           <div v-if="!withdrawHistory.length" class="history-empty">No withdrawals yet</div>
           <div
-            v-for="item in withdrawHistory"
+            v-for="item in pagedWithdrawHistory"
             :key="`withdraw-${item.id}`"
             class="history-item history-item-with-actions"
           >
@@ -2024,6 +2069,33 @@ onUnmounted(() => {
             </div>
           </div>
         </template>
+      </div>
+
+      <div class="wallet-history-pagination" v-if="(historyTab === 'topup' ? topupTotalPages : withdrawTotalPages) > 1">
+        <button
+          class="history-page-btn"
+          :class="{ disabled: historyTab === 'topup' ? topupPage === 1 : withdrawPage === 1 }"
+          @click="prevHistoryPage"
+        >
+          Prev
+        </button>
+        <span class="history-page-info">
+          {{ historyTab === 'topup' ? topupPage : withdrawPage }}
+          /
+          {{ historyTab === 'topup' ? topupTotalPages : withdrawTotalPages }}
+        </span>
+        <button
+          class="history-page-btn"
+          :class="{
+            disabled:
+              historyTab === 'topup'
+                ? topupPage === topupTotalPages
+                : withdrawPage === withdrawTotalPages,
+          }"
+          @click="nextHistoryPage"
+        >
+          Next
+        </button>
       </div>
     </div>
   </div>
@@ -2720,6 +2792,13 @@ onUnmounted(() => {
   justify-content: space-between;
   align-items: center;
   gap: 0.5rem;
+
+  h3 {
+    color: #fff;
+    font-weight: 600;
+    font-size: 18px;
+    font-family: 'Inter' !important;
+  }
 }
 
 .wallet-history-toggle {
@@ -2913,6 +2992,37 @@ onUnmounted(() => {
   &:hover {
     background: rgba(255, 138, 138, 0.1);
   }
+}
+
+.wallet-history-pagination {
+  margin-top: 0.4rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  font-size: 12px;
+  color: #ffffffa0;
+}
+
+.history-page-btn {
+  padding: 0.2rem 0.7rem;
+  border-radius: 999px;
+  border: 1px solid #ffffff40;
+  background: transparent;
+  color: #ffffffcc;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+
+  &.disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+}
+
+.history-page-info {
+  min-width: 50px;
+  text-align: center;
 }
 
 .particle {
