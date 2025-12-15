@@ -37,12 +37,12 @@ const premiumActive = computed(() => new Date(app.user?.premium_sub_expires) >= 
 const balanceRemaining = computed(() => {
   const withdrawAmt = +withdraw_amount.value || 0
   if (isNaN(withdrawAmt)) return 0
-  
+
   if (withdrawalType.value === 'inapp') {
     const total = totalBalance.value || 0
     return Math.max(0, Math.floor(total - withdrawAmt))
   }
-  
+
   // Для blockchain
   const balance = props?.claim ? totalBalance.value : (+app?.user?.tbtc_wallet || 0)
   if (isNaN(balance)) return 0
