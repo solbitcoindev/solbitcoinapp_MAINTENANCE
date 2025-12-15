@@ -1026,11 +1026,14 @@ def common_withdrawal(request):
     wallet_info = WalletInfo.objects.filter(user=user_profile, wallet=user_profile.ton_wallet).first()
 
     try:
+        # Ограничение: один запрос вывода в сутки для данного токена и пользователя
+        # Учитываем все blockchain-запросы (включая отменённые), чтобы нельзя было
+        # обойти лимит через cancel.
         last_request = (
             WithdrawalRequest.objects.filter(
                 user=user_profile,
                 token_contract_address=token_contract_address,
-                note=note,
+                wallet_address__gt="",  # только blockchain, без In-App
             )
             .order_by("-claimed_at")
             .first()

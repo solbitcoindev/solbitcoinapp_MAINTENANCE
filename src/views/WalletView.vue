@@ -104,8 +104,23 @@ const cancelWithdrawal = async (item) => {
   try {
     await host.post('wallet-history/withdrawals/cancel/', { id: item.id })
     await fetchWithdrawHistory()
+
+    const amount = formatTokenAmount(item.token_amount || 0)
+    const symbol = formatTokenSymbol(item.token_type)
+
+    // Показываем пользователю, что запрос успешно отменён
+    showModal(
+      'success',
+      'Success',
+      `Your withdrawal request for ${amount} ${symbol} has been successfully canceled and the full amount has been returned to your balance.`
+    )
   } catch (e) {
     console.error('Cancel withdrawal error', e)
+    showModal(
+      'error',
+      'Error',
+      e.response?.data?.error || e.message || 'Failed to cancel withdrawal request. Please try again later.'
+    )
   }
 }
 

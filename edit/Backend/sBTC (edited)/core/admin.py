@@ -316,7 +316,7 @@ class WithdrawalRequestAdmin(admin.ModelAdmin):
         "note",
     )
     search_fields = ("user__user_id", "wallet_address", "token_contract_address")
-    actions = ["mark_as_processed"]
+    actions = ["mark_as_processed", "mark_as_unprocessed"]
 
     @admin.action(description="Mark selected withdrawal requests as processed")
     def mark_as_processed(self, request, queryset):
@@ -324,6 +324,14 @@ class WithdrawalRequestAdmin(admin.ModelAdmin):
         self.message_user(
             request,
             f"{updated} withdrawal request(s) were marked as processed.",
+        )
+
+    @admin.action(description="Unmark selected withdrawal requests as processed")
+    def mark_as_unprocessed(self, request, queryset):
+        updated = queryset.update(processed=False)
+        self.message_user(
+            request,
+            f"{updated} withdrawal request(s) were marked as not processed.",
         )
 
 
