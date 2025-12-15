@@ -920,6 +920,9 @@ def common_withdrawal(request):
             {"error": "token_amount must be a valid number"},
             status=status.HTTP_400_BAD_REQUEST,
         )
+    # Сохраняем исходную запрошенную сумму (до любых перерасчётов/комиссий)
+    requested_amount = token_amount
+
     token_contract_address = request.data.get("token_contract_address")
     is_mining = request.data.get("is_mining", False)
     is_staking = request.data.get("is_staking", False)
@@ -1084,11 +1087,10 @@ def common_withdrawal(request):
                 tx_hash = ""
                 comment = f"In-App Mint {user_profile.user_id}"
             else:
-                # Blockchain: -20% комиссия (было -10%, теперь -10% + -10% = -20%)
-                commision_percent = user_profile.sbt_get_kw_commision()  # Возвращает 0.10 или 0.09/0.08 для SBT
-                # Увеличиваем комиссию в 2 раза для blockchain
-                commision_percent = commision_percent * 2  # 0.20, 0.18, или 0.16
-                
+                # Blockchain: комиссия = 4 * базовая ставка (0.05 → 0.20, 0.045 → 0.18, 0.04 → 0.16)
+                base_comm = user_profile.sbt_get_kw_commision()  # 0.05 / 0.045 / 0.04
+                commision_percent = base_comm * 4
+
                 if token_amount < max_auto_kw:
                     real_amount = token_amount * (1 - commision_percent)
                     add_kw_commission(token_amount - real_amount)
@@ -1420,10 +1422,18 @@ def common_withdrawal(request):
                 comment=comment,
             )
 
+        # В истории и админке хотим видеть ИМЕННО ЗАПРОШЕННУЮ сумму (до комиссии),
+        # чтобы поведение kW и sBTC было единым и при отмене можно вернуть полный запрос.
+        display_token_amount = token_amount
+        if withdrawal_type == "blockchain" and note.startswith("claim"):
+            # Для sBTC claim (майнинг) token_amount выше уже был перерасчитан с учётом комиссии,
+            # поэтому для отображения/отмены используем исходное значение из запроса.
+            display_token_amount = requested_amount
+
         withdrawal_request = WithdrawalRequest.objects.create(
             user=user_profile,
             wallet_address=wallet_address if withdrawal_type == "blockchain" else "",  # Для In-App wallet_address = пустая строка
-            token_amount=token_amount,
+            token_amount=display_token_amount,
             token_contract_address=token_contract_address,
             claimed_at=timezone.now(),
             is_auto=is_auto,

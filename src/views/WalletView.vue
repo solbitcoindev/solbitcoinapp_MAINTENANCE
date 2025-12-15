@@ -100,6 +100,32 @@ const cancelWithdrawal = async (item) => {
   }
 }
 
+const formatTokenAmount = (value) => {
+  const num = Number(value)
+  if (Number.isNaN(num)) return value
+  // максимум 4 знака после запятой, без лишних нулей
+  const fixed = num.toFixed(4)
+  return fixed.replace(/0+$/, '').replace(/\.$/, '')
+}
+
+const formatTokenSymbol = (tokenType) => {
+  if (!tokenType) return ''
+  const t = String(tokenType).toLowerCase()
+  if (t === 'tbtc') return 'sBTC'
+  if (t === 'kw') return 'kW'
+  return t.toUpperCase()
+}
+
+const getNetHistoryAmount = (item) => {
+  if (!item) return 0
+  const amount = Number(item.token_amount || 0)
+  const comm = Number(item.commision_percent || 0)
+  if (!amount) return 0
+  if (!comm) return amount
+  const net = amount * (1 - comm)
+  return net
+}
+
 // Форматирование сообщения с красным "Proceed Anyway"
 const phantomVerificationMessage = computed(() => {
   const message = t('wallet.phantom_verification_message')
@@ -1913,12 +1939,17 @@ onUnmounted(() => {
             <div class="history-row">
               <div class="history-title">Deposit</div>
               <div class="history-amount positive">
-                +{{ (item.amount || 0).toFixed ? item.amount.toFixed(2) : item.amount }}
-                {{ (item.token_type || '').toUpperCase() }}
+                +{{ formatTokenAmount(item.amount || 0) }}
+                {{ formatTokenSymbol(item.token_type) }}
               </div>
             </div>
             <div class="history-meta">
-              <span class="pill">{{ item.source || 'In-App' }}</span>
+              <span
+                class="pill source-pill"
+                :class="`source-${(item.source || 'inapp').toLowerCase()}`"
+              >
+                {{ (item.source || 'inapp').toUpperCase() }}
+              </span>
               <span class="date">
                 {{ item.created_at ? new Date(item.created_at).toLocaleString() : '' }}
               </span>
@@ -1936,24 +1967,49 @@ onUnmounted(() => {
             <div class="history-row">
               <div class="history-title">Withdraw</div>
               <div class="history-amount negative">
-                -{{ (item.token_amount || 0).toFixed ? item.token_amount.toFixed(2) : item.token_amount }}
-                {{ (item.token_type || '').toUpperCase() }}
+                <div class="history-amount-main">
+                  -{{ formatTokenAmount(item.token_amount || 0) }}
+                  {{ formatTokenSymbol(item.token_type) }}
+                </div>
+                <div
+                  class="history-amount-net"
+                  v-if="item.commision_percent !== undefined && item.commision_percent !== null"
+                >
+                  +{{ formatTokenAmount(getNetHistoryAmount(item)) }}
+                  {{ formatTokenSymbol(item.token_type) }} to wallet
+                </div>
               </div>
             </div>
             <div class="history-meta-with-actions">
               <div class="history-meta">
-                <span class="pill">
-                  {{
-                    item.note && item.note.toLowerCase().includes('canceled')
-                      ? 'Canceled'
-                      : item.processed
-                        ? 'Processed'
-                        : 'Pending'
-                  }}
-                </span>
-                <span class="pill" v-if="item.commision_percent !== undefined">
-                  Fee: {{ (item.commision_percent * 100 || 0).toFixed(1) }}%
-                </span>
+                <div class="status-with-fee">
+                  <span
+                    class="pill"
+                    :class="{
+                      'status-pill-canceled': item.note && item.note.toLowerCase().includes('canceled'),
+                      'status-pill-processed': !(
+                        item.note && item.note.toLowerCase().includes('canceled')
+                      ) && item.processed,
+                      'status-pill-pending': !(
+                        item.note && item.note.toLowerCase().includes('canceled')
+                      ) && !item.processed,
+                    }"
+                  >
+                    {{
+                      item.note && item.note.toLowerCase().includes('canceled')
+                        ? 'Canceled'
+                        : item.processed
+                          ? 'Processed'
+                          : 'Pending'
+                    }}
+                  </span>
+                  <span
+                    class="pill"
+                    v-if="item.commision_percent !== undefined"
+                  >
+                    Fee: {{ (item.commision_percent * 100 || 0).toFixed(1) }}%
+                  </span>
+                </div>
                 <span class="date">
                   {{ item.claimed_at ? new Date(item.claimed_at).toLocaleString() : '' }}
                 </span>
@@ -2655,6 +2711,8 @@ onUnmounted(() => {
   padding: 1rem;
   font-family: 'Inter' !important;
   color: #fff;
+  margin-top: 0.5rem;
+  margin-bottom: 0.5rem;
 }
 
 .wallet-history-header {
@@ -2667,6 +2725,44 @@ onUnmounted(() => {
 .wallet-history-toggle {
   display: flex;
   gap: 0.3rem;
+
+  .asics-shop-toggle-btn {
+    padding: 0.35rem 0.9rem;
+    border-radius: 999px;
+    border: 1px solid #ffffff40;
+    background: radial-gradient(ellipse 120% 60% at top center, #ffffff10, transparent),
+      linear-gradient(135deg, #10151b 0%, #05070a 100%);
+    color: #ffffffb3;
+    font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition:
+      background 0.16s ease-out,
+      color 0.16s ease-out,
+      border-color 0.16s ease-out,
+      box-shadow 0.16s ease-out,
+      transform 0.08s ease-out;
+
+    &.active {
+      background: radial-gradient(ellipse 120% 60% at top center, #ffffffaa, transparent),
+        linear-gradient(to bottom, #fcd909, #fea400);
+      color: #151408;
+      border-color: #ffe58a;
+      box-shadow:
+        0 0 14px rgba(252, 217, 9, 0.45),
+        0 0 2px rgba(255, 255, 255, 0.6);
+      transform: translateY(-1px);
+    }
+
+    &:hover:not(.active) {
+      border-color: #ffffff80;
+      color: #ffffff;
+      box-shadow: 0 0 10px rgba(255, 255, 255, 0.15);
+    }
+  }
 }
 
 .wallet-history-error {
@@ -2717,12 +2813,21 @@ onUnmounted(() => {
   color: #ff8a8a;
 }
 
+.history-amount-main {
+  font-weight: 600;
+}
+
+.history-amount-net {
+  font-size: 11px;
+  color: #31ff80;
+  margin-top: 0.1rem;
+}
+
 .history-meta {
   display: flex;
-  justify-content: space-between;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 0.4rem;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.3rem;
   font-size: 12px;
   color: #ffffff90;
 }
@@ -2739,6 +2844,54 @@ onUnmounted(() => {
   border: 1px solid #ffffff30;
   border-radius: 0.5rem;
   font-size: 12px;
+}
+
+.status-with-fee {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.status-pill-pending {
+  background: rgba(255, 176, 76, 0.12);
+  border-color: rgba(255, 176, 76, 0.7);
+  color: #ffd18a;
+}
+
+.status-pill-processed {
+  background: rgba(49, 255, 128, 0.12);
+  border-color: rgba(49, 255, 128, 0.6);
+  color: #6bffae;
+}
+
+.status-pill-canceled {
+  background: rgba(255, 91, 91, 0.12);
+  border-color: rgba(255, 91, 91, 0.7);
+  color: #ff9b9b;
+}
+
+.source-pill {
+  font-weight: 600;
+  letter-spacing: 0.03em;
+}
+
+.source-inapp {
+  background: rgba(49, 255, 128, 0.12);
+  border-color: rgba(49, 255, 128, 0.6);
+  color: #6bffae;
+}
+
+.source-spl {
+  background: rgba(255, 176, 76, 0.12);
+  border-color: rgba(255, 176, 76, 0.7);
+  color: #ffd18a;
+}
+
+.source-sol {
+  background: radial-gradient(circle at 0% 0%, rgba(138, 255, 255, 0.15), transparent 55%),
+    rgba(162, 123, 255, 0.12);
+  border-color: rgba(162, 123, 255, 0.7);
+  color: #c6b1ff;
 }
 
 .history-empty {

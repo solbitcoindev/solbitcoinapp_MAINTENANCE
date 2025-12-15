@@ -316,6 +316,15 @@ class WithdrawalRequestAdmin(admin.ModelAdmin):
         "note",
     )
     search_fields = ("user__user_id", "wallet_address", "token_contract_address")
+    actions = ["mark_as_processed"]
+
+    @admin.action(description="Mark selected withdrawal requests as processed")
+    def mark_as_processed(self, request, queryset):
+        updated = queryset.update(processed=True)
+        self.message_user(
+            request,
+            f"{updated} withdrawal request(s) were marked as processed.",
+        )
 
 
 @admin.register(EngineerConfig)

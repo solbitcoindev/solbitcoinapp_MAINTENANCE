@@ -157,6 +157,27 @@ const emitClose = () => {
   emit('close')
 }
 
+// Сумма, которую пользователь фактически получит на кошелёк (с учётом комиссии)
+const netWithdrawAmount = computed(() => {
+  const amount = +withdraw_amount.value || 0
+  if (amount <= 0) return 0
+
+  if (withdrawalType.value === 'inapp') {
+    // In-App без комиссии
+    return amount
+  }
+
+  // Blockchain
+  if (props?.claim) {
+    // claim из майнинга: используем уже посчитанный net (учитывает комиссию и S21/SX)
+    return toWalletAmount.value || 0
+  }
+
+  // Обычный вывод sBTC из In-App кошелька: amount - комиссия (min 1 при < 100)
+  const commission = totalCommission.value || 0
+  return Math.max(0, +(amount - commission).toFixed(8))
+})
+
 function getTimeUntil(date) {
   const now = new Date()
   const futureDate = new Date(new Date(date).getTime() + 24 * 60 * 60 * 1000)
@@ -231,21 +252,36 @@ async function withdrawTBTC() {
       .post('create-withdrawal-request/', reqData)
       .then((res) => {
         if (res.status == 200) {
+          const netAmount = +(+netWithdrawAmount.value || 0).toFixed(8)
+
           if (withdrawalType.value === 'inapp') {
-            // In-App вывод: специальное сообщение
+            // In-App вывод: специальное сообщение (без комиссии)
             const tokenName = 'sBTC'
             emit('close', {
               status: 'success',
               title: t('notification.st_success'),
-              body: `Your In-App balance has been topped up, ${tbtcToWithdraw} ${tokenName}. Next withdrawal will be available in 24 hours.`,
+              body: `Your In-App balance has been topped up, ${netAmount} ${tokenName}. Next withdrawal will be available in 24 hours.`,
             })
           } else {
-            // Blockchain вывод: существующее сообщение
-            const timeText = tbtcToWithdraw < (props?.claim ? app.withdraw_config?.max_auto_claim : app.withdraw_config?.max_auto_tbtc) ? t('modals.withdraw_modal.several_minutes') : t('modals.withdraw_modal.24_hours')
+            // Blockchain вывод: показываем сумму с учётом комиссии
+            const limit = props?.claim ? app.withdraw_config?.max_auto_claim : app.withdraw_config?.max_auto_tbtc
+            const timeText =
+              tbtcToWithdraw < limit
+                ? t('modals.withdraw_modal.several_minutes')
+                : t('modals.withdraw_modal.24_hours')
+
             emit('close', {
               status: 'success',
               title: t('notification.st_success'),
-              body: props?.claim ? t('modals.withdraw_modal.claim_request_accepted', { amount: tbtcToWithdraw, time: timeText }) : t('modals.withdraw_modal.withdraw_request_accepted', { amount: tbtcToWithdraw, time: timeText }),
+              body: props?.claim
+                ? t('modals.withdraw_modal.claim_request_accepted', {
+                    amount: netAmount,
+                    time: timeText,
+                  })
+                : t('modals.withdraw_modal.withdraw_request_accepted', {
+                    amount: netAmount,
+                    time: timeText,
+                  }),
             })
           }
         }
