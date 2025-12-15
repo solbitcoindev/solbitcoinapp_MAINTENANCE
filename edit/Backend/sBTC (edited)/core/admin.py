@@ -213,7 +213,7 @@ class UserProfileAdmin(admin.ModelAdmin):
         ("referrer__user_id", NumericRangeFilter),
     ]
 
-    actions = ["export_as_csv"]
+    actions = ["export_as_csv", "mark_as_blocked", "mark_as_unblocked"]
 
     def export_as_csv(self, request, queryset):
         meta = self.model._meta
@@ -247,6 +247,16 @@ class UserProfileAdmin(admin.ModelAdmin):
         return response
 
     export_as_csv.short_description = "Export Selected"
+
+    def mark_as_blocked(self, request, queryset):
+        queryset.update(blocked=True)
+
+    mark_as_blocked.short_description = "Blocked selected users"
+
+    def mark_as_unblocked(self, request, queryset):
+        queryset.update(blocked=False)
+
+    mark_as_unblocked.short_description = "Unblock selected users"
 
     search_fields = ("user_id", "station_type", "ton_wallet", "username", "first_name", "email")
 
