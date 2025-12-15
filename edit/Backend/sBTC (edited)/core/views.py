@@ -82,6 +82,9 @@ from .serializers import (
     SolBalanceRequestSerializer,  # API для получения баланса SOL
     SPLBalanceRequestSerializer,  # API для получения баланса SPL токенов
     SolBlockhashRequestSerializer,  # API для получения blockhash
+    WalletTopupHistorySerializer,
+    InappTopupSerializer,
+    WithdrawalHistorySerializer,
 )
 
 
@@ -7272,6 +7275,147 @@ class RefreshTokenView(APIView):
             return Response({"access": str(new_access)}, status=status.HTTP_200_OK)
         except Exception:
             return Response({"error": "Invalid or expired refresh token"}, status=status.HTTP_401_UNAUTHORIZED)
+
+
+# ==== Wallet history: Top Up & Withdraw (read-only) ====
+class WalletTopupHistoryView(APIView):
+    """Возвращает историю пополнений In‑App кошелька для текущего пользователя."""
+
+    @require_auth
+    def get(self, request):
+        user = request.user_profile
+
+        # On-chain топапы
+        qs_topup = WalletTopup.objects.filter(user=user)
+        topup_serialized = WalletTopupHistorySerializer(qs_topup, many=True).data
+
+        # In-app топапы (фарм/энергия -> In-App)
+        qs_inapp = WithdrawalRequest.objects.filter(
+            user=user,
+            note__in=["In-app mint", "In-app claim"],
+        )
+        inapp_serialized = InappTopupSerializer(qs_inapp, many=True).data
+
+        items = []
+
+        for item in topup_serialized:
+            items.append({
+                "id": item.get("id"),
+                "type": "topup",
+                "token_type": item.get("token_type"),
+                "amount": item.get("amount"),
+                "created_at": item.get("created_at"),
+                "source": item.get("payment_method"),
+                "tx_signature": item.get("signature"),
+            })
+
+        for item in inapp_serialized:
+            items.append({
+                "id": item.get("id"),
+                "type": "topup",
+                "token_type": item.get("token_type"),
+                "amount": item.get("amount"),
+                "created_at": item.get("created_at"),
+                "source": "inapp",
+                "note": item.get("note"),
+                "tx_signature": None,
+            })
+
+        # Сортируем по дате создания (desc)
+        items = sorted(items, key=lambda x: x.get("created_at") or "", reverse=True)
+
+        return Response({"results": items}, status=200)
+
+
+class WalletWithdrawalHistoryView(APIView):
+    """Возвращает историю выводов на блокчейн (как в админке WithdrawalRequest)."""
+
+    @require_auth
+    def get(self, request):
+        user = request.user_profile
+
+        qs = WithdrawalRequest.objects.filter(
+            user=user,
+            wallet_address__gt="",
+        ).order_by("-claimed_at")
+
+        data = WithdrawalHistorySerializer(qs, many=True).data
+        return Response({"results": data}, status=200)
+
+
+class WalletWithdrawalCancelView(APIView):
+    """Отмена заявки на вывод пользователем (только для ещё не обработанных заявок).
+
+    Поддерживаются:
+    - kW mint (blockchain) — возврат в energy + kw_amount;
+    - sBTC claim (blockchain, mining) — возврат в mined_tokens_balance + tbtc_amount.
+    Для других типов (staking/rent и т.п.) отмена не разрешена этим API.
+    """
+
+    @require_auth
+    def post(self, request):
+        request_id = request.data.get("id")
+        if not request_id:
+            return Response({"error": "id is required"}, status=status.HTTP_400_BAD_REQUEST)
+
+        user = request.user_profile
+
+        with transaction.atomic():
+            try:
+                wr = (
+                    WithdrawalRequest.objects.select_for_update()
+                    .get(id=request_id, user=user, wallet_address__gt="")
+                )
+            except WithdrawalRequest.DoesNotExist:
+                return Response({"error": "Withdrawal request not found"}, status=status.HTTP_404_NOT_FOUND)
+
+            # Уже обработана админом или помечена как отменённая
+            if wr.processed or "canceled" in (wr.note or "").lower():
+                return Response(
+                    {"error": "Withdrawal already processed or canceled"},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            # kW mint на блокчейн
+            kw_mint = (
+                wr.token_contract_address == "4fFS8haXMKTWfcSWjve5dxN1TX5bM1qTaxbKREhhxLa3"
+                and (wr.note or "").startswith("mint")
+            )
+            # sBTC claim (майнинг) на блокчейн
+            sbtc_claim = (
+                wr.token_contract_address == "Bed7NA23HErs4AaQuiVbSAuxigb4aDjMGFXDZhWviCL4"
+                and (wr.note or "").startswith("claim")
+            )
+
+            if not (kw_mint or sbtc_claim):
+                return Response(
+                    {"error": "Cancel is not supported for this withdrawal type yet"},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            # Возвращаем средства
+            if kw_mint:
+                # kW: возвращаем в energy и kw_amount
+                UserProfile.objects.filter(user_id=user.user_id).update(
+                    energy=F("energy") + wr.token_amount
+                )
+                WalletInfo.objects.filter(user=user, wallet=user.ton_wallet).update(
+                    kw_amount=F("kw_amount") + wr.token_amount
+                )
+            elif sbtc_claim:
+                # sBTC claim: безопасно возвращаем всё в mined_tokens_balance и tbtc_amount
+                UserProfile.objects.filter(user_id=user.user_id).update(
+                    mined_tokens_balance=F("mined_tokens_balance") + wr.token_amount
+                )
+                WalletInfo.objects.filter(user=user, wallet=user.ton_wallet).update(
+                    tbtc_amount=F("tbtc_amount") + wr.token_amount
+                )
+
+            # Помечаем заявку как отменённую через note (без изменения схемы)
+            wr.note = f"{wr.note}_canceled"
+            wr.save(update_fields=["note"])
+
+        return Response({"status": "canceled"}, status=status.HTTP_200_OK)
 
 
 # Разрешённые домены для email подписок

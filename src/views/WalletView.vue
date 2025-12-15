@@ -15,6 +15,13 @@ const app = useAppStore()
 const { t } = useI18n()
 let controller = null
 
+// История кошелька
+const historyTab = ref('topup') // 'topup' | 'withdraw'
+const topupHistory = ref([])
+const withdrawHistory = ref([])
+const isHistoryLoading = ref(false)
+const historyError = ref(null)
+
 // Константы для токенов
 const SBTC_MINT_ADDRESS = 'Bed7NA23HErs4AaQuiVbSAuxigb4aDjMGFXDZhWviCL4'
 const KW_MINT_ADDRESS = '4fFS8haXMKTWfcSWjve5dxN1TX5bM1qTaxbKREhhxLa3' // kW токен
@@ -46,6 +53,52 @@ const openModal = ref(false)
 const openWithdraw = ref(false)
 const phantomConfirmOpen = ref(false)
 const phantomPendingAction = ref(null)
+
+// Загрузка истории
+const fetchTopupHistory = async () => {
+  isHistoryLoading.value = true
+  historyError.value = null
+  try {
+    const res = await host.get('wallet-history/topups/')
+    topupHistory.value = res.data?.results || res.data || []
+  } catch (e) {
+    historyError.value = e.response?.data?.error || e.message || 'History load error'
+  } finally {
+    isHistoryLoading.value = false
+  }
+}
+
+const fetchWithdrawHistory = async () => {
+  isHistoryLoading.value = true
+  historyError.value = null
+  try {
+    const res = await host.get('wallet-history/withdrawals/')
+    withdrawHistory.value = res.data?.results || res.data || []
+  } catch (e) {
+    historyError.value = e.response?.data?.error || e.message || 'History load error'
+  } finally {
+    isHistoryLoading.value = false
+  }
+}
+
+const setHistoryTab = (tab) => {
+  historyTab.value = tab
+  if (tab === 'topup' && !topupHistory.value.length) {
+    fetchTopupHistory()
+  } else if (tab === 'withdraw' && !withdrawHistory.value.length) {
+    fetchWithdrawHistory()
+  }
+}
+
+const cancelWithdrawal = async (item) => {
+  if (!item?.id) return
+  try {
+    await host.post('wallet-history/withdrawals/cancel/', { id: item.id })
+    await fetchWithdrawHistory()
+  } catch (e) {
+    console.error('Cancel withdrawal error', e)
+  }
+}
 
 // Форматирование сообщения с красным "Proceed Anyway"
 const phantomVerificationMessage = computed(() => {
@@ -1584,6 +1637,8 @@ onMounted(async () => {
   startInfoUpdate()
   await fetchExchangeRate()
   await fetchAllExchangeRates() // Загружаем курсы для обоих токенов для расчета цены в долларах
+  // История кошелька
+  fetchTopupHistory()
 
   // Восстанавливаем состояние кошелька из localStorage при монтировании
   // Только если пользователь авторизован и user profile загружен
@@ -1818,6 +1873,101 @@ onUnmounted(() => {
           </button>
           <!--  router.push('/wheel') -->
         </div>
+      </div>
+    </div>
+
+    <!-- History -->
+    <div class="wallet-history">
+      <div class="wallet-history-header">
+        <h3>History</h3>
+        <div class="wallet-history-toggle">
+          <button
+            class="asics-shop-toggle-btn"
+            :class="{ active: historyTab === 'topup' }"
+            @click="setHistoryTab('topup')"
+          >
+            Top Up
+          </button>
+          <button
+            class="asics-shop-toggle-btn"
+            :class="{ active: historyTab === 'withdraw' }"
+            @click="setHistoryTab('withdraw')"
+          >
+            Withdraw
+          </button>
+        </div>
+      </div>
+
+      <div v-if="historyError" class="wallet-history-error">{{ historyError }}</div>
+
+      <div v-if="isHistoryLoading" class="wallet-history-loading">Loading...</div>
+
+      <div v-else class="wallet-history-list">
+        <template v-if="historyTab === 'topup'">
+          <div v-if="!topupHistory.length" class="history-empty">No top ups yet</div>
+          <div
+            v-for="item in topupHistory"
+            :key="`topup-${item.id}`"
+            class="history-item"
+          >
+            <div class="history-row">
+              <div class="history-title">Deposit</div>
+              <div class="history-amount positive">
+                +{{ (item.amount || 0).toFixed ? item.amount.toFixed(2) : item.amount }}
+                {{ (item.token_type || '').toUpperCase() }}
+              </div>
+            </div>
+            <div class="history-meta">
+              <span class="pill">{{ item.source || 'In-App' }}</span>
+              <span class="date">
+                {{ item.created_at ? new Date(item.created_at).toLocaleString() : '' }}
+              </span>
+            </div>
+          </div>
+        </template>
+
+        <template v-else>
+          <div v-if="!withdrawHistory.length" class="history-empty">No withdrawals yet</div>
+          <div
+            v-for="item in withdrawHistory"
+            :key="`withdraw-${item.id}`"
+            class="history-item history-item-with-actions"
+          >
+            <div class="history-row">
+              <div class="history-title">Withdraw</div>
+              <div class="history-amount negative">
+                -{{ (item.token_amount || 0).toFixed ? item.token_amount.toFixed(2) : item.token_amount }}
+                {{ (item.token_type || '').toUpperCase() }}
+              </div>
+            </div>
+            <div class="history-meta-with-actions">
+              <div class="history-meta">
+                <span class="pill">
+                  {{
+                    item.note && item.note.toLowerCase().includes('canceled')
+                      ? 'Canceled'
+                      : item.processed
+                        ? 'Processed'
+                        : 'Pending'
+                  }}
+                </span>
+                <span class="pill" v-if="item.commision_percent !== undefined">
+                  Fee: {{ (item.commision_percent * 100 || 0).toFixed(1) }}%
+                </span>
+                <span class="date">
+                  {{ item.claimed_at ? new Date(item.claimed_at).toLocaleString() : '' }}
+                </span>
+              </div>
+              <button
+                v-if="!item.processed && !(item.note && item.note.toLowerCase().includes('canceled'))"
+                class="history-cancel-btn"
+                @click="cancelWithdrawal(item)"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        </template>
       </div>
     </div>
   </div>
@@ -2491,6 +2641,125 @@ onUnmounted(() => {
   bottom: 0;
   pointer-events: none;
   z-index: 1;
+}
+
+// Wallet history
+.wallet-history {
+  width: 90%;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  background: #15140850;
+  border: 1px solid #ffffff25;
+  border-radius: 1rem;
+  padding: 1rem;
+  font-family: 'Inter' !important;
+  color: #fff;
+}
+
+.wallet-history-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.wallet-history-toggle {
+  display: flex;
+  gap: 0.3rem;
+}
+
+.wallet-history-error {
+  color: #ff3b59;
+  font-size: 13px;
+}
+
+.wallet-history-loading {
+  color: #ffffff90;
+  font-size: 14px;
+}
+
+.wallet-history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.history-item {
+  border: 1px solid #ffffff30;
+  border-radius: 0.8rem;
+  padding: 0.7rem;
+  background: #0b1008aa;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.history-item-with-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.history-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-weight: 600;
+  font-size: 15px;
+}
+
+.history-amount.positive {
+  color: #31ff80;
+}
+
+.history-amount.negative {
+  color: #ff8a8a;
+}
+
+.history-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  font-size: 12px;
+  color: #ffffff90;
+}
+
+.history-meta-with-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.pill {
+  padding: 0.2rem 0.5rem;
+  border: 1px solid #ffffff30;
+  border-radius: 0.5rem;
+  font-size: 12px;
+}
+
+.history-empty {
+  color: #ffffff70;
+  font-size: 14px;
+}
+
+.history-cancel-btn {
+  padding: 0.3rem 0.7rem;
+  border-radius: 0.5rem;
+  border: 1px solid #ff8a8a;
+  background: transparent;
+  color: #ff8a8a;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+
+  &:hover {
+    background: rgba(255, 138, 138, 0.1);
+  }
 }
 
 .particle {

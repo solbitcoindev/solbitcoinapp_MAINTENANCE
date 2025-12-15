@@ -158,13 +158,81 @@ class RepairPowerStationConfigSerializer(serializers.ModelSerializer):
         fields = "__all__"
 
 
-from .models import WithdrawalRequest
+from .models import WithdrawalRequest, WalletTopup
 
 
 class WithdrawalRequestSerializer(serializers.ModelSerializer):
     class Meta:
         model = WithdrawalRequest
         fields = "__all__"
+
+
+# ==== Wallet history (Top Up / Withdraw) ====
+from django.conf import settings
+
+
+class WalletTopupHistorySerializer(serializers.ModelSerializer):
+    class Meta:
+        model = WalletTopup
+        fields = [
+            "id",
+            "token_type",
+            "amount",
+            "payment_method",
+            "mint_address",
+            "sol_amount",
+            "exchange_rate",
+            "network",
+            "created_at",
+            "signature",
+        ]
+
+
+class InappTopupSerializer(serializers.ModelSerializer):
+    token_type = serializers.SerializerMethodField()
+    amount = serializers.SerializerMethodField()
+    created_at = serializers.DateTimeField(source="claimed_at")
+
+    class Meta:
+        model = WithdrawalRequest
+        fields = ["id", "token_type", "amount", "created_at", "note"]
+
+    def get_token_type(self, obj):
+        addr = (obj.token_contract_address or "").lower()
+        if addr == settings.KW_MINT_ADDRESS.lower():
+            return "kw"
+        if addr == settings.SBTC_MINT_ADDRESS.lower():
+            return "tbtc"
+        return None
+
+    def get_amount(self, obj):
+        return obj.token_amount
+
+
+class WithdrawalHistorySerializer(serializers.ModelSerializer):
+    token_type = serializers.SerializerMethodField()
+
+    class Meta:
+        model = WithdrawalRequest
+        fields = [
+            "id",
+            "token_type",
+            "token_amount",
+            "commision_percent",
+            "is_auto",
+            "note",
+            "wallet_address",
+            "processed",
+            "claimed_at",
+        ]
+
+    def get_token_type(self, obj):
+        addr = (obj.token_contract_address or "").lower()
+        if addr == settings.KW_MINT_ADDRESS.lower():
+            return "kw"
+        if addr == settings.SBTC_MINT_ADDRESS.lower():
+            return "tbtc"
+        return None
 
 
 class EngineerConfigSerializer(serializers.ModelSerializer):

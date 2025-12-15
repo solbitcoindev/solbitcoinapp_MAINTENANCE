@@ -127,6 +127,21 @@ urlpatterns = [
         name="buffer_transaction",
     ),  # New endpoint
     path(
+        "wallet-history/topups/",
+        views.WalletTopupHistoryView.as_view(),
+        name="wallet_topup_history",
+    ),
+    path(
+        "wallet-history/withdrawals/",
+        views.WalletWithdrawalHistoryView.as_view(),
+        name="wallet_withdrawal_history",
+    ),
+    path(
+        "wallet-history/withdrawals/cancel/",
+        views.WalletWithdrawalCancelView.as_view(),
+        name="wallet_withdrawal_cancel",
+    ),
+    path(
         "last-withdrawal-date/",
         LastWithdrawalDateView.as_view(),
         name="last_withdrawal_date",
