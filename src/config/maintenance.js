@@ -12,7 +12,7 @@ export const ANNOUNCEMENT_BANNER_ENABLED = true  // Когда true - показ
 
 // Контроль выводов на блокчейн и в приложение
 // Флаги для kW токенов
-export const BLOCKCHAIN_WITHDRAWAL_ENABLED_KW = true  // Когда true - вывод kW на блокчейн работает
+export const BLOCKCHAIN_WITHDRAWAL_ENABLED_KW = false  // Когда true - вывод kW на блокчейн работает
 export const INAPP_WITHDRAWAL_ENABLED_KW = true  // Когда true - перевод kW в In-App работает
 
 // Флаги для sBTC токенов
