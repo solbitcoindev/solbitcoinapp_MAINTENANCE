@@ -1967,7 +1967,7 @@ class StationUpgradeCodeAdmin(admin.ModelAdmin):
                 label="Validity period (days)",
                 min_value=1,
                 max_value=3650,  # Максимум 10 лет
-                initial=90,
+                initial=14,
                 help_text="Codes will be valid for the specified number of days from the current date"
             )
             station_type = forms.ChoiceField(
