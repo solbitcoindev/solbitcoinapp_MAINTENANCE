@@ -426,6 +426,13 @@ class PremiumStationPurchaseSerializer(serializers.Serializer):
     transaction_signature = serializers.CharField()
 
 
+class StationUpgradeSolPaymentSerializer(serializers.Serializer):
+    """Сериализатор для оплаты пропуска кода улучшения станции через Solana"""
+    target_station_type = serializers.CharField()
+    expected_price_sol = serializers.DecimalField(max_digits=20, decimal_places=9)
+    transaction_signature = serializers.CharField()
+
+
 class UserAssetSerializer(serializers.ModelSerializer):
     class Meta:
         from .models import UserAsset

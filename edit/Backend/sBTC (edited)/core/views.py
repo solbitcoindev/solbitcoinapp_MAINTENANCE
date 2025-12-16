@@ -44,6 +44,7 @@ from .models import (  # Import the Notification model
     GradationConfig,
     StationNFTOwner,
     StationUpgradeCode,  # Коды для перехода между типами станций
+    StationUpgradeSolPayment,  # SOL платежи для пропуска кода улучшения станции
     STATION_CODE_REGEX,
     TimedUserNFT,
     UserBurnedTBTC,
@@ -73,6 +74,7 @@ from .serializers import (
     AsicPurchaseSerializer,  # МИГРАЦИЯ NFT → SOLANA ASSETS
     BoostPurchaseSerializer,  # МИГРАЦИЯ NFT → SOLANA ASSETS: Boost Assets
     PremiumStationPurchaseSerializer,  # Премиальные станции (Solana)
+    StationUpgradeSolPaymentSerializer,  # Оплата пропуска кода улучшения станции через Solana
     EngineerConfigSerializer,
     HashrateInfoSerializer,
     NFTRentalConfigSerializer,
@@ -4405,8 +4407,9 @@ class UpgradeStationView(APIView):
                     status=status.HTTP_400_BAD_REQUEST,
                 )
             
-            # Проверяем, требуется ли код
+            # Проверяем, требуется ли код или SOL платеж
             code = request.data.get('code', None)
+            sol_payment_signature = request.data.get('sol_payment_signature', None)
             
             # Определяем, будет ли переход типа и требует ли целевая станция код
             next_station_type = user_profile.get_next_station_type()
@@ -4427,10 +4430,11 @@ class UpgradeStationView(APIView):
                 except StoragePowerStationConfig.DoesNotExist:
                     pass
             
-            if requires_code and not code:
+            # Если требуется код, проверяем наличие кода ИЛИ SOL платежа
+            if requires_code and not code and not sol_payment_signature:
                 return Response(
                     {
-                        "error": "Code required for station type change",
+                        "error": "Code or SOL payment required for station type change",
                         "requires_code": True
                     },
                     status=status.HTTP_400_BAD_REQUEST,
@@ -4440,7 +4444,10 @@ class UpgradeStationView(APIView):
                 user_profile = UserProfile.objects.select_for_update().get(
                     user_id=user_profile.user_id
                 )
-                success, error_message = user_profile.upgrade_station(code=code)
+                success, error_message = user_profile.upgrade_station(
+                    code=code,
+                    sol_payment_signature=sol_payment_signature
+                )
                 
                 if success:
                     return Response(
@@ -4522,6 +4529,218 @@ class ValidateUpgradeCodeView(APIView):
                 {"error": "Code not found", "valid": False},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+
+
+class StationUpgradeSolPaymentSuccessView(APIView):
+    """Verification and processing of SOL payment for bypassing station upgrade code"""
+    
+    @swagger_auto_schema(
+        tags=["station"],
+        operation_description="Register successful SOL payment for bypassing station upgrade code",
+        request_body=StationUpgradeSolPaymentSerializer,
+        responses={
+            200: openapi.Response(description="Payment registered successfully"),
+            400: "Validation or verification error",
+        },
+    )
+    @require_auth
+    def post(self, request):
+        user_profile: UserProfile = request.user_profile
+        action_logger.info(f"Station upgrade SOL payment request: {request.data}")
+        
+        serializer = StationUpgradeSolPaymentSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        
+        try:
+            signature = sanitize_signature(data["transaction_signature"])
+        except (KeyError, ValueError) as e:
+            action_logger.error(f"Invalid transaction signature for station upgrade payment: {e}")
+            return Response(
+                {"error": "Invalid transaction signature format"},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        target_station_type = data["target_station_type"]
+        expected_price_sol = float(data["expected_price_sol"])
+        
+        # Check Solana network settings
+        network_settings = SolanaNetworkSettings.objects.first()
+        if not network_settings:
+            network_settings = SolanaNetworkSettings.objects.create(devnet_enabled=False, mainnet_enabled=True)
+        
+        allowed_networks = []
+        if network_settings.mainnet_enabled:
+            allowed_networks.append('mainnet-beta')
+        if network_settings.devnet_enabled:
+            allowed_networks.append('devnet')
+        
+        if not allowed_networks:
+            allowed_networks = ['mainnet-beta']
+        
+        transaction_network = None
+        for candidate_network in allowed_networks:
+            if is_signature_confirmed(signature, candidate_network):
+                transaction_network = candidate_network
+                break
+        
+        if not transaction_network:
+            detected_network = detect_transaction_network(signature)
+            if detected_network and detected_network not in allowed_networks:
+                action_logger.warning(
+                    f"Transaction processing for {detected_network} is disabled in admin panel. "
+                    f"Transaction {signature[:16]}... rejected"
+                )
+                return Response(
+                    {"error": f"Transaction processing for {detected_network} is currently disabled"},
+                    status=status.HTTP_503_SERVICE_UNAVAILABLE
+                )
+            action_logger.error(f"Transaction {signature[:16]}... not found in any network")
+            return Response(
+                {"error": "Transaction not found in any Solana network"},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        # Idempotency check - verify if transaction was already processed
+        payment = SolanaPayment.objects.filter(signature=signature).first()
+        if payment:
+            # Check if there's already an associated StationUpgradeSolPayment
+            try:
+                station_upgrade_payment = payment.station_upgrade
+                if station_upgrade_payment.used:
+                    return Response({
+                        "status": "ok",
+                        "signature": signature,
+                        "idempotent": True,
+                        "message": "Transaction already processed and used"
+                    }, status=200)
+                else:
+                    return Response({
+                        "status": "ok",
+                        "signature": signature,
+                        "idempotent": True,
+                        "message": "Transaction already processed but not used yet"
+                    }, status=200)
+            except StationUpgradeSolPayment.DoesNotExist:
+                # Payment exists but not associated with station upgrade - this is an error
+                action_logger.error(
+                    f"Payment {signature[:16]}... exists but not associated with station upgrade"
+                )
+                return Response(
+                    {"error": "Payment exists but not associated with station upgrade"},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+        
+        # Verify transaction confirmation in Solana network
+        if not is_signature_confirmed(signature, transaction_network):
+            return Response(
+                {"error": "Transaction not confirmed or failed"},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        # SECURITY: Verify that target station exists and requires code
+        try:
+            config_storage = StoragePowerStationConfig.objects.get(
+                station_type=target_station_type,
+                level=1
+            )
+        except StoragePowerStationConfig.DoesNotExist:
+            action_logger.error(
+                f"Security: Invalid station type '{target_station_type}' from user {user_profile.user_id}"
+            )
+            return Response(
+                {"error": "Invalid station type"},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        # Verify that station requires code
+        if not config_storage.requires_code:
+            action_logger.error(
+                f"Security: Station type '{target_station_type}' does not require code. "
+                f"User {user_profile.user_id} attempted SOL payment bypass."
+            )
+            return Response(
+                {"error": "This station type does not require a code"},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        # Verify that price is configured
+        if config_storage.code_bypass_price_sol is None:
+            action_logger.error(
+                f"Security: Station type '{target_station_type}' has no SOL bypass price configured. "
+                f"User {user_profile.user_id} attempted SOL payment."
+            )
+            return Response(
+                {"error": "SOL payment not available for this station type"},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        # Verify price match (allow small tolerance)
+        if abs(expected_price_sol - float(config_storage.code_bypass_price_sol)) > 0.001:
+            action_logger.error(
+                f"Security: Price mismatch for user {user_profile.user_id}. "
+                f"Expected: {config_storage.code_bypass_price_sol}, Got: {expected_price_sol}"
+            )
+            return Response(
+                {"error": "Price mismatch"},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        # Verify transaction amount and recipient
+        expected_recipient = settings.SOL_RECEIVER
+        if not verify_transaction_amount(signature, expected_price_sol, expected_recipient, transaction_network):
+            action_logger.error(
+                f"Security: Transaction amount mismatch for user {user_profile.user_id}. "
+                f"Expected: {expected_price_sol} SOL to {expected_recipient}"
+            )
+            return Response(
+                {"error": "Transaction amount mismatch"},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        # Create database records atomically
+        try:
+            with transaction.atomic():
+                # Create SolanaPayment
+                solana_payment = SolanaPayment.objects.create(
+                    user=user_profile,
+                    signature=signature,
+                    asic_name=f"Station Upgrade Code Bypass - {target_station_type}",
+                    asic_index=None,
+                    asic_price=expected_price_sol,
+                    station_type=target_station_type,
+                    station_price=expected_price_sol,
+                    network=transaction_network
+                )
+                
+                # Create StationUpgradeSolPayment
+                station_upgrade_payment = StationUpgradeSolPayment.objects.create(
+                    payment=solana_payment,
+                    target_station_type=target_station_type,
+                    expected_price_sol=expected_price_sol,
+                    used=False
+                )
+                
+                action_logger.info(
+                    f"user {user_profile.user_id} | SOL payment for station upgrade registered: "
+                    f"{target_station_type} for {expected_price_sol} SOL"
+                )
+        except Exception as e:
+            action_logger.error(f"Error creating payment records: {e}")
+            import traceback
+            action_logger.error(traceback.format_exc())
+            return Response(
+                {"error": "Failed to register payment"},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR
+            )
+        
+        return Response({
+            "status": "ok",
+            "signature": signature,
+            "target_station_type": target_station_type,
+            "expected_price_sol": str(expected_price_sol),
+            "message": "SOL payment registered successfully. You can now upgrade your station.",
+        }, status=200)
 
 
 class UpgradeEngineerView(APIView):

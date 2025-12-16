@@ -20,6 +20,7 @@ from .views import UpgradeEngineerView  # Import the new view
 from .views import UpgradeGenerationView  # Import the new view
 from .views import UpgradeStationView  # Import the new view
 from .views import ValidateUpgradeCodeView  # Import the new view
+from .views import StationUpgradeSolPaymentSuccessView  # Import the new view
 from .views import UpgradeStorageView  # Import the new view
 from .views import UserNotificationsView  # Import the new view
 from .views import UserRentedNFTsView  # Import the new view
@@ -112,6 +113,9 @@ urlpatterns = [
     ),  # New endpoint
     path(
         "validate-upgrade-code/", ValidateUpgradeCodeView.as_view(), name="validate_upgrade_code"
+    ),
+    path(
+        "station-upgrade-sol-payment-success/", StationUpgradeSolPaymentSuccessView.as_view(), name="station_upgrade_sol_payment_success"
     ),  # New endpoint
     path(
         "upgrade-engineer/", UpgradeEngineerView.as_view(), name="upgrade_engineer"

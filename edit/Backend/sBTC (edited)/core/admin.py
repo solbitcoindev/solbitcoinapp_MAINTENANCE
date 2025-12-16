@@ -38,6 +38,7 @@ from .models import (
     StationNFTOwner,
     StationRollbackLog,
     StationUpgradeCode,  # Коды для перехода между типами станций
+    StationUpgradeSolPayment,  # SOL платежи для пропуска кода улучшения станции
     STATION_PREFIX_MAP,
     StoragePowerStationConfig,
     TbtcCommissions,
@@ -88,27 +89,28 @@ class StoragePowerStationConfigAdmin(admin.ModelAdmin):
         "price_kw",
         "price_tbtc",
         "storage_limit",
-        "requires_code",  # НОВОЕ: показываем флаг в списке
+        "requires_code",
+        "code_bypass_price_sol",
     )
-    list_filter = ("station_type", "level", "requires_code")  # НОВОЕ: фильтр по requires_code
+    list_filter = ("station_type", "level", "requires_code")
     search_fields = ("station_type",)
-    list_editable = ("requires_code",)  # НОВОЕ: можно редактировать прямо в списке
+    list_editable = ("requires_code",)
     
     fieldsets = (
-        ('Основная информация', {
+        ('Basic Information', {
             'fields': ('station_type', 'level', 'order_number')
         }),
-        ('Цены и характеристики', {
+        ('Prices and Characteristics', {
             'fields': ('price_kw', 'price_tbtc', 'storage_limit', 'duration', 'min_ton_price', 'max_ton_price')
         }),
-        ('Настройки кода', {
-            'fields': ('requires_code',),
-            'description': 'Требуется ли код для перехода на этот тип станции. Применяется только для level=1.',
+        ('Code Settings', {
+            'fields': ('requires_code', 'code_bypass_price_sol'),
+            'description': 'Whether a code is required to upgrade to this station type. Applies only to level=1. If SOL price is set, users can pay to bypass the code requirement.',
         }),
     )
     
     def formfield_for_dbfield(self, db_field, request, **kwargs):
-        # Для поля requires_code используем выпадающий список Yes/No
+        # Use Yes/No dropdown for requires_code field
         if db_field.name == 'requires_code':
             from django import forms
             kwargs['widget'] = forms.Select(choices=[(True, 'Yes'), (False, 'No')])
@@ -1108,7 +1110,7 @@ class OrbitalOwnerAdmin(admin.ModelAdmin):
 class SolanaPaymentAdmin(admin.ModelAdmin):
     list_display = (
         "user",
-        "asic_name",
+        "asset_name",
         "asic_price",
         "network",
         "signature_short",
@@ -1118,6 +1120,11 @@ class SolanaPaymentAdmin(admin.ModelAdmin):
     search_fields = ("user__user_id", "user__username", "signature", "asic_name")
     readonly_fields = ("signature", "created_at")
     autocomplete_fields = ["user"]
+    
+    def asset_name(self, obj):
+        return obj.asic_name if obj.asic_name else "-"
+    asset_name.short_description = "Asset Name"
+    asset_name.admin_order_field = "asic_name"
     
     def signature_short(self, obj):
         return f"{obj.signature[:16]}..." if obj.signature else "-"
@@ -1868,10 +1875,10 @@ class StationUpgradeCodeAdmin(admin.ModelAdmin):
     change_list_template = 'admin/core/stationupgradecode/change_list.html'
     
     fieldsets = (
-        ('Основная информация', {
+        ('Basic Information', {
             'fields': ('code', 'station_type', 'status', 'created_at', 'expires_at')
         }),
-        ('Использование', {
+        ('Usage', {
             'fields': ('used_by', 'used_at')
         }),
     )
@@ -1880,14 +1887,14 @@ class StationUpgradeCodeAdmin(admin.ModelAdmin):
     
     def mark_as_active(self, request, queryset):
         queryset.update(status='active')
-    mark_as_active.short_description = "Пометить как активные"
+    mark_as_active.short_description = "Mark as active"
     
     def mark_as_expired(self, request, queryset):
         queryset.update(status='expired')
-    mark_as_expired.short_description = "Пометить как истекшие"
+    mark_as_expired.short_description = "Mark as expired"
     
     def export_to_csv(self, request, queryset):
-        """Экспорт выбранных кодов в CSV"""
+        """Export selected codes to CSV"""
         import csv
         from django.http import HttpResponse
         from django.utils import timezone
@@ -1902,7 +1909,7 @@ class StationUpgradeCodeAdmin(admin.ModelAdmin):
         
         writer = csv.writer(response)
         
-        # Заголовки
+        # Headers
         writer.writerow([
             'Code',
             'Station Type',
@@ -1914,7 +1921,7 @@ class StationUpgradeCodeAdmin(admin.ModelAdmin):
             'Used At'
         ])
         
-        # Данные
+        # Data
         for code in queryset:
             writer.writerow([
                 code.code,
@@ -1928,7 +1935,7 @@ class StationUpgradeCodeAdmin(admin.ModelAdmin):
             ])
         
         return response
-    export_to_csv.short_description = "Экспортировать выбранные коды в CSV"
+    export_to_csv.short_description = "Export selected codes to CSV"
     
     def get_urls(self):
         from django.urls import path
@@ -2020,3 +2027,37 @@ class StationUpgradeCodeAdmin(admin.ModelAdmin):
         }
         from django.template.response import TemplateResponse
         return TemplateResponse(request, 'admin/core/stationupgradecode/generate_codes.html', context)
+
+
+@admin.register(StationUpgradeSolPayment)
+class StationUpgradeSolPaymentAdmin(admin.ModelAdmin):
+    list_display = (
+        'payment',
+        'target_station_type',
+        'expected_price_sol',
+        'used',
+        'used_at',
+        'created_at',
+    )
+    list_filter = ('target_station_type', 'used', 'created_at')
+    search_fields = (
+        'payment__signature',
+        'target_station_type',
+        'payment__user__username',
+        'payment__user__user_id',
+    )
+    readonly_fields = ('created_at', 'used_at')
+    date_hierarchy = 'created_at'
+    autocomplete_fields = ['payment']
+    
+    fieldsets = (
+        ('Basic Information', {
+            'fields': ('payment', 'target_station_type', 'expected_price_sol', 'created_at')
+        }),
+        ('Usage', {
+            'fields': ('used', 'used_at')
+        }),
+    )
+    
+    def get_queryset(self, request):
+        return super().get_queryset(request).select_related('payment', 'payment__user')

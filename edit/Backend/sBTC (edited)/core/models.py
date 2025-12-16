@@ -967,12 +967,13 @@ ASIC возвращён в раздел "Оборудование", чтобы �
             
             return False
 
-    def upgrade_station(self, code=None):
+    def upgrade_station(self, code=None, sol_payment_signature=None):
         """
-        Улучшение станции с проверкой кода при переходе между типами
+        Upgrade station with code OR SOL payment verification when transitioning between station types
         
         Args:
-            code: Код для перехода между типами станций (требуется только если целевая станция требует код)
+            code: Code for transitioning between station types (required only if target station requires code)
+            sol_payment_signature: SOL transaction signature (alternative to code)
         
         Returns:
             tuple: (success: bool, error_message: str)
@@ -991,44 +992,79 @@ ASIC возвращён в раздел "Оборудование", чтобы �
                 station_type=next_station_type, level=1
             )
             
-            # Проверка: меняется ли тип станции И требует ли целевая станция код?
+            # Check: is station type changing AND does target station require code?
             is_type_change = (next_station_type != self.station_type)
             requires_code = config_storage.requires_code and is_type_change
             
-            # Если целевая станция требует код - проверяем его
+            # If target station requires code - verify code OR SOL payment
+            upgrade_code = None
+            station_upgrade_payment = None
+            
             if requires_code:
-                if not code:
-                    return False, "Code required for station type change"
+                # If SOL payment signature exists - verify it instead of code
+                if sol_payment_signature:
+                    try:
+                        payment = SolanaPayment.objects.select_for_update().filter(
+                            signature=sol_payment_signature,
+                            user=self
+                        ).first()
+                        
+                        if not payment:
+                            return False, "SOL payment not found or not verified"
+                        
+                        # Verify that payment is associated with station upgrade
+                        try:
+                            station_upgrade_payment = payment.station_upgrade
+                        except StationUpgradeSolPayment.DoesNotExist:
+                            return False, "SOL payment not associated with station upgrade"
+                        
+                        # Verify that payment was not used
+                        if station_upgrade_payment.used:
+                            return False, "SOL payment already used for station upgrade"
+                        
+                        # Verify target station match
+                        if station_upgrade_payment.target_station_type != next_station_type:
+                            return False, "SOL payment target station mismatch"
+                    
+                    except Exception as e:
+                        action_logger.error(f"Error checking SOL payment: {e}")
+                        return False, "Error verifying SOL payment"
                 
-                # Нормализуем и валидируем формат: префикс <Ns> + 6 цифр
-                code_normalized = StationUpgradeCode.normalize_code(code)
-                if not STATION_CODE_REGEX.match(code_normalized):
-                    return False, "Invalid code format. Code must match <Ns><6 digits> (e.g. 1s124214)"
+                # If neither code nor SOL payment exists - require code
+                elif not code:
+                    return False, "Code or SOL payment required for station type change"
+                
+                # If code exists - verify it (existing logic)
+                else:
+                    # Normalize and validate format: prefix <Ns> + 6 digits
+                    code_normalized = StationUpgradeCode.normalize_code(code)
+                    if not STATION_CODE_REGEX.match(code_normalized):
+                        return False, "Invalid code format. Code must match <Ns><6 digits> (e.g. 1s124214)"
 
-                expected_station_type = StationUpgradeCode.station_type_from_code(code_normalized)
-                if not expected_station_type or expected_station_type != next_station_type:
-                    return False, "Code does not match target station type"
+                    expected_station_type = StationUpgradeCode.station_type_from_code(code_normalized)
+                    if not expected_station_type or expected_station_type != next_station_type:
+                        return False, "Code does not match target station type"
 
-                # Валидация кода и блокировка записи
-                try:
-                    upgrade_code = StationUpgradeCode.objects.select_for_update().get(
-                        code=code_normalized,
-                        status='active',
-                    )
-                except StationUpgradeCode.DoesNotExist:
-                    return False, "Invalid or expired code"
-                
-                if upgrade_code.station_type and upgrade_code.station_type != next_station_type:
-                    return False, "Code does not match target station type"
-                
-                if not upgrade_code.is_valid():
-                    # Автоматически помечаем как expired
-                    upgrade_code.status = 'expired'
-                    upgrade_code.save(update_fields=['status'])
-                    return False, "Code has expired"
-                
-                if upgrade_code.used_by:
-                    return False, "Code already used"
+                    # Code validation and record locking
+                    try:
+                        upgrade_code = StationUpgradeCode.objects.select_for_update().get(
+                            code=code_normalized,
+                            status='active',
+                        )
+                    except StationUpgradeCode.DoesNotExist:
+                        return False, "Invalid or expired code"
+                    
+                    if upgrade_code.station_type and upgrade_code.station_type != next_station_type:
+                        return False, "Code does not match target station type"
+                    
+                    if not upgrade_code.is_valid():
+                        # Automatically mark as expired
+                        upgrade_code.status = 'expired'
+                        upgrade_code.save(update_fields=['status'])
+                        return False, "Code has expired"
+                    
+                    if upgrade_code.used_by:
+                        return False, "Code already used"
             
             if (
                 self.energy >= config_storage.price_kw
@@ -1048,12 +1084,19 @@ ASIC возвращён в раздел "Оборудование", чтобы �
                     + config_storage.price_tbtc
                 )
 
-                # Если это переход типа с кодом и код валиден - помечаем код как использованный
+                # If this is a type transition with code or SOL payment - mark as used
                 if requires_code:
-                    upgrade_code.status = 'used'
-                    upgrade_code.used_by = self
-                    upgrade_code.used_at = timezone.now()
-                    upgrade_code.save(update_fields=['status', 'used_by', 'used_at'])
+                    if sol_payment_signature and station_upgrade_payment:
+                        # Mark SOL payment as used
+                        station_upgrade_payment.used = True
+                        station_upgrade_payment.used_at = timezone.now()
+                        station_upgrade_payment.save(update_fields=['used', 'used_at'])
+                    elif upgrade_code:
+                        # Mark code as used (existing logic)
+                        upgrade_code.status = 'used'
+                        upgrade_code.used_by = self
+                        upgrade_code.used_at = timezone.now()
+                        upgrade_code.save(update_fields=['status', 'used_by', 'used_at'])
 
                 print(config_storage.get_duration())
                 UserProfile.objects.filter(user_id=self.user_id).update(
@@ -1408,7 +1451,16 @@ class StoragePowerStationConfig(models.Model):
     requires_code = models.BooleanField(
         default=False,
         verbose_name="Requires code",
-        help_text="Требуется ли код для перехода на этот тип станции (только для level=1)"
+        help_text="Whether a code is required to upgrade to this station type (applies only to level=1)"
+    )
+    code_bypass_price_sol = models.DecimalField(
+        max_digits=20,
+        decimal_places=9,
+        null=True,
+        blank=True,
+        default=None,
+        verbose_name="Code bypass price in SOL",
+        help_text="Price in SOL to bypass code requirement when upgrading to this station type. Applies only to level=1."
     )
 
     order_number = models.FloatField()
@@ -2160,7 +2212,7 @@ class Nonce(models.Model):
 class SolanaPayment(models.Model):
     user = models.ForeignKey(UserProfile, on_delete=models.CASCADE, related_name='solana_payments')
     signature = models.CharField(max_length=128, unique=True, verbose_name="Transaction Signature")
-    asic_name = models.CharField(max_length=128, verbose_name="ASIC Name")
+    asic_name = models.CharField(max_length=128, verbose_name="Asset Name")
     asic_index = models.IntegerField(null=True, blank=True, verbose_name="ASIC Index")
     asic_price = models.DecimalField(max_digits=20, decimal_places=9, verbose_name="Price in SOL")
     asic_data = models.JSONField(null=True, blank=True, verbose_name="ASIC Metadata")
@@ -2497,7 +2549,7 @@ class StationUpgradeCode(models.Model):
 
     @classmethod
     def station_type_from_code(cls, code: str):
-        """Возвращает тип станции по префиксу кода"""
+        """Returns station type from code prefix"""
         match = STATION_CODE_REGEX.match(cls.normalize_code(code))
         if not match:
             return None
@@ -2505,9 +2557,56 @@ class StationUpgradeCode(models.Model):
         return STATION_PREFIX_MAP.get(prefix)
 
     def is_valid(self):
-        """Проверка валидности кода"""
+        """Check code validity"""
         if self.status != 'active':
             return False
         if timezone.now() > self.expires_at:
             return False
         return True
+
+
+class StationUpgradeSolPayment(models.Model):
+    """Link between SOL payment and station upgrade"""
+    payment = models.OneToOneField(
+        SolanaPayment,
+        on_delete=models.CASCADE,
+        related_name='station_upgrade',
+        verbose_name="SOL Payment"
+    )
+    target_station_type = models.CharField(
+        max_length=50,
+        verbose_name="Target Station Type",
+        help_text="Station type for which the upgrade was paid"
+    )
+    expected_price_sol = models.DecimalField(
+        max_digits=20,
+        decimal_places=9,
+        verbose_name="Expected Price in SOL"
+    )
+    used = models.BooleanField(
+        default=False,
+        verbose_name="Used",
+        help_text="Whether the payment was used for station upgrade"
+    )
+    used_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        verbose_name="Used At"
+    )
+    created_at = models.DateTimeField(
+        auto_now_add=True,
+        verbose_name="Created At"
+    )
+    
+    class Meta:
+        verbose_name = "Station Upgrade SOL Payment"
+        verbose_name_plural = "Station Upgrade SOL Payments"
+        ordering = ['-created_at']
+        indexes = [
+            models.Index(fields=['payment']),
+            models.Index(fields=['target_station_type', 'used']),
+            models.Index(fields=['used', 'created_at']),
+        ]
+    
+    def __str__(self):
+        return f"SOL payment for {self.target_station_type} - {'Used' if self.used else 'Pending'}"

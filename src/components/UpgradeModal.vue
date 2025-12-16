@@ -1,5 +1,6 @@
 <script setup>
 const Exit = defineAsyncComponent(() => import('@/assets/upg-modal-close.svg'))
+const Success = defineAsyncComponent(() => import('@/assets/success.svg'))
 
 import { useAppStore } from '@/stores/app'
 import { defineAsyncComponent, ref, computed, onMounted, watch } from 'vue'
@@ -8,6 +9,7 @@ import ModalNew from './ModalNew.vue'
 import { useTelegram } from '@/services/telegram'
 import { useI18n } from 'vue-i18n'
 import { solanaWalletService } from '@/services/solana-simple'
+import confetti from 'canvas-confetti'
 
 const { t } = useI18n()
 
@@ -35,21 +37,26 @@ const codeSuccessMessage = ref('')
 const codeIsValid = ref(false)
 const isValidatingCode = ref(false)
 
+// Состояние обработки транзакции для оплаты SOL
+const isProcessing = ref(false)
+const upgradeSuccess = ref(false)
+const upgradedStationType = ref(null)
+
 // Проверяем, требуется ли код при открытии модального окна
 function checkIfCodeRequired() {
   if (props.kind !== 'station') {
     showCodeInput.value = false
     return
   }
-  
+
   const nextStationType = getNextStationType()
   const isTypeChange = (
-    nextStationType && 
+    nextStationType &&
     nextStationType !== app.user.station_type &&
     app.user.storage_level === 3 &&
     app.user.generation_level === 3
   )
-  
+
   console.log('🔍 Code check:', {
     currentStation: app.user.station_type,
     nextStationType,
@@ -62,19 +69,19 @@ function checkIfCodeRequired() {
       requires_code: c.requires_code
     }))
   })
-  
+
   if (isTypeChange) {
     // Ищем конфигурацию целевой станции level=1
     const targetConfig = app.stations?.storage_configs?.find(
       config => config.station_type === nextStationType && config.level === 1
     )
-    
+
     console.log('🎯 Target config:', {
       nextStationType,
       targetConfig,
       requiresCode: targetConfig?.requires_code
     })
-    
+
     if (targetConfig?.requires_code === true) {
       console.log('✅ Code required - showing input field')
       showCodeInput.value = true
@@ -86,7 +93,7 @@ function checkIfCodeRequired() {
       return
     }
   }
-  
+
   showCodeInput.value = false
 }
 
@@ -189,7 +196,7 @@ let lastValidatedCode = ''
 async function validateCode() {
   const codeUpper = codeInput.value.toUpperCase().trim()
   codeInput.value = codeUpper
-  
+
   // Если код не изменился и уже был проверен - сохраняем состояние валидности
   if (codeUpper === lastValidatedCode && codeUpper.length === 8) {
     // Восстанавливаем состояние валидности для уже проверенного кода
@@ -198,14 +205,14 @@ async function validateCode() {
     }
     return
   }
-  
+
   // Сбрасываем состояние валидности только если код изменился
   if (codeUpper !== lastValidatedCode) {
     codeIsValid.value = false
     codeError.value = ''
     codeSuccessMessage.value = ''
   }
-  
+
   if (!codeUpper) {
     lastValidatedCode = ''
     codeIsValid.value = false
@@ -213,17 +220,17 @@ async function validateCode() {
     codeSuccessMessage.value = ''
     return
   }
-  
+
   // Ранняя проверка префикса (когда введено минимум 2 символа)
   const expectedPrefix = getExpectedPrefix()
   if (expectedPrefix) {
     const codeLower = codeUpper.toLowerCase()
     const expectedLower = expectedPrefix.toLowerCase()
-    
+
     // Если введено минимум 2 символа, проверяем префикс
     if (codeLower.length >= 2) {
       const inputPrefix = extractPrefixFromInput(codeUpper)
-      
+
       if (inputPrefix) {
         // Префикс определен (например, "4s" или "10s")
         if (inputPrefix.toLowerCase() !== expectedLower) {
@@ -270,7 +277,7 @@ async function validateCode() {
       }
     }
   }
-  
+
   // Проверка формата (только для полного кода)
   if (codeUpper.length === 8 && !validateCodeFormat(codeUpper)) {
     lastValidatedCode = ''
@@ -279,7 +286,7 @@ async function validateCode() {
     codeIsValid.value = false
     return
   }
-  
+
   // Если код неполный (меньше 8 символов), не валидируем дальше
   if (codeUpper.length < 8) {
     // Не очищаем ошибку, если она уже была показана (например, неправильный префикс)
@@ -299,7 +306,7 @@ async function validateCode() {
     codeIsValid.value = false
     return
   }
-  
+
   // Проверка на бекенде
   isValidatingCode.value = true
   try {
@@ -364,39 +371,53 @@ async function upgradeStation() {
     // Проверяем, требуется ли код (переход между типами)
     const nextStationType = getNextStationType()
     const isTypeChange = (
-      nextStationType && 
+      nextStationType &&
       nextStationType !== app.user.station_type &&
       app.user.storage_level === 3 &&
       app.user.generation_level === 3
     )
-    
+
     // Проверяем настройку целевой станции (требует ли она код)
     let requiresCode = false
+    let targetConfig = null
     if (isTypeChange) {
       // Ищем конфигурацию целевой станции level=1
-      const targetConfig = app.stations?.storage_configs?.find(
+      targetConfig = app.stations?.storage_configs?.find(
         config => config.station_type === nextStationType && config.level === 1
       )
       requiresCode = targetConfig?.requires_code === true
     }
-    
+
+    // Проверяем достаточность ресурсов перед отправкой кода или улучшением
+    const requiredEnergy = props.price?.kw || targetConfig?.price_kw || 0
+    const requiredTBTC = props.price?.tbtc || targetConfig?.price_tbtc || 0
+
+    if (app.user.energy < requiredEnergy || app.user.tbtc_wallet < requiredTBTC) {
+      emit('close', {
+        status: 'error',
+        title: t('notification.st_error'),
+        body: t('notification.insufficient_funds'),
+      })
+      return
+    }
+
     // Если требуется код, но он не введен или невалиден - показываем ошибку
     if (requiresCode && !codeInput.value) {
       showCodeInput.value = true
       codeError.value = t('modals.upgrade_modal.code_required')
       return
     }
-    
+
     // Если требуется код, но он невалиден
     if (requiresCode && codeInput.value && !codeIsValid.value) {
       codeError.value = t('modals.upgrade_modal.invalid_code')
       return
     }
-    
+
     // Отправляем запрос с кодом (если требуется)
     const payload = requiresCode && codeInput.value ? { code: codeInput.value.toUpperCase().trim() } : {}
     const res = await host.post('upgrade-station/', payload)
-    
+
     if (res.status == 200) {
       await app.initUser()
       showCodeInput.value = false
@@ -405,22 +426,22 @@ async function upgradeStation() {
       codeSuccessMessage.value = ''
       codeIsValid.value = false
       lastValidatedCode = ''
-      emit('close', { 
-        status: 'success', 
-        title: t('notification.st_success'), 
-        body: t('modals.upgrade_modal.station_upgraded') 
+      emit('close', {
+        status: 'success',
+        title: t('notification.st_success'),
+        body: t('modals.upgrade_modal.station_upgraded')
       })
     }
   } catch (err) {
     console.log(err)
-    
+
     // Если требуется код
     if (err.response?.data?.requires_code) {
       showCodeInput.value = true
       codeError.value = err.response?.data?.error || t('modals.upgrade_modal.code_required')
       return
     }
-    
+
     // Если код невалиден
     const backendError = err.response?.data?.error || ''
     if (backendError.toLowerCase().includes('does not match target station type')) {
@@ -434,7 +455,7 @@ async function upgradeStation() {
       codeError.value = backendError
       return
     }
-    
+
     emit('close', {
       status: 'error',
       title: t('notification.st_error'),
@@ -503,8 +524,8 @@ const emitClose = () => {
 
 // Покупка станции за SOL
 const buyWithSOL = async () => {
-  if (props.kind !== 'station') return
-  
+  if (props.kind !== 'station' || isProcessing.value) return
+
   // Проверяем подключение Solana кошелька
   if (!app.solanaWallet.isConnected) {
     modalStatus.value = 'warning'
@@ -513,48 +534,150 @@ const buyWithSOL = async () => {
     openModal.value = true
     return
   }
-  
+
+  const nextStationType = getNextStationType()
+  if (!nextStationType) {
+    modalStatus.value = 'error'
+    modalTitle.value = t('notification.st_error')
+    modalBody.value = t('modals.upgrade_modal.no_next_station')
+    openModal.value = true
+    return
+  }
+
+  // Получаем конфигурацию целевой станции для получения цены в SOL
+  const targetConfig = app.stations?.storage_configs?.find(
+    config => config.station_type === nextStationType && config.level === 1
+  )
+
+  if (!targetConfig) {
+    modalStatus.value = 'error'
+    modalTitle.value = t('notification.st_error')
+    modalBody.value = t('modals.upgrade_modal.no_next_station')
+    openModal.value = true
+    return
+  }
+
+  // Проверяем достаточность ресурсов перед оплатой SOL
+  const requiredEnergy = targetConfig.price_kw || 0
+  const requiredTBTC = targetConfig.price_tbtc || 0
+
+  if (app.user.energy < requiredEnergy || app.user.tbtc_wallet < requiredTBTC) {
+    modalStatus.value = 'error'
+    modalTitle.value = t('notification.st_error')
+    modalBody.value = t('notification.insufficient_funds')
+    openModal.value = true
+    return
+  }
+
+  // Проверяем, что для этой станции доступна оплата SOL
+  if (!targetConfig.code_bypass_price_sol || targetConfig.code_bypass_price_sol <= 0) {
+    modalStatus.value = 'error'
+    modalTitle.value = t('notification.st_error')
+    modalBody.value = t('modals.upgrade_modal.sol_payment_not_available')
+    openModal.value = true
+    return
+  }
+
+  // Начинаем процесс обработки
+  isProcessing.value = true
+  upgradeSuccess.value = false
+  upgradedStationType.value = null
+
   try {
-    const nextStationType = getNextStationType()
-    if (!nextStationType) {
-      modalStatus.value = 'error'
-      modalTitle.value = t('notification.st_error')
-      modalBody.value = t('modals.upgrade_modal.no_next_station')
-      openModal.value = true
-      return
-    }
-    
-    // TODO: Получить цену в SOL для следующей станции
-    // Пока используем заглушку - нужно будет добавить API для получения цены в SOL
-    const solPrice = 0.1 // Заглушка, нужно получить реальную цену
-    
+    const solPrice = parseFloat(targetConfig.code_bypass_price_sol)
     const recipientAddress = '8F2aYsinzm7hkcR6LBf8Tx5dQStc9h37cFPY8y69Fd4v'
-    
+
+    // Отправляем транзакцию
     const transactionResult = await solanaWalletService.sendSolanaTransaction(
       recipientAddress,
       solPrice,
       { type: 'station_upgrade', station_type: nextStationType }
     )
-    
-    if (transactionResult.success) {
-      // TODO: Отправить транзакцию на бекенд для обработки
-      // await host.post('station-upgrade-sol-success/', { ... })
-      
-      modalStatus.value = 'success'
-      modalTitle.value = t('notification.st_success')
-      modalBody.value = t('modals.upgrade_modal.station_upgraded')
-      openModal.value = true
-      
-      await app.initUser()
-      emit('close')
-    } else {
+
+    if (!transactionResult.success || !transactionResult.signature) {
+      isProcessing.value = false
       modalStatus.value = 'error'
       modalTitle.value = t('notification.st_error')
       modalBody.value = transactionResult.error || t('notification.transaction_failed')
       openModal.value = true
+      return
+    }
+
+    // Отправляем транзакцию на бекенд для верификации
+    try {
+      const verifyResponse = await host.post('station-upgrade-sol-payment-success/', {
+        target_station_type: nextStationType,
+        expected_price_sol: solPrice,
+        transaction_signature: transactionResult.signature
+      })
+
+      if (verifyResponse.status === 200) {
+        // После успешной верификации вызываем upgradeStation с sol_payment_signature
+        try {
+          const upgradeResponse = await host.post('upgrade-station/', {
+            sol_payment_signature: transactionResult.signature
+          })
+
+          if (upgradeResponse.status === 200) {
+            // Сохраняем данные для показа в модалке успеха
+            upgradedStationType.value = nextStationType
+
+            // Переключаемся на состояние успеха
+            upgradeSuccess.value = true
+
+            // Запускаем confetti анимацию
+            confetti({
+              particleCount: 100,
+              spread: 70,
+              origin: { y: 0.6 },
+              colors: ['#31ff80', '#fcd909', '#14F195'],
+              zIndex: 100001
+            })
+
+            await app.initUser()
+
+            // Автоматически закрываем модалку успеха через 3 секунды
+            setTimeout(() => {
+              upgradeSuccess.value = false
+              isProcessing.value = false
+              upgradedStationType.value = null
+              showCodeInput.value = false
+              codeInput.value = ''
+              codeError.value = ''
+              codeSuccessMessage.value = ''
+              codeIsValid.value = false
+              lastValidatedCode = ''
+              // Закрываем модальное окно без показа стандартного сообщения об успехе
+              emit('close')
+            }, 3000)
+          } else {
+            throw new Error(upgradeResponse.data?.error || 'Failed to upgrade station')
+          }
+        } catch (upgradeErr) {
+          console.error('Error upgrading station after SOL payment:', upgradeErr)
+          isProcessing.value = false
+          upgradeSuccess.value = false
+          modalStatus.value = 'error'
+          modalTitle.value = t('notification.st_error')
+          modalBody.value = upgradeErr.response?.data?.error || t('notification.transaction_failed')
+          openModal.value = true
+        }
+      } else {
+        throw new Error(verifyResponse.data?.error || 'Payment verification failed')
+      }
+    } catch (verifyErr) {
+      console.error('Error verifying SOL payment:', verifyErr)
+      isProcessing.value = false
+      upgradeSuccess.value = false
+      modalStatus.value = 'error'
+      modalTitle.value = t('notification.st_error')
+      modalBody.value = verifyErr.response?.data?.error || t('notification.transaction_failed')
+      openModal.value = true
     }
   } catch (err) {
     console.error('Error buying station with SOL:', err)
+    isProcessing.value = false
+    upgradeSuccess.value = false
     modalStatus.value = 'error'
     modalTitle.value = t('notification.st_error')
     modalBody.value = err.message || t('notification.transaction_failed')
@@ -640,9 +763,9 @@ const premiumStationTitle = computed(() => {
             <!-- Поле ввода кода (показывается только при переходе типа) -->
             <div v-if="showCodeInput && props.kind === 'station'" class="code-input-section">
               <label class="code-label">{{ t('modals.upgrade_modal.enter_code') }}</label>
-              <input 
-                v-model="codeInput" 
-                type="text" 
+              <input
+                v-model="codeInput"
+                type="text"
                 :class="codeInputClass"
                 :placeholder="t('modals.upgrade_modal.code_placeholder')"
                 @input="validateCode"
@@ -655,9 +778,9 @@ const premiumStationTitle = computed(() => {
               <p v-if="codeSuccessMessage && !codeError" class="code-success">{{ codeSuccessMessage }}</p>
               <p class="code-help-text">
                 {{ t('modals.upgrade_modal.no_code_question') }}
-                <a 
-                  href="https://discord.com/channels/1410699929919422481/1436707461393551411" 
-                  target="_blank" 
+                <a
+                  href="https://discord.com/channels/1410699929919422481/1436707461393551411"
+                  target="_blank"
                   rel="noopener noreferrer"
                   class="code-discord-link"
                 >
@@ -702,7 +825,11 @@ const premiumStationTitle = computed(() => {
             <div class="buttons-group">
               <button v-if="props.kind !== 'engineer'" class="confirm" @click="confirm">{{
                 t('modals.upgrade_modal.confirm') }}</button>
-              <button v-if="props.kind !== 'engineer'" class="buy-sol" @click="buyWithSOL">
+              <button
+                v-if="props.kind !== 'engineer' && showCodeInput"
+                class="buy-sol"
+                @click="buyWithSOL"
+              >
                 {{ t('modals.upgrade_modal.buy_with_sol') }}
               </button>
               <button
@@ -721,6 +848,49 @@ const premiumStationTitle = computed(() => {
         </div>
       </div>
     </div>
+
+    <!-- Модальное окно для процесса обработки транзакции SOL -->
+    <Transition name="fade">
+      <div v-if="isProcessing" class="processing-modal-mask" @click.self="false">
+        <div class="processing-modal-container" :class="{ 'success-state': upgradeSuccess }">
+          <!-- Состояние обработки -->
+          <template v-if="!upgradeSuccess">
+            <div class="processing-spinner-wrapper">
+              <div class="processing-spinner"></div>
+              <div class="processing-spinner-ring"></div>
+            </div>
+            <div class="processing-content">
+              <h3 class="processing-title">{{ t('modals.upgrade_modal.processing_upgrade') }}</h3>
+              <p class="processing-description">{{ t('modals.upgrade_modal.processing_description') }}</p>
+            </div>
+            <div class="processing-pulse"></div>
+          </template>
+
+          <!-- Состояние успеха -->
+          <template v-else-if="upgradeSuccess && upgradedStationType">
+            <div class="success-animation-wrapper">
+              <div class="success-checkmark">
+                <Success :width="80" :height="80" style="color: #31ff80" />
+              </div>
+              <div class="success-rings">
+                <div class="success-ring success-ring-1"></div>
+                <div class="success-ring success-ring-2"></div>
+                <div class="success-ring success-ring-3"></div>
+              </div>
+            </div>
+            <div class="success-content">
+              <h3 class="success-title">{{ t('modals.upgrade_modal.upgrade_complete') }}</h3>
+              <div class="success-station-info">
+                <div class="success-station-name">{{ t(`stations.${upgradedStationType}`) }}</div>
+              </div>
+            </div>
+            <div class="success-particles">
+              <div class="particle" v-for="i in 12" :key="i" :style="`--delay: ${i * 0.1}s`"></div>
+            </div>
+          </template>
+        </div>
+      </div>
+    </Transition>
   </Teleport>
 </template>
 
@@ -1054,11 +1224,11 @@ $bar-height: 8px;
   letter-spacing: 0.1em;
   text-align: center;
   transition: border-color 0.3s ease, box-shadow 0.3s ease;
-  
+
   &:focus {
     outline: none;
   }
-  
+
   &::placeholder {
     color: #8b898b;
     text-transform: none;
@@ -1067,7 +1237,7 @@ $bar-height: 8px;
 
 .code-input-pending {
   border-color: #ffffff50;
-  
+
   &:focus {
     border-color: #ffffff70;
     box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.1);
@@ -1077,7 +1247,7 @@ $bar-height: 8px;
 .code-input-invalid {
   border-color: #fe3b59;
   box-shadow: 0 0 0 2px rgba(254, 59, 89, 0.2);
-  
+
   &:focus {
     border-color: #fe3b59;
     box-shadow: 0 0 0 2px rgba(254, 59, 89, 0.3);
@@ -1087,7 +1257,7 @@ $bar-height: 8px;
 .code-input-valid {
   border-color: #4ade80;
   box-shadow: 0 0 0 2px rgba(74, 222, 128, 0.2);
-  
+
   &:focus {
     border-color: #4ade80;
     box-shadow: 0 0 0 2px rgba(74, 222, 128, 0.3);
@@ -1117,22 +1287,374 @@ $bar-height: 8px;
   margin: 0.5rem 0 0 0;
   text-align: center;
   line-height: 1.5;
-  
+
   .code-discord-link {
     color: #5865f2;
     text-decoration: none;
     font-weight: 500;
     transition: color 0.2s ease;
-    
+
     &:hover {
       color: #7289da;
       text-decoration: underline;
     }
-    
+
     &:active {
       color: #4752c4;
     }
   }
+}
+
+// Стили для модального окна обработки транзакции
+.processing-modal-mask {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 100000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.75);
+  backdrop-filter: blur(8px);
+  animation: fadeIn 0.3s ease-out;
+}
+
+.processing-modal-container {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 90%;
+  max-width: 400px;
+  padding: 2.5rem 2rem;
+  background: radial-gradient(ellipse 80% 40% at top center, rgba(49, 255, 128, 0.15), transparent),
+              linear-gradient(135deg, #10151b 0%, #0a0f14 100%);
+  border: 1px solid rgba(49, 255, 128, 0.3);
+  border-radius: 1.5rem;
+  box-shadow:
+    0 8px 32px rgba(0, 0, 0, 0.4),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    0 0 40px rgba(49, 255, 128, 0.1);
+  overflow: hidden;
+}
+
+.processing-spinner-wrapper {
+  position: relative;
+  width: 80px;
+  height: 80px;
+  margin-bottom: 1.5rem;
+}
+
+.processing-spinner {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 64px;
+  height: 64px;
+  border: 4px solid rgba(49, 255, 128, 0.2);
+  border-top: 4px solid #31ff80;
+  border-radius: 50%;
+  animation: spin 1s linear infinite;
+}
+
+.processing-spinner-ring {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 80px;
+  height: 80px;
+  border: 2px solid rgba(49, 255, 128, 0.1);
+  border-top: 2px solid rgba(49, 255, 128, 0.4);
+  border-radius: 50%;
+  animation: spin 1.5s linear infinite reverse;
+}
+
+.processing-content {
+  text-align: center;
+  z-index: 2;
+}
+
+.processing-title {
+  color: #31ff80;
+  font-family: 'Inter' !important;
+  font-weight: 700;
+  font-size: 20px;
+  margin: 0 0 0.75rem 0;
+  text-shadow: 0 0 10px rgba(49, 255, 128, 0.5);
+  letter-spacing: 0.02em;
+}
+
+.processing-description {
+  color: rgba(255, 255, 255, 0.7);
+  font-family: 'Inter' !important;
+  font-weight: 400;
+  font-size: 14px;
+  line-height: 1.5;
+  margin: 0;
+}
+
+.processing-pulse {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 120px;
+  height: 120px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(49, 255, 128, 0.2) 0%, transparent 70%);
+  animation: pulse 2s ease-in-out infinite;
+  z-index: 0;
+}
+
+.processing-modal-container.success-state {
+  border-color: rgba(49, 255, 128, 0.5);
+  box-shadow:
+    0 8px 32px rgba(0, 0, 0, 0.4),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    0 0 60px rgba(49, 255, 128, 0.3);
+  background: radial-gradient(ellipse 80% 40% at top center, rgba(49, 255, 128, 0.25), transparent),
+              linear-gradient(135deg, #10151b 0%, #0a0f14 100%);
+}
+
+.success-animation-wrapper {
+  position: relative;
+  width: 120px;
+  height: 120px;
+  margin-bottom: 1.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.success-checkmark {
+  position: relative;
+  z-index: 3;
+  animation: checkmarkScale 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+  filter: drop-shadow(0 0 20px rgba(49, 255, 128, 0.8));
+}
+
+.success-rings {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 120px;
+  height: 120px;
+}
+
+.success-ring {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  border: 2px solid rgba(49, 255, 128, 0.4);
+  border-radius: 50%;
+  animation: ringExpand 1.5s ease-out infinite;
+}
+
+.success-ring-1 {
+  width: 80px;
+  height: 80px;
+  animation-delay: 0s;
+}
+
+.success-ring-2 {
+  width: 100px;
+  height: 100px;
+  animation-delay: 0.3s;
+}
+
+.success-ring-3 {
+  width: 120px;
+  height: 120px;
+  animation-delay: 0.6s;
+}
+
+.success-content {
+  text-align: center;
+  z-index: 2;
+  width: 100%;
+}
+
+.success-title {
+  color: #31ff80;
+  font-family: 'Inter' !important;
+  font-weight: 700;
+  font-size: 24px;
+  margin: 0 0 1.25rem 0;
+  text-shadow: 0 0 15px rgba(49, 255, 128, 0.6);
+  letter-spacing: 0.02em;
+  animation: titleFadeIn 0.5s ease-out 0.3s both;
+}
+
+.success-station-info {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1rem;
+  animation: contentFadeIn 0.6s ease-out 0.5s both;
+}
+
+.success-station-name {
+  color: #fff;
+  font-family: 'Inter' !important;
+  font-weight: 700;
+  font-size: 20px;
+  text-align: center;
+  margin-bottom: 0.5rem;
+}
+
+.success-message {
+  color: rgba(255, 255, 255, 0.8);
+  font-family: 'Inter' !important;
+  font-weight: 400;
+  font-size: 14px;
+  text-align: center;
+  margin: 0;
+}
+
+.success-particles {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.particle {
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  background: #31ff80;
+  border-radius: 50%;
+  opacity: 0;
+  animation: particleFloat 2s ease-out infinite;
+  animation-delay: var(--delay, 0s);
+}
+
+.particle:nth-child(1) { top: 20%; left: 20%; }
+.particle:nth-child(2) { top: 30%; left: 80%; }
+.particle:nth-child(3) { top: 50%; left: 10%; }
+.particle:nth-child(4) { top: 60%; left: 90%; }
+.particle:nth-child(5) { top: 80%; left: 30%; }
+.particle:nth-child(6) { top: 10%; left: 50%; }
+.particle:nth-child(7) { top: 40%; left: 70%; }
+.particle:nth-child(8) { top: 70%; left: 20%; }
+.particle:nth-child(9) { top: 15%; left: 60%; }
+.particle:nth-child(10) { top: 85%; left: 40%; }
+.particle:nth-child(11) { top: 25%; left: 15%; }
+.particle:nth-child(12) { top: 75%; left: 85%; }
+
+@keyframes spin {
+  0% {
+    transform: translate(-50%, -50%) rotate(0deg);
+  }
+  100% {
+    transform: translate(-50%, -50%) rotate(360deg);
+  }
+}
+
+@keyframes pulse {
+  0%, 100% {
+    opacity: 0.4;
+    transform: translate(-50%, -50%) scale(1);
+  }
+  50% {
+    opacity: 0.8;
+    transform: translate(-50%, -50%) scale(1.2);
+  }
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes checkmarkScale {
+  0% {
+    transform: scale(0);
+    opacity: 0;
+  }
+  50% {
+    transform: scale(1.2);
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes ringExpand {
+  0% {
+    width: 0;
+    height: 0;
+    opacity: 1;
+  }
+  100% {
+    width: var(--ring-size, 120px);
+    height: var(--ring-size, 120px);
+    opacity: 0;
+  }
+}
+
+@keyframes titleFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes contentFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes particleFloat {
+  0% {
+    opacity: 0;
+    transform: translateY(0) scale(0);
+  }
+  10% {
+    opacity: 1;
+  }
+  90% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-100px) scale(1);
+  }
+}
+
+.fade-enter-active,
+.fade-leave-active {
+  transition: opacity 0.3s ease;
+}
+
+.fade-enter-from,
+.fade-leave-to {
+  opacity: 0;
 }
 </style>
 
