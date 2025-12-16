@@ -124,6 +124,7 @@ MIDDLEWARE = [
     # "allauth.account.middleware.AccountMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
+    "django.middleware.locale.LocaleMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "tonbtc.middleware.ForceCSRFCookieMiddleware",
@@ -188,13 +189,21 @@ AUTH_PASSWORD_VALIDATORS = [
 # Internationalization
 # https://docs.djangoproject.com/en/5.1/topics/i18n/
 
-LANGUAGE_CODE = "uk"
+LANGUAGE_CODE = "en-us"
 
 TIME_ZONE = "Europe/Kyiv"
 
-USE_I18N = False
+USE_I18N = True
+
+USE_L10N = True
 
 USE_TZ = True
+
+# Date and time formats for admin interface
+DATE_FORMAT = "d F Y"
+DATETIME_FORMAT = "d F Y H:i"
+SHORT_DATE_FORMAT = "Y-m-d"
+SHORT_DATETIME_FORMAT = "Y-m-d H:i"
 
 
 # Static files (CSS, JavaScript, Images)
