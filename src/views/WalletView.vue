@@ -140,6 +140,14 @@ const formatTokenSymbol = (tokenType) => {
   return t.toUpperCase()
 }
 
+const formatSourceLabel = (source) => {
+  if (!source) return 'INAPP'
+  const s = String(source).toLowerCase()
+  if (s === 'sol') return 'Solana'
+  if (s === 'spl') return 'Project Token'
+  return s.toUpperCase()
+}
+
 const getNetHistoryAmount = (item) => {
   if (!item) return 0
   const amount = Number(item.token_amount || 0)
@@ -2008,7 +2016,7 @@ onUnmounted(() => {
                 class="pill source-pill"
                 :class="`source-${(item.source || 'inapp').toLowerCase()}`"
               >
-                {{ (item.source || 'inapp').toUpperCase() }}
+                {{ formatSourceLabel(item.source) }}
               </span>
               <span class="date">
                 {{ item.created_at ? new Date(item.created_at).toLocaleString() : '' }}
@@ -2033,6 +2041,11 @@ onUnmounted(() => {
                 </div>
                 <div
                   class="history-amount-net"
+                  :class="{
+                    'history-amount-net-processed': !(item.note && item.note.toLowerCase().includes('canceled')) && item.processed,
+                    'history-amount-net-pending': !(item.note && item.note.toLowerCase().includes('canceled')) && !item.processed,
+                    'history-amount-net-canceled': item.note && item.note.toLowerCase().includes('canceled')
+                  }"
                   v-if="item.commision_percent !== undefined && item.commision_percent !== null"
                 >
                   +{{ formatTokenAmount(getNetHistoryAmount(item)) }}
@@ -2915,6 +2928,15 @@ onUnmounted(() => {
   font-size: 11px;
   color: #31ff80;
   margin-top: 0.1rem;
+}
+
+.history-amount-net-processed {
+  color: #31ff80;
+}
+
+.history-amount-net-pending,
+.history-amount-net-canceled {
+  color: #ffffff;
 }
 
 .history-meta {

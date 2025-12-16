@@ -6,7 +6,6 @@ import { useAppStore } from '@/stores/app'
 import { defineAsyncComponent, ref, computed, onMounted, watch } from 'vue'
 import { host } from '../../axios.config'
 import ModalNew from './ModalNew.vue'
-import { useTelegram } from '@/services/telegram'
 import { useI18n } from 'vue-i18n'
 import { solanaWalletService } from '@/services/solana-simple'
 import confetti from 'canvas-confetti'
@@ -21,8 +20,6 @@ const props = defineProps({
 })
 
 const app = useAppStore()
-
-const { tg } = useTelegram()
 
 const modalStatus = ref(null)
 const modalTitle = ref(null)
@@ -366,6 +363,15 @@ const codeInputClass = computed(() => {
   return 'code-input code-input-pending'
 })
 
+// Computed для динамического placeholder
+const codePlaceholder = computed(() => {
+  const expectedPrefix = getExpectedPrefix()
+  if (expectedPrefix) {
+    return `${expectedPrefix}XXXXXX`
+  }
+  return '1sXXXXXX' // Fallback
+})
+
 async function upgradeStation() {
   try {
     // Проверяем, требуется ли код (переход между типами)
@@ -511,16 +517,6 @@ async function upgrade(params, eng_side, payment_type = 'energy') {
 }
 
 const emit = defineEmits(['close'])
-
-const emitClose = () => {
-  showCodeInput.value = false
-  codeInput.value = ''
-  codeError.value = ''
-  codeSuccessMessage.value = ''
-  codeIsValid.value = false
-  lastValidatedCode = ''
-  emit('close')
-}
 
 // Покупка станции за SOL
 const buyWithSOL = async () => {
@@ -767,7 +763,7 @@ const premiumStationTitle = computed(() => {
                 v-model="codeInput"
                 type="text"
                 :class="codeInputClass"
-                :placeholder="t('modals.upgrade_modal.code_placeholder')"
+                :placeholder="codePlaceholder"
                 @input="validateCode"
                 @blur="validateCode"
                 @keyup.enter="upgradeStation"

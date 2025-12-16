@@ -5499,10 +5499,11 @@ class MintStationView(APIView):
         operation_description="Mint a new level station",
         request_body=openapi.Schema(
             type=openapi.TYPE_OBJECT,
-            required=["burn_nft1", "burn_nft2"],
             properties={
-                "burn_nft1": openapi.Schema(type=openapi.TYPE_STRING),
-                "burn_nft2": openapi.Schema(type=openapi.TYPE_STRING),
+                "burn_nft1": openapi.Schema(type=openapi.TYPE_STRING, description="First NFT to burn (optional)"),
+                "burn_nft2": openapi.Schema(type=openapi.TYPE_STRING, description="Second NFT to burn (optional)"),
+                "code": openapi.Schema(type=openapi.TYPE_STRING, description="Upgrade code (required if target station requires code and sol_payment_signature is not provided)"),
+                "sol_payment_signature": openapi.Schema(type=openapi.TYPE_STRING, description="Solana transaction signature for bypassing code requirement (required if target station requires code and code is not provided)"),
             },
         ),
         responses={200: "Mint request created", 400: "Invalid request"},
@@ -5589,7 +5590,11 @@ class MintStationView(APIView):
             #             {"status": "NFT not found"}, status=status.HTTP_400_BAD_REQUEST
             #         )
 
-            if not user_profile.upgrade_station():
+            # Получаем код или SOL платеж из запроса
+            code = request.data.get("code")
+            sol_payment_signature = request.data.get("sol_payment_signature")
+            
+            if not user_profile.upgrade_station(code=code, sol_payment_signature=sol_payment_signature):
                 return Response(
                     {"message": "Insufficient resources"},
                     status=status.HTTP_200_OK,

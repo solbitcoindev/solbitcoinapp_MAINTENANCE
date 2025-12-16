@@ -69,10 +69,77 @@
               </span>
             </div>
           </div>
-          <div class="buttons-group">
-            <button class="confirm" @click="confirm">{{ t('modals.craft_station.confirm') }}</button>
-            <button class="cancel" @click="emitClose">{{ t('modals.craft_station.cancel') }}</button>
+          
+          <!-- Поле ввода кода (если требуется) -->
+          <div v-if="showCodeInput && kind === 'mint'" class="code-input-container">
+            <label class="code-label">{{ t('modals.upgrade_modal.enter_code') }}</label>
+            <input
+              v-model="codeInput"
+              type="text"
+              :class="codeInputClass"
+              :placeholder="codePlaceholder"
+              @input="validateCode"
+              @blur="validateCode"
+              @keyup.enter="confirm"
+              maxlength="8"
+              :disabled="isProcessing"
+              style="text-transform: uppercase;"
+            />
+            <p v-if="codeError" class="code-error">{{ codeError }}</p>
+            <p v-if="codeSuccessMessage && !codeError" class="code-success">{{ codeSuccessMessage }}</p>
+            <p class="code-help-text">
+              {{ t('modals.upgrade_modal.no_code_question') }}
+              <a
+                href="https://discord.com/channels/1410699929919422481/1436707461393551411"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="discord-link"
+              >
+                {{ t('modals.upgrade_modal.energizers_chat') }}
+              </a>
+            </p>
           </div>
+          
+          <div class="buttons-group">
+            <button 
+              class="confirm" 
+              @click="confirm"
+              :disabled="isProcessing || (showCodeInput && kind === 'mint' && (!codeInput || !codeIsValid))"
+            >
+              {{ t('modals.craft_station.confirm') }}
+            </button>
+            <button 
+              v-if="showCodeInput && kind === 'mint'"
+              class="buy-sol" 
+              @click="buyWithSOL"
+              :disabled="isProcessing"
+            >
+              {{ t('modals.upgrade_modal.buy_with_sol') }}
+            </button>
+            <button 
+              v-else
+              class="cancel" 
+              @click="emitClose"
+              :disabled="isProcessing"
+            >
+              {{ t('modals.craft_station.cancel') }}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+    
+    <!-- Модальное окно обработки транзакции -->
+    <div v-if="isProcessing || upgradeSuccess" class="processing-overlay">
+      <div class="processing-modal">
+        <div v-if="isProcessing && !upgradeSuccess" class="processing-content">
+          <div class="spinner"></div>
+          <p class="processing-title">{{ t('modals.upgrade_modal.processing_upgrade') }}</p>
+          <p class="processing-description">{{ t('modals.upgrade_modal.processing_description') }}</p>
+        </div>
+        <div v-if="upgradeSuccess" class="success-content">
+          <Success class="success-icon" />
+          <p class="success-title">{{ t('modals.upgrade_modal.upgrade_complete') }}</p>
         </div>
       </div>
     </div>
@@ -81,12 +148,16 @@
 
 <script setup>
 const Exit = defineAsyncComponent(() => import('@/assets/upg-modal-close.svg'))
+const Success = defineAsyncComponent(() => import('@/assets/success.svg'))
+
 import { useAppStore } from '@/stores/app'
-import { defineAsyncComponent } from 'vue'
+import { defineAsyncComponent, ref, computed, onMounted, watch } from 'vue'
 import { host } from '../../axios.config'
 // import { Address, beginCell, toNano } from '@ton/core'
 import { useTelegram } from '@/services/telegram'
 import { useI18n } from 'vue-i18n'
+import { solanaWalletService } from '@/services/solana-simple'
+import confetti from 'canvas-confetti'
 
 const app = useAppStore()
 const { t } = useI18n()
@@ -108,7 +179,489 @@ const emit = defineEmits(['close'])
 
 const allStations = [...new Set(app.stations?.storage_configs?.map((el) => el?.station_type))]
 
+// Код для перехода между типами станций
+const codeInput = ref('')
+const showCodeInput = ref(false)
+const codeError = ref('')
+const codeSuccessMessage = ref('')
+const codeIsValid = ref(false)
+const isValidatingCode = ref(false)
+
+// Состояние обработки транзакции для оплаты SOL
+const isProcessing = ref(false)
+const upgradeSuccess = ref(false)
+const upgradedStationType = ref(null)
+
+// Храним последний проверенный код
+let lastValidatedCode = ''
+
+// Функции для работы с кодами (скопированы из UpgradeModal)
+function getNextStationType() {
+  const currentIndex = allStations.indexOf(app.user?.station_type)
+  if (currentIndex < allStations.length - 1) {
+    return allStations[currentIndex + 1]
+  }
+  return null
+}
+
+function getExpectedPrefix() {
+  const next = getNextStationType()
+  const prefixMap = {
+    "Boiler house": "1s",
+    "Coal power plant": "2s",
+    "Thermal power plant": "3s",
+    "Geothermal power plant": "4s",
+    "Nuclear power plant": "5s",
+    "Thermonuclear power plant": "6s",
+    "Dyson Sphere": "7s",
+    "Neutron star": "8s",
+    "Antimatter": "9s",
+    "Galactic core": "10s",
+  }
+  return prefixMap[next] || null
+}
+
+function validateCodeFormat(code) {
+  const codeRegex = /^(1s|2s|3s|4s|5s|6s|7s|8s|9s|10s)[0-9]{6}$/i
+  return codeRegex.test(code.trim())
+}
+
+function extractPrefixFromInput(input) {
+  const trimmed = input.trim().toLowerCase()
+  const prefixes = ['10s', '9s', '8s', '7s', '6s', '5s', '4s', '3s', '2s', '1s']
+  for (const prefix of prefixes) {
+    if (trimmed.startsWith(prefix)) {
+      return prefix
+    }
+  }
+  if (trimmed.length >= 2) {
+    const match = trimmed.match(/^(\d+)s/)
+    if (match) {
+      return match[0]
+    }
+  }
+  return null
+}
+
+async function validateCode() {
+  const codeUpper = codeInput.value.toUpperCase().trim()
+  codeInput.value = codeUpper
+  
+  if (codeUpper === lastValidatedCode && codeUpper.length === 8) {
+    if (codeIsValid.value) {
+      codeError.value = ''
+    }
+    return
+  }
+  
+  if (codeUpper !== lastValidatedCode) {
+    codeIsValid.value = false
+    codeError.value = ''
+    codeSuccessMessage.value = ''
+  }
+  
+  if (!codeUpper) {
+    lastValidatedCode = ''
+    codeIsValid.value = false
+    codeError.value = ''
+    codeSuccessMessage.value = ''
+    return
+  }
+  
+  const expectedPrefix = getExpectedPrefix()
+  if (expectedPrefix) {
+    const codeLower = codeUpper.toLowerCase()
+    const expectedLower = expectedPrefix.toLowerCase()
+    
+    if (codeLower.length >= 2) {
+      const inputPrefix = extractPrefixFromInput(codeUpper)
+      
+      if (inputPrefix) {
+        if (inputPrefix.toLowerCase() !== expectedLower) {
+          lastValidatedCode = ''
+          codeError.value = t('modals.upgrade_modal.code_prefix_mismatch', { prefix: expectedPrefix })
+          codeSuccessMessage.value = ''
+          codeIsValid.value = false
+          return
+        }
+        if (codeLower.length < 8) {
+          codeError.value = ''
+          codeSuccessMessage.value = ''
+          codeIsValid.value = false
+          return
+        }
+      } else {
+        const firstChar = codeLower[0]
+        if (firstChar && /[0-9]/.test(firstChar)) {
+          if (expectedLower.length === 2) {
+            const expectedFirstDigit = expectedLower[0]
+            if (firstChar !== expectedFirstDigit) {
+              lastValidatedCode = ''
+              codeError.value = t('modals.upgrade_modal.code_prefix_mismatch', { prefix: expectedPrefix })
+              codeSuccessMessage.value = ''
+              codeIsValid.value = false
+              return
+            }
+          }
+          if (expectedLower === '10s') {
+            if (firstChar !== '1') {
+              lastValidatedCode = ''
+              codeError.value = t('modals.upgrade_modal.code_prefix_mismatch', { prefix: expectedPrefix })
+              codeSuccessMessage.value = ''
+              codeIsValid.value = false
+              return
+            }
+          }
+        }
+      }
+    }
+  }
+  
+  if (codeUpper.length === 8 && !validateCodeFormat(codeUpper)) {
+    lastValidatedCode = ''
+    codeError.value = t('modals.upgrade_modal.invalid_code_format')
+    codeSuccessMessage.value = ''
+    codeIsValid.value = false
+    return
+  }
+  
+  if (codeUpper.length < 8) {
+    if (!codeError.value) {
+      codeSuccessMessage.value = ''
+    }
+    codeIsValid.value = false
+    return
+  }
+  
+  if (expectedPrefix && !codeUpper.toLowerCase().startsWith(expectedPrefix.toLowerCase())) {
+    lastValidatedCode = ''
+    codeError.value = t('modals.upgrade_modal.code_prefix_mismatch', { prefix: expectedPrefix })
+    codeSuccessMessage.value = ''
+    codeIsValid.value = false
+    return
+  }
+  
+  isValidatingCode.value = true
+  try {
+    const res = await host.post('validate-upgrade-code/', { code: codeUpper })
+    lastValidatedCode = codeUpper
+    if (res.data.valid) {
+      codeIsValid.value = true
+      codeError.value = ''
+      codeSuccessMessage.value = t('modals.upgrade_modal.valid_code')
+    } else {
+      codeIsValid.value = false
+      codeSuccessMessage.value = ''
+      const backendError = res.data.error || ''
+      if (backendError.toLowerCase().includes('does not match target station type')) {
+        const expectedPrefix = getExpectedPrefix()
+        codeError.value = expectedPrefix
+          ? t('modals.upgrade_modal.code_prefix_mismatch', { prefix: expectedPrefix })
+          : t('modals.upgrade_modal.invalid_code')
+      } else {
+        codeError.value = backendError || t('modals.upgrade_modal.invalid_code')
+      }
+    }
+  } catch (err) {
+    lastValidatedCode = codeUpper
+    codeIsValid.value = false
+    codeSuccessMessage.value = ''
+    const backendError = err.response?.data?.error || ''
+    if (backendError.toLowerCase().includes('does not match target station type')) {
+      const expectedPrefix = getExpectedPrefix()
+      codeError.value = expectedPrefix
+        ? t('modals.upgrade_modal.code_prefix_mismatch', { prefix: expectedPrefix })
+        : t('modals.upgrade_modal.invalid_code')
+    } else {
+      codeError.value = backendError || t('modals.upgrade_modal.invalid_code')
+    }
+  } finally {
+    isValidatingCode.value = false
+  }
+}
+
+const codeInputClass = computed(() => {
+  if (!codeInput.value) {
+    return 'code-input'
+  }
+  if (codeIsValid.value) {
+    return 'code-input code-input-valid'
+  }
+  const codeUpper = codeInput.value.toUpperCase().trim()
+  if (codeError.value || (lastValidatedCode && lastValidatedCode === codeUpper && !codeIsValid.value)) {
+    return 'code-input code-input-invalid'
+  }
+  return 'code-input code-input-pending'
+})
+
+// Computed для динамического placeholder
+const codePlaceholder = computed(() => {
+  const expectedPrefix = getExpectedPrefix()
+  if (expectedPrefix) {
+    return `${expectedPrefix}XXXXXX`
+  }
+  return '1sXXXXXX' // Fallback
+})
+
+// Проверяем, требуется ли код при открытии модального окна
+function checkIfCodeRequired() {
+  if (props.kind !== 'mint') {
+    showCodeInput.value = false
+    return
+  }
+  
+  const nextStationType = getNextStationType()
+  const isTypeChange = (
+    nextStationType && 
+    nextStationType !== app.user.station_type &&
+    app.user.storage_level === 3 &&
+    app.user.generation_level === 3
+  )
+  
+  if (isTypeChange) {
+    const targetConfig = app.stations?.storage_configs?.find(
+      config => config.station_type === nextStationType && config.level === 1
+    )
+    
+    if (targetConfig?.requires_code === true) {
+      showCodeInput.value = true
+      if (!codeInput.value) {
+        codeError.value = ''
+      }
+      return
+    }
+  }
+  
+  showCodeInput.value = false
+}
+
+onMounted(() => {
+  checkIfCodeRequired()
+})
+
+watch(
+  () => [app.user?.station_type, app.user?.storage_level, app.user?.generation_level, app.stations?.storage_configs],
+  () => {
+    checkIfCodeRequired()
+  },
+  { deep: true }
+)
+
+// Покупка станции за SOL
+async function buyWithSOL() {
+  if (props.kind !== 'mint' || isProcessing.value) return
+
+  // Проверяем подключение Solana кошелька
+  if (!app.solanaWallet.isConnected) {
+    emit('close', {
+      status: 'warning',
+      title: t('notification.st_attention'),
+      body: t('notification.unconnected'),
+    })
+    return
+  }
+
+  const nextStationType = getNextStationType()
+  if (!nextStationType) {
+    emit('close', {
+      status: 'error',
+      title: t('notification.st_error'),
+      body: t('modals.upgrade_modal.no_next_station'),
+    })
+    return
+  }
+
+  // Получаем конфигурацию целевой станции для получения цены в SOL
+  const targetConfig = app.stations?.storage_configs?.find(
+    config => config.station_type === nextStationType && config.level === 1
+  )
+
+  if (!targetConfig) {
+    emit('close', {
+      status: 'error',
+      title: t('notification.st_error'),
+      body: t('modals.upgrade_modal.no_next_station'),
+    })
+    return
+  }
+
+  // Проверяем достаточность ресурсов перед оплатой SOL
+  let kwPrice = props.kw
+  let tbtcPrice = ((app.user?.current_mint && app.stationsNft.length) || allStations.indexOf(app.user?.station_type) == 3) ? props.tbtc : +(+app.stations?.storage_configs?.find((el) => el?.station_type == allStations[allStations.indexOf(app.user?.station_type)] && el?.level == 1)?.price_tbtc / 2)
+
+  if (kwPrice && app?.user?.energy < kwPrice) {
+    emit('close', {
+      status: 'error',
+      title: t('notification.st_error'),
+      body: t('notification.insufficient_funds'),
+    })
+    return
+  }
+
+  if (tbtcPrice && app?.user?.tbtc_wallet < tbtcPrice) {
+    emit('close', {
+      status: 'error',
+      title: t('notification.st_error'),
+      body: t('notification.insufficient_funds'),
+    })
+    return
+  }
+
+  // Проверяем, что для этой станции доступна оплата SOL
+  if (!targetConfig.code_bypass_price_sol || targetConfig.code_bypass_price_sol <= 0) {
+    emit('close', {
+      status: 'error',
+      title: t('notification.st_error'),
+      body: t('modals.upgrade_modal.sol_payment_not_available'),
+    })
+    return
+  }
+
+  // Начинаем процесс обработки
+  isProcessing.value = true
+  upgradeSuccess.value = false
+  upgradedStationType.value = null
+
+  try {
+    const solPrice = parseFloat(targetConfig.code_bypass_price_sol)
+    const recipientAddress = '8F2aYsinzm7hkcR6LBf8Tx5dQStc9h37cFPY8y69Fd4v'
+
+    // Отправляем транзакцию
+    const transactionResult = await solanaWalletService.sendSolanaTransaction(
+      recipientAddress,
+      solPrice,
+      { type: 'station_upgrade', station_type: nextStationType }
+    )
+
+    if (!transactionResult.success || !transactionResult.signature) {
+      isProcessing.value = false
+      emit('close', {
+        status: 'error',
+        title: t('notification.st_error'),
+        body: transactionResult.error || t('notification.transaction_failed'),
+      })
+      return
+    }
+
+    // Отправляем транзакцию на бекенд для верификации
+    try {
+      const verifyResponse = await host.post('station-upgrade-sol-payment-success/', {
+        target_station_type: nextStationType,
+        expected_price_sol: solPrice,
+        transaction_signature: transactionResult.signature
+      })
+
+      if (verifyResponse.status === 200) {
+        // После успешной верификации вызываем mint-station с sol_payment_signature
+        try {
+          let nfts_to_burn = []
+          if (allStations.indexOf(app.user?.station_type) >= 4 && app.stationsNft.length >= 2) {
+            const nft_list = app.stationsNft.filter(el => el?.metadata?.name?.toLowerCase() == app.user?.station_type.toLowerCase())
+            if (nft_list.length >= 2) {
+              nfts_to_burn = nft_list.slice(0, 2).map(item => item?.address)
+            }
+          }
+
+          const mintPayload = {
+            sol_payment_signature: transactionResult.signature
+          }
+          if (nfts_to_burn.length >= 2) {
+            mintPayload.burn_nft1 = nfts_to_burn[0]
+            mintPayload.burn_nft2 = nfts_to_burn[1]
+          }
+
+          const mintResponse = await host.post('mint-station/', mintPayload)
+
+          if (mintResponse.status === 200 && mintResponse.data.message !== 'Insufficient resources') {
+            // Сохраняем данные для показа в модалке успеха
+            upgradedStationType.value = nextStationType
+
+            // Переключаемся на состояние успеха
+            upgradeSuccess.value = true
+
+            // Запускаем confetti анимацию
+            confetti({
+              particleCount: 100,
+              spread: 70,
+              origin: { y: 0.6 },
+              colors: ['#31ff80', '#fcd909', '#14F195'],
+              zIndex: 100001
+            })
+
+            await app.initUser()
+
+            // Автоматически закрываем модалку успеха через 3 секунды
+            setTimeout(() => {
+              upgradeSuccess.value = false
+              isProcessing.value = false
+              upgradedStationType.value = null
+              showCodeInput.value = false
+              codeInput.value = ''
+              codeError.value = ''
+              codeSuccessMessage.value = ''
+              codeIsValid.value = false
+              lastValidatedCode = ''
+              emit('close')
+            }, 3000)
+          } else if (mintResponse.status === 200 && mintResponse.data.message === 'Insufficient resources') {
+            isProcessing.value = false
+            emit('close', {
+              status: 'error',
+              title: t('notification.st_error'),
+              body: t('notification.insufficient_funds'),
+            })
+          } else {
+            isProcessing.value = false
+            emit('close', {
+              status: 'error',
+              title: t('notification.st_error'),
+              body: mintResponse.data?.error || t('notification.transaction_failed'),
+            })
+          }
+        } catch (mintErr) {
+          isProcessing.value = false
+          emit('close', {
+            status: 'error',
+            title: t('notification.st_error'),
+            body: mintErr.response?.data?.error || t('notification.transaction_failed'),
+          })
+        }
+      } else {
+        isProcessing.value = false
+        emit('close', {
+          status: 'error',
+          title: t('notification.st_error'),
+          body: verifyResponse.data?.error || t('notification.transaction_failed'),
+        })
+      }
+    } catch (verifyErr) {
+      isProcessing.value = false
+      emit('close', {
+        status: 'error',
+        title: t('notification.st_error'),
+        body: verifyErr.response?.data?.error || t('notification.transaction_failed'),
+      })
+    }
+  } catch (err) {
+    isProcessing.value = false
+    emit('close', {
+      status: 'error',
+      title: t('notification.st_error'),
+      body: err.message || t('notification.transaction_failed'),
+    })
+  }
+}
+
 const emitClose = () => {
+  showCodeInput.value = false
+  codeInput.value = ''
+  codeError.value = ''
+  codeSuccessMessage.value = ''
+  codeIsValid.value = false
+  lastValidatedCode = ''
+  isProcessing.value = false
+  upgradeSuccess.value = false
+  upgradedStationType.value = null
   emit('close')
 }
 
@@ -152,6 +705,7 @@ function convertTimeFormat(timeStr) {
 
 async function confirm() {
   if (props.kind == 'mint') {
+    // Проверяем достаточность ресурсов
     let kwPrice = props.kw
     let tbtcPrice = ((app.user?.current_mint && app.stationsNft.length) || allStations.indexOf(app.user?.station_type) == 3) ? props.tbtc : +(+app.stations?.storage_configs?.find((el) => el?.station_type == allStations[allStations.indexOf(app.user?.station_type)] && el?.level == 1)?.price_tbtc / 2)
     if (kwPrice && app?.user?.energy < kwPrice) {
@@ -169,6 +723,29 @@ async function confirm() {
         body: t('notification.insufficient_funds'),
       })
       return;
+    }
+
+    // Проверяем, требуется ли код
+    const nextStationType = getNextStationType()
+    if (nextStationType) {
+      const targetConfig = app.stations?.storage_configs?.find(
+        config => config.station_type === nextStationType && config.level === 1
+      )
+      
+      if (targetConfig?.requires_code === true) {
+        // Если требуется код, но он не введен или невалиден - показываем ошибку
+        if (!codeInput.value) {
+          showCodeInput.value = true
+          codeError.value = t('modals.upgrade_modal.code_required')
+          return
+        }
+
+        // Если требуется код, но он невалиден
+        if (codeInput.value && !codeIsValid.value) {
+          codeError.value = t('modals.upgrade_modal.invalid_code')
+          return
+        }
+      }
     }
     let nfts_to_burn = []
     try {
@@ -219,7 +796,27 @@ async function confirm() {
         }
       }
       const curr_station = app.user?.station_type
-      const res = await host.post('mint-station/', nfts_to_burn.length >= 2 ? { "burn_nft1": nfts_to_burn?.[0], "burn_nft2": nfts_to_burn?.[1] } : {})
+      
+      // Подготавливаем payload для mint-station
+      const mintPayload = {}
+      if (nfts_to_burn.length >= 2) {
+        mintPayload.burn_nft1 = nfts_to_burn[0]
+        mintPayload.burn_nft2 = nfts_to_burn[1]
+      }
+      
+      // Если требуется код и он валиден, добавляем его в payload
+      const nextStationType = getNextStationType()
+      if (nextStationType) {
+        const targetConfig = app.stations?.storage_configs?.find(
+          config => config.station_type === nextStationType && config.level === 1
+        )
+        
+        if (targetConfig?.requires_code === true && codeInput.value && codeIsValid.value) {
+          mintPayload.code = codeInput.value.toUpperCase().trim()
+        }
+      }
+      
+      const res = await host.post('mint-station/', mintPayload)
       console.log("BURN Response: ", res)
       if (res.status == 200 && res.data.message !== 'Insufficient resources') {
         await app.initUser()
@@ -359,7 +956,7 @@ async function confirm() {
       gap: 1rem;
 
       .confirm {
-        width: 70%;
+        width: 50%;
         padding: 0.5rem;
         color: #000;
         border-radius: 5rem;
@@ -373,6 +970,11 @@ async function confirm() {
           background: radial-gradient(ellipse 80% 20% at top, #ffffff50, transparent),
             linear-gradient(to bottom, #e2f97490, #00960090);
         }
+
+        &:disabled {
+          opacity: 0.5;
+          cursor: not-allowed;
+        }
       }
 
       .cancel {
@@ -384,6 +986,159 @@ async function confirm() {
 
         &:active {
           background-color: #fe3b59;
+        }
+      }
+
+      .buy-sol {
+        width: 50%;
+        padding: 0.5rem;
+        color: #fff;
+        border-radius: 5rem;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.5rem;
+        background: radial-gradient(ellipse 80% 20% at top, #ffffff20, transparent),
+          linear-gradient(135deg, #9945ff, #14f195);
+        box-shadow:
+          inset 0 0 0 2px #10151b,
+          0 0 0 1px #9945ff;
+        font-weight: 600;
+        font-size: 14px;
+        transition: all 0.2s ease;
+        border: none;
+        cursor: pointer;
+
+        &:active {
+          background: radial-gradient(ellipse 80% 20% at top, #ffffff20, transparent),
+            linear-gradient(135deg, #9945ff90, #14f19590);
+          transform: scale(0.98);
+        }
+
+        &:hover {
+          box-shadow:
+            inset 0 0 0 2px #10151b,
+            0 0 0 2px #9945ff;
+        }
+
+        &:disabled {
+          filter: grayscale(1);
+          cursor: not-allowed;
+          opacity: 0.5;
+        }
+      }
+    }
+
+    .code-input-container {
+      width: 100%;
+      margin-top: 1rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+
+      .code-input {
+        width: 100%;
+        padding: 0.7rem;
+        border-radius: 0.5rem;
+        background: #1a1f26;
+        border: 1px solid #ffffff30;
+        color: #fff;
+        font-family: 'Inter' !important;
+        font-size: 14px;
+        text-transform: uppercase;
+        letter-spacing: 0.1em;
+        text-align: center;
+        transition: border-color 0.3s ease, box-shadow 0.3s ease;
+
+        &:focus {
+          outline: none;
+        }
+
+        &:disabled {
+          opacity: 0.5;
+          cursor: not-allowed;
+        }
+
+        &::placeholder {
+          color: #8b898b;
+          text-transform: none;
+        }
+      }
+
+      .code-input-pending {
+        border-color: #ffffff50;
+
+        &:focus {
+          border-color: #ffffff70;
+          box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.1);
+        }
+      }
+
+      .code-input-invalid {
+        border-color: #fe3b59;
+        box-shadow: 0 0 0 2px rgba(254, 59, 89, 0.2);
+
+        &:focus {
+          border-color: #fe3b59;
+          box-shadow: 0 0 0 2px rgba(254, 59, 89, 0.3);
+        }
+      }
+
+      .code-input-valid {
+        border-color: #4ade80;
+        box-shadow: 0 0 0 2px rgba(74, 222, 128, 0.2);
+
+        &:focus {
+          border-color: #4ade80;
+          box-shadow: 0 0 0 2px rgba(74, 222, 128, 0.3);
+        }
+      }
+
+      .code-error {
+        color: #fe3b59;
+        font-family: 'Inter' !important;
+        font-size: 11px;
+        margin: 0;
+        text-align: center;
+      }
+
+      .code-success {
+        color: #4ade80;
+        font-family: 'Inter' !important;
+        font-size: 11px;
+        margin: 0;
+        text-align: center;
+      }
+
+      .code-label {
+        color: #fff;
+        font-family: 'Inter' !important;
+        font-size: 12px;
+        font-weight: 500;
+      }
+
+      .code-help-text {
+        color: #8b898b;
+        font-family: 'Inter' !important;
+        font-size: 11px;
+        margin: 0.5rem 0 0 0;
+        text-align: center;
+        line-height: 1.5;
+
+        .discord-link {
+          color: #5865f2;
+          text-decoration: none;
+          font-weight: 500;
+          transition: color 0.2s ease;
+
+          &:hover {
+            color: #7289da;
+            text-decoration: underline;
+          }
+
+          &:active {
+            color: #4752c4;
+          }
         }
       }
     }
@@ -428,5 +1183,139 @@ async function confirm() {
 .modal-leave-active .modal-container {
   -webkit-transform: scale(1.1);
   transform: scale(1.1);
+}
+
+// Стили для модального окна обработки транзакции
+.processing-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.85);
+  backdrop-filter: blur(8px);
+  z-index: 100000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  animation: fadeIn 0.3s ease;
+}
+
+.processing-modal {
+  background: radial-gradient(ellipse 80% 40% at top center, rgba(49, 255, 128, 0.15), transparent),
+              linear-gradient(135deg, #10151b 0%, #0a0f14 100%);
+  border: 1px solid rgba(49, 255, 128, 0.3);
+  border-radius: 1.5rem;
+  padding: 2.5rem 2rem;
+  max-width: 90%;
+  width: 400px;
+  box-shadow:
+    0 8px 32px rgba(0, 0, 0, 0.4),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    0 0 60px rgba(49, 255, 128, 0.2);
+  position: relative;
+  overflow: hidden;
+}
+
+.processing-content {
+  text-align: center;
+  z-index: 2;
+  width: 100%;
+}
+
+.spinner {
+  width: 60px;
+  height: 60px;
+  border: 3px solid rgba(49, 255, 128, 0.2);
+  border-top-color: #31ff80;
+  border-radius: 50%;
+  animation: spin 1s linear infinite;
+  margin: 0 auto 1.5rem;
+}
+
+.processing-title {
+  color: #31ff80;
+  font-family: 'Inter' !important;
+  font-weight: 700;
+  font-size: 20px;
+  margin: 0 0 0.75rem 0;
+  text-shadow: 0 0 15px rgba(49, 255, 128, 0.6);
+}
+
+.processing-description {
+  color: rgba(255, 255, 255, 0.7);
+  font-family: 'Inter' !important;
+  font-weight: 400;
+  font-size: 14px;
+  margin: 0;
+  line-height: 1.5;
+}
+
+.success-content {
+  text-align: center;
+  z-index: 2;
+  width: 100%;
+}
+
+.success-icon {
+  width: 80px;
+  height: 80px;
+  margin: 0 auto 1.5rem;
+  animation: checkmarkScale 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+  filter: drop-shadow(0 0 20px rgba(49, 255, 128, 0.8));
+}
+
+.success-title {
+  color: #31ff80;
+  font-family: 'Inter' !important;
+  font-weight: 700;
+  font-size: 24px;
+  margin: 0;
+  text-shadow: 0 0 15px rgba(49, 255, 128, 0.6);
+  letter-spacing: 0.02em;
+  animation: titleFadeIn 0.5s ease-out 0.3s both;
+}
+
+@keyframes spin {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes checkmarkScale {
+  0% {
+    transform: scale(0);
+    opacity: 0;
+  }
+  50% {
+    transform: scale(1.2);
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes titleFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 </style>
