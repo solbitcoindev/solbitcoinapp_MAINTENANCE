@@ -353,7 +353,12 @@
       "code_placeholder": "1s124214",
       "code_required": "Для перехода на новый тип станции требуется код",
       "invalid_code": "Неверный или истекший код",
-      "invalid_code_format": "Код должен быть в формате <Ns> + 6 цифр (например 1s124214)"
+      "invalid_code_format": "Код должен быть в формате <Ns> + 6 цифр (например 1s124214)",
+      "code_prefix_mismatch": "Этот код не подойдёт для следующей станции. Нужен код с префиксом {prefix}xxxxxx",
+      "no_code_question": "Нет кода для покупки следующего типа электростанции? Код появляется в Discord в ветке",
+      "energizers_chat": "energizers-chat",
+      "buy_with_sol": "Купить за SOL",
+      "no_next_station": "Следующая станция недоступна"
     },
     "withdraw_modal": {
       "claim_fbtc": "Клейм sBTC",

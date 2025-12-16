@@ -355,7 +355,12 @@
       "code_required": "Code required for station type change",
       "invalid_code": "Invalid or expired code",
       "invalid_code_format": "Code must match <Ns> + 6 digits (e.g. 1s124214)",
-      "valid_code": "Code is valid"
+      "code_prefix_mismatch": "This code won't work for the next power plant. You need a code with prefix {prefix}xxxxxx",
+      "valid_code": "Code is valid",
+      "no_code_question": "Don't have a code to purchase the next power plant type? Codes appear in Discord in the",
+      "energizers_chat": "energizers-chat",
+      "buy_with_sol": "Buy with SOL",
+      "no_next_station": "No next station available"
     },
     "withdraw_modal": {
       "claim_fbtc": "Claim sBTC",

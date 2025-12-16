@@ -7,6 +7,7 @@ import { host } from '../../axios.config'
 import ModalNew from './ModalNew.vue'
 import { useTelegram } from '@/services/telegram'
 import { useI18n } from 'vue-i18n'
+import { solanaWalletService } from '@/services/solana-simple'
 
 const { t } = useI18n()
 
@@ -137,10 +138,48 @@ function getNextStationType() {
   return null
 }
 
+function getExpectedPrefix() {
+  const next = getNextStationType()
+  const prefixMap = {
+    "Boiler house": "1s",
+    "Coal power plant": "2s",
+    "Thermal power plant": "3s",
+    "Geothermal power plant": "4s",
+    "Nuclear power plant": "5s",
+    "Thermonuclear power plant": "6s",
+    "Dyson Sphere": "7s",
+    "Neutron star": "8s",
+    "Antimatter": "9s",
+    "Galactic core": "10s",
+  }
+  return prefixMap[next] || null
+}
+
 // Валидация формата кода на фронтенде: префикс <Ns> + 6 цифр
 function validateCodeFormat(code) {
   const codeRegex = /^(1s|2s|3s|4s|5s|6s|7s|8s|9s|10s)[0-9]{6}$/i
   return codeRegex.test(code.trim())
+}
+
+// Извлечение префикса из частично введенного кода
+function extractPrefixFromInput(input) {
+  const trimmed = input.trim().toLowerCase()
+  // Проверяем префиксы от длинных к коротким (10s перед 1s)
+  const prefixes = ['10s', '9s', '8s', '7s', '6s', '5s', '4s', '3s', '2s', '1s']
+  for (const prefix of prefixes) {
+    if (trimmed.startsWith(prefix)) {
+      return prefix
+    }
+  }
+  // Если введено минимум 2 символа, пытаемся определить префикс
+  if (trimmed.length >= 2) {
+    // Проверяем, начинается ли с цифры и 's'
+    const match = trimmed.match(/^(\d+)s/)
+    if (match) {
+      return match[0] // Возвращаем найденный префикс (например, "4s" или "10s")
+    }
+  }
+  return null
 }
 
 // Храним последний проверенный код
@@ -175,10 +214,87 @@ async function validateCode() {
     return
   }
   
-  // Проверка формата
-  if (!validateCodeFormat(codeUpper)) {
+  // Ранняя проверка префикса (когда введено минимум 2 символа)
+  const expectedPrefix = getExpectedPrefix()
+  if (expectedPrefix) {
+    const codeLower = codeUpper.toLowerCase()
+    const expectedLower = expectedPrefix.toLowerCase()
+    
+    // Если введено минимум 2 символа, проверяем префикс
+    if (codeLower.length >= 2) {
+      const inputPrefix = extractPrefixFromInput(codeUpper)
+      
+      if (inputPrefix) {
+        // Префикс определен (например, "4s" или "10s")
+        if (inputPrefix.toLowerCase() !== expectedLower) {
+          // Префикс не соответствует ожидаемому
+          lastValidatedCode = ''
+          codeError.value = t('modals.upgrade_modal.code_prefix_mismatch', { prefix: expectedPrefix })
+          codeSuccessMessage.value = ''
+          codeIsValid.value = false
+          return
+        }
+        // Префикс правильный, но код еще неполный - очищаем ошибку и ждем дальнейшего ввода
+        if (codeLower.length < 8) {
+          codeError.value = ''
+          codeSuccessMessage.value = ''
+          codeIsValid.value = false
+          return
+        }
+      } else {
+        // Префикс еще не определен полностью, но проверяем первую цифру
+        const firstChar = codeLower[0]
+        if (firstChar && /[0-9]/.test(firstChar)) {
+          // Для префиксов 1-9: если первая цифра не та - ошибка
+          if (expectedLower.length === 2) {
+            const expectedFirstDigit = expectedLower[0]
+            if (firstChar !== expectedFirstDigit) {
+              lastValidatedCode = ''
+              codeError.value = t('modals.upgrade_modal.code_prefix_mismatch', { prefix: expectedPrefix })
+              codeSuccessMessage.value = ''
+              codeIsValid.value = false
+              return
+            }
+          }
+          // Для префикса "10s": если введен "1" - это еще ок, но если "2" или другая цифра - ошибка
+          if (expectedLower === '10s') {
+            if (firstChar !== '1') {
+              lastValidatedCode = ''
+              codeError.value = t('modals.upgrade_modal.code_prefix_mismatch', { prefix: expectedPrefix })
+              codeSuccessMessage.value = ''
+              codeIsValid.value = false
+              return
+            }
+          }
+        }
+      }
+    }
+  }
+  
+  // Проверка формата (только для полного кода)
+  if (codeUpper.length === 8 && !validateCodeFormat(codeUpper)) {
     lastValidatedCode = ''
     codeError.value = t('modals.upgrade_modal.invalid_code_format')
+    codeSuccessMessage.value = ''
+    codeIsValid.value = false
+    return
+  }
+  
+  // Если код неполный (меньше 8 символов), не валидируем дальше
+  if (codeUpper.length < 8) {
+    // Не очищаем ошибку, если она уже была показана (например, неправильный префикс)
+    // Очищаем только если ошибки не было
+    if (!codeError.value) {
+      codeSuccessMessage.value = ''
+    }
+    codeIsValid.value = false
+    return
+  }
+
+  // Финальная проверка префикса для полного кода (на случай, если ранняя проверка пропустила)
+  if (expectedPrefix && !codeUpper.toLowerCase().startsWith(expectedPrefix.toLowerCase())) {
+    lastValidatedCode = ''
+    codeError.value = t('modals.upgrade_modal.code_prefix_mismatch', { prefix: expectedPrefix })
     codeSuccessMessage.value = ''
     codeIsValid.value = false
     return
@@ -196,15 +312,31 @@ async function validateCode() {
     } else {
       codeIsValid.value = false
       codeSuccessMessage.value = ''
-      // Сохраняем ошибку, чтобы она не сбрасывалась
-      codeError.value = res.data.error || t('modals.upgrade_modal.invalid_code')
+      // Проверяем, не связана ли ошибка с несоответствием типа станции
+      const backendError = res.data.error || ''
+      if (backendError.toLowerCase().includes('does not match target station type')) {
+        const expectedPrefix = getExpectedPrefix()
+        codeError.value = expectedPrefix
+          ? t('modals.upgrade_modal.code_prefix_mismatch', { prefix: expectedPrefix })
+          : t('modals.upgrade_modal.invalid_code')
+      } else {
+        codeError.value = backendError || t('modals.upgrade_modal.invalid_code')
+      }
     }
   } catch (err) {
     lastValidatedCode = codeUpper // Сохраняем код даже при ошибке
     codeIsValid.value = false
     codeSuccessMessage.value = ''
-    // Сохраняем ошибку, чтобы она не сбрасывалась
-    codeError.value = err.response?.data?.error || t('modals.upgrade_modal.invalid_code')
+    // Проверяем, не связана ли ошибка с несоответствием типа станции
+    const backendError = err.response?.data?.error || ''
+    if (backendError.toLowerCase().includes('does not match target station type')) {
+      const expectedPrefix = getExpectedPrefix()
+      codeError.value = expectedPrefix
+        ? t('modals.upgrade_modal.code_prefix_mismatch', { prefix: expectedPrefix })
+        : t('modals.upgrade_modal.invalid_code')
+    } else {
+      codeError.value = backendError || t('modals.upgrade_modal.invalid_code')
+    }
   } finally {
     isValidatingCode.value = false
   }
@@ -290,8 +422,16 @@ async function upgradeStation() {
     }
     
     // Если код невалиден
-    if (err.response?.data?.error?.includes('code') || err.response?.data?.error?.includes('Code')) {
-      codeError.value = err.response?.data?.error
+    const backendError = err.response?.data?.error || ''
+    if (backendError.toLowerCase().includes('does not match target station type')) {
+      const expectedPrefix = getExpectedPrefix()
+      codeError.value = expectedPrefix
+        ? t('modals.upgrade_modal.code_prefix_mismatch', { prefix: expectedPrefix })
+        : t('modals.upgrade_modal.invalid_code')
+      return
+    }
+    if (backendError?.toLowerCase().includes('code')) {
+      codeError.value = backendError
       return
     }
     
@@ -359,6 +499,67 @@ const emitClose = () => {
   codeIsValid.value = false
   lastValidatedCode = ''
   emit('close')
+}
+
+// Покупка станции за SOL
+const buyWithSOL = async () => {
+  if (props.kind !== 'station') return
+  
+  // Проверяем подключение Solana кошелька
+  if (!app.solanaWallet.isConnected) {
+    modalStatus.value = 'warning'
+    modalTitle.value = t('notification.st_attention')
+    modalBody.value = t('notification.unconnected')
+    openModal.value = true
+    return
+  }
+  
+  try {
+    const nextStationType = getNextStationType()
+    if (!nextStationType) {
+      modalStatus.value = 'error'
+      modalTitle.value = t('notification.st_error')
+      modalBody.value = t('modals.upgrade_modal.no_next_station')
+      openModal.value = true
+      return
+    }
+    
+    // TODO: Получить цену в SOL для следующей станции
+    // Пока используем заглушку - нужно будет добавить API для получения цены в SOL
+    const solPrice = 0.1 // Заглушка, нужно получить реальную цену
+    
+    const recipientAddress = '8F2aYsinzm7hkcR6LBf8Tx5dQStc9h37cFPY8y69Fd4v'
+    
+    const transactionResult = await solanaWalletService.sendSolanaTransaction(
+      recipientAddress,
+      solPrice,
+      { type: 'station_upgrade', station_type: nextStationType }
+    )
+    
+    if (transactionResult.success) {
+      // TODO: Отправить транзакцию на бекенд для обработки
+      // await host.post('station-upgrade-sol-success/', { ... })
+      
+      modalStatus.value = 'success'
+      modalTitle.value = t('notification.st_success')
+      modalBody.value = t('modals.upgrade_modal.station_upgraded')
+      openModal.value = true
+      
+      await app.initUser()
+      emit('close')
+    } else {
+      modalStatus.value = 'error'
+      modalTitle.value = t('notification.st_error')
+      modalBody.value = transactionResult.error || t('notification.transaction_failed')
+      openModal.value = true
+    }
+  } catch (err) {
+    console.error('Error buying station with SOL:', err)
+    modalStatus.value = 'error'
+    modalTitle.value = t('notification.st_error')
+    modalBody.value = err.message || t('notification.transaction_failed')
+    openModal.value = true
+  }
 }
 
 // Изображение премиальной станции для модалки
@@ -452,6 +653,17 @@ const premiumStationTitle = computed(() => {
               />
               <p v-if="codeError" class="code-error">{{ codeError }}</p>
               <p v-if="codeSuccessMessage && !codeError" class="code-success">{{ codeSuccessMessage }}</p>
+              <p class="code-help-text">
+                {{ t('modals.upgrade_modal.no_code_question') }}
+                <a 
+                  href="https://discord.com/channels/1410699929919422481/1436707461393551411" 
+                  target="_blank" 
+                  rel="noopener noreferrer"
+                  class="code-discord-link"
+                >
+                  {{ t('modals.upgrade_modal.energizers_chat') }}
+                </a>
+              </p>
             </div>
             <div class="price">
               <div v-if="props.price.kw && props.kind !== 'engineer'" class="kw-price">
@@ -490,8 +702,9 @@ const premiumStationTitle = computed(() => {
             <div class="buttons-group">
               <button v-if="props.kind !== 'engineer'" class="confirm" @click="confirm">{{
                 t('modals.upgrade_modal.confirm') }}</button>
-              <button v-if="props.kind !== 'engineer'" class="cancel" @click="emitClose">{{
-                t('modals.upgrade_modal.cancel') }}</button>
+              <button v-if="props.kind !== 'engineer'" class="buy-sol" @click="buyWithSOL">
+                {{ t('modals.upgrade_modal.buy_with_sol') }}
+              </button>
               <button
                 v-if="props.kind == 'engineer' && !app.user?.has_hydro_station && !app.user?.has_orbital_station && !app.user?.premium_station_type"
                 class="eng-energy"
@@ -612,7 +825,7 @@ $bar-height: 8px;
       gap: 1rem;
 
       .confirm {
-        width: 70%;
+        width: 50%;
         padding: 0.5rem;
         color: #000;
         border-radius: 5rem;
@@ -621,10 +834,14 @@ $bar-height: 8px;
         box-shadow:
           inset 0 0 0 2px #10151b,
           0 0 0 1px #8be113;
+        font-weight: 600;
+        font-size: 14px;
+        transition: all 0.2s ease;
 
         &:active {
           background: radial-gradient(ellipse 80% 20% at top, #ffffff50, transparent),
             linear-gradient(to bottom, #e2f97490, #00960090);
+          transform: scale(0.98);
         }
 
         &.disabled {
@@ -653,19 +870,41 @@ $bar-height: 8px;
         }
       }
 
-      .cancel {
-        width: 30%;
+      .buy-sol {
+        width: 50%;
         padding: 0.5rem;
         color: #fff;
         border-radius: 5rem;
-        box-shadow: 0 0 0 1px #fe3b59;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.5rem;
+        background: radial-gradient(ellipse 80% 20% at top, #ffffff20, transparent),
+          linear-gradient(135deg, #9945ff, #14f195);
+        box-shadow:
+          inset 0 0 0 2px #10151b,
+          0 0 0 1px #9945ff;
+        font-weight: 600;
+        font-size: 14px;
+        transition: all 0.2s ease;
+        border: none;
+        cursor: pointer;
 
         &:active {
-          background-color: #fe3b59;
+          background: radial-gradient(ellipse 80% 20% at top, #ffffff20, transparent),
+            linear-gradient(135deg, #9945ff90, #14f19590);
+          transform: scale(0.98);
+        }
+
+        &:hover {
+          box-shadow:
+            inset 0 0 0 2px #10151b,
+            0 0 0 2px #9945ff;
         }
 
         &.disabled {
           filter: grayscale(1);
+          cursor: not-allowed;
         }
       }
 
@@ -869,6 +1108,31 @@ $bar-height: 8px;
   font-size: 11px;
   margin: 0;
   text-align: center;
+}
+
+.code-help-text {
+  color: #8b898b;
+  font-family: 'Inter' !important;
+  font-size: 11px;
+  margin: 0.5rem 0 0 0;
+  text-align: center;
+  line-height: 1.5;
+  
+  .code-discord-link {
+    color: #5865f2;
+    text-decoration: none;
+    font-weight: 500;
+    transition: color 0.2s ease;
+    
+    &:hover {
+      color: #7289da;
+      text-decoration: underline;
+    }
+    
+    &:active {
+      color: #4752c4;
+    }
+  }
 }
 </style>
 
