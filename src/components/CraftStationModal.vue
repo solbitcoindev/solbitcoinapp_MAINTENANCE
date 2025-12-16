@@ -114,7 +114,8 @@
               @click="buyWithSOL"
               :disabled="isProcessing"
             >
-              {{ t('modals.upgrade_modal.buy_with_sol') }}
+              <span class="buy-sol-main">{{ t('modals.upgrade_modal.instant_unlock') }}</span>
+              <span class="buy-sol-sub">{{ t('modals.upgrade_modal.instant_unlock_sub') }}</span>
             </button>
             <button 
               v-else
@@ -995,9 +996,10 @@ async function confirm() {
         color: #fff;
         border-radius: 5rem;
         display: flex;
+        flex-direction: column;
         align-items: center;
         justify-content: center;
-        gap: 0.5rem;
+        gap: 0.08rem;
         background: radial-gradient(ellipse 80% 20% at top, #ffffff20, transparent),
           linear-gradient(135deg, #9945ff, #14f195);
         box-shadow:
@@ -1008,6 +1010,20 @@ async function confirm() {
         transition: all 0.2s ease;
         border: none;
         cursor: pointer;
+        line-height: 1.1;
+
+        .buy-sol-main {
+          font-size: 13px;
+          font-weight: 700;
+          letter-spacing: 0.01em;
+        }
+
+        .buy-sol-sub {
+          font-size: 8px;
+          font-weight: 500;
+          opacity: 0.9;
+          letter-spacing: 0.02em;
+        }
 
         &:active {
           background: radial-gradient(ellipse 80% 20% at top, #ffffff20, transparent),
@@ -1019,12 +1035,16 @@ async function confirm() {
           box-shadow:
             inset 0 0 0 2px #10151b,
             0 0 0 2px #9945ff;
+          
+          .buy-sol-sub {
+            opacity: 1;
+          }
         }
 
         &:disabled {
           filter: grayscale(1);
           cursor: not-allowed;
-          opacity: 0.5;
+          opacity: 0.6;
         }
       }
     }

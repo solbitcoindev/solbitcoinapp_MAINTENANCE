@@ -360,6 +360,8 @@
       "no_code_question": "Don't have a code to purchase the next power plant type? Codes appear in Discord in the",
       "energizers_chat": "energizers-chat",
       "buy_with_sol": "Buy with SOL",
+      "instant_unlock": "Instant unlock",
+      "instant_unlock_sub": "Uses SOL · No code required",
       "processing_upgrade": "Processing Upgrade",
       "processing_description": "Please wait. Processing transaction...",
       "upgrade_complete": "Power plant successfully upgraded!",

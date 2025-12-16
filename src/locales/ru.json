@@ -358,6 +358,8 @@
       "no_code_question": "Нет кода для покупки следующего типа электростанции? Код появляется в Discord в ветке",
       "energizers_chat": "energizers-chat",
       "buy_with_sol": "Купить за SOL",
+      "instant_unlock": "Мгновенная разблокировка",
+      "instant_unlock_sub": "Оплата SOL · Код не требуется",
       "no_next_station": "Следующая электростанция недоступна",
       "processing_upgrade": "Обработка улучшения",
       "processing_description": "Пожалуйста, подождите. Идёт обработка транзакции...",
