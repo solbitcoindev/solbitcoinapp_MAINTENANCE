@@ -38,6 +38,7 @@ from .models import (
     StationNFTOwner,
     StationRollbackLog,
     StationUpgradeCode,  # Коды для перехода между типами станций
+    STATION_PREFIX_MAP,
     StoragePowerStationConfig,
     TbtcCommissions,
     UserActionLog,
@@ -1858,9 +1859,9 @@ class AssetsDeleteProxyAdmin(ModelAdmin):
 
 @admin.register(StationUpgradeCode)
 class StationUpgradeCodeAdmin(admin.ModelAdmin):
-    list_display = ('code', 'status', 'created_at', 'expires_at', 'used_by', 'used_at')
-    list_filter = ('status', 'created_at', 'expires_at')
-    search_fields = ('code', 'used_by__username', 'used_by__user_id')
+    list_display = ('code', 'station_type', 'status', 'created_at', 'expires_at', 'used_by', 'used_at')
+    list_filter = ('station_type', 'status', 'created_at', 'expires_at')
+    search_fields = ('code', 'station_type', 'used_by__username', 'used_by__user_id')
     readonly_fields = ('created_at', 'used_at')
     date_hierarchy = 'created_at'
     autocomplete_fields = ['used_by']
@@ -1868,7 +1869,7 @@ class StationUpgradeCodeAdmin(admin.ModelAdmin):
     
     fieldsets = (
         ('Основная информация', {
-            'fields': ('code', 'status', 'created_at', 'expires_at')
+            'fields': ('code', 'station_type', 'status', 'created_at', 'expires_at')
         }),
         ('Использование', {
             'fields': ('used_by', 'used_at')
@@ -1904,6 +1905,7 @@ class StationUpgradeCodeAdmin(admin.ModelAdmin):
         # Заголовки
         writer.writerow([
             'Code',
+            'Station Type',
             'Status',
             'Created At',
             'Expires At',
@@ -1916,6 +1918,7 @@ class StationUpgradeCodeAdmin(admin.ModelAdmin):
         for code in queryset:
             writer.writerow([
                 code.code,
+                code.station_type,
                 code.get_status_display(),
                 code.created_at.strftime('%Y-%m-%d %H:%M:%S') if code.created_at else '',
                 code.expires_at.strftime('%Y-%m-%d %H:%M:%S') if code.expires_at else '',
@@ -1945,7 +1948,6 @@ class StationUpgradeCodeAdmin(admin.ModelAdmin):
         from django.contrib import messages
         from datetime import timedelta
         import secrets
-        import string
         
         class GenerateUpgradeCodesForm(forms.Form):
             count = forms.IntegerField(
@@ -1961,26 +1963,42 @@ class StationUpgradeCodeAdmin(admin.ModelAdmin):
                 initial=90,
                 help_text="Codes will be valid for the specified number of days from the current date"
             )
+            station_type = forms.ChoiceField(
+                label="Station type",
+                choices=StationUpgradeCode.StationType.choices,
+                required=True,
+            )
         
         if request.method == 'POST':
             form = GenerateUpgradeCodesForm(request.POST)
             if form.is_valid():
                 count = form.cleaned_data['count']
                 validity_days = form.cleaned_data['validity_days']
+                station_type = form.cleaned_data['station_type']
                 
                 # Вычисляем дату окончания действия
                 expires_at = timezone.now() + timedelta(days=validity_days)
                 
+                prefix = None
+                for k, v in STATION_PREFIX_MAP.items():
+                    if v == station_type:
+                        prefix = k
+                        break
+                if not prefix:
+                    self.message_user(request, 'Invalid station type selected', messages.ERROR)
+                    return redirect('admin:core_stationupgradecode_generate_codes')
+
                 codes = []
                 for _ in range(count):
-                    # Генерация случайного кода (6 символов, буквы и цифры), формат: R87EQ4
-                    code = ''.join(secrets.choice(string.ascii_uppercase + string.digits) for _ in range(6))
+                    # Генерация случайного кода (8 символов: <prefix> + 6 цифр), пример: 1s124214
+                    code = f"{prefix}{''.join(secrets.choice('0123456789') for _ in range(6))}"
                     # Проверка уникальности
                     while StationUpgradeCode.objects.filter(code=code).exists():
-                        code = ''.join(secrets.choice(string.ascii_uppercase + string.digits) for _ in range(6))
+                        code = f"{prefix}{''.join(secrets.choice('0123456789') for _ in range(6))}"
                     
                     codes.append(StationUpgradeCode(
                         code=code,
+                        station_type=station_type,
                         expires_at=expires_at,
                         status='active'
                     ))

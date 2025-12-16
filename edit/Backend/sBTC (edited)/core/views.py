@@ -44,6 +44,7 @@ from .models import (  # Import the Notification model
     GradationConfig,
     StationNFTOwner,
     StationUpgradeCode,  # Коды для перехода между типами станций
+    STATION_CODE_REGEX,
     TimedUserNFT,
     UserBurnedTBTC,
     UserStaking,
@@ -4489,17 +4490,16 @@ class ValidateUpgradeCodeView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
         
-        # Валидация формата кода
-        import re
-        code_upper = code.upper().strip()
-        if not re.match(r'^[A-Z0-9]{6}$', code_upper):
+        # Валидация формата кода (префикс <Ns> + 6 цифр)
+        code_normalized = StationUpgradeCode.normalize_code(code)
+        if not STATION_CODE_REGEX.match(code_normalized):
             return Response(
-                {"error": "Invalid code format. Code must be 6 characters (letters and numbers)", "valid": False},
+                {"error": "Invalid code format. Code must match <Ns><6 digits> (e.g. 1s124214)", "valid": False},
                 status=status.HTTP_400_BAD_REQUEST,
             )
         
         try:
-            upgrade_code = StationUpgradeCode.objects.get(code=code_upper)
+            upgrade_code = StationUpgradeCode.objects.get(code=code_normalized)
             
             if not upgrade_code.is_valid():
                 return Response(
@@ -4514,7 +4514,7 @@ class ValidateUpgradeCodeView(APIView):
                 )
             
             return Response(
-                {"message": "Code is valid", "valid": True},
+                {"message": "Code is valid", "valid": True, "station_type": upgrade_code.station_type},
                 status=status.HTTP_200_OK,
             )
         except StationUpgradeCode.DoesNotExist:

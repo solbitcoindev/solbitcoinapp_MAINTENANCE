@@ -137,11 +137,10 @@ function getNextStationType() {
   return null
 }
 
-// Валидация формата кода на фронтенде
+// Валидация формата кода на фронтенде: префикс <Ns> + 6 цифр
 function validateCodeFormat(code) {
-  // Формат: 6 символов, только буквы и цифры
-  const codeRegex = /^[A-Z0-9]{6}$/
-  return codeRegex.test(code.toUpperCase())
+  const codeRegex = /^(1s|2s|3s|4s|5s|6s|7s|8s|9s|10s)[0-9]{6}$/i
+  return codeRegex.test(code.trim())
 }
 
 // Храним последний проверенный код
@@ -153,7 +152,7 @@ async function validateCode() {
   codeInput.value = codeUpper
   
   // Если код не изменился и уже был проверен - сохраняем состояние валидности
-  if (codeUpper === lastValidatedCode && codeUpper.length === 6) {
+  if (codeUpper === lastValidatedCode && codeUpper.length === 8) {
     // Восстанавливаем состояние валидности для уже проверенного кода
     if (codeIsValid.value) {
       codeError.value = ''
@@ -448,7 +447,7 @@ const premiumStationTitle = computed(() => {
                 @input="validateCode"
                 @blur="validateCode"
                 @keyup.enter="upgradeStation"
-                maxlength="6"
+                maxlength="8"
                 style="text-transform: uppercase;"
               />
               <p v-if="codeError" class="code-error">{{ codeError }}</p>

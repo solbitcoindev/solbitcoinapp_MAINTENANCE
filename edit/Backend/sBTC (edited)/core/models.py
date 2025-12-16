@@ -2,6 +2,7 @@ import csv
 import logging
 import math
 import random
+import re
 import time
 import traceback
 from datetime import datetime, timedelta
@@ -999,16 +1000,26 @@ ASIC возвращён в раздел "Оборудование", чтобы �
                 if not code:
                     return False, "Code required for station type change"
                 
-                # Валидация формата кода (6 символов, буквы и цифры)
-                import re
-                if not re.match(r'^[A-Z0-9]{6}$', code.upper()):
-                    return False, "Invalid code format. Code must be 6 characters (letters and numbers)"
-                
-                # Валидация кода
+                # Нормализуем и валидируем формат: префикс <Ns> + 6 цифр
+                code_normalized = StationUpgradeCode.normalize_code(code)
+                if not STATION_CODE_REGEX.match(code_normalized):
+                    return False, "Invalid code format. Code must match <Ns><6 digits> (e.g. 1s124214)"
+
+                expected_station_type = StationUpgradeCode.station_type_from_code(code_normalized)
+                if not expected_station_type or expected_station_type != next_station_type:
+                    return False, "Code does not match target station type"
+
+                # Валидация кода и блокировка записи
                 try:
-                    upgrade_code = StationUpgradeCode.objects.get(code=code.upper(), status='active')
+                    upgrade_code = StationUpgradeCode.objects.select_for_update().get(
+                        code=code_normalized,
+                        status='active',
+                    )
                 except StationUpgradeCode.DoesNotExist:
                     return False, "Invalid or expired code"
+                
+                if upgrade_code.station_type and upgrade_code.station_type != next_station_type:
+                    return False, "Code does not match target station type"
                 
                 if not upgrade_code.is_valid():
                     # Автоматически помечаем как expired
@@ -2403,6 +2414,22 @@ class SolanaNetworkSettings(models.Model):
         return f"Solana Networks: {status}"
 
 
+STATION_PREFIX_MAP = {
+    '1s': "Boiler house",
+    '2s': "Coal power plant",
+    '3s': "Thermal power plant",
+    '4s': "Geothermal power plant",
+    '5s': "Nuclear power plant",
+    '6s': "Thermonuclear power plant",
+    '7s': "Dyson Sphere",
+    '8s': "Neutron star",
+    '9s': "Antimatter",
+    '10s': "Galactic core",
+}
+
+STATION_CODE_REGEX = re.compile(r'^(1s|2s|3s|4s|5s|6s|7s|8s|9s|10s)[0-9]{6}$', re.IGNORECASE)
+
+
 class StationUpgradeCode(models.Model):
     """Модель для кодов перехода между типами станций"""
     STATUS_CHOICES = [
@@ -2410,27 +2437,47 @@ class StationUpgradeCode(models.Model):
         ('used', 'Used'),
         ('expired', 'Expired'),
     ]
-    
-    # Формат кода: 6 символов (буквы и цифры), например R87EQ4
-    code = models.CharField(max_length=6, unique=True, db_index=True, verbose_name="Code")
+
+    class StationType(models.TextChoices):
+        BOILER_HOUSE = "Boiler house", "Boiler house"
+        COAL_POWER_PLANT = "Coal power plant", "Coal power plant"
+        THERMAL_POWER_PLANT = "Thermal power plant", "Thermal power plant"
+        GEOTHERMAL_POWER_PLANT = "Geothermal power plant", "Geothermal power plant"
+        NUCLEAR_POWER_PLANT = "Nuclear power plant", "Nuclear power plant"
+        THERMONUCLEAR_POWER_PLANT = "Thermonuclear power plant", "Thermonuclear power plant"
+        DYSON_SPHERE = "Dyson Sphere", "Dyson Sphere"
+        NEUTRON_STAR = "Neutron star", "Neutron star"
+        ANTIMATTER = "Antimatter", "Antimatter"
+        GALACTIC_CORE = "Galactic core", "Galactic core"
+
+    # Формат кода: 8 символов, префикс <Ns> + 6 цифр, например 1s124214
+    code = models.CharField(max_length=8, unique=True, db_index=True, verbose_name="Code")
+    station_type = models.CharField(
+        max_length=50,
+        choices=StationType.choices,
+        null=True,
+        blank=True,
+        db_index=True,
+        verbose_name="Station Type",
+    )
     created_at = models.DateTimeField(auto_now_add=True, verbose_name="Created At")
     expires_at = models.DateTimeField(verbose_name="Expires At")
     status = models.CharField(
-        max_length=10, 
-        choices=STATUS_CHOICES, 
+        max_length=10,
+        choices=STATUS_CHOICES,
         default='active',
         verbose_name="Status"
     )
     used_by = models.ForeignKey(
-        UserProfile, 
-        on_delete=models.SET_NULL, 
-        null=True, 
+        UserProfile,
+        on_delete=models.SET_NULL,
+        null=True,
         blank=True,
         related_name='used_codes',
         verbose_name="Used By"
     )
     used_at = models.DateTimeField(null=True, blank=True, verbose_name="Used At")
-    
+
     class Meta:
         verbose_name = "Station Upgrade Code"
         verbose_name_plural = "Station Upgrade Codes"
@@ -2438,11 +2485,25 @@ class StationUpgradeCode(models.Model):
         indexes = [
             models.Index(fields=['code', 'status']),
             models.Index(fields=['status', 'expires_at']),
+            models.Index(fields=['station_type', 'status']),
         ]
-    
+
     def __str__(self):
         return f"{self.code} - {self.status}"
-    
+
+    @staticmethod
+    def normalize_code(code: str) -> str:
+        return (code or "").strip().lower()
+
+    @classmethod
+    def station_type_from_code(cls, code: str):
+        """Возвращает тип станции по префиксу кода"""
+        match = STATION_CODE_REGEX.match(cls.normalize_code(code))
+        if not match:
+            return None
+        prefix = match.group(1).lower()
+        return STATION_PREFIX_MAP.get(prefix)
+
     def is_valid(self):
         """Проверка валидности кода"""
         if self.status != 'active':
