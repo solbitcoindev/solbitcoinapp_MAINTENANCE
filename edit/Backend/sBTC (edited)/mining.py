@@ -18,7 +18,8 @@ from tasks.models import Booster
 from django.utils import timezone
 
 import logging
-from tgbot.views import bot
+from django.conf import settings
+from django.core.mail import EmailMultiAlternatives
 
 
 def setup_logging(log_file):
@@ -64,6 +65,57 @@ logger = setup_logging("logs/mining.log")
 from django.db.models import F
 
 
+def should_send_mining_stop_email(user_profile):
+    """
+    Feature flag:
+    - True  -> send only to test user_id defined in settings (default 468)
+    - False -> send to everyone.
+    """
+    if settings.MINING_STOP_EMAIL_TEST_MODE:
+        return user_profile.user_id == settings.MINING_STOP_EMAIL_TEST_USER_ID
+    return True
+
+
+def send_mining_stopped_email(user_profile):
+    if not should_send_mining_stop_email(user_profile):
+        logger.info(
+            "Skip mining stop email due to test flag",
+            extra={"user_id": user_profile.user_id},
+        )
+        return
+
+    subject = "Attention! – Internet Connection Issue"
+    text_body = (
+        "Internet connection interruptions have been detected.\n"
+        "Your sBTC balance is not updating.\n\n"
+        "Please open the application https://app.sbtc.mn/ and check your connection."
+    )
+    html_body = """
+    <p>Internet connection interruptions have been detected. 🔌⚡️<br/>
+    Your sBTC balance is not updating.</p>
+    <p>Please <a href="https://app.sbtc.mn/">open the application</a> and check your connection. 📲✅</p>
+    """
+
+    try:
+        msg = EmailMultiAlternatives(
+            subject=subject,
+            body=text_body,
+            from_email=settings.DEFAULT_FROM_EMAIL,
+            to=[user_profile.email],
+        )
+        msg.attach_alternative(html_body, "text/html")
+        msg.send()
+        logger.info(
+            "Mining stop email sent",
+            extra={"user_id": user_profile.user_id, "email": user_profile.email},
+        )
+    except Exception:
+        logger.exception(
+            "Failed to send mining stop email",
+            extra={"user_id": user_profile.user_id, "email": user_profile.email},
+        )
+
+
 def main():
     booster = Booster.objects.filter(slug="magnit").first()
     for user_profile in UserProfile.objects.filter(is_mining=True):
@@ -94,15 +146,7 @@ def main():
                         mining_was_stopped=True,
                         mining_last_stopped=timezone.now(),
                     )
-                    try:
-                        bot.send_message(
-                            user_profile.user_id,
-                            """📢 Внимание!
-Обнаружены перебои с интернет-соединением. 🔌⚡️
-Пожалуйста, откройте приложение и проверьте подключение. 📲✅""",
-                        )
-                    except Exception:
-                        pass
+                    send_mining_stopped_email(user_profile)
                     continue
 
             if (
