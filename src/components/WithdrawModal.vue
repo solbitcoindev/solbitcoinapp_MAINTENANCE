@@ -76,8 +76,15 @@ const available = computed(() => {
   ))
 })
 
-// Виправляємо ініціалізацію withdraw_amount
-const withdraw_amount = ref(Math.min(available.value, max.value)?.toFixed(2))
+const clampAmount = (value) => {
+  const numeric = Number(value) || 0
+  const minVal = Number(min.value) || 0
+  const maxVal = Math.max(Number(max.value) || 0, Number(available.value) || 0)
+  return Math.min(maxVal, Math.max(minVal, numeric))
+}
+
+// Стартовое значение: внутри диапазона, без toFixed в состоянии
+const withdraw_amount = ref(clampAmount(Math.min(available.value || 0, max.value || 0)))
 
 const commissionRate = computed(() => {
   if (withdrawalType.value === 'inapp') {
@@ -140,13 +147,9 @@ const toWalletAmount = computed(() => {
   return +((s1s19AfterCommission + s21sxAfterCommission)).toFixed(2)
 })
 
-// Додаємо watch для оновлення withdraw_amount при зміні available
-watch(available, (newAvailable) => {
-  if (props?.claim) {
-    withdraw_amount.value = +Math.min(newAvailable, totalBalance.value)?.toFixed(2)
-  } else {
-    withdraw_amount.value = +Math.min(app?.user?.tbtc_wallet, newAvailable)?.toFixed(2)
-  }
+// Клайпим только если вышли из диапазона при смене доступности/лимитов/режима
+watch([available, max, min, () => withdrawalType.value], () => {
+  withdraw_amount.value = clampAmount(withdraw_amount.value)
 })
 
 const { user } = useTelegram()
@@ -360,12 +363,16 @@ async function withdrawTBTC() {
             <div class="toggle-panel-spacer"></div>
           </div>
 
-          <CustomSlider v-model="withdraw_amount" :min="min" :max="Math.max(max, available)" :available="available"
-            disabled />
+          <CustomSlider
+            v-model="withdraw_amount"
+            :min="min"
+            :max="Math.max(max, available)"
+            :available="available"
+          />
           <div class="price">
             <div class="tbtc-price">
               <span>{{ t('modals.withdraw_modal.volume') }}</span>
-              <span class="font-semibold flex gap-1">{{ withdraw_amount }}<img class="ml-1" src="@/assets/sBTC.webp"
+              <span class="font-semibold flex gap-1">{{ withdraw_amount?.toFixed(2) }}<img class="ml-1" src="@/assets/sBTC.webp"
                   width="16px" height="16px" /></span>
             </div>
             <div class="tbtc-price">
@@ -394,7 +401,7 @@ async function withdrawTBTC() {
               <div class="tbtc-price">
                 <span>{{ t('modals.withdraw_modal.to_wallet_fbtc') }}</span>
                 <span class="font-semibold flex gap-1">
-                  {{ withdraw_amount }} <!-- Без комиссии для In-App -->
+                  {{ withdraw_amount?.toFixed(2) }} <!-- Без комиссии для In-App -->
                   <img class="ml-1" src="@/assets/sBTC.webp" width="16px" height="16px" />
                 </span>
               </div>

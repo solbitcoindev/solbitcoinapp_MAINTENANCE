@@ -1182,42 +1182,64 @@ def common_withdrawal(request):
                     total_mined_tokens_balance = (
                         user_profile.total_mined_tokens_balance()
                     )
-                    if (
-                        # total_mined_tokens_balance < token_amount
-                        total_mined_tokens_balance
-                        <= min_claim
-                    ):
+                    # Проверяем запрошенную сумму
+                    if requested_amount is None or requested_amount <= 0:
+                        return Response(
+                            {"error": "token_amount must be greater than 0"},
+                            status=status.HTTP_400_BAD_REQUEST,
+                        )
+                    if requested_amount < min_claim:
+                        return Response(
+                            {"error": "Not enough tBTC in wallet 2"},
+                            status=status.HTTP_400_BAD_REQUEST,
+                        )
+                    if requested_amount > total_mined_tokens_balance:
                         return Response(
                             {"error": "Not enough tBTC in wallet 2"},
                             status=status.HTTP_400_BAD_REQUEST,
                         )
 
                     commision_percent = user_profile.sbt_get_claim_commision()
-                    low_sum = total_mined_tokens_balance < 100
-                    apply_comission = lambda t: t - 1 if low_sum else t * (1-commision_percent)
+                    low_sum = requested_amount < 100
 
-                    # Все токены S21/SX теперь идут на кошелек (100% вместо 25%)
-                    token_amount_s21 = (1-commision_percent) * user_profile.mined_tokens_balance_s21
-                    token_amount_sx = (1-commision_percent) * user_profile.mined_tokens_balance_sx
-                    token_amount = (
-                        apply_comission(user_profile.mined_tokens_balance)
-                        + token_amount_s21  # 100% вместо 25%
-                        + token_amount_sx   # 100% вместо 25%
+                    s1s19_available = user_profile.mined_tokens_balance
+                    s21_available = user_profile.mined_tokens_balance_s21
+                    sx_available = user_profile.mined_tokens_balance_sx
+
+                    # Списываем поочерёдно: сначала s1-s19, потом s21, потом sx
+                    s1s19_to_deduct = min(requested_amount, s1s19_available)
+                    remaining = requested_amount - s1s19_to_deduct
+
+                    s21_to_deduct = min(remaining, s21_available)
+                    remaining -= s21_to_deduct
+
+                    sx_to_deduct = min(remaining, sx_available)
+
+                    # Применяем комиссию
+                    if low_sum:
+                        net_s1s19 = max(0, s1s19_to_deduct - 1)  # правило "минус 1" для малых сумм
+                    else:
+                        net_s1s19 = s1s19_to_deduct * (1 - commision_percent)
+                    net_s21 = s21_to_deduct * (1 - commision_percent)
+                    net_sx = sx_to_deduct * (1 - commision_percent)
+
+                    token_amount = net_s1s19 + net_s21 + net_sx  # фактически получит пользователь
+                    commission_taken = max(
+                        0, (s1s19_to_deduct + s21_to_deduct + sx_to_deduct) - token_amount
                     )
+
                     UserProfile.objects.filter(user_id=user_profile.user_id).update(
-                        # mined_tokens_balance=F("mined_tokens_balance")
-                        # - token_amount,
-                        mined_tokens_balance=0,
-                        mined_tokens_balance_s21=0,
-                        mined_tokens_balance_sx=0,
+                        mined_tokens_balance=F("mined_tokens_balance") - s1s19_to_deduct,
+                        mined_tokens_balance_s21=F("mined_tokens_balance_s21") - s21_to_deduct,
+                        mined_tokens_balance_sx=F("mined_tokens_balance_sx") - sx_to_deduct,
                         tbtc_claimed_period=F("tbtc_claimed_period") + token_amount,
                     )
                     WalletInfo.objects.filter(
                         user=user_profile, wallet=user_profile.ton_wallet
                     ).update(
-                        tbtc_amount=F("tbtc_amount") - user_profile.mined_tokens_balance,
-                        tbtc_amount_s21=F("tbtc_amount_s21") - user_profile.mined_tokens_balance_s21,
-                        tbtc_amount_sx=F("tbtc_amount_sx") - user_profile.mined_tokens_balance_sx
+                        tbtc_amount=F("tbtc_amount") - s1s19_to_deduct,
+                        tbtc_amount_s21=F("tbtc_amount_s21") - s21_to_deduct,
+                        tbtc_amount_sx=F("tbtc_amount_sx") - sx_to_deduct
                     )
 
                     # Специальный стейкинг для S21-SX Ultra больше не используется
@@ -1228,11 +1250,7 @@ def common_withdrawal(request):
                 )
                 if token_amount < max_auto_claim:
                     real_amount = token_amount
-                    # if token_amount < 100:
-                    #     real_amount = token_amount - 1
-                    # else:
-                    #     real_amount = token_amount * 0.99
-                    add_tbtc_commission(token_amount - real_amount)
+                    add_tbtc_commission(commission_taken)
                     tx_hash = ""
                     comment = f"Claim {user_profile.user_id}"
                     # try:
@@ -1414,11 +1432,13 @@ def common_withdrawal(request):
                 # is_auto = True
 
         user_profile.refresh_from_db()
+        token_amount_full_value = requested_amount if requested_amount is not None else token_amount
+
         if is_auto:
             AutoWithdrawalRequest.objects.create(
                 user=user_profile,
                 username=user_profile.username,
-                token_amount_full=token_amount,
+                token_amount_full=token_amount_full_value,
                 token_amount=real_amount,
                 token_type=token_type,
                 claimed_at=timezone.now(),
