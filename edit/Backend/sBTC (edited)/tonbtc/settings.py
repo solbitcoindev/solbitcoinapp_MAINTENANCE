@@ -21,7 +21,7 @@ load_dotenv(override=True)
 BOT_TOKEN = os.getenv("BOT_TOKEN")
 APP_URL = os.getenv("APP_URL")
 WEBHOOK_URL = os.getenv("WEBHOOK_URL")
-MINING_STOP_EMAIL_TEST_MODE = os.getenv("MINING_STOP_EMAIL_TEST_MODE", "true").lower() in ("true", "1", "yes", "on")
+MINING_STOP_EMAIL_TEST_MODE = os.getenv("MINING_STOP_EMAIL_TEST_MODE", "false").lower() in ("true", "1", "yes", "on")
 MINING_STOP_EMAIL_TEST_USER_ID = int(os.getenv("MINING_STOP_EMAIL_TEST_USER_ID", "468"))
 
 import base64

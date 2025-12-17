@@ -1691,7 +1691,8 @@ def start_mining_common(request):
                 true_started_mining_at=timezone.now(),
                 last_tbtc_added=timezone.now(),
                 farm_runtime=F("kw_wallet") / float(farm_consumption),
-                # mining_was_stopped=False,
+                mining_was_stopped=False,
+                mining_last_stopped=None,
             )
             add_mining_commission(farm_consumption / 2)
             MiningStats.objects.update(
@@ -1707,7 +1708,8 @@ def start_mining_common(request):
             true_started_mining_at=timezone.now(),
             last_tbtc_added=timezone.now(),
             farm_runtime=F("kw_wallet") / float(farm_consumption),
-            # mining_was_stopped=False,
+            mining_was_stopped=False,
+            mining_last_stopped=None,
         )
         add_mining_commission(farm_consumption)
         MiningStats.objects.update(

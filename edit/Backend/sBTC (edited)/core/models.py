@@ -1126,25 +1126,14 @@ ASIC возвращён в раздел "Оборудование", чтобы �
         return False, "Station not ready for upgrade"
 
     def upd_stopper(self):
-        # МИГРАЦИЯ NFT → SOLANA ASSETS: Используем get_active_boosts() вместо проверки manager_expires
-        # ЛОГИКА ПРИМЕНЕНИЯ MANAGER НЕ МЕНЯЕТСЯ - меняется только способ проверки наличия буста
+        # ЛОГИКА: Даты остановки должны генерироваться и без менеджера.
+        # Если менеджер активен — сами остановки не сработают (проверка в mining.py),
+        # но даты можно генерировать; при отсутствии менеджера они нужны для триггера.
         active_boosts = self.get_active_boosts()
-        if 'asic_manager' not in active_boosts:  # Проверка БД вместо проверки NFT на кошельке
-            # Если нет Manager буста, очищаем даты остановки
-            UserProfile.objects.filter(user_id=self.user_id).update(
-                stop_mining_at1=None,
-                stop_mining_at2=None,
-                stop_mining_at3=None,
-                stop_mining_next=None,
-            )
-            self.refresh_from_db()
-            return
-        
-        # ЛОГИКА ПРИМЕНЕНИЯ MANAGER (ОСТАЕТСЯ ПРЕЖНЕЙ)
+        is_manager_active = 'asic_manager' in active_boosts
+
         manager = Booster.objects.filter(slug="asic_manager").first()
-        stop_count = (
-            max(int(manager.n1), 1) if manager.n1 and manager.n1.isdigit() else 3
-        )
+        stop_count = max(int(manager.n1), 1) if manager and manager.n1 and manager.n1.isdigit() else 3
         now = timezone.now()
         
         # Генерируем даты остановки если их нет или если прошли старые

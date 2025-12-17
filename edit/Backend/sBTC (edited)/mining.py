@@ -84,7 +84,7 @@ def send_mining_stopped_email(user_profile):
         )
         return
 
-    subject = "Attention! – Internet Connection Issue"
+    subject = "Attention! – Mining Equipment Issue"
     text_body = (
         "Internet connection interruptions have been detected.\n"
         "Your sBTC balance is not updating.\n\n"
