@@ -630,7 +630,9 @@
     "epic": "Epic",
     "legendary": "Legendary",
     "mythic": "Mythic",
-    "common": "Common"
+    "common": "Common",
+    "promo_banner_title": "Специальное предложение: СКИДКА 50%!",
+    "promo_banner_text": "Только первые 100 бустеров с невероятной скидкой для ранних верующих в проект!"
   },
   "power_plants_shop": {
     "title": "Power Plants Shop",

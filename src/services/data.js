@@ -185,8 +185,13 @@ const asicsSaleActive = true // Изменить на true для активац
 const asicsSalePercent = 50 // Процент скидки (например 50 = -50%)
 const asicsSaleEndDate = new Date('2024-12-31T23:59:59') // Дата окончания акции
 
+// Активность акции для Boosters (можно включать/выключать)
+const boostersSaleActive = true // Изменить на true для активации скидки
+const boostersSalePercent = 50 // Процент скидки (например 50 = -50%)
+const boostersSaleEndDate = new Date('2024-12-31T23:59:59') // Дата окончания акции
+
 // Активность акции для Starter Pack (можно включать/выключать)
-const starterPackSaleActive = false // Изменить на true для активации скидки
+const starterPackSaleActive = true // Изменить на true для активации скидки
 const starterPackSalePercent = 50 // Процент скидки (например 50 = -50%)
 const starterPackSaleEndDate = new Date('2024-12-31T23:59:59') // Дата окончания акции
 
@@ -543,6 +548,19 @@ const isAsicInSale = (asic) => {
   return true
 }
 
+// Функция расчета цены Booster со скидкой
+const getBoosterPrice = (booster) => {
+  if (!boostersSaleActive) return booster.price
+  if (booster.enableSale === false) return booster.price
+
+  // Используем кастомный процент скидки для этого бустера или глобальный
+  const salePercent = booster.salePercent || boostersSalePercent
+  const discountedPrice = booster.price * (1 - salePercent / 100)
+
+  // Округляем до десятых (1 знак после запятой)
+  return Math.round(discountedPrice * 10) / 10
+}
+
 const powerPlantsSheet = [
   {
     shop: true,
@@ -782,5 +800,5 @@ const getStarterPackPrice = (starterPack) => {
   return Math.round(discountedPrice * 10) / 10
 }
 
-export { asicsSheet, gemsSheet, powerPlantsSheet, gemsSaleActive, gemsSalePercent, gemsSaleEndDate, getGemPrice, sortGemsBySale, asicsSaleActive, asicsSalePercent, asicsSaleEndDate, getAsicPrice, isAsicInSale, starterPackSaleActive, starterPackSalePercent, starterPackSaleEndDate, getStarterPackPrice }
+export { asicsSheet, gemsSheet, powerPlantsSheet, gemsSaleActive, gemsSalePercent, gemsSaleEndDate, getGemPrice, sortGemsBySale, asicsSaleActive, asicsSalePercent, asicsSaleEndDate, getAsicPrice, isAsicInSale, boostersSaleActive, boostersSalePercent, boostersSaleEndDate, getBoosterPrice, starterPackSaleActive, starterPackSalePercent, starterPackSaleEndDate, getStarterPackPrice }
 export default asicsSheet

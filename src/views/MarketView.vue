@@ -15,7 +15,7 @@ import { useRoute } from 'vue-router'
 import InfoModal from '@/components/InfoModal.vue'
 import SpecialPriceModal from '@/components/SpecialPriceModal.vue'
 import ModalNew from '@/components/ModalNew.vue'
-import asicsSheet, { gemsSheet, powerPlantsSheet, gemsSaleActive, gemsSalePercent, gemsSaleEndDate, getGemPrice, sortGemsBySale, asicsSaleActive as asicsSaleActiveFromData, asicsSalePercent, starterPackSaleActive, starterPackSalePercent, getStarterPackPrice } from '@/services/data'
+import asicsSheet, { gemsSheet, powerPlantsSheet, gemsSaleActive, gemsSalePercent, gemsSaleEndDate, getGemPrice, sortGemsBySale, asicsSaleActive as asicsSaleActiveFromData, asicsSalePercent, boostersSaleActive as boostersSaleActiveFromData, boostersSalePercent, getBoosterPrice, starterPackSaleActive, starterPackSalePercent, getStarterPackPrice } from '@/services/data'
 import { getAsicData } from '@/utils/asics'
 import { useScreen } from '@/composables/useScreen'
 import { solanaWalletService } from '@/services/solana-simple'
@@ -57,6 +57,7 @@ const cachedAsicNfts = ref([])
 const showBoostersShop = ref(false)
 const showOwnedBoosters = ref(false)
 const cachedBoostAssets = ref([])
+const boostersPromoBannerClosed = ref(false)
 
 // Power Plants Shop состояние
 const showPowerPlantsShop = ref(false)
@@ -347,6 +348,23 @@ const asicsSaleActive = computed(() => {
   }
   // В конце используем значение из data.js
   return asicsSaleActiveFromData
+})
+
+const boostersSaleActive = computed(() => {
+  // Сначала проверяем флаг от бэкенда
+  const userFlag = app?.user?.booster_sale_active
+  if (typeof userFlag === 'boolean') {
+    return userFlag
+  }
+  // Затем проверяем localStorage
+  if (typeof window !== 'undefined') {
+    const storedFlag = localStorage.getItem('booster_sale_active')
+    if (storedFlag !== null) {
+      return storedFlag === 'true'
+    }
+  }
+  // В конце используем значение из data.js
+  return boostersSaleActiveFromData
 })
 
 const shopAsics = computed(() => {
@@ -788,6 +806,8 @@ const closeAsicsShop = () => {
 // Функция для открытия Boosters Shop
 const openBoostersShop = () => {
   showBoostersShop.value = true
+  // Сбрасываем состояние баннера при открытии магазина
+  boostersPromoBannerClosed.value = false
 }
 
 // Функция для закрытия Boosters Shop
@@ -1734,6 +1754,8 @@ const checkHashrateMatch = (benefit) => {
 // Инициализация бустов при открытии Boosters Shop
 watch(showBoostersShop, (isOpen) => {
   if (isOpen) {
+    // Сбрасываем состояние баннера при открытии магазина
+    boostersPromoBannerClosed.value = false
     fetchBoostAssets()
     app.initUser().then(() => {
       fetchBoostAssets()
@@ -2056,41 +2078,22 @@ let intervalId
 
 const fetchData = async () => {
   let controller1 = new AbortController()
-  let controller2 = new AbortController()
 
-  const promises = [
+  try {
     // Первый запрос
-    axios.get('https://api.ston.fi/v1/assets/EQBhF8jWase_Cn1dNTTe_3KMWQQzDbVw_lUUkvW5k6s61ikb', {
+    const response = await axios.get('https://api.ston.fi/v1/assets/EQBhF8jWase_Cn1dNTTe_3KMWQQzDbVw_lUUkvW5k6s61ikb', {
       signal: controller1.signal
-    }),
-
-    // Второй запрос
-    axios.get('https://api.ston.fi/v1/assets/Bed7NA23HErs4AaQuiVbSAuxigb4aDjMGFXDZhWviCL4', {
-      signal: controller2.signal
     })
-  ]
-
-  const results = await Promise.allSettled(promises)
-
-  // Обработка результатов
-  results.forEach((result, index) => {
-    if (result.status === 'fulfilled') {
-      switch (index) {
-        case 0:
-          raydiumKwPrice.value = result.value?.data?.asset?.dex_usd_price
-          break
-        case 1:
-          raydiumFBTCPrice.value = result.value?.data?.asset?.dex_usd_price
-          break
-      }
-    } else {
-      console.error(`Ошибка в запросе ${index + 1}:`, result.reason)
+    
+    if (response?.data?.asset?.dex_usd_price) {
+      raydiumKwPrice.value = response.data.asset.dex_usd_price
     }
-  })
+  } catch (error) {
+    // Тихая обработка ошибки - не логируем в консоль
+  }
 
-  // Очистка контроллеров
+  // Очистка контроллера
   controller1 = null
-  controller2 = null
 }
 
 const startInterval = () => {
@@ -2099,6 +2102,40 @@ const startInterval = () => {
 
 const stopInterval = () => {
   clearInterval(intervalId)
+}
+
+// Обработчики для анимации закрытия баннера Boosters shop
+const onBannerBeforeLeave = (el) => {
+  // Сохраняем реальную высоту элемента
+  el.style.height = `${el.offsetHeight}px`
+  el.style.overflow = 'hidden'
+}
+
+const onBannerLeave = (el, done) => {
+  // Запускаем анимацию схлопывания
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => {
+      el.style.height = '0'
+      el.style.marginBottom = '0'
+      el.style.paddingTop = '0'
+      el.style.paddingBottom = '0'
+      el.style.opacity = '0'
+      el.style.transform = 'translateY(-10px)'
+      el.style.filter = 'blur(3px)'
+      
+      // Вызываем done после завершения анимации
+      setTimeout(done, 300)
+    })
+  })
+}
+
+const onBannerAfterLeave = (el) => {
+  // Очищаем стили после анимации
+  el.style.height = ''
+  el.style.marginBottom = ''
+  el.style.paddingTop = ''
+  el.style.paddingBottom = ''
+  el.style.overflow = ''
 }
 
 onMounted(() => {
@@ -2221,13 +2258,14 @@ onUnmounted(() => {
           </button>
         </div>
       </div>
-      <div class="assets-item">
+      <div class="assets-item" :class="{ 'has-sale-stroke': boostersSaleActive }">
         <img :src="imagePathGems('@/assets/market/booster_market_icon.webp')?.value" class="assets-icon" alt="Boosters" />
         <div class="assets-content">
           <h3 class="assets-item-title">{{ t('market.assets_boosters') }}</h3>
           <p class="assets-item-desc">{{ t('market.assets_boosters_desc') }}</p>
           <button class="assets-buy-btn" @click="openBoostersShop">{{ t('market.assets_buy_boosters') }}</button>
         </div>
+        <div v-if="boostersSaleActive" class="assets-sale-badge">-{{ boostersSalePercent }}%</div>
       </div>
       <h2 class="tokens-title">Tokens</h2>
       <div class="item">
@@ -2667,8 +2705,42 @@ onUnmounted(() => {
             {{ t('boosters_shop.your') || 'Your' }}
           </button>
         </div>
-        <div class="boosters-shop-toggle-panel-right"></div>
+        <div class="boosters-shop-toggle-panel-right">
+          <Transition name="promo-button">
+            <button
+              v-if="!showOwnedBoosters && boostersSaleActive && boostersPromoBannerClosed"
+              class="asics-shop-promo-button-compact"
+              @click="boostersPromoBannerClosed = false"
+              :title="t('boosters_shop.promo_banner_title') || 'Special Offer'"
+            >
+              <svg class="asics-shop-promo-button-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                <path d="M13.73 21a2 2 0 0 1-3.46 0" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                <circle cx="18" cy="5" r="3" fill="#fcd909" stroke="currentColor" stroke-width="1.5"/>
+              </svg>
+            </button>
+          </Transition>
+        </div>
     </div>
+
+    <!-- Маркетинговая плашка с акцией для Boosters -->
+    <Transition name="promo-banner" @before-leave="onBannerBeforeLeave" @leave="onBannerLeave" @after-leave="onBannerAfterLeave">
+      <div v-if="!showOwnedBoosters && boostersSaleActive && !boostersPromoBannerClosed" class="asics-shop-promo-banner">
+        <button class="asics-shop-promo-banner-close" @click="boostersPromoBannerClosed = true">
+          <Exit :width="14" style="color: rgba(255, 255, 255, 0.8)" />
+        </button>
+        <div class="asics-shop-promo-banner-content">
+          <div class="asics-shop-promo-banner-text">
+            <div class="asics-shop-promo-banner-title">
+              <span class="asics-shop-promo-banner-icon-inline">🔥</span>
+              {{ t('boosters_shop.promo_banner_title') || `Special Offer: ${boostersSalePercent}% OFF!` }}
+              <span class="asics-shop-promo-banner-icon-inline">🔥</span>
+            </div>
+            <div class="asics-shop-promo-banner-description">{{ t('boosters_shop.promo_banner_text') || 'Only the first 100 Boosters with an incredible discount for early project believers!' }}</div>
+          </div>
+        </div>
+      </div>
+    </Transition>
 
     <!-- Информация о пользователе -->
     <div class="boosters-shop-user-info">
@@ -2689,7 +2761,8 @@ onUnmounted(() => {
             :class="{
               'has-gold-stroke': gemItem?.hasGoldStroke,
               'has-purple-stroke': gemItem?.hasPurpleStroke,
-              'has-blue-stroke': gemItem?.hasBlueStroke
+              'has-blue-stroke': gemItem?.hasBlueStroke,
+              'has-sale-stroke': boostersSaleActive && gemItem?.enableSale !== false
             }"
             v-for="gemItem in sortGemsBySale(gemsSheet.filter(el => el.shop && el.type !== 'DAO Owner' && el.type !== 'Hydroelectric Power Plant' && el.type !== 'Orbital Power Plant' && el.type !== 'Starter Pack'))"
             :key="gemItem">
@@ -2723,20 +2796,21 @@ onUnmounted(() => {
               :disabled="!gemItem?.shop"
               @click="buyGem(gemItem)">
               <span>{{ gemItem.name }}</span>
-              <span v-if="gemItem?.type !== 'Orbital Power Plant'" class="boosters-shop-price" :class="{ 'boosters-shop-saleprice': gemsSaleActive && gemItem?.enableSale !== false }">
+              <span v-if="gemItem?.type !== 'Orbital Power Plant'" class="boosters-shop-price" :class="{ 'boosters-shop-saleprice': boostersSaleActive && gemItem?.enableSale !== false }">
                 <img src="@/assets/SOL.png" width="14px" height="14px" />
                 {{ gemItem.price }}
               </span>
               <span v-else class="boosters-shop-price">{{ gemItem.price }}</span>
-              <div v-if="gemsSaleActive && gemItem?.enableSale !== false" class="boosters-shop-sale-perc">-{{ gemItem.salePercent || gemsSalePercent }}%</div>
-              <div v-if="gemsSaleActive && gemItem?.enableSale !== false" class="boosters-shop-sale-newprice">
+              <div v-if="boostersSaleActive && gemItem?.enableSale !== false" class="boosters-shop-sale-perc">-{{ gemItem.salePercent || boostersSalePercent }}%</div>
+              <div v-if="boostersSaleActive && gemItem?.enableSale !== false" class="boosters-shop-sale-newprice">
                 <img src="@/assets/SOL.png" width="12px" height="12px" />
-                {{ getGemPrice(gemItem) }}
+                {{ getBoosterPrice(gemItem) }}
               </div>
             </button>
             <span class="boosters-shop-tag"
               :style="getBoostersRarityStyle(gemItem)"
             >{{ getBoostersRarityText(gemItem) }}</span>
+            <div v-if="boostersSaleActive && gemItem?.enableSale !== false" class="assets-sale-badge">-{{ boostersSalePercent }}%</div>
           </div>
         </template>
 
@@ -4489,7 +4563,233 @@ onUnmounted(() => {
     padding: 0;
     overflow: hidden;
   }
+}
 
+// Выносим стили Transition на глобальный уровень, чтобы они применялись и к Boosters shop
+.promo-banner-enter-active {
+  transition: opacity 0.6s cubic-bezier(0.34, 1.56, 0.64, 1),
+              transform 0.6s cubic-bezier(0.34, 1.56, 0.64, 1),
+              filter 0.6s ease-out;
+}
+
+.promo-banner-leave-active {
+  transition: opacity 0.3s ease-out,
+              transform 0.3s ease-out,
+              filter 0.3s ease-out,
+              margin-bottom 0.3s ease-out,
+              max-height 0.3s ease-out,
+              padding-top 0.3s ease-out,
+              padding-bottom 0.3s ease-out;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.promo-banner-enter-from {
+  opacity: 0;
+  transform: translateY(-15px);
+  filter: blur(4px);
+}
+
+.promo-banner-enter-to {
+  opacity: 1;
+  transform: translateY(0);
+  filter: blur(0);
+}
+
+.promo-banner-leave-from {
+  opacity: 1;
+  transform: translateY(0);
+  filter: blur(0);
+  margin-bottom: 1rem;
+  max-height: 150px;
+  padding-top: 1.2rem;
+  padding-bottom: 1.2rem;
+}
+
+.promo-banner-leave-to {
+  opacity: 0;
+  transform: translateY(-10px);
+  filter: blur(3px);
+  margin-bottom: 0;
+  max-height: 0;
+  padding-top: 0;
+  padding-bottom: 0;
+  overflow: hidden;
+}
+
+// Выносим стили баннера на глобальный уровень, чтобы они применялись и к Boosters shop
+.asics-shop-promo-banner {
+  position: relative;
+  width: 90%;
+  margin-bottom: 1rem;
+  background: linear-gradient(135deg,
+    rgba(252, 217, 9, 0.15) 0%,
+    rgba(254, 164, 0, 0.15) 50%,
+    rgba(226, 249, 116, 0.1) 100%);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(252, 217, 9, 0.3);
+  border-radius: 1rem;
+  padding: 1.2rem 1rem;
+  min-height: auto;
+  height: auto;
+  max-height: none;
+  overflow: visible;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  animation: promoPulseGlobal 4s ease-in-out infinite;
+  box-shadow:
+    0 4px 20px rgba(252, 217, 9, 0.2),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1);
+
+  @keyframes promoPulseGlobal {
+    0%, 100% {
+      box-shadow:
+        0 4px 20px rgba(252, 217, 9, 0.2),
+        inset 0 1px 0 rgba(255, 255, 255, 0.1);
+      border-color: rgba(252, 217, 9, 0.3);
+    }
+    50% {
+      box-shadow:
+        0 8px 35px rgba(252, 217, 9, 0.5),
+        inset 0 1px 0 rgba(255, 255, 255, 0.2);
+      border-color: rgba(252, 217, 9, 0.6);
+    }
+  }
+
+  .asics-shop-promo-banner-close {
+    position: absolute;
+    top: 0.75rem;
+    right: 0.75rem;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    border: none;
+    background: rgba(0, 0, 0, 0.3);
+    backdrop-filter: blur(5px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    z-index: 10;
+    transition: background 0.3s ease,
+                transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+    will-change: transform, background;
+    backface-visibility: hidden;
+    transform: translateZ(0);
+
+    &:hover {
+      background: rgba(0, 0, 0, 0.5);
+      transform: translateZ(0) scale(1.15);
+    }
+
+    &:active {
+      transform: translateZ(0) scale(0.95);
+      transition: transform 0.1s ease;
+    }
+
+    &:not(:hover):not(:active) {
+      transform: translateZ(0) scale(1);
+    }
+  }
+
+  .asics-shop-promo-banner-icon-inline {
+    display: inline-block;
+    font-size: 1.2rem;
+    margin: 0 0.3rem;
+    animation: iconBounceGlobal 2.5s cubic-bezier(0.68, -0.55, 0.265, 1.55) infinite,
+               iconGlowGlobal 2s ease-in-out infinite;
+    vertical-align: middle;
+    filter: drop-shadow(0 0 4px rgba(252, 217, 9, 0.6));
+
+    @keyframes iconBounceGlobal {
+      0%, 100% {
+        transform: translateY(0) scale(1) rotate(0deg);
+      }
+      25% {
+        transform: translateY(-5px) scale(1.15) rotate(-5deg);
+      }
+      50% {
+        transform: translateY(-8px) scale(1.2) rotate(0deg);
+      }
+      75% {
+        transform: translateY(-5px) scale(1.15) rotate(5deg);
+      }
+    }
+
+    @keyframes iconGlowGlobal {
+      0%, 100% {
+        filter: drop-shadow(0 0 4px rgba(252, 217, 9, 0.6));
+      }
+      50% {
+        filter: drop-shadow(0 0 8px rgba(252, 217, 9, 0.9));
+      }
+    }
+
+    &:last-child {
+      animation-delay: 0.4s;
+    }
+  }
+
+  .asics-shop-promo-banner-content {
+    position: relative;
+    display: flex;
+    align-items: flex-start;
+    gap: 0.75rem;
+    z-index: 2;
+    width: 100%;
+    flex: 1;
+    padding: 0 0.5rem;
+    min-height: 100%;
+
+    .asics-shop-promo-banner-text {
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+      flex: 1;
+      min-width: 0;
+      width: 100%;
+      word-wrap: break-word;
+      overflow-wrap: break-word;
+      overflow: visible;
+
+      .asics-shop-promo-banner-title {
+        color: #fcd909;
+        font-family: 'Inter' !important;
+        font-weight: 700;
+        font-size: clamp(14px, 4vw, 18px);
+        line-height: 1.4;
+        text-shadow: 0 2px 8px rgba(252, 217, 9, 0.4);
+        letter-spacing: 0.02em;
+        word-wrap: break-word;
+        overflow-wrap: break-word;
+        white-space: normal;
+        width: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-wrap: wrap;
+        gap: 0.2rem;
+      }
+
+      .asics-shop-promo-banner-description {
+        color: rgba(255, 255, 255, 0.9);
+        font-family: 'Inter' !important;
+        font-weight: 500;
+        font-size: clamp(11px, 3vw, 13px);
+        line-height: 1.6;
+        word-wrap: break-word;
+        overflow-wrap: break-word;
+        white-space: normal;
+        width: 100%;
+        display: block;
+        text-align: center;
+      }
+    }
+  }
+}
+
+.asics-shop-page {
   .asics-shop-list {
     display: flex;
     width: 90%;
@@ -5430,6 +5730,71 @@ onUnmounted(() => {
       display: flex;
       justify-content: flex-end;
       align-items: center;
+
+      .asics-shop-promo-button-compact {
+        width: 48px;
+        height: 48px;
+        border-radius: 50%;
+        border: none;
+        background: linear-gradient(135deg,
+          rgba(252, 217, 9, 0.2) 0%,
+          rgba(254, 164, 0, 0.2) 50%,
+          rgba(226, 249, 116, 0.15) 100%);
+        backdrop-filter: blur(10px);
+        border: 1px solid rgba(252, 217, 9, 0.4);
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        box-shadow:
+          0 4px 15px rgba(252, 217, 9, 0.3),
+          inset 0 1px 0 rgba(255, 255, 255, 0.1);
+        transition: all 0.3s ease;
+        z-index: 10;
+        flex-shrink: 0;
+
+        &:hover {
+          transform: scale(1.1);
+          box-shadow:
+            0 6px 20px rgba(252, 217, 9, 0.4),
+            inset 0 1px 0 rgba(255, 255, 255, 0.2);
+          border-color: rgba(252, 217, 9, 0.6);
+        }
+
+        &:active {
+          transform: scale(0.95);
+        }
+
+        .asics-shop-promo-button-icon {
+          color: #ffffff;
+          filter: drop-shadow(0 2px 4px rgba(255, 255, 255, 0.3));
+          animation: iconPulse 2.5s ease-in-out infinite,
+                     iconShake 3s ease-in-out infinite;
+
+          @keyframes iconPulse {
+            0%, 100% {
+              transform: scale(1);
+              opacity: 1;
+            }
+            50% {
+              transform: scale(1.15);
+              opacity: 0.95;
+            }
+          }
+
+          @keyframes iconShake {
+            0%, 100% {
+              transform: rotate(0deg);
+            }
+            10%, 30%, 50%, 70%, 90% {
+              transform: rotate(-3deg);
+            }
+            20%, 40%, 60%, 80% {
+              transform: rotate(3deg);
+            }
+          }
+        }
+      }
     }
   }
 
@@ -6047,6 +6412,7 @@ onUnmounted(() => {
         opacity: 0.6;
       }
     }
+
   }
 }
 </style>
