@@ -1032,15 +1032,28 @@ def common_withdrawal(request):
         # Ограничение: один запрос вывода в сутки для данного токена и пользователя
         # Учитываем все blockchain-запросы (включая отменённые), чтобы нельзя было
         # обойти лимит через cancel.
-        last_request = (
-            WithdrawalRequest.objects.filter(
-                user=user_profile,
-                token_contract_address=token_contract_address,
-                wallet_address__gt="",  # только blockchain, без In-App
+        # Ограничение: один запрос в сутки для blockchain и In-App отдельно
+        if withdrawal_type == "blockchain":
+            last_request = (
+                WithdrawalRequest.objects.filter(
+                    user=user_profile,
+                    token_contract_address=token_contract_address,
+                    wallet_address__gt="",  # blockchain
+                )
+                .order_by("-claimed_at")
+                .first()
             )
-            .order_by("-claimed_at")
-            .first()
-        )
+        else:  # inapp
+            last_request = (
+                WithdrawalRequest.objects.filter(
+                    user=user_profile,
+                    token_contract_address=token_contract_address,
+                    wallet_address="",  # In-App храним пустую строку
+                )
+                .order_by("-claimed_at")
+                .first()
+            )
+
         if last_request and (timezone.now() - last_request.claimed_at).days < 1:
             return Response(
                 {
@@ -2140,9 +2153,10 @@ class AddSolanaWalletView(APIView):
             tbtc_address="",
         )
         
-        user_profile.stop_mining("add wallet")
+        # Майнинг НЕ останавливаем при добавлении кошелька, так как ассеты закреплены за пользователем, а не за кошельком
+        # Mining is NOT stopped when adding wallet, as assets are bound to user, not wallet
         action_logger.info(
-            f"user {user_profile.user_id} | added wallet {public_key_b58} (mobile: {is_mobile_connection})"
+            f"user {user_profile.user_id} | added wallet {public_key_b58} (mobile: {is_mobile_connection}, mining continues)"
         )
 
         return Response({
@@ -4153,9 +4167,10 @@ class AddTonWalletView(APIView):
                 tbtc_address=tbtc_address,
             )
             
-            user_profile.stop_mining("add ton wallet")
+            # Майнинг НЕ останавливаем при добавлении кошелька, так как ассеты закреплены за пользователем, а не за кошельком
+            # Mining is NOT stopped when adding wallet, as assets are bound to user, not wallet
             action_logger.info(
-                f"user {user_profile.user_id} | added wallet {ton_wallet}"
+                f"user {user_profile.user_id} | added wallet {ton_wallet} (mining continues)"
             )
             return Response(
                 {
@@ -4195,7 +4210,8 @@ class DeleteTonWalletView(APIView):
             user_profile.kw_address = None
             user_profile.tbtc_address = None
             user_profile.save()
-            user_profile.stop_mining("delete ton wallet")
+            # Майнинг НЕ останавливаем при удалении кошелька, так как ассеты закреплены за пользователем, а не за кошельком
+            # Mining is NOT stopped when deleting wallet, as assets are bound to user, not wallet
 
             # Проверяем, есть ли Solana assets (UserAsset)
             has_solana_assets = UserAsset.objects.filter(user=user_profile, status='success').exists()

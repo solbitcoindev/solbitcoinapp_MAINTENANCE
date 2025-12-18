@@ -151,11 +151,39 @@ const formatSourceLabel = (source) => {
 const getNetHistoryAmount = (item) => {
   if (!item) return 0
   const amount = Number(item.token_amount || 0)
-  const comm = Number(item.commision_percent || 0)
+  const comm = Number(
+    item.commision_percent ??
+    item.commission_percent ??
+    item.commision ??
+    item.commission ??
+    0
+  )
   if (!amount) return 0
   if (!comm) return amount
   const net = amount * (1 - comm)
   return net
+}
+
+// Для In-App пополнений показываем зачисленную сумму (после комиссии)
+const getNetTopupAmount = (item) => {
+  if (!item) return 0
+  const amount = Number(item.amount || 0)
+  let comm = Number(
+    item.commision_percent ??
+    item.commission_percent ??
+    item.commision ??
+    item.commission ??
+    0
+  )
+  // Фоллбек: для In-App kW комиссия фикс 10% если сервер не прислал поле
+  const source = (item.source || 'inapp').toLowerCase()
+  const tokenType = (item.token_type || '').toLowerCase()
+  if (!comm && source === 'inapp' && tokenType === 'kw') {
+    comm = 0.10
+  }
+  if (!amount) return 0
+  if (!comm) return amount
+  return amount * (1 - comm)
 }
 
 const topupTotalPages = computed(() => {
@@ -2007,7 +2035,13 @@ onUnmounted(() => {
             <div class="history-row">
               <div class="history-title">Deposit</div>
               <div class="history-amount positive">
-                +{{ formatTokenAmount(item.amount || 0) }}
+                +{{
+                  formatTokenAmount(
+                    (item.source || 'inapp').toLowerCase() === 'inapp'
+                      ? getNetTopupAmount(item)
+                      : item.amount || 0
+                  )
+                }}
                 {{ formatTokenSymbol(item.token_type) }}
               </div>
             </div>
