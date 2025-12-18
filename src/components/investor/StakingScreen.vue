@@ -1,14 +1,14 @@
 <script setup>
 import { useTelegram } from '@/services/telegram';
 import { useAppStore } from '@/stores/app';
-import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import ModalNew from '../ModalNew.vue';
 import StakingPercentModal from '../StakingPercentModal.vue';
 import ForkModal from '../ForkModal.vue';
 import StakingHistoryModal from '../StakingHistoryModal.vue';
 import { host, tonapi } from '../../../axios.config';
-
+import { solanaWalletService } from '@/services/solana-simple';
 
 let controller = null
 const app = useAppStore()
@@ -17,15 +17,52 @@ const { t } = useI18n()
 const { networkFee, userAddress } = useTelegram()
 const connectedAddressString = ref(null)
 
+// Константы для Solana
+const SBTC_MINT_ADDRESS = 'Bed7NA23HErs4AaQuiVbSAuxigb4aDjMGFXDZhWviCL4'
+const SBTC_RECEIVER_ADDRESS = '4nw36sLhKp4FVTr6zDip24H2XsEysrxHu5FaUgikDPjK' // Адрес для стейкинга (используем тот же что для пополнения)
+
 const premiumActive = computed(() => new Date(app.user?.premium_sub_expires) >= new Date())
 const stakingDays = ref(app?.staking_config?.[0]?.days || 30)
 const stakingTBTC = ref(null)
 
-const myTBTC = computed(() => {
-  return app.jettons?.find((el) => el?.jetton?.symbol == 'fBTC')
-    ? app.jettons?.find((el) => el?.jetton?.symbol == 'fBTC')?.balance /
-    10 ** app.jettons?.find((el) => el?.jetton?.symbol == 'fBTC')?.jetton?.decimals
-    : 0
+// Баланс sBTC в подключенном кошельке
+const blockchainWalletSbtcBalance = ref(0)
+const isLoadingSbtcBalance = ref(false)
+
+// Функция для получения баланса sBTC (аналогично WalletView.vue)
+async function fetchBlockchainWalletSbtcBalance(useCache = true) {
+  const publicKey = app.solanaWallet?.publicKey || app.user?.ton_wallet
+  if (!publicKey) {
+    blockchainWalletSbtcBalance.value = 0
+    return
+  }
+
+  if (isLoadingSbtcBalance.value) {
+    return
+  }
+
+  isLoadingSbtcBalance.value = true
+  try {
+    console.log('🔄 Fetching blockchain wallet sBTC balance for staking:', publicKey.substring(0, 8) + '...')
+    const result = await solanaWalletService.getSPLTokenBalance(publicKey, SBTC_MINT_ADDRESS, 9)
+
+    if (result && result.balance !== null && result.balance !== undefined) {
+      blockchainWalletSbtcBalance.value = result.balance
+      console.log('✅ sBTC balance for staking:', result.balance)
+    } else {
+      blockchainWalletSbtcBalance.value = 0
+    }
+  } catch (error) {
+    console.error('❌ Error fetching sBTC balance for staking:', error)
+    blockchainWalletSbtcBalance.value = 0
+  } finally {
+    isLoadingSbtcBalance.value = false
+  }
+}
+
+// Computed для отображения баланса sBTC
+const mySBTC = computed(() => {
+  return blockchainWalletSbtcBalance.value || 0
 })
 
 const stakingConfig = computed(() => {
@@ -66,21 +103,26 @@ const getFutureDate = (days) => {
   return `${day}.${month}.${year} ${hours}:${minutes}:${seconds}`
 }
 
-async function getJettonWalletAddress(contract) { return null }
+// Удалена функция getJettonWalletAddress - больше не используется для Solana
 
 const isProcessing = ref(false)
 
 const createStaking = async () => {
   if (!stakingDays.value || !stakingTBTC.value) return
 
-  showModal('warning', t('notification.st_attention'), 'Функционал TON отключен')
-  return
-
+  // Валидация минимальной суммы
   if (stakingTBTC.value < app?.withdraw_config?.min_staking) {
     stakingTBTC.value = app?.withdraw_config?.min_staking
   }
 
-  if (myTBTC.value < stakingTBTC.value) {
+  // Проверка подключения кошелька Solana
+  if (!app.solanaWallet.isConnected) {
+    showModal('warning', t('notification.st_attention'), t('notification.unconnected'))
+    return
+  }
+
+  // Проверка баланса sBTC
+  if (mySBTC.value < stakingTBTC.value) {
     showModal(
       'error',
       t('notification.st_error'),
@@ -92,60 +134,74 @@ const createStaking = async () => {
   if (isProcessing.value) return
   isProcessing.value = true
 
-  // Скидаємо стан модального вікна перед новою транзакцією
   try {
-    await tonConnectUI.closeModal()
-  } catch {
-    // Ігноруємо помилки закриття модального вікна
-  }
+    const amount = parseFloat(stakingTBTC.value)
+    const decimals = 9
 
-  try {
-    const jettonWalletContract = 'Bed7NA23HErs4AaQuiVbSAuxigb4aDjMGFXDZhWviCL4'
-    const receiveWallet = 'UQBeklJltNcujGHOMI_yJsAQKJLxR4QfzAqp9Wu1Rp1Y9TAj'
-    const address = await getJettonWalletAddress(jettonWalletContract)
+    // Отправка sBTC токенов на кошелек стейкинга
+    console.log('🔄 Creating staking:', { amount, days: stakingDays.value })
+    const result = await solanaWalletService.sendSPLTokenTransaction(
+      SBTC_MINT_ADDRESS,
+      SBTC_RECEIVER_ADDRESS,
+      amount,
+      decimals,
+      'tbtc'
+    )
 
-    if (!address) throw new Error('Не удалось получить адрес кошелька')
+    if (result.success) {
+      // Ensure signature is a string
+      let signature = result.signature
+      if (typeof signature !== 'string') {
+        signature = signature.signature || signature.toString()
+        console.log('Converted staking signature to string:', signature)
+      }
 
-    const transfer_cell = beginCell()
-      .storeUint(0xf8a7ea5, 32) // jetton transfer operation
-      .storeUint(Date.now(), 64) // query ID
-      .storeCoins(toNano(stakingTBTC.value / 10 ** 5)) // jetton amount (decimal: 4 | 9-5)
-      .storeAddress(Address.parse(receiveWallet))
-      .storeAddress(Address.parse(userAddress))
-      .storeUint(0, 1)
-      .storeCoins(1)
-      .storeUint(0, 1)
-      .endCell()
+      // Создание стейкинга на бекенде
+      const staking_data = {
+        token_amount: amount,
+        staking_period_days: stakingDays.value,
+        transaction_signature: signature, // ОБЯЗАТЕЛЬНО для проверки транзакции на бекенде
+        payment_method: 'spl', // ОБЯЗАТЕЛЬНО для идентификации метода оплаты
+        mint_address: SBTC_MINT_ADDRESS, // ОБЯЗАТЕЛЬНО для проверки типа токена
+        receiver_address: SBTC_RECEIVER_ADDRESS, // ОБЯЗАТЕЛЬНО для проверки адреса получателя
+      }
 
-    const transData = {
-      validUntil: Date.now() + 1000 * 60 * 5,
-      messages: [
-        {
-          address: address.toString(),
-          amount: toNano(networkFee).toString(),
-          payload: transfer_cell.toBoc().toString('base64'),
-        },
-      ],
-    }
+      controller = new AbortController()
+      const res = await host.post('create-user-staking/', staking_data, { signal: controller.signal })
+      
+      if (res.status === 200) {
+        // Обновляем баланс после успешного стейкинга
+        await fetchBlockchainWalletSbtcBalance(false)
+        // Обновляем список стейкингов
+        await app.initStaking()
+        
+        showModal(
+          'success',
+          t('notification.st_success'),
+          t('notification.success_stake', { value: amount }),
+        )
+        
+        // Очищаем поле ввода
+        stakingTBTC.value = null
+      }
+    } else {
+      // Обработка ошибки транзакции
+      let errorMessage = result.error || t('wallet.topup_error_transaction')
+      const tokenName = 'sBTC'
 
-    // TON disabled
+      // Если ошибка о недостаточном балансе, показываем правильное сообщение
+      if (errorMessage.toLowerCase().includes('insufficient')) {
+        if (!errorMessage.includes(tokenName)) {
+          const detailsMatch = errorMessage.match(/(Available:[\s\S]*?Required:[\s\S]*?)$/i)
+          const details = detailsMatch ? detailsMatch[1] : errorMessage.replace(/Insufficient[^.]*\.?\s*/i, '')
+          errorMessage = `Insufficient ${tokenName} balance${details ? '. ' + details : ''}`
+        }
+      }
 
-    const staking_data = {
-      token_amount: stakingTBTC.value,
-      staking_period_days: stakingDays.value,
-    }
-
-    controller = new AbortController()
-    const res = await host.post('create-user-staking/', staking_data, { signal: controller.signal })
-    if (res.status === 200) {
-      showModal(
-        'success',
-        t('notification.st_success'),
-        t('notification.success_stake', { value: stakingTBTC.value }),
-      )
+      showModal('error', t('notification.st_error'), errorMessage)
     }
   } catch (err) {
-    console.error(err)
+    console.error('Staking creation error:', err)
     const errorMsg =
       err.response?.data?.error || err.message || t('notification.was_error')
     showModal('error', t('notification.st_error'), errorMsg)
@@ -169,8 +225,23 @@ async function updateStaking() {
   }
 }
 
-onMounted(() => {
+// Слушаем изменения подключенного кошелька для обновления баланса
+watch(() => app.solanaWallet?.publicKey || app.user?.ton_wallet, async (newPublicKey) => {
+  if (newPublicKey) {
+    await fetchBlockchainWalletSbtcBalance(true)
+  } else {
+    blockchainWalletSbtcBalance.value = 0
+  }
+})
+
+onMounted(async () => {
   updateStaking()
+  
+  // Загружаем баланс sBTC при монтировании
+  const walletPublicKey = app.solanaWallet?.publicKey || app.user?.ton_wallet
+  if (walletPublicKey) {
+    await fetchBlockchainWalletSbtcBalance(true)
+  }
 })
 
 onUnmounted(() => {
@@ -200,14 +271,14 @@ onUnmounted(() => {
     <div class="staking-pannel">
       <div class="staking-pannel-input-labels">
         <label>{{ t('investor.stake_inp_title') }}</label>
-        <label>{{ t('investor.stake_inp_avlb') }} <span>{{ myTBTC?.toFixed(2) }} fBTC</span></label>
+        <label>{{ t('investor.stake_inp_avlb') }} <span>{{ mySBTC?.toFixed(2) }} sBTC</span></label>
       </div>
       <div class="input-wrapper">
         <img class="icon" src="@/assets/sBTC.webp" width="24px" />
         <input type="number" inputmode="numeric" :min="app?.withdraw_config?.min_staking" name="text"
           v-model="stakingTBTC" pattern="/d+" autocomplete="off" aria-controls="none" class="input"
           :placeholder="t('common.min') + ' ' + app?.withdraw_config?.min_staking" />
-        <button class="max-btn" @click="stakingTBTC = myTBTC?.toFixed(2)">{{ t('common.max') }}</button>
+        <button class="max-btn" @click="stakingTBTC = mySBTC?.toFixed(2)">{{ t('common.max') }}</button>
       </div>
       <div class="staking-pannel-input-labels">
         <label>APR:</label>
@@ -240,7 +311,7 @@ onUnmounted(() => {
                     app?.user?.has_gold_sbt_nft) || premiumActive) && (app?.staking?.filter(item => item?.status ===
                       "active")?.reduce((sum,
                         item) => sum + item?.token_amount, 0) + stakingTBTC <= 100000) ? 5 : 0)) / 100)) / 12) * (stakingDays /
-                          30)).toFixed(2) || 0}} fBTC</span></label>
+                          30)).toFixed(2) || 0}} sBTC</span></label>
       </div>
       <button class="staking-pannel-btn" :class="{ disabled: stakingTBTC < app?.withdraw_config?.min_staking }"
         @click="createStaking" :disabled="stakingTBTC < app?.withdraw_config?.min_staking">

@@ -5283,13 +5283,17 @@ class HashrateInfoView(APIView):
 class CreateUserStakingView(APIView):
     @swagger_auto_schema(
         tags=["staking"],
-        operation_description="Створити новий стейкінг для користувача",
+        operation_description="Створити новий стейкінг для користувача через Solana SPL транзакцию.",
         request_body=openapi.Schema(
             type=openapi.TYPE_OBJECT,
-            required=["token_amount", "staking_period_days"],
+            required=["token_amount", "staking_period_days", "transaction_signature", "payment_method", "mint_address", "receiver_address"],
             properties={
-                "token_amount": openapi.Schema(type=openapi.TYPE_NUMBER),
-                "staking_period_days": openapi.Schema(type=openapi.TYPE_INTEGER),
+                "token_amount": openapi.Schema(type=openapi.TYPE_NUMBER, description="Количество токенов для стейкинга"),
+                "staking_period_days": openapi.Schema(type=openapi.TYPE_INTEGER, description="Период стейкинга в днях (30/60/90)"),
+                "transaction_signature": openapi.Schema(type=openapi.TYPE_STRING, description="Подпись Solana транзакции (обязательно)"),
+                "payment_method": openapi.Schema(type=openapi.TYPE_STRING, enum=["spl"], description="Метод оплаты: 'spl' для Solana SPL токенов"),
+                "mint_address": openapi.Schema(type=openapi.TYPE_STRING, description="Адрес mint токена (обязательно)"),
+                "receiver_address": openapi.Schema(type=openapi.TYPE_STRING, description="Адрес получателя (обязательно)"),
             },
         ),
         responses={
@@ -5302,31 +5306,255 @@ class CreateUserStakingView(APIView):
                     }
                 },
             ),
+            200: openapi.Response(
+                description="Транзакция уже обработана (идемпотентность)",
+                examples={
+                    "application/json": {
+                        "idempotent": True,
+                        "staking_id": 1,
+                        "message": "Staking already created for this transaction",
+                    }
+                },
+            ),
             400: "Неправильні дані або користувача не знайдено",
+            503: "Обработка транзакций для данной сети отключена",
         },
     )
     @require_auth
     def post(self, request):
         user_profile: UserProfile = request.user_profile
+        action_logger.info(f"Staking creation request: {request.data}")
+        
+        # Получаем данные
+        token_amount = request.data.get("token_amount")
         staking_period_days = request.data.get("staking_period_days")
-
-        if not all([staking_period_days]):
+        raw_signature = request.data.get("transaction_signature")
+        payment_method = request.data.get("payment_method")
+        mint_address = request.data.get("mint_address")
+        receiver_address = request.data.get("receiver_address")
+        
+        # Валидация обязательных полей
+        if not staking_period_days:
             return Response(
-                {"error": "All fields are required"}, status=status.HTTP_400_BAD_REQUEST
+                {"error": "staking_period_days is required"}, 
+                status=status.HTTP_400_BAD_REQUEST
             )
-
+        
+        if not token_amount:
+            return Response(
+                {"error": "token_amount is required"}, 
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        # Обязательные поля для Solana транзакции
+        if not raw_signature:
+            return Response(
+                {"error": "transaction_signature is required"}, 
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        if not payment_method:
+            return Response(
+                {"error": "payment_method is required"}, 
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        if not mint_address:
+            return Response(
+                {"error": "mint_address is required"}, 
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        if not receiver_address:
+            return Response(
+                {"error": "receiver_address is required"}, 
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        try:
+            token_amount = float(token_amount)
+            if token_amount <= 0:
+                return Response(
+                    {"error": "token_amount must be positive"},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+        except (ValueError, TypeError):
+            return Response(
+                {"error": "Invalid token_amount format"},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        try:
+            staking_period_days = int(staking_period_days)
+        except (ValueError, TypeError):
+            return Response(
+                {"error": "Invalid staking_period_days format"},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        # Получаем конфигурацию стейкинга
         try:
             staking_config = StakingPeriodConfig.objects.get(days=staking_period_days)
         except StakingPeriodConfig.DoesNotExist:
             return Response(
-                {"error": "Invalid staking period"}, status=status.HTTP_400_BAD_REQUEST
+                {"error": "Invalid staking period"}, 
+                status=status.HTTP_400_BAD_REQUEST
             )
-
+        
+        # Проверка Solana транзакции
+        signature = None
+        transaction_network = None
+        # Валидация signature
+        try:
+            signature = sanitize_signature(raw_signature)
+        except ValueError as e:
+            action_logger.error(f"Invalid transaction signature for staking: {e}")
+            return Response(
+                {"error": "Invalid transaction signature format"},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        # Проверка настройки сети Solana
+        network_settings = SolanaNetworkSettings.objects.first()
+        if not network_settings:
+            network_settings = SolanaNetworkSettings.objects.create(devnet_enabled=False, mainnet_enabled=True)
+        
+        allowed_networks = []
+        if network_settings.mainnet_enabled:
+            allowed_networks.append('mainnet-beta')
+        if network_settings.devnet_enabled:
+            allowed_networks.append('devnet')
+        
+        if not allowed_networks:
+            allowed_networks = ['mainnet-beta']
+        
+        # Определяем сеть транзакции
+        for candidate_network in allowed_networks:
+            if is_signature_confirmed(signature, candidate_network):
+                transaction_network = candidate_network
+                break
+        
+        if not transaction_network:
+            detected_network = detect_transaction_network(signature)
+            if detected_network and detected_network not in allowed_networks:
+                action_logger.warning(
+                    f"Transaction processing for {detected_network} is disabled in admin panel. "
+                    f"Transaction {signature[:16]}... rejected"
+                )
+                return Response(
+                    {"error": f"Transaction processing for {detected_network} is currently disabled"},
+                    status=status.HTTP_503_SERVICE_UNAVAILABLE
+                )
+            action_logger.error(f"Transaction {signature[:16]}... not found in any network")
+            return Response(
+                {"error": "Transaction not found in any Solana network"},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        # Проверка подтверждения транзакции
+        if not is_signature_confirmed(signature, transaction_network):
+            action_logger.error(f"Transaction not confirmed: {signature[:16]}...")
+            return Response(
+                {"error": "Transaction not confirmed or failed"},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        # Идемпотентность - проверяем, не обработан ли уже стейкинг с этой транзакцией
+        existing_staking = UserStaking.objects.filter(tx_id=signature).first()
+        if existing_staking:
+            action_logger.info(f"Staking already processed: {signature[:16]}...")
+            return Response({
+                "idempotent": True,
+                "staking_id": existing_staking.id,
+                "message": "Staking already created for this transaction"
+            }, status=200)
+        
+        # Проверка метода оплаты (только SPL для стейкинга)
+        if payment_method != 'spl':
+            return Response(
+                {"error": "Invalid payment_method. Only 'spl' is supported for staking"},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        # Проверка SPL транзакции
+        if not mint_address:
+            return Response(
+                {"error": "mint_address required for SPL payment"},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        if not receiver_address:
+            return Response(
+                {"error": "receiver_address required for SPL payment"},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        # Проверка whitelist разрешенных mint адресов
+        ALLOWED_MINT_ADDRESSES = {
+            'tbtc': settings.SBTC_MINT_ADDRESS,
+        }
+        
+        allowed_mint = ALLOWED_MINT_ADDRESSES.get('tbtc')  # Для стейкинга используется только sBTC
+        if not allowed_mint:
+            action_logger.error("Security: No mint address configured for staking (sBTC)")
+            return Response(
+                {"error": "Token type not configured"},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        if mint_address != allowed_mint:
+            action_logger.error(
+                f"Security: Invalid mint address for staking. "
+                f"User {user_profile.user_id} sent {mint_address}, expected {allowed_mint}"
+            )
+            return Response(
+                {"error": "Invalid mint address for staking"},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        # Проверка адреса получателя
+        if receiver_address != settings.SBTC_RECEIVER_ADDRESS:
+            action_logger.error(
+                f"Security: Invalid receiver address for staking. "
+                f"User {user_profile.user_id} sent {receiver_address}, expected {settings.SBTC_RECEIVER_ADDRESS}"
+            )
+            return Response(
+                {"error": "Invalid receiver address for staking"},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        # Проверка SPL транзакции
+        decimals = 9  # sBTC использует 9 decimals
+        if not verify_spl_transaction_amount(signature, mint_address, token_amount, decimals, receiver_address, transaction_network):
+            action_logger.error(
+                f"Security: SPL transaction amount mismatch for staking. "
+                f"User {user_profile.user_id}, expected: {token_amount} sBTC to {receiver_address}"
+            )
+            return Response(
+                {"error": "SPL transaction amount mismatch"},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        action_logger.info(
+            f"SPL token staking verified: mint={mint_address}, amount={token_amount}, "
+            f"user={user_profile.user_id}"
+        )
+        
+        # Создание стейкинга (транзакция уже проверена)
         user_staking = UserStaking.objects.create(
             user=user_profile,
+            token_amount=token_amount,
             days=staking_period_days,
             apr=staking_config.apr,
-            confirmed=False,
+            confirmed=True,  # Подтверждаем автоматически, так как транзакция проверена
+            tx_id=signature,  # Сохраняем signature транзакции
+            wallet_address=user_profile.ton_wallet if user_profile.ton_wallet else "",  # Сохраняем адрес кошелька
+            status="active",  # Транзакция проверена, сразу active
+        )
+
+        action_logger.info(
+            f"Staking created: user={user_profile.user_id}, amount={token_amount}, "
+            f"days={staking_period_days}, signature={signature[:16] if signature else 'N/A'}..."
         )
 
         return Response(

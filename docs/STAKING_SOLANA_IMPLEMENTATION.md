@@ -1,8 +1,34 @@
 # Инструкция: Реализация системы стейкинга для Solana
 
+## ⚠️ ВАЖНО: Минимальные изменения бекенда
+
+**Принцип изменений:** Вся существующая логика создания стейкинга остается без изменений. Нужно только добавить проверку Solana транзакции перед созданием стейкинга.
+
+**Критически важно:** 
+- Бекенд должен проверять Solana транзакции перед созданием стейкинга. Без проверки транзакций система уязвима для мошенничества.
+- **Используйте Helius API** для получения данных из блокчейна (как в `wallet-topup-success/`). API ключ Helius должен быть скрыт на бекенде.
+- Рекомендуется переиспользовать существующую логику проверки транзакций из `wallet-topup-success/`.
+
+См. раздел "Шаг 2: Изменения бекенда (минимальные изменения)".
+
 ## Обзор
 
 Данная инструкция описывает адаптацию системы создания стейкинга с TON на Solana. Текущая реализация использует TON кошельки и fBTC токены, необходимо перевести на Solana кошельки и sBTC SPL токены.
+
+**Принцип изменений:**
+- ✅ Фронтенд: Реализован - отправляет Solana транзакцию и вызывает API
+- ⚠️ Бекенд: Требует минимальных изменений - добавить проверку транзакции перед существующей логикой создания стейкинга
+
+**Что сохраняется:**
+- Вся логика создания стейкинга в БД
+- Все расчеты и валидации
+- Все бизнес-правила
+- Структура ответа API
+
+**Что добавляется:**
+- Проверка Solana транзакции по signature (если передан)
+- Валидация, что токены действительно отправлены
+- Проверка идемпотентности транзакции
 
 ## Текущая реализация (TON)
 
@@ -263,25 +289,396 @@ onMounted(async () => {
 })
 ```
 
-### Шаг 2: Проверка бекенда
+### Шаг 2: Изменения бекенда (минимальные изменения)
 
-#### 2.1. API Endpoint: `POST create-user-staking/`
+#### 2.1. Принцип изменений
 
-**Текущие параметры:**
+**ВАЖНО:** Вся существующая логика создания стейкинга остается без изменений. Нужно только добавить проверку Solana транзакции перед созданием стейкинга.
+
+**Подход:**
+1. Если приходит `transaction_signature` → проверяем Solana транзакцию
+2. Если транзакция валидна → создаем стейкинг (используем существующую логику)
+3. Если транзакция невалидна → возвращаем ошибку
+
+#### 2.2. Новые параметры (опциональные, для обратной совместимости)
+
+**Существующие параметры (остаются без изменений):**
 - `token_amount` (float) - количество токенов
 - `staking_period_days` (int) - период стейкинга в днях
 
-**Рекомендуемые дополнительные параметры (если бекенд поддерживает):**
-- `transaction_signature` (string) - подпись транзакции Solana
-- `payment_method` (string) - метод оплаты: `'spl'` для SPL токенов
-- `mint_address` (string) - адрес mint токена: `'Bed7NA23HErs4AaQuiVbSAuxigb4aDjMGFXDZhWviCL4'`
+**Новые опциональные параметры (для Solana):**
+- `transaction_signature` (string, optional) - подпись транзакции Solana
+- `payment_method` (string, optional) - метод оплаты: `'spl'` для SPL токенов
+- `mint_address` (string, optional) - адрес mint токена sBTC: `'Bed7NA23HErs4AaQuiVbSAuxigb4aDjMGFXDZhWviCL4'`
+- `receiver_address` (string, optional) - адрес получателя: `'4nw36sLhKp4FVTr6zDip24H2XsEysrxHu5FaUgikDPjK'`
 
-**Логика бекенда должна:**
-1. Проверить транзакцию по signature (если передан)
-2. Убедиться, что транзакция отправлена на правильный адрес
-3. Убедиться, что количество токенов соответствует `token_amount`
-4. Создать запись стейкинга в БД
-5. Вернуть успешный ответ
+**Логика:**
+- Если `transaction_signature` присутствует → это Solana транзакция, нужно проверить
+- Если `transaction_signature` отсутствует → старый способ (TON или внутренний), работаем как раньше
+
+#### 2.3. Минимальные изменения в коде бекенда
+
+**Вариант 1: Переиспользование существующей логики проверки транзакций**
+
+Если у вас уже есть функция проверки Solana транзакций (например, в `wallet-topup-success/`), можно переиспользовать её:
+
+```python
+# views.py или utils.py
+from your_app.utils.solana_verification import verify_solana_transaction  # Если уже есть
+
+@api_view(['POST'])
+def create_user_staking(request):
+    """
+    Создает стейкинг. Поддерживает как старый способ (TON), так и новый (Solana).
+    """
+    data = request.data
+    token_amount = float(data.get('token_amount'))
+    staking_period_days = int(data.get('staking_period_days'))
+    
+    # НОВОЕ: Проверка Solana транзакции (если передан signature)
+    transaction_signature = data.get('transaction_signature')
+    if transaction_signature:
+        # Используем существующую функцию проверки (если есть)
+        # Или создаем новую (см. Вариант 2)
+        verification_result = verify_solana_staking_transaction(
+            signature=transaction_signature,
+            expected_amount=token_amount,
+            expected_receiver=data.get('receiver_address'),
+            expected_mint=data.get('mint_address'),
+            user_wallet=request.user.ton_wallet,  # или solana_wallet
+        )
+        
+        if verification_result.get('idempotent'):
+            # Транзакция уже была обработана
+            return Response({
+                'idempotent': True,
+                'staking': verification_result['staking']
+            }, status=200)
+        
+        if not verification_result.get('valid'):
+            return Response({
+                'error': verification_result.get('error', 'Transaction verification failed')
+            }, status=400)
+    
+    # СУЩЕСТВУЮЩАЯ ЛОГИКА: Создание стейкинга (без изменений)
+    # Вся ваша текущая логика создания стейкинга остается здесь
+    staking = Staking.objects.create(
+        user=request.user,
+        token_amount=token_amount,
+        staking_period_days=staking_period_days,
+        # Сохраняем signature для аудита (если передан)
+        transaction_signature=transaction_signature if transaction_signature else None,
+        payment_method=data.get('payment_method', 'ton'),  # 'ton' по умолчанию для обратной совместимости
+        status='active',
+        # ... все остальные поля как раньше
+    )
+    
+    # СУЩЕСТВУЮЩАЯ ЛОГИКА: Возврат ответа (без изменений)
+    return Response({
+        'staking_id': staking.id,
+        # ... все остальные поля как раньше
+    }, status=200)
+```
+
+**Вариант 2: Создание функции проверки транзакции через Helius (если её еще нет)**
+
+**ВАЖНО:** Используйте Helius API для получения данных из блокчейна (как в `wallet-topup-success/`). Helius API ключ должен быть скрыт на бекенде, клиент не должен иметь к нему доступа.
+
+```python
+# utils/solana_verification.py (новый файл или добавьте в существующий)
+import requests
+import os
+from solana.rpc.api import Client
+from solana.rpc.commitment import Confirmed
+
+# Константы
+SBTC_MINT_ADDRESS = 'Bed7NA23HErs4AaQuiVbSAuxigb4aDjMGFXDZhWviCL4'
+STAKING_RECEIVER_ADDRESS = '4nw36sLhKp4FVTr6zDip24H2XsEysrxHu5FaUgikDPjK'
+
+def verify_solana_staking_transaction(signature, expected_amount, expected_receiver, expected_mint, user_wallet):
+    """
+    Проверяет Solana транзакцию стейкинга через Helius API.
+    Возвращает {'valid': True} при успехе или {'idempotent': True, 'staking': ...} если уже обработана.
+    """
+    try:
+        # 1. Проверить идемпотентность (не была ли транзакция уже обработана)
+        from your_app.models import Staking  # Импортируйте вашу модель
+        existing_staking = Staking.objects.filter(transaction_signature=signature).first()
+        if existing_staking:
+            return {'idempotent': True, 'staking': existing_staking}
+        
+        # 2. Получить транзакцию из блокчейна через Helius
+        # Используйте Helius RPC endpoint с API ключом (хранится в переменных окружения)
+        helius_api_key = os.getenv('HELIUS_API_KEY')
+        if not helius_api_key:
+            return {'valid': False, 'error': 'Helius API key not configured'}
+        
+        # Определить кластер (mainnet или devnet)
+        cluster = os.getenv('SOLANA_CLUSTER', 'mainnet-beta')
+        if cluster == 'devnet':
+            helius_url = f'https://devnet.helius-rpc.com/?api-key={helius_api_key}'
+        else:
+            helius_url = f'https://mainnet.helius-rpc.com/?api-key={helius_api_key}'
+        
+        # Создать RPC клиент с Helius endpoint
+        rpc_client = Client(helius_url)
+        
+        # Получить транзакцию
+        transaction_info = rpc_client.get_transaction(
+            signature,
+            commitment=Confirmed,
+            max_supported_transaction_version=0
+        )
+        
+        if not transaction_info or not transaction_info.value:
+            return {'valid': False, 'error': 'Transaction not found'}
+        
+        # 3. Проверить статус транзакции
+        if transaction_info.value.meta.err:
+            return {'valid': False, 'error': 'Transaction failed'}
+        
+        # 4. Проверить, что транзакция от пользователя
+        transaction = transaction_info.value.transaction
+        account_keys = transaction.message.account_keys
+        
+        # Первый аккаунт - это отправитель (payer)
+        sender = str(account_keys[0])
+        if sender != user_wallet:
+            return {'valid': False, 'error': 'Transaction not from user wallet'}
+        
+        # 5. Проверить transfer инструкцию для SPL токена
+        # Парсим инструкции транзакции
+        instructions = transaction.message.instructions
+        
+        # Найти transfer инструкцию для SPL токена
+        # Это упрощенная проверка - в реальности нужно парсить инструкции более детально
+        # Рекомендуется использовать существующую логику из wallet-topup-success
+        
+        # Для SPL Token Transfer нужно:
+        # - Найти инструкцию с program_id = Token Program
+        # - Проверить, что mint адрес соответствует expected_mint
+        # - Проверить, что destination (receiver) соответствует expected_receiver
+        # - Проверить, что amount соответствует expected_amount * 10^9 (decimals = 9)
+        
+        # Пример проверки (упрощенный):
+        # В реальности нужно использовать существующую логику из wallet-topup-success,
+        # которая уже умеет парсить SPL token transfer инструкции
+        
+        # 6. Проверить количество токенов
+        # expected_amount_in_lamports = int(expected_amount * 10**9)
+        # Проверить, что в транзакции отправлено правильное количество
+        
+        # 7. Проверить адреса (mint и receiver)
+        # Проверить, что mint адрес соответствует expected_mint
+        # Проверить, что receiver соответствует expected_receiver
+        
+        # Если все проверки пройдены
+        return {'valid': True}
+        
+    except Exception as e:
+        return {'valid': False, 'error': f'Verification error: {str(e)}'}
+```
+
+**Альтернативный вариант: Использование существующей функции из wallet-topup-success**
+
+Если у вас уже есть функция проверки транзакций в `wallet-topup-success/`, которая использует Helius, переиспользуйте её:
+
+```python
+# views.py
+from your_app.utils.solana_verification import verify_solana_spl_transaction  # Если уже есть
+
+@api_view(['POST'])
+def create_user_staking(request):
+    data = request.data
+    token_amount = float(data.get('token_amount'))
+    staking_period_days = int(data.get('staking_period_days'))
+    
+    # НОВОЕ: Проверка Solana транзакции через существующую функцию
+    transaction_signature = data.get('transaction_signature')
+    if transaction_signature:
+        # Переиспользуем существующую функцию проверки (которая использует Helius)
+        verification = verify_solana_spl_transaction(
+            signature=transaction_signature,
+            expected_amount=token_amount,
+            expected_receiver=data.get('receiver_address'),
+            expected_mint=data.get('mint_address'),
+            user_wallet=request.user.ton_wallet,
+        )
+        
+        if verification.get('idempotent'):
+            return Response({'idempotent': True, 'staking': verification['staking']}, status=200)
+        
+        if not verification.get('valid'):
+            return Response({'error': verification.get('error')}, status=400)
+    
+    # СУЩЕСТВУЮЩАЯ ЛОГИКА: Создание стейкинга (без изменений)
+    staking = Staking.objects.create(
+        user=request.user,
+        token_amount=token_amount,
+        staking_period_days=staking_period_days,
+        transaction_signature=transaction_signature if transaction_signature else None,
+        payment_method=data.get('payment_method', 'ton'),
+        status='active',
+        # ... все остальные поля
+    )
+    
+    return Response({'staking_id': staking.id, ...}, status=200)
+```
+
+**Вариант 3: Использование существующей логики из wallet-topup-success**
+
+Если у вас уже есть проверка транзакций в `wallet-topup-success/`, можно переиспользовать её:
+
+```python
+# views.py
+from your_app.utils.solana_verification import verify_solana_spl_transaction  # Если уже есть
+
+@api_view(['POST'])
+def create_user_staking(request):
+    data = request.data
+    token_amount = float(data.get('token_amount'))
+    staking_period_days = int(data.get('staking_period_days'))
+    
+    # НОВОЕ: Проверка Solana транзакции
+    transaction_signature = data.get('transaction_signature')
+    if transaction_signature:
+        # Переиспользуем существующую функцию проверки
+        verification = verify_solana_spl_transaction(
+            signature=transaction_signature,
+            expected_amount=token_amount,
+            expected_receiver=data.get('receiver_address'),
+            expected_mint=data.get('mint_address'),
+            user_wallet=request.user.ton_wallet,
+        )
+        
+        if verification.get('idempotent'):
+            return Response({'idempotent': True, 'staking': verification['staking']}, status=200)
+        
+        if not verification.get('valid'):
+            return Response({'error': verification.get('error')}, status=400)
+    
+    # СУЩЕСТВУЮЩАЯ ЛОГИКА: Создание стейкинга (без изменений)
+    staking = Staking.objects.create(
+        user=request.user,
+        token_amount=token_amount,
+        staking_period_days=staking_period_days,
+        transaction_signature=transaction_signature if transaction_signature else None,
+        payment_method=data.get('payment_method', 'ton'),
+        status='active',
+        # ... все остальные поля
+    )
+    
+    return Response({'staking_id': staking.id, ...}, status=200)
+```
+
+#### 2.4. Использование Helius API для проверки транзакций
+
+**ВАЖНО:** Все запросы к блокчейну должны идти через Helius API на бекенде. API ключ Helius должен быть скрыт от клиента (хранится в переменных окружения на бекенде).
+
+**Как это работает:**
+1. Фронтенд отправляет `transaction_signature` на бекенд
+2. Бекенд использует Helius API (с API ключом) для получения транзакции из блокчейна
+3. Бекенд проверяет транзакцию и создает стейкинг
+
+**Настройка Helius:**
+```python
+# settings.py или .env
+HELIUS_API_KEY=your_helius_api_key_here
+SOLANA_CLUSTER=mainnet-beta  # или devnet
+```
+
+**Использование Helius RPC:**
+```python
+import os
+from solana.rpc.api import Client
+
+helius_api_key = os.getenv('HELIUS_API_KEY')
+cluster = os.getenv('SOLANA_CLUSTER', 'mainnet-beta')
+
+if cluster == 'devnet':
+    helius_url = f'https://devnet.helius-rpc.com/?api-key={helius_api_key}'
+else:
+    helius_url = f'https://mainnet.helius-rpc.com/?api-key={helius_api_key}'
+
+rpc_client = Client(helius_url)
+```
+
+#### 2.5. Что нужно проверить в транзакции
+
+Если вы создаете функцию проверки с нуля, нужно проверить (используя Helius API):
+
+1. **Транзакция существует и подтверждена:**
+   - Получить транзакцию из Solana блокчейна через Helius RPC по signature
+   - Проверить, что `meta.err` отсутствует (транзакция успешна)
+
+2. **Транзакция от пользователя:**
+   - Первый аккаунт в `account_keys` должен быть кошельком пользователя
+
+3. **Правильный получатель:**
+   - Токены должны быть отправлены на `receiver_address` (адрес стейкинга)
+
+4. **Правильный mint:**
+   - Mint адрес должен быть `mint_address` (sBTC)
+
+5. **Правильное количество:**
+   - Количество токенов в транзакции должно соответствовать `token_amount * 10^9` (decimals = 9)
+
+6. **Идемпотентность:**
+   - Проверить, не была ли транзакция уже использована для создания стейкинга
+
+**Рекомендация:** Используйте существующую логику проверки из `wallet-topup-success/`, которая уже умеет:
+- Работать с Helius API
+- Парсить SPL token transfer инструкции
+- Проверять все необходимые параметры транзакции
+
+#### 2.6. Рекомендации по реализации
+
+1. **Используйте Helius API:** Все запросы к блокчейну должны идти через Helius на бекенде (API ключ скрыт от клиента)
+2. **Переиспользуйте существующий код:** Если у вас уже есть проверка транзакций в `wallet-topup-success/`, используйте её - она уже работает с Helius
+3. **Минимальные изменения:** Добавьте только проверку транзакции перед существующей логикой создания стейкинга
+4. **Обратная совместимость:** Поддерживайте старый способ (без `transaction_signature`) для обратной совместимости
+5. **Обработка ошибок:** Возвращайте понятные сообщения об ошибках для фронтенда
+6. **Идемпотентность:** Обязательно проверяйте, не была ли транзакция уже обработана
+
+#### 2.7. Пример использования существующей логики из wallet-topup-success
+
+Если у вас уже реализована проверка транзакций в `wallet-topup-success/`, которая использует Helius, можно создать общую функцию:
+
+```python
+# utils/solana_verification.py
+def verify_solana_spl_transaction(signature, expected_amount, expected_receiver, expected_mint, user_wallet, transaction_type='topup'):
+    """
+    Универсальная функция проверки Solana SPL транзакций.
+    Используется как для пополнения (topup), так и для стейкинга (staking).
+    Использует Helius API для получения данных из блокчейна.
+    """
+    # Ваша существующая логика из wallet-topup-success
+    # ...
+    # Проверка транзакции через Helius
+    # ...
+    # Возврат результата
+    return {'valid': True}  # или {'idempotent': True, ...} или {'valid': False, 'error': ...}
+```
+
+Затем использовать её в обоих местах:
+
+```python
+# Для пополнения (wallet-topup-success)
+verification = verify_solana_spl_transaction(..., transaction_type='topup')
+
+# Для стейкинга (create-user-staking)
+verification = verify_solana_spl_transaction(..., transaction_type='staking')
+```
+
+#### 2.8. Тестирование
+
+После реализации проверьте:
+- ✅ Создание стейкинга с валидной Solana транзакцией работает
+- ✅ Создание стейкинга с невалидной транзакцией возвращает ошибку
+- ✅ Повторная отправка той же транзакции обрабатывается как идемпотентная
+- ✅ Старый способ создания стейкинга (без signature) все еще работает (если нужен)
+- ✅ Helius API используется для всех запросов к блокчейну
+- ✅ API ключ Helius скрыт от клиента (хранится только на бекенде)
 
 ### Шаг 3: Обработка ошибок
 
