@@ -802,8 +802,15 @@ def check_boost_class_conditions(user, boost_type: str, boost_class: int) -> boo
         return min_hashrate <= hashrate <= max_hashrate
     
     elif boost_type == 'cryo':
-        # Cryochamber без условий (всегда активен для всех станций)
-        return True
+        # Логика аналогична Jarvis Bot - проверка уровня станции
+        station_level = user.get_station_level() + 1
+        conditions = {
+            3: (3, 5),   # Класс 3: уровни станции 3-5
+            2: (6, 7),   # Класс 2: уровни станции 6-7
+            1: (8, 9),   # Класс 1: уровни станции 8-9
+        }
+        min_level, max_level = conditions.get(boost_class, (0, 0))
+        return min_level <= station_level <= max_level
     
     elif boost_type == 'electrics':
         # Electrics без условий (или добавить условия если нужно)

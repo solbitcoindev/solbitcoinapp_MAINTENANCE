@@ -45,6 +45,7 @@ const promoBannerClosed = ref(false)
 const isProcessing = ref(false)
 const purchaseSuccess = ref(false)
 const purchasedAsic = ref(null)
+const purchasedBoost = ref(null)
 const processingType = ref('purchase') // 'purchase' | 'activate' | 'disable'
 const stationActionSuccess = ref(false)
 const stationActionMessage = ref('')
@@ -612,6 +613,7 @@ const buyAsics = async (item, price, link, sale, shop = true) => {
     processingType.value = 'purchase'
     purchaseSuccess.value = false
     purchasedAsic.value = null
+    purchasedBoost.value = null
     stationActionSuccess.value = false
     stationActionMessage.value = ''
     try {
@@ -881,7 +883,8 @@ const getBoostTypeAndClass = (gemItem) => {
     return { boost_type: 'jarvis', boost_class: classMap[rarity] || null }
   }
   if (type === 'Cryochamber') {
-    return { boost_type: 'cryo', boost_class: 1 }
+    const classMap = { 'class_3': 3, 'class_2': 2, 'class_1': 1 }
+    return { boost_type: 'cryo', boost_class: classMap[rarity] || null }
   }
   if (type === 'ASIC Manager') {
     const classMap = { 'class_3': 3, 'class_2': 2, 'class_1': 1 }
@@ -913,6 +916,7 @@ const buyBoost = async (gemItem, price) => {
     processingType.value = 'purchase'
     purchaseSuccess.value = false
     purchasedAsic.value = null
+    purchasedBoost.value = null
     stationActionSuccess.value = false
     stationActionMessage.value = ''
     try {
@@ -954,8 +958,27 @@ const buyBoost = async (gemItem, price) => {
           const backendResponse = await host.post('boost-purchase-success/', purchaseData)
 
           if (backendResponse.status === 200) {
-            showModal('success', t('notification.st_success'),
-              `${t('boosters_shop.purchase_success') || 'Boost purchased successfully'}! ${gemItem.type} ${t('boosters_shop.class') || 'class'} ${boostInfo.boost_class}`)
+            // Сохраняем данные о купленном бустере для показа в модалке успеха
+            purchasedBoost.value = {
+              name: gemItem.type,
+              rarity: gemItem.rarity,
+              class: boostInfo.boost_class,
+              boostType: boostInfo.boost_type,
+              signature: typeof signature === 'string' ? signature : signature.signature || 'unknown',
+              gemItem: gemItem
+            }
+
+            // Переключаемся на состояние успеха
+            purchaseSuccess.value = true
+
+            // Запускаем confetti анимацию
+            confetti({
+              particleCount: 100,
+              spread: 70,
+              origin: { y: 0.6 },
+              colors: ['#31ff80', '#fcd909', '#14F195'],
+              zIndex: 100001
+            })
 
             await app.initUser()
 
@@ -966,12 +989,23 @@ const buyBoost = async (gemItem, price) => {
             setTimeout(() => {
               updateSolBalanceAfterTransaction()
             }, 3000)
+
+            // Автоматически закрываем модалку успеха через 3 секунды
+            setTimeout(() => {
+              purchaseSuccess.value = false
+              isProcessing.value = false
+              purchasedBoost.value = null
+            }, 3000)
           } else {
+            purchaseSuccess.value = false
+            purchasedBoost.value = null
             showModal('warning', t('notification.st_attention'),
               t('wallet.topup_error_server'))
           }
         } catch (backendError) {
           console.error('Ошибка при отправке данных на бэкенд:', backendError)
+          purchaseSuccess.value = false
+          purchasedBoost.value = null
           showModal('warning', t('notification.st_attention'),
             t('wallet.topup_error_server'))
         }
@@ -1005,11 +1039,14 @@ const buyBoost = async (gemItem, price) => {
             t('notification.insufficient_funds'))
         }
       } else {
-        showModal('error', t('notification.st_error'),
-          errorMsg || t('notification.failed_transaction'))
+          showModal('error', t('notification.st_error'),
+            errorMsg || t('notification.failed_transaction'))
       }
     } finally {
-      isProcessing.value = false
+      if (!purchaseSuccess.value) {
+        isProcessing.value = false
+        purchasedBoost.value = null
+      }
     }
   }
 
@@ -1042,6 +1079,7 @@ const buyPremiumStation = async (gemItem, price) => {
     processingType.value = 'purchase'
     purchaseSuccess.value = false
     purchasedAsic.value = null
+    purchasedBoost.value = null
     stationActionSuccess.value = false
     stationActionMessage.value = ''
     try {
@@ -1149,6 +1187,7 @@ const buyGem = async (gemItem) => {
     processingType.value = 'purchase'
     purchaseSuccess.value = false
     purchasedAsic.value = null
+    purchasedBoost.value = null
     stationActionSuccess.value = false
     stationActionMessage.value = ''
 
@@ -1244,6 +1283,7 @@ const buyStarterPack = async () => {
     processingType.value = 'purchase'
     purchaseSuccess.value = false
     purchasedAsic.value = null
+    purchasedBoost.value = null
     stationActionSuccess.value = false
     stationActionMessage.value = ''
     try {
@@ -1742,7 +1782,7 @@ const ownedBoostersDisplay = computed(() => {
       if (boostAsset.boost_type === 'jarvis' && item.type === 'Jarvis Bot') {
         return item.rarity === rarity
       } else if (boostAsset.boost_type === 'cryo' && item.type === 'Cryochamber') {
-        return true
+        return item.rarity === rarity
       } else if (boostAsset.boost_type === 'asic_manager' && item.type === 'ASIC Manager') {
         return item.rarity === rarity
       } else if (boostAsset.boost_type === 'magnit' && item.type === 'Magnetic ring') {
@@ -2278,7 +2318,7 @@ onUnmounted(() => {
         </template>
 
         <!-- Состояние успеха для покупки ASIC -->
-        <template v-else-if="purchaseSuccess && purchasedAsic">
+        <template v-else-if="purchaseSuccess && purchasedAsic && !purchasedBoost">
           <div class="success-animation-wrapper">
             <div class="success-checkmark">
               <Success :width="80" :height="80" style="color: #31ff80" />
@@ -2314,6 +2354,47 @@ onUnmounted(() => {
               </div>
               <div class="success-rarity-badge" :style="`background-color: ${getRarityColor(purchasedAsic.rarity)}`">
                 {{ t(`asic_shop.${(purchasedAsic.rarity || 'Common').toLowerCase()}`) }}
+              </div>
+            </div>
+          </div>
+          <div class="success-particles">
+            <div class="particle" v-for="i in 12" :key="i" :style="`--delay: ${i * 0.1}s`"></div>
+          </div>
+        </template>
+
+        <!-- Состояние успеха для покупки бустера -->
+        <template v-else-if="purchaseSuccess && purchasedBoost">
+          <div class="success-animation-wrapper">
+            <div class="success-checkmark">
+              <Success :width="80" :height="80" style="color: #31ff80" />
+            </div>
+            <div class="success-rings">
+              <div class="success-ring success-ring-1"></div>
+              <div class="success-ring success-ring-2"></div>
+              <div class="success-ring success-ring-3"></div>
+            </div>
+          </div>
+          <div class="success-content">
+            <h3 class="success-title">{{ t('boosters_shop.purchase_complete') || t('asic_shop.purchase_complete') }}</h3>
+            <div class="success-asic-info">
+              <div class="success-asic-name">{{ purchasedBoost.name }}</div>
+              <div class="success-asic-details">
+                <span class="success-detail-item">
+                  <span class="success-detail-label">{{ t('boosters_shop.class') || 'Class' }}</span>
+                  <span class="success-detail-value">{{ purchasedBoost.class }}</span>
+                </span>
+                <span v-if="purchasedBoost.gemItem?.benefits" class="success-detail-item">
+                  <span class="success-detail-label">{{ t('boosters_shop.power_plant_level') || 'Power Plant Level' }}</span>
+                  <span class="success-detail-value">
+                    {{ (() => {
+                      const powerPlantBenefit = purchasedBoost.gemItem.benefits.find(b => b.includes('power_plant_lvl'))
+                      return powerPlantBenefit ? (t(powerPlantBenefit) || powerPlantBenefit) : ''
+                    })() }}
+                  </span>
+                </span>
+              </div>
+              <div class="success-rarity-badge" :style="getBoostersRarityStyle(purchasedBoost.gemItem)">
+                {{ getBoostersRarityText(purchasedBoost.gemItem) }}
               </div>
             </div>
           </div>
