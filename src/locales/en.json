@@ -639,7 +639,12 @@
     "boost_disabled": "Boost disabled",
     "your_power_plant_lvl": "Your Power Plant Level",
     "your_asics_hashrate": "Your ASICs Hash Rate",
-    "go_to_boosters": "Go to Boosters"
+    "go_to_boosters": "Go to Boosters",
+    "rare": "Rare",
+    "epic": "Epic",
+    "legendary": "Legendary",
+    "mythic": "Mythic",
+    "common": "Common"
   },
   "power_plants_shop": {
     "title": "Power Plants Shop",
@@ -912,6 +917,7 @@
     "class_1": "Legendary",
     "special": "Special",
     "power_plant_lvl: 1-3": "Power plant lvl: 1-3",
+    "power_plant_lvl: 3-5": "Power plant lvl: 3-5",
     "power_plant_lvl: 4-5": "Power plant lvl: 4-5",
     "power_plant_lvl: 6-7": "Power plant lvl: 6-7",
     "power_plant_lvl: 8-9": "Power plant lvl: 8-9",

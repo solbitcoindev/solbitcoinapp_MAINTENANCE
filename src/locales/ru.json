@@ -623,7 +623,12 @@
     "buy_first_booster": "Купить первый бустер",
     "purchase_error": "Ошибка платежа: {error}",
     "purchase_success": "Бустер успешно куплен",
-    "class": "класс"
+    "class": "класс",
+    "rare": "Rare",
+    "epic": "Epic",
+    "legendary": "Legendary",
+    "mythic": "Mythic",
+    "common": "Common"
   },
   "power_plants_shop": {
     "title": "Power Plants Shop",
@@ -871,6 +876,7 @@
     "class_1": "1 класс",
     "special": "Особый",
     "power_plant_lvl: 1-3": "Уровень станции: 1-3",
+    "power_plant_lvl: 3-5": "Уровень станции: 3-5",
     "power_plant_lvl: 4-5": "Уровень станции: 4-5",
     "power_plant_lvl: 6-7": "Уровень станции: 6-7",
     "power_plant_lvl: 8-9": "Уровень станции: 8-9",

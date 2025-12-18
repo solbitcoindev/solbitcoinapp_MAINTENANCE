@@ -405,6 +405,60 @@ const getRarityColor = (rarity) => {
   }
 }
 
+// Функция для конвертации class_X в rarity (для Boosters Shop)
+const convertClassToRarity = (classRarity) => {
+  switch (classRarity) {
+    case 'class_1':
+      return 'mythic'
+    case 'class_2':
+      return 'legendary'
+    case 'class_3':
+      return 'epic'
+    case 'class_4':
+      return 'rare'
+    default:
+      return 'rare'
+  }
+}
+
+// Функция для получения стиля rarity тега для Boosters Shop (аналогично Power Plants Shop)
+const getBoostersRarityStyle = (gemItem) => {
+  // Если есть buttonColor, используем его стили
+  if (gemItem?.buttonColor === 'gold') {
+    return 'background: linear-gradient(270deg, #FEA400 0%, #FCD909 100%), #FFC300; color: #000000;'
+  }
+  if (gemItem?.buttonColor === 'purple') {
+    return 'background: linear-gradient(270deg, rgba(231, 87, 236, 1) 0%, rgba(152, 81, 236, 1) 50%, rgba(94, 124, 234, 1) 100%), #FFC300;'
+  }
+  if (gemItem?.buttonColor === 'blue') {
+    return 'background: linear-gradient(270deg, rgba(49, 207, 255, 1) 0%, rgba(31, 255, 255, 1) 100%), #31CFFF; color: #000000;'
+  }
+
+  // Конвертируем class_X в rarity и применяем стили как в Power Plants Shop
+  const rarity = convertClassToRarity(gemItem?.rarity)
+  
+  switch (rarity) {
+    case 'mythic':
+      return 'background: linear-gradient(270deg, rgba(231, 87, 236, 1) 0%, rgba(94, 124, 234, 1) 100%);'
+    case 'legendary':
+      return 'background-color: #E98509;'
+    case 'epic':
+      return 'background-color: #0918E9;'
+    case 'rare':
+      return 'background-color: #009600;'
+    case 'common':
+    default:
+      return 'background-color: #5D625E;'
+  }
+}
+
+// Функция для получения текста rarity тега для Boosters Shop
+const getBoostersRarityText = (gemItem) => {
+  if (!gemItem) return ''
+  const rarity = convertClassToRarity(gemItem.rarity)
+  return t(`boosters_shop.${rarity}`) || t(`power_plants_shop.${rarity}`) || rarity
+}
+
 const getOwnedAsicImageKey = (ownedItem) => {
   const address = ownedItem?.nft || ownedItem?.address
   const nameFromSheet = address
@@ -2570,20 +2624,8 @@ onUnmounted(() => {
               </div>
             </button>
             <span class="boosters-shop-tag"
-              :style="gemItem?.buttonColor === 'gold'
-                ? 'background: linear-gradient(270deg, #FEA400 0%, #FCD909 100%), #FFC300; color: #000000;'
-                : gemItem?.buttonColor === 'purple'
-                  ? 'background: linear-gradient(270deg, rgba(231, 87, 236, 1) 0%, rgba(152, 81, 236, 1) 50%, rgba(94, 124, 234, 1) 100%), #FFC300;'
-                  : gemItem?.buttonColor === 'blue'
-                    ? 'background: linear-gradient(270deg, rgba(49, 207, 255, 1) 0%, rgba(31, 255, 255, 1) 100%), #31CFFF; color: #000000;'
-                    : gemItem?.rarity == 'class_4'
-                      ? 'background-color: #5D625E;'
-                      : gemItem?.rarity == 'class_3'
-                        ? 'background-color: #009600;'
-                        : gemItem?.rarity == 'class_2'
-                          ? 'background-color: #0918E9;'
-                          : 'background-color: #E98509;'
-                ">{{ t(`gems.${gemItem.rarity}`) }}</span>
+              :style="getBoostersRarityStyle(gemItem)"
+            >{{ getBoostersRarityText(gemItem) }}</span>
           </div>
         </template>
 
@@ -2643,20 +2685,8 @@ onUnmounted(() => {
                 </span>
               </button>
               <span v-if="owned.gemItem" class="boosters-shop-tag"
-                :style="owned.gemItem?.buttonColor === 'gold'
-                  ? 'background: linear-gradient(270deg, #FEA400 0%, #FCD909 100%), #FFC300; color: #000000;'
-                  : owned.gemItem?.buttonColor === 'purple'
-                    ? 'background: linear-gradient(270deg, rgba(231, 87, 236, 1) 0%, rgba(152, 81, 236, 1) 50%, rgba(94, 124, 234, 1) 100%), #FFC300;'
-                    : owned.gemItem?.buttonColor === 'blue'
-                      ? 'background: linear-gradient(270deg, rgba(49, 207, 255, 1) 0%, rgba(31, 255, 255, 1) 100%), #31CFFF; color: #000000;'
-                      : owned.gemItem?.rarity == 'class_4'
-                        ? 'background-color: #5D625E;'
-                        : owned.gemItem?.rarity == 'class_3'
-                          ? 'background-color: #009600;'
-                          : owned.gemItem?.rarity == 'class_2'
-                            ? 'background-color: #0918E9;'
-                            : 'background-color: #E98509;'
-                  ">{{ owned.gemItem ? t(`gems.${owned.gemItem.rarity}`) : `Class ${owned.boost_class}` }}</span>
+                :style="getBoostersRarityStyle(owned.gemItem)"
+              >{{ owned.gemItem ? getBoostersRarityText(owned.gemItem) : `Class ${owned.boost_class}` }}</span>
             </div>
           </template>
           <div v-else class="boosters-shop-empty-state">

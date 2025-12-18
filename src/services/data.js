@@ -351,7 +351,7 @@ const gemsSheet = [
     name: 'Buy',
     type: 'Cryochamber',
     price: 1.0, // В SOL (обновлено для соответствия бекенду)
-    rarity: 'class_1',
+    rarity: 'class_3',
     enableSale: true,
     salePercent: 50,
     description: 'For Energizers',
@@ -360,7 +360,43 @@ const gemsSheet = [
     info: 'gems.cryochamber_info',
     benefits: [
       'for_energizers',
-      'power_plant_lvl: 1-10',
+      'power_plant_lvl: 3-5',
+      'duration_eternal'
+    ]
+  },
+  {
+    shop: true,
+    name: 'Buy',
+    type: 'Cryochamber',
+    price: 2.0, // В SOL (обновлено для соответствия бекенду)
+    rarity: 'class_2',
+    enableSale: true,
+    salePercent: 50,
+    description: 'For Energizers',
+    imagePath: '@/assets/market/Cryo_NFT_2.webp',
+    link: 'https://getgems.io/tbtc?filter=%7B%22ownership%22%3A%7B%22owner%22%3A%22UQDJMlSoT5-5CdCQROyN4SK_j0kMxpexF0Q3-boppeO7kZdl%22%7D%2C%22attributes%22%3A%7B%22Station+levels%22%3A%5B%22All+stations%22%5D%7D%7D',
+    info: 'gems.cryochamber_info',
+    benefits: [
+      'for_energizers',
+      'power_plant_lvl: 6-7',
+      'duration_eternal'
+    ]
+  },
+  {
+    shop: true,
+    name: 'Buy',
+    type: 'Cryochamber',
+    price: 4.0, // В SOL (обновлено для соответствия бекенду)
+    rarity: 'class_1',
+    enableSale: true,
+    salePercent: 50,
+    description: 'For Energizers',
+    imagePath: '@/assets/market/Cryo_NFT_3.webp',
+    link: 'https://getgems.io/tbtc?filter=%7B%22ownership%22%3A%7B%22owner%22%3A%22UQDJMlSoT5-5CdCQROyN4SK_j0kMxpexF0Q3-boppeO7kZdl%22%7D%2C%22attributes%22%3A%7B%22Station+levels%22%3A%5B%22All+stations%22%5D%7D%7D',
+    info: 'gems.cryochamber_info',
+    benefits: [
+      'for_energizers',
+      'power_plant_lvl: 8-9',
       'duration_eternal'
     ]
   },
