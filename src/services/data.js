@@ -536,20 +536,18 @@ const sortGemsBySale = (gems) => {
 const getAsicPrice = (asic) => {
   if (!asicsSaleActive) return asic.price
   if (asic.sold_out) return asic.price
-  // Исключаем ASIC S1 и SX ULTRA PRO из акции
-  if (asic.name === 'ASIC S1' || asic.name === 'ASIC SX ULTRA PRO') return asic.price
+  // Все ASIC участвуют в акции
 
   const discountedPrice = asic.price * (1 - asicsSalePercent / 100)
-  // Округляем до целого числа
-  return Math.round(discountedPrice)
+  // Округляем до 3 знаков после запятой для дробных цен (0.05 -> 0.025)
+  return Number(discountedPrice.toFixed(3))
 }
 
 // Функция проверки, участвует ли ASIC в акции
 const isAsicInSale = (asic) => {
   if (!asicsSaleActive) return false
   if (asic.sold_out) return false
-  // Исключаем ASIC S1 и SX ULTRA PRO из акции
-  if (asic.name === 'ASIC S1' || asic.name === 'ASIC SX ULTRA PRO') return false
+  // Все ASIC участвуют в акции
   return true
 }
 

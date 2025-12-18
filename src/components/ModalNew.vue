@@ -76,7 +76,7 @@ $bar-height: 8px;
 
 .modal-mask {
   position: fixed;
-  z-index: 99999;
+  z-index: 100001;
   top: 0;
   left: 0;
   width: 100%;

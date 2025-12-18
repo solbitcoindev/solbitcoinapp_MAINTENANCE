@@ -23,7 +23,7 @@ import { useI18n } from 'vue-i18n'
 import InfoModal from './components/InfoModal.vue'
 import PreLoader from './views/PreLoader.vue'
 import AnnouncementBanner from './components/AnnouncementBanner.vue'
-import { TECH_MAINTENANCE, WALLET_DISCONNECT_AFTER_UPDATE_ENABLED, MARKET_ENABLED } from '@/config/maintenance'
+import { TECH_MAINTENANCE, WALLET_DISCONNECT_AFTER_UPDATE_ENABLED, MARKET_ENABLED, DASHBOARD_ENABLED } from '@/config/maintenance'
 import { usePhantomWallet } from '@/composables/usePhantomWallet'
 import { useWalletConnect } from '@/composables/useWalletConnect'
 
@@ -329,6 +329,10 @@ onMounted(async () => {
   // Устанавливаем состояние кнопки Market из конфига
   // Set Market button state from config
   tabs.setMarketEnabled(MARKET_ENABLED)
+
+  // Устанавливаем состояние дашборда из конфига
+  // Set Dashboard state from config
+  tabs.setDashboardOpenable(DASHBOARD_ENABLED)
 
   // Проверяем, нужно ли показать модалку отключения кошелька после обновления
   // Check if we need to show wallet disconnect modal after update
