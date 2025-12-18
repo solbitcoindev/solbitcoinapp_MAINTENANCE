@@ -2166,7 +2166,7 @@ onUnmounted(() => {
   <Transition name="fade">
     <div v-if="isProcessing" class="processing-modal-mask" @click.self="false">
       <div class="processing-modal-container" :class="{ 'success-state': topupSuccess }">
-        <!-- Состояние обработки -->
+        <!-- Processing state -->
         <template v-if="!topupSuccess">
           <div class="processing-spinner-wrapper">
             <div class="processing-spinner"></div>
@@ -2179,7 +2179,7 @@ onUnmounted(() => {
           <div class="processing-pulse"></div>
         </template>
 
-        <!-- Состояние успеха -->
+        <!-- Success state -->
         <template v-else-if="topupSuccess && topupData">
           <div class="success-animation-wrapper">
             <div class="success-checkmark">

@@ -341,7 +341,7 @@ async function withdrawTBTC() {
             }}
           </div>
 
-          <!-- Переключатель Blockchain/In-App -->
+          <!-- Blockchain/In-App toggle -->
           <div class="toggle-panel">
             <div class="toggle-panel-spacer"></div>
             <div class="toggle-container">
@@ -386,7 +386,7 @@ async function withdrawTBTC() {
                     app?.user?.has_gold_sbt_nft) || premiumActive) ? `(${premiumActive ? t('boost.king') : 'SBT'})` : "" }}
               </span>
             </div>
-            <!-- Детали по ASIC показываем только для blockchain -->
+            <!-- Show ASIC details only for blockchain -->
             <template v-if="withdrawalType === 'blockchain'">
               <div class="tbtc-price">
                 <span>{{ t('modals.withdraw_modal.to_wallet_fbtc') }}</span>
@@ -396,12 +396,12 @@ async function withdrawTBTC() {
                 </span>
               </div>
             </template>
-            <!-- Для In-App показываем только сумму к зачислению -->
+            <!-- For In-App show only amount to be credited -->
             <template v-else>
               <div class="tbtc-price">
                 <span>{{ t('modals.withdraw_modal.to_wallet_fbtc') }}</span>
                 <span class="font-semibold flex gap-1">
-                  {{ withdraw_amount?.toFixed(2) }} <!-- Без комиссии для In-App -->
+                  {{ withdraw_amount?.toFixed(2) }} <!-- No fee for In-App -->
                   <img class="ml-1" src="@/assets/sBTC.webp" width="16px" height="16px" />
                 </span>
               </div>

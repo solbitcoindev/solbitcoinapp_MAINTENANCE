@@ -12,7 +12,7 @@
           <p v-if="headerSubtitle" class="text-sm text-white/60">{{ headerSubtitle }}</p>
         </div>
 
-        <!-- Индикатор прогресса регистрации -->
+        <!-- Registration progress indicator -->
         <div v-if="!isLogin" class="flex items-center justify-center gap-2 py-2">
           <div
             v-for="step in 3"
@@ -27,9 +27,9 @@
         </div>
 
         <template v-if="!isLogin">
-          <!-- Контейнер для плавной анимации высоты -->
+          <!-- Container for smooth height animation -->
           <div ref="stepContainer" class="step-container">
-            <!-- Шаг 1: Username и Email -->
+            <!-- Step 1: Username and Email -->
             <Transition name="slide-fade" mode="out-in" @before-leave="measureCurrentHeight" @before-enter="measureNextHeight" @after-leave="animateHeightChange" @after-enter="() => { nextTick(() => { updateContainerHeight() }) }">
               <div v-if="accountCreated !== 'confirmed' && accountCreated !== true" key="step1" class="space-y-4">
               <div class="space-y-2">
@@ -87,7 +87,7 @@
               </div>
             </Transition>
 
-            <!-- Шаг 2: Код подтверждения -->
+            <!-- Step 2: Verification code -->
             <Transition name="slide-fade" mode="out-in" @before-leave="measureCurrentHeight" @before-enter="measureNextHeight" @after-leave="animateHeightChange" @after-enter="() => { nextTick(() => { updateContainerHeight() }) }">
               <div v-if="accountCreated === true" key="step2" class="space-y-4">
               <div class="space-y-2">
@@ -125,7 +125,7 @@
               </div>
             </Transition>
 
-            <!-- Шаг 3: Пароль и реферальный код -->
+            <!-- Step 3: Password and referral code -->
             <Transition name="slide-fade" mode="out-in" @before-leave="measureCurrentHeight" @before-enter="measureNextHeight" @after-leave="animateHeightChange" @after-enter="() => { nextTick(() => { nextTick(() => { updateContainerHeight() }) }) }">
               <div v-if="accountCreated === 'confirmed'" key="step3" class="space-y-4">
               <div class="space-y-2">
@@ -168,7 +168,7 @@
                   </button>
                 </div>
 
-                <!-- Улучшенная валидация пароля с визуальными индикаторами -->
+                <!-- Enhanced password validation with visual indicators -->
                 <div v-if="password || passwordValidationErrors.length > 0" class="space-y-1.5 mt-2">
                   <div
                     v-for="rule in passwordRules"
@@ -229,7 +229,7 @@
             </Transition>
           </div>
 
-          <!-- Улучшенные сообщения об успехе для регистрации -->
+          <!-- Enhanced success messages for registration -->
           <div v-if="successMessage && !isLogin && !(accountCreated === 'confirmed' && password)" class="bg-emerald-500/10 border border-emerald-500/30 rounded-xl p-3 w-full max-w-full overflow-hidden">
             <div class="text-emerald-400 text-sm flex items-start gap-2 break-words">
               <span class="text-emerald-400 mt-0.5 flex-shrink-0">✓</span>
@@ -313,7 +313,7 @@
           </button>
         </template>
 
-        <!-- Улучшенные сообщения об ошибках -->
+        <!-- Enhanced error messages -->
         <Transition name="slide-fade">
           <div v-if="errors.length" class="bg-red-500/10 border border-red-500/30 rounded-xl p-3 space-y-1">
             <div v-for="(e, i) in errors" :key="i" class="text-red-400 text-sm flex items-start gap-2">
@@ -323,7 +323,7 @@
           </div>
         </Transition>
 
-        <!-- Улучшенные сообщения об успехе для логина -->
+        <!-- Enhanced success messages for login -->
         <Transition name="slide-fade">
           <div v-if="successMessage && isLogin" class="bg-emerald-500/10 border border-emerald-500/30 rounded-xl p-3 w-full max-w-full overflow-hidden">
             <div class="text-emerald-400 text-sm flex items-start gap-2 break-words">
@@ -333,7 +333,7 @@
           </div>
         </Transition>
 
-        <!-- Кнопка переключения между логином и регистрацией -->
+        <!-- Toggle button between login and registration -->
         <div class="text-center pt-2">
           <button
             type="button"

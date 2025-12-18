@@ -70,7 +70,7 @@
             </div>
           </div>
           
-          <!-- Поле ввода кода (если требуется) -->
+          <!-- Code input field (if required) -->
           <div v-if="showCodeInput && kind === 'mint'" class="code-input-container">
             <label class="code-label">{{ t('modals.upgrade_modal.enter_code') }}</label>
             <input
@@ -130,7 +130,7 @@
       </div>
     </div>
     
-    <!-- Модальное окно обработки транзакции -->
+    <!-- Transaction processing modal window -->
     <div v-if="isProcessing || upgradeSuccess" class="processing-overlay">
       <div class="processing-modal">
         <div v-if="isProcessing && !upgradeSuccess" class="processing-content">
@@ -180,7 +180,7 @@ const emit = defineEmits(['close'])
 
 const allStations = [...new Set(app.stations?.storage_configs?.map((el) => el?.station_type))]
 
-// Код для перехода между типами станций
+// Code for transitioning between station types
 const codeInput = ref('')
 const showCodeInput = ref(false)
 const codeError = ref('')
@@ -188,15 +188,15 @@ const codeSuccessMessage = ref('')
 const codeIsValid = ref(false)
 const isValidatingCode = ref(false)
 
-// Состояние обработки транзакции для оплаты SOL
+// Transaction processing state for SOL payment
 const isProcessing = ref(false)
 const upgradeSuccess = ref(false)
 const upgradedStationType = ref(null)
 
-// Храним последний проверенный код
+// Store last validated code
 let lastValidatedCode = ''
 
-// Функции для работы с кодами (скопированы из UpgradeModal)
+// Functions for working with codes (copied from UpgradeModal)
 function getNextStationType() {
   const currentIndex = allStations.indexOf(app.user?.station_type)
   if (currentIndex < allStations.length - 1) {
@@ -395,7 +395,7 @@ const codeInputClass = computed(() => {
   return 'code-input code-input-pending'
 })
 
-// Computed для динамического placeholder
+// Computed for dynamic placeholder
 const codePlaceholder = computed(() => {
   const expectedPrefix = getExpectedPrefix()
   if (expectedPrefix) {
@@ -404,7 +404,7 @@ const codePlaceholder = computed(() => {
   return '1sXXXXXX' // Fallback
 })
 
-// Проверяем, требуется ли код при открытии модального окна
+// Check if code is required when opening modal window
 function checkIfCodeRequired() {
   if (props.kind !== 'mint') {
     showCodeInput.value = false
@@ -448,11 +448,11 @@ watch(
   { deep: true }
 )
 
-// Покупка станции за SOL
+// Purchase station for SOL
 async function buyWithSOL() {
   if (props.kind !== 'mint' || isProcessing.value) return
 
-  // Проверяем подключение Solana кошелька
+  // Check Solana wallet connection
   if (!app.solanaWallet.isConnected) {
     emit('close', {
       status: 'warning',
@@ -472,7 +472,7 @@ async function buyWithSOL() {
     return
   }
 
-  // Получаем конфигурацию целевой станции для получения цены в SOL
+  // Get target station configuration to get SOL price
   const targetConfig = app.stations?.storage_configs?.find(
     config => config.station_type === nextStationType && config.level === 1
   )
@@ -486,7 +486,7 @@ async function buyWithSOL() {
     return
   }
 
-  // Проверяем достаточность ресурсов перед оплатой SOL
+  // Check resource sufficiency before SOL payment
   let kwPrice = props.kw
   let tbtcPrice = ((app.user?.current_mint && app.stationsNft.length) || allStations.indexOf(app.user?.station_type) == 3) ? props.tbtc : +(+app.stations?.storage_configs?.find((el) => el?.station_type == allStations[allStations.indexOf(app.user?.station_type)] && el?.level == 1)?.price_tbtc / 2)
 
@@ -508,7 +508,7 @@ async function buyWithSOL() {
     return
   }
 
-  // Проверяем, что для этой станции доступна оплата SOL
+  // Check that SOL payment is available for this station
   if (!targetConfig.code_bypass_price_sol || targetConfig.code_bypass_price_sol <= 0) {
     emit('close', {
       status: 'error',
@@ -518,7 +518,7 @@ async function buyWithSOL() {
     return
   }
 
-  // Начинаем процесс обработки
+  // Start processing
   isProcessing.value = true
   upgradeSuccess.value = false
   upgradedStationType.value = null
@@ -527,7 +527,7 @@ async function buyWithSOL() {
     const solPrice = parseFloat(targetConfig.code_bypass_price_sol)
     const recipientAddress = '8F2aYsinzm7hkcR6LBf8Tx5dQStc9h37cFPY8y69Fd4v'
 
-    // Отправляем транзакцию
+    // Send transaction
     const transactionResult = await solanaWalletService.sendSolanaTransaction(
       recipientAddress,
       solPrice,
@@ -544,7 +544,7 @@ async function buyWithSOL() {
       return
     }
 
-    // Отправляем транзакцию на бекенд для верификации
+    // Send transaction to backend for verification
     try {
       const verifyResponse = await host.post('station-upgrade-sol-payment-success/', {
         target_station_type: nextStationType,
@@ -553,7 +553,7 @@ async function buyWithSOL() {
       })
 
       if (verifyResponse.status === 200) {
-        // После успешной верификации вызываем mint-station с sol_payment_signature
+        // After successful verification, call mint-station with sol_payment_signature
         try {
           let nfts_to_burn = []
           if (allStations.indexOf(app.user?.station_type) >= 4 && app.stationsNft.length >= 2) {
@@ -574,13 +574,13 @@ async function buyWithSOL() {
           const mintResponse = await host.post('mint-station/', mintPayload)
 
           if (mintResponse.status === 200 && mintResponse.data.message !== 'Insufficient resources') {
-            // Сохраняем данные для показа в модалке успеха
+            // Save data for success modal display
             upgradedStationType.value = nextStationType
 
-            // Переключаемся на состояние успеха
+            // Switch to success state
             upgradeSuccess.value = true
 
-            // Запускаем confetti анимацию
+            // Start confetti animation
             confetti({
               particleCount: 100,
               spread: 70,
@@ -591,7 +591,7 @@ async function buyWithSOL() {
 
             await app.initUser()
 
-            // Автоматически закрываем модалку успеха через 3 секунды
+            // Automatically close success modal after 3 seconds
             setTimeout(() => {
               upgradeSuccess.value = false
               isProcessing.value = false
@@ -675,28 +675,28 @@ function convertTimeFormat(timeStr) {
     days = parseInt(daysPart);
     [hours, minutes, seconds] = timePart.split(':');
   } else {
-    days = 0; // Днів немає
+    days = 0; // No days
     [hours, minutes, seconds] = timeStr.split(':');
   }
   // const [days, time] = timeStr.split(' ');
   // const [hours, minutes, seconds] = time.split(':');
 
-  // Переводимо все в секунди
+  // Convert everything to seconds
   const daysInSeconds = parseInt(days) * 24 * 60 * 60;
   const hoursInSeconds = parseInt(hours) * 60 * 60;
   const minutesInSeconds = parseInt(minutes) * 60;
   const secondsTotal = parseInt(seconds);
 
-  // Сумуємо всі секунди
+  // Sum all seconds
   const totalSeconds = daysInSeconds + hoursInSeconds + minutesInSeconds + secondsTotal;
 
-  // Переводимо назад у формат HH:MM:SS
+  // Convert back to HH:MM:SS format
   const newHours = Math.floor(totalSeconds / 3600);
   const remainingSeconds = totalSeconds % 3600;
   const newMinutes = Math.floor(remainingSeconds / 60);
   const newSeconds = remainingSeconds % 60;
 
-  // Форматуємо з провідними нулями
+  // Format with leading zeros
   const formattedHours = String(newHours).padStart(2, '0');
   const formattedMinutes = String(newMinutes).padStart(2, '0');
   const formattedSeconds = String(newSeconds).padStart(2, '0');
@@ -706,7 +706,7 @@ function convertTimeFormat(timeStr) {
 
 async function confirm() {
   if (props.kind == 'mint') {
-    // Проверяем достаточность ресурсов
+    // Check resource sufficiency
     let kwPrice = props.kw
     let tbtcPrice = ((app.user?.current_mint && app.stationsNft.length) || allStations.indexOf(app.user?.station_type) == 3) ? props.tbtc : +(+app.stations?.storage_configs?.find((el) => el?.station_type == allStations[allStations.indexOf(app.user?.station_type)] && el?.level == 1)?.price_tbtc / 2)
     if (kwPrice && app?.user?.energy < kwPrice) {
@@ -726,7 +726,7 @@ async function confirm() {
       return;
     }
 
-    // Проверяем, требуется ли код
+    // Check if code is required
     const nextStationType = getNextStationType()
     if (nextStationType) {
       const targetConfig = app.stations?.storage_configs?.find(
@@ -734,14 +734,14 @@ async function confirm() {
       )
       
       if (targetConfig?.requires_code === true) {
-        // Если требуется код, но он не введен или невалиден - показываем ошибку
+        // If code is required but not entered or invalid - show error
         if (!codeInput.value) {
           showCodeInput.value = true
           codeError.value = t('modals.upgrade_modal.code_required')
           return
         }
 
-        // Если требуется код, но он невалиден
+        // If code is required but invalid
         if (codeInput.value && !codeIsValid.value) {
           codeError.value = t('modals.upgrade_modal.invalid_code')
           return
@@ -760,17 +760,17 @@ async function confirm() {
             let nftAddress = Address.parse(item.address)
             nfts_to_burn.push(item?.address)
             const nftMsg = beginCell()
-              .storeUint(0x5fcc3d14, 32)     // Правильний op код для NFT transfer
+              .storeUint(0x5fcc3d14, 32)     // Correct op code for NFT transfer
               .storeUint(0, 64)              // query_id
               .storeAddress(receiveWalletAddress) // new_owner_address
               .storeAddress(Address.parse(userAddress)) // response_address
-              .storeBit(0)                   // Немає custom_payload
+              .storeBit(0)                   // No custom_payload
               .storeCoins(toNano(0.01))      // forward_amount
-              .storeBit(0)                   // Немає forward_payload
+              .storeBit(0)                   // No forward_payload
               .endCell()
             return {
               address: nftAddress.toString(),
-              amount: toNano(networkFee).toString(), // Сума для відправки на контракт NFT
+              amount: toNano(networkFee).toString(), // Amount to send to NFT contract
               stateInit: null,
               payload: nftMsg.toBoc().toString('base64'),
             };
@@ -778,12 +778,12 @@ async function confirm() {
           console.log("NFTS to BURN: ", nfts_to_burn)
           const transData = {
             validUntil: Date.now() + 1000 * 60 * 5,
-            messages: messages, // Масив із двома повідомленнями
+            messages: messages, // Array with two messages
           };
           try {
             // TON disabled
           } catch (err) {
-            // Якщо користувач скасував транзакцію, не показуємо помилку
+            // If user cancelled transaction, don't show error
             if (err.message && err.message.includes('User rejected')) {
               console.log('User cancelled transaction')
               return
@@ -798,14 +798,14 @@ async function confirm() {
       }
       const curr_station = app.user?.station_type
       
-      // Подготавливаем payload для mint-station
+      // Prepare payload for mint-station
       const mintPayload = {}
       if (nfts_to_burn.length >= 2) {
         mintPayload.burn_nft1 = nfts_to_burn[0]
         mintPayload.burn_nft2 = nfts_to_burn[1]
       }
       
-      // Если требуется код и он валиден, добавляем его в payload
+      // If code is required and valid, add it to payload
       const nextStationType = getNextStationType()
       if (nextStationType) {
         const targetConfig = app.stations?.storage_configs?.find(
@@ -1205,7 +1205,7 @@ async function confirm() {
   transform: scale(1.1);
 }
 
-// Стили для модального окна обработки транзакции
+// Styles for transaction processing modal window
 .processing-overlay {
   position: fixed;
   top: 0;

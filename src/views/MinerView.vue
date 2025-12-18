@@ -1183,12 +1183,12 @@ onUnmounted(() => {
         </button>
       </div>
 
-      <!-- Кнопка переключения между магазином и купленными асиками -->
+      <!-- Toggle button between shop and purchased ASICs -->
       <div class="toggle-panel">
-        <!-- Левая часть (пустая для баланса) -->
+        <!-- Left part (empty for balance) -->
         <div class="toggle-panel-spacer"></div>
 
-        <!-- Переключатель по центру -->
+        <!-- Toggle in center -->
         <div class="toggle-container">
           <button
             class="toggle-btn"
@@ -1206,7 +1206,7 @@ onUnmounted(() => {
           </button>
         </div>
 
-        <!-- Правая часть (кнопка уведомления) -->
+        <!-- Right part (notification button) -->
         <div class="toggle-panel-right">
           <Transition name="promo-button">
             <button
@@ -1225,7 +1225,7 @@ onUnmounted(() => {
         </div>
       </div>
 
-      <!-- Маркетинговая плашка с акцией -->
+      <!-- Marketing banner with promotion -->
       <Transition name="promo-banner">
         <div v-if="!showOwnedAsics && asicsSaleActive && !promoBannerClosed" class="promo-banner">
           <div class="promo-banner-shine-wrapper">
@@ -1248,7 +1248,7 @@ onUnmounted(() => {
       </Transition>
 
       <div class="asics-list" ref="asicsList">
-        <!-- Магазин асиков -->
+        <!-- ASICs shop -->
         <template v-if="!showOwnedAsics">
           <div class="item" v-for="asicItem in shopAsics" :key="asicItem.index">
           <div class="picture">
@@ -1308,7 +1308,7 @@ onUnmounted(() => {
         </div>
         </template>
 
-        <!-- Купленные асики пользователя -->
+        <!-- User's purchased ASICs -->
         <div v-if="showOwnedAsics" class="owned-asics">
           <div v-if="ownedAsicsDisplay && ownedAsicsDisplay.length > 0" class="owned-list">
             <div

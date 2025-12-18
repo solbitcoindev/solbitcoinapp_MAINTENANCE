@@ -718,7 +718,7 @@ onUnmounted(() => {
         <Exit :width="16" style="color: #fff" />
       </button>
     </div>
-    <!-- Кнопка переключения между Energizers и Miners -->
+    <!-- Toggle button between Energizers and Miners -->
     <div class="asics-shop-toggle-panel">
       <div class="asics-shop-toggle-panel-spacer"></div>
       <div class="asics-shop-toggle-container">
@@ -746,7 +746,7 @@ onUnmounted(() => {
       </div>
     </div>
 
-    <!-- Маркетинговая плашка с акцией для Boost -->
+    <!-- Marketing banner with promotion for Boost -->
     <Transition name="promo-banner">
       <div v-if="boostSaleActive && !boostPromoBannerClosed" class="asics-shop-promo-banner">
         <button class="asics-shop-promo-banner-close" @click="boostPromoBannerClosed = true; localStorage.setItem('boost_promo_banner_closed', 'true')">

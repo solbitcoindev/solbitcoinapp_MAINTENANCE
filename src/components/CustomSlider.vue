@@ -1,25 +1,25 @@
 <template>
   <div class="slider-root" @click="handleTrackClick" @touchstart="handleTrackClick">
     <div class="slider-rail"></div>
-    <!-- Зелена -->
+    <!-- Green -->
     <div class="slider-process" :style="{
       left: percent(min) + '%',
       width: (percent(modelValue) - percent(min)) + '%'
     }"></div>
-    <!-- Сіра -->
+    <!-- Gray -->
     <div class="slider-interval" :style="{
       left: percent(modelValue) + '%',
       width: (percent(available) - percent(modelValue)) + '%'
     }"></div>
-    <!-- Бордова -->
+    <!-- Burgundy -->
     <div class="slider-rail slider-rail-right" :style="{
       left: percent(available) + '%',
       width: (percent(max) - percent(Math.min(available, max))) + '%'
     }"></div>
-    <!-- Перша ручка -->
+    <!-- First handle -->
     <div class="slider-dot" :style="{ left: percent(modelValue) + '%' }" tabindex="0" @mousedown="startDrag"
       @touchstart="startDrag" :class="{ 'slider-dot-disabled': props.disabled }"></div>
-    <!-- Друга ручка (фіксована) -->
+    <!-- Second handle (fixed) -->
     <div class="slider-dot slider-dot-fixed" :style="{ left: percent(available) + '%' }"></div>
   </div>
 </template>
@@ -66,7 +66,7 @@ function handleTrackClick(e) {
   percentPos = Math.max(0, Math.min(1, percentPos))
   let newValue = Math.round(props.min + percentPos * (props.max - props.min))
 
-  // Обмежуємо рух лише до available
+  // Limit movement only to available
   if (newValue > props.available) newValue = props.available
   if (newValue < props.min) newValue = props.min
 
@@ -83,7 +83,7 @@ function onDrag(e) {
   let percentPos = (clientX - rect.left) / rect.width
   percentPos = Math.max(0, Math.min(1, percentPos))
   let newValue = Math.round(props.min + percentPos * (props.max - props.min))
-  // Обмежуємо рух лише до available
+  // Limit movement only to available
   if (newValue > props.available) newValue = props.available
   if (newValue < props.min) newValue = props.min
   emit('update:modelValue', newValue)

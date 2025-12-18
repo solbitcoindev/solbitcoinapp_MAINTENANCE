@@ -186,7 +186,7 @@ const asicsSalePercent = 50 // Процент скидки (например 50 
 const asicsSaleEndDate = new Date('2024-12-31T23:59:59') // Дата окончания акции
 
 // Активность акции для Boosters (можно включать/выключать)
-const boostersSaleActive = true // Изменить на true для активации скидки
+const boostersSaleActive = false // Изменить на true для активации скидки
 const boostersSalePercent = 50 // Процент скидки (например 50 = -50%)
 const boostersSaleEndDate = new Date('2024-12-31T23:59:59') // Дата окончания акции
 
@@ -196,7 +196,7 @@ const starterPackSalePercent = 50 // Процент скидки (наприме
 const starterPackSaleEndDate = new Date('2024-12-31T23:59:59') // Дата окончания акции
 
 // Активность акции для Boost компонента (можно включать/выключать)
-const boostSaleActive = true // Изменить на true для активации скидки
+const boostSaleActive = false // Изменить на true для активации скидки
 const boostSalePercent = 50 // Процент скидки (например 50 = -50%)
 const boostSaleEndDate = new Date('2024-12-31T23:59:59') // Дата окончания акции
 

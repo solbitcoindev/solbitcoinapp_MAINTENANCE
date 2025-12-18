@@ -12,7 +12,7 @@ import { BLOCKCHAIN_WITHDRAWAL_ENABLED_KW, INAPP_WITHDRAWAL_ENABLED_KW } from '@
 const app = useAppStore()
 const { t } = useI18n()
 
-// Переключатель Blockchain/In-App
+// Blockchain/In-App toggle
 const withdrawalType = ref('blockchain') // 'blockchain' | 'inapp'
 
 const min = computed(() => app.withdraw_config?.min_kw || 300)
@@ -118,7 +118,7 @@ async function claim() {
 
   const reqData = {
     user_id: user_id,
-    wallet_address: withdrawalType.value === 'blockchain' ? receiveWallet : null, // Для In-App не нужен адрес
+    wallet_address: withdrawalType.value === 'blockchain' ? receiveWallet : null, // In-App doesn't need address
     token_amount: +amount.value,
     token_contract_address: SOLANA_CONTRACTS.KW_TOKEN,
     isMining: false,
@@ -129,8 +129,8 @@ async function claim() {
       .post('create-withdrawal-request/', reqData)
       .then(() => {
         if (withdrawalType.value === 'inapp') {
-          // In-App вывод: специальное сообщение
-          const tokens = Math.floor(amount.value * 0.9)  // -10% для In-App
+          // In-App withdrawal: special message
+          const tokens = Math.floor(amount.value * 0.9)  // -10% for In-App
           emit('close', {
             status: 'success',
             title: t('notification.st_success'),
@@ -194,9 +194,9 @@ async function claim() {
           <div class="modal-body">{{ t('modals.mint_modal.description', {
             address: walletAddress?.slice(0, 5) + '...' +
               walletAddress?.slice(-5)
-          }) }}</div>
+          }) }}          </div>
 
-          <!-- Переключатель Blockchain/In-App -->
+          <!-- Blockchain/In-App toggle -->
           <div class="toggle-panel">
             <div class="toggle-panel-spacer"></div>
             <div class="toggle-container">

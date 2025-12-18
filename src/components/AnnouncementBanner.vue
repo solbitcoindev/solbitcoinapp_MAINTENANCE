@@ -3,8 +3,8 @@ import { ref, onMounted, onUnmounted, computed } from 'vue'
 import { ANNOUNCEMENT_BANNER_ENABLED } from '@/config/maintenance'
 
 const STORAGE_KEY = 'announcement_listing_read'
-const TIMER_DURATION = 5 // секунд
-const UPDATE_INTERVAL = 16 // миллисекунд (60 FPS для максимальной плавности)
+const TIMER_DURATION = 5 // seconds
+const UPDATE_INTERVAL = 16 // milliseconds (60 FPS for maximum smoothness)
 
 const isVisible = ref(false)
 const timeLeft = ref(TIMER_DURATION)
@@ -75,7 +75,7 @@ onUnmounted(() => {
 <template>
   <Transition name="banner-fade">
     <div v-if="isVisible" class="announcement-banner">
-      <!-- Декоративные элементы фона -->
+      <!-- Background decorative elements -->
       <div class="background-effects">
         <div class="glow-effect glow-1"></div>
         <div class="glow-effect glow-2"></div>
@@ -83,7 +83,7 @@ onUnmounted(() => {
       </div>
 
       <div class="banner-content">
-        <!-- SVG градиенты для прогресс-бара -->
+        <!-- SVG gradients for progress bar -->
         <svg width="0" height="0" style="position: absolute;">
           <defs>
             <linearGradient id="timerGradient" x1="0%" y1="0%" x2="100%" y2="100%">
@@ -94,7 +94,7 @@ onUnmounted(() => {
           </defs>
         </svg>
 
-        <!-- Обертка изображения с эффектами -->
+        <!-- Image wrapper with effects -->
         <div class="image-wrapper">
           <div class="image-glow"></div>
           <div class="image-border-glow"></div>
@@ -105,9 +105,9 @@ onUnmounted(() => {
           />
         </div>
 
-        <!-- Таймер и кнопка закрытия в правом верхнем углу -->
+        <!-- Timer and close button in top right corner -->
         <div class="controls-container">
-          <!-- Таймер с круговым прогресс-баром -->
+          <!-- Timer with circular progress bar -->
           <Transition name="control-switch" mode="out-in">
             <div
               v-if="!canClose"
@@ -115,7 +115,7 @@ onUnmounted(() => {
               class="control-element timer-circle"
               :class="{ 'timer-active': !canClose }"
             >
-              <!-- Круговой прогресс-бар -->
+              <!-- Circular progress bar -->
               <svg class="timer-svg" viewBox="0 0 56 56">
                 <circle
                   class="timer-track"
@@ -141,7 +141,7 @@ onUnmounted(() => {
               <span class="timer-text">{{ timerText }}</span>
             </div>
 
-            <!-- Кнопка закрытия (появляется после завершения таймера) -->
+            <!-- Close button (appears after timer completion) -->
             <button
               v-else
               key="close"

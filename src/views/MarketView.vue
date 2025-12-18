@@ -2305,7 +2305,7 @@ onUnmounted(() => {
     </div>
   </div>
 
-  <!-- Модальное окно для Trade кнопок -->
+  <!-- Modal window for Trade buttons -->
   <InfoModal
       v-if="showTradeModal"
       @close="handleTradeModalClose"
@@ -2319,7 +2319,7 @@ onUnmounted(() => {
       </template>
     </InfoModal>
 
-  <!-- Модальное окно для Starter Pack -->
+  <!-- Modal window for Starter Pack -->
     <InfoModal
       v-if="showStarterPackModal"
       @close="showStarterPackModal = false"
@@ -2345,7 +2345,7 @@ onUnmounted(() => {
       </template>
     </InfoModal>
 
-  <!-- Модальное окно для Phantom Verification -->
+  <!-- Modal window for Phantom Verification -->
   <InfoModal
       v-if="phantomConfirmOpen"
       :confirm-label="t('wallet.phantom_verification_confirm')"
@@ -2355,14 +2355,14 @@ onUnmounted(() => {
       <template #header>{{ t('wallet.phantom_verification_title') }}</template>
     </InfoModal>
 
-  <!-- Модальное окно для уведомлений -->
+  <!-- Modal window for notifications -->
   <ModalNew v-if="openModal" :status="modalStatus" :title="modalTitle" :body="modalBody" @close="handleModalClose" />
 
-  <!-- Модальное окно для процесса покупки ASIC -->
+  <!-- Modal window for ASIC purchase process -->
   <Transition name="fade">
     <div v-if="isProcessing" class="processing-modal-mask" @click.self="false">
       <div class="processing-modal-container" :class="{ 'success-state': purchaseSuccess || stationActionSuccess }">
-        <!-- Состояние обработки -->
+        <!-- Processing state -->
         <template v-if="!purchaseSuccess && !stationActionSuccess">
           <div class="processing-spinner-wrapper">
             <div class="processing-spinner"></div>
@@ -2383,7 +2383,7 @@ onUnmounted(() => {
           <div class="processing-pulse"></div>
         </template>
 
-        <!-- Состояние успеха для покупки ASIC -->
+        <!-- Success state for ASIC purchase -->
         <template v-else-if="purchaseSuccess && purchasedAsic && !purchasedBoost">
           <div class="success-animation-wrapper">
             <div class="success-checkmark">
@@ -2428,7 +2428,7 @@ onUnmounted(() => {
           </div>
         </template>
 
-        <!-- Состояние успеха для покупки бустера -->
+        <!-- Success state for booster purchase -->
         <template v-else-if="purchaseSuccess && purchasedBoost">
           <div class="success-animation-wrapper">
             <div class="success-checkmark">
@@ -2471,7 +2471,7 @@ onUnmounted(() => {
           </div>
         </template>
 
-        <!-- Состояние успеха для активации/отключения станции -->
+        <!-- Success state for station activation/deactivation -->
         <template v-else-if="stationActionSuccess">
           <div class="success-animation-wrapper">
             <div class="success-checkmark">
@@ -2491,10 +2491,10 @@ onUnmounted(() => {
     </div>
   </Transition>
 
-  <!-- Модальное окно для Special Price -->
+  <!-- Modal window for Special Price -->
   <SpecialPriceModal v-if="openSpecialModal" :saleAsic="currBuyAsic" @close="specialModalResponse" />
 
-  <!-- ASICs Shop (страница, не модальное окно) -->
+  <!-- ASICs Shop (page, not modal window) -->
   <div v-if="showAsicsShop" class="asics-shop-page">
     <div class="asics-shop-top-panel">
         <div class="asics-shop-balance">
@@ -2507,7 +2507,7 @@ onUnmounted(() => {
         </button>
     </div>
 
-    <!-- Кнопка переключения между магазином и купленными асиками -->
+    <!-- Toggle button between shop and purchased ASICs -->
     <div class="asics-shop-toggle-panel">
         <div class="asics-shop-toggle-panel-spacer"></div>
         <div class="asics-shop-toggle-container">
@@ -2544,7 +2544,7 @@ onUnmounted(() => {
       </div>
     </div>
 
-    <!-- Маркетинговая плашка с акцией -->
+    <!-- Marketing banner with promotion -->
     <Transition name="promo-banner">
         <div v-if="!showOwnedAsics && asicsSaleActive && !promoBannerClosed" class="asics-shop-promo-banner">
           <button class="asics-shop-promo-banner-close" @click="promoBannerClosed = true">
@@ -2564,7 +2564,7 @@ onUnmounted(() => {
     </Transition>
 
     <div class="asics-shop-list" ref="asicsList">
-        <!-- Магазин асиков -->
+        <!-- ASICs shop -->
         <template v-if="!showOwnedAsics">
           <div class="asics-shop-item" v-for="asicItem in shopAsics" :key="asicItem.index">
             <div class="asics-shop-picture">
@@ -2619,7 +2619,7 @@ onUnmounted(() => {
           </div>
         </template>
 
-        <!-- Купленные асики пользователя -->
+        <!-- User's purchased ASICs -->
         <div v-if="showOwnedAsics" class="asics-shop-owned-asics">
           <div v-if="ownedAsicsDisplay && ownedAsicsDisplay.length > 0" class="asics-shop-owned-list">
             <div
@@ -2673,7 +2673,7 @@ onUnmounted(() => {
     </div>
   </div>
 
-  <!-- Boosters Shop (страница, не модальное окно) -->
+  <!-- Boosters Shop (page, not modal window) -->
   <div v-if="showBoostersShop" class="boosters-shop-page">
     <div class="boosters-shop-top-panel">
         <div class="boosters-shop-balance">
@@ -2686,7 +2686,7 @@ onUnmounted(() => {
         </button>
     </div>
 
-    <!-- Кнопка переключения между магазином и купленными бустерами -->
+    <!-- Toggle button between shop and purchased boosters -->
     <div class="boosters-shop-toggle-panel">
         <div class="boosters-shop-toggle-panel-spacer"></div>
         <div class="boosters-shop-toggle-container">
@@ -2723,7 +2723,7 @@ onUnmounted(() => {
         </div>
     </div>
 
-    <!-- Маркетинговая плашка с акцией для Boosters -->
+    <!-- Marketing banner with promotion for Boosters -->
     <Transition name="promo-banner" @before-leave="onBannerBeforeLeave" @leave="onBannerLeave" @after-leave="onBannerAfterLeave">
       <div v-if="!showOwnedBoosters && boostersSaleActive && !boostersPromoBannerClosed" class="asics-shop-promo-banner">
         <button class="asics-shop-promo-banner-close" @click="boostersPromoBannerClosed = true">
@@ -2742,7 +2742,7 @@ onUnmounted(() => {
       </div>
     </Transition>
 
-    <!-- Информация о пользователе -->
+    <!-- User information -->
     <div class="boosters-shop-user-info">
       <div class="boosters-shop-user-info-item">
         <span class="boosters-shop-user-info-label">{{ t('boosters_shop.your_power_plant_lvl') || 'Your Power Plant lvl' }}</span>
@@ -2755,7 +2755,7 @@ onUnmounted(() => {
     </div>
 
     <div class="boosters-shop-list" ref="boostersList">
-        <!-- Магазин бустеров -->
+        <!-- Boosters shop -->
         <template v-if="!showOwnedBoosters">
           <div class="boosters-shop-item"
             :class="{
@@ -2814,7 +2814,7 @@ onUnmounted(() => {
           </div>
         </template>
 
-        <!-- Купленные бустеры пользователя -->
+        <!-- User's purchased boosters -->
         <div v-if="showOwnedBoosters" class="boosters-shop-owned-boosters">
           <template v-if="ownedBoostersDisplay && ownedBoostersDisplay.length > 0">
             <div class="boosters-shop-item"
@@ -2884,7 +2884,7 @@ onUnmounted(() => {
     </div>
   </div>
 
-  <!-- Power Plants Shop (страница, не модальное окно) -->
+  <!-- Power Plants Shop (page, not modal window) -->
   <div v-if="showPowerPlantsShop" class="boosters-shop-page">
     <div class="boosters-shop-top-panel">
         <div class="boosters-shop-balance">
@@ -2897,7 +2897,7 @@ onUnmounted(() => {
         </button>
     </div>
 
-    <!-- Кнопка переключения между магазином и купленными электростанциями -->
+    <!-- Toggle button between shop and purchased power plants -->
     <div class="boosters-shop-toggle-panel">
         <div class="boosters-shop-toggle-panel-spacer"></div>
         <div class="boosters-shop-toggle-container">
@@ -2920,7 +2920,7 @@ onUnmounted(() => {
     </div>
 
     <div class="boosters-shop-list" ref="powerPlantsList">
-        <!-- Магазин электростанций -->
+        <!-- Power plants shop -->
         <template v-if="!showOwnedPowerPlants">
           <div class="boosters-shop-item"
             :class="{
@@ -2939,13 +2939,13 @@ onUnmounted(() => {
             </div>
             <div class="boosters-shop-info">
               <span class="boosters-shop-type">{{ powerPlantItem.type }}</span>
-              <!-- Для Starter Pack показываем benefits -->
+              <!-- For Starter Pack show benefits -->
               <template v-if="powerPlantItem.type === 'Starter Pack' && powerPlantItem.benefits">
                 <span class="boosters-shop-description" v-for="(benefit, idx) in powerPlantItem.benefits" :key="idx">
                   {{ t(`gems.${benefit}`) || benefit.replace(/_/g, ' ') }}
                 </span>
               </template>
-              <!-- Для остальных электростанций показываем характеристики из бэкенда -->
+              <!-- For other power plants show stats from backend -->
               <template v-else>
                 <span class="boosters-shop-description" v-if="powerPlantItem?.engineers">
                   {{ t('power_plants_shop.engineers', { value: powerPlantItem.engineers }) }}
@@ -3014,7 +3014,7 @@ onUnmounted(() => {
           </div>
         </template>
 
-        <!-- Купленные электростанции пользователя -->
+        <!-- User's purchased power plants -->
         <div v-if="showOwnedPowerPlants" class="boosters-shop-owned-boosters">
           <template v-if="ownedPowerPlantsDisplay && ownedPowerPlantsDisplay.length > 0">
             <div class="boosters-shop-item"
@@ -3103,7 +3103,7 @@ onUnmounted(() => {
     </div>
   </div>
 
-  <!-- Модалки для информации о бустерах -->
+  <!-- Modals for booster information -->
   <InfoModal
     v-if="openBoostConditionsInfo"
     :confirm-label="t('boosters_shop.go_to_boosters') || 'Go to Boosters'"

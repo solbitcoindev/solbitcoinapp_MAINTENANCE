@@ -741,7 +741,7 @@ const premiumStationTitle = computed(() => {
             <Exit style="color: #fff" />
           </button>
           <div class="grouping">
-            <!-- Изображение премиальной станции -->
+            <!-- Premium station image -->
             <div v-if="premiumStationImage" class="premium-station-image">
               <img :src="premiumStationImage" alt="Premium Station"
                    @error="(e) => { console.error('Image load error:', premiumStationImage, e.target.src); e.target.style.display = 'none'; }"
@@ -756,7 +756,7 @@ const premiumStationTitle = computed(() => {
             <div v-if="props.kind === 'engineer' && app.user?.premium_station_type" class="modal-body premium-station-warning">
               {{ t('modals.upgrade_modal.premium_station_engineer_warning') }}
             </div>
-            <!-- Поле ввода кода (показывается только при переходе типа) -->
+            <!-- Code input field (shown only when changing type) -->
             <div v-if="showCodeInput && props.kind === 'station'" class="code-input-section">
               <label class="code-label">{{ t('modals.upgrade_modal.enter_code') }}</label>
               <input
@@ -846,11 +846,11 @@ const premiumStationTitle = computed(() => {
       </div>
     </div>
 
-    <!-- Модальное окно для процесса обработки транзакции SOL -->
+    <!-- Modal window for SOL transaction processing -->
     <Transition name="fade">
       <div v-if="isProcessing" class="processing-modal-mask" @click.self="false">
         <div class="processing-modal-container" :class="{ 'success-state': upgradeSuccess }">
-          <!-- Состояние обработки -->
+          <!-- Processing state -->
           <template v-if="!upgradeSuccess">
             <div class="processing-spinner-wrapper">
               <div class="processing-spinner"></div>
@@ -863,7 +863,7 @@ const premiumStationTitle = computed(() => {
             <div class="processing-pulse"></div>
           </template>
 
-          <!-- Состояние успеха -->
+          <!-- Success state -->
           <template v-else-if="upgradeSuccess && upgradedStationType">
             <div class="success-animation-wrapper">
               <div class="success-checkmark">
