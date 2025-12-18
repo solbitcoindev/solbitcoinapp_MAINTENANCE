@@ -15,7 +15,7 @@ import { useRoute } from 'vue-router'
 import InfoModal from '@/components/InfoModal.vue'
 import SpecialPriceModal from '@/components/SpecialPriceModal.vue'
 import ModalNew from '@/components/ModalNew.vue'
-import asicsSheet, { gemsSheet, powerPlantsSheet, gemsSaleActive, gemsSalePercent, gemsSaleEndDate, getGemPrice, sortGemsBySale, starterPackSaleActive, starterPackSalePercent, getStarterPackPrice } from '@/services/data'
+import asicsSheet, { gemsSheet, powerPlantsSheet, gemsSaleActive, gemsSalePercent, gemsSaleEndDate, getGemPrice, sortGemsBySale, asicsSaleActive as asicsSaleActiveFromData, asicsSalePercent, starterPackSaleActive, starterPackSalePercent, getStarterPackPrice } from '@/services/data'
 import { getAsicData } from '@/utils/asics'
 import { useScreen } from '@/composables/useScreen'
 import { solanaWalletService } from '@/services/solana-simple'
@@ -333,17 +333,20 @@ const ASIC_SALE_DISCOUNT = 0.5
 const ASIC_SALE_PERCENT = Math.round(ASIC_SALE_DISCOUNT * 100)
 
 const asicsSaleActive = computed(() => {
+  // Сначала проверяем флаг от бэкенда
   const userFlag = app?.user?.asic_sale_active
   if (typeof userFlag === 'boolean') {
     return userFlag
   }
+  // Затем проверяем localStorage
   if (typeof window !== 'undefined') {
     const storedFlag = localStorage.getItem('asic_sale_active')
     if (storedFlag !== null) {
       return storedFlag === 'true'
     }
   }
-  return true
+  // В конце используем значение из data.js
+  return asicsSaleActiveFromData
 })
 
 const shopAsics = computed(() => {
