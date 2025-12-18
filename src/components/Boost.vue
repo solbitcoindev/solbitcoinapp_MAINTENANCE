@@ -507,7 +507,6 @@ const getTotalStarsPrice = (item) => {
 async function activateBooster(booster) {
   if (!booster) return
   if (booster?.slug == 'powerbank' && app?.user?.is_powerbank_active) return
-  if (booster?.slug == 'magnit' && paymentRadio.value !== 'ton') return
   let free_boost = isFreeBooster(booster)
   try {
     const activate_url = paymentRadio.value == 'fbtc' ? "tasks/activate_booster_fbtc/" : "tasks/activate_booster/"
@@ -700,6 +699,10 @@ onUnmounted(() => {
   <ModalNew v-if="openModal" :status="modalStatus" :title="modalTitle" :body="modalBody" @close="openModal = false" />
   <div class="boosts">
     <div class="top-panel">
+      <div class="asics-shop-balance">
+        <img src="@/assets/sBTC.webp" width="22px" height="22px" />
+        <span class="asics-shop-amount">{{ +app?.user?.tbtc_wallet?.toFixed(2) || 0 }}</span>
+      </div>
       <h1>{{ t('boost.title') }}</h1>
       <button class="close" @click="app.initScreen()">
         <Exit :width="16" style="color: #fff" />
@@ -774,11 +777,10 @@ onUnmounted(() => {
               isFreeBooster(item) == false &&
               item?.slug !== 'azot' &&
               item?.slug !== 'powerbank' &&
-              item?.slug !== 'magnit' &&
               (
                 item?.slug === 'cryo' ? !cryoIsForever && !cryoBlocked :
                   item?.slug === 'jarvis' ? !jarvisIsForever && !jarvisBlocked :
-                    // item?.slug == 'magnit' ? !magnitIsForever :
+                    item?.slug == 'magnit' ? !magnitIsForever && !magnitBlocked :
                     item?.slug === 'asic_manager' ? !managerIsForever && !managerBlocked : true
               )
             " class="boost-counter">
@@ -843,8 +845,8 @@ onUnmounted(() => {
               speedup: (item?.slug == 'jarvis' && jarvisBlocked) || (item?.slug == 'cryo' && cryoBlocked) || (item?.slug == 'magnit' && magnitBlocked) || (item?.slug == 'asic_manager' && managerBlocked),
               forever: paymentRadio == 'ton' && item?.slug !== 'azot' && item?.slug !== 'autostart' && !((item?.slug == 'cryo' && cryoBlocked) || (item?.slug == 'jarvis' && jarvisBlocked) || (item?.slug == 'magnit' && magnitBlocked) || (item?.slug == 'asic_manager' && managerBlocked)),
               bought: ((item?.slug == 'cryo' && cryoIsForever && !cryoBlocked) || (item?.slug == 'jarvis' && jarvisIsForever && !jarvisBlocked) || (item?.slug == 'magnit' && magnitIsForever && !magnitBlocked) || (item?.slug == 'asic_manager' && managerIsForever && !managerBlocked)),
-              stars: (paymentRadio == 'stars' || paymentRadio == 'fbtc') && isFreeBooster(item) == false && item?.slug !== 'powerbank' && item?.slug !== 'magnit',
-              disabled: (item?.slug == 'powerbank' && app?.user?.is_powerbank_active) || (item?.slug == 'magnit' && paymentRadio !== 'ton'),
+              stars: (paymentRadio == 'stars' || paymentRadio == 'fbtc') && isFreeBooster(item) == false && item?.slug !== 'powerbank',
+              disabled: (item?.slug == 'powerbank' && app?.user?.is_powerbank_active),
             }" @click="async () => {
               if ((item?.slug == 'cryo' && cryoIsForever && !cryoBlocked) ||
                 (item?.slug == 'jarvis' && jarvisIsForever && !jarvisBlocked) ||
@@ -879,7 +881,6 @@ onUnmounted(() => {
                 {{ t('common.speedup') }}
                 <img src="@/assets/wheel_stars.png" width="18px" height="18px" />
               </span>
-              <span v-else-if="item?.slug == 'magnit' && paymentRadio !== 'ton'">{{ t('common.sold_out') }}</span>
               <span v-else-if="item?.slug == 'powerbank' && app?.user?.is_powerbank_active">{{ t('common.active')
               }}</span>
               <span v-else-if="isFreeBooster(item) || item?.slug == 'powerbank'">{{ t('common.free') }}</span>
@@ -1069,24 +1070,53 @@ onUnmounted(() => {
     width: 90%;
     padding: 1rem 0;
     align-items: center;
+    justify-content: space-between;
+
+    .asics-shop-balance {
+      display: flex;
+      align-items: center;
+      gap: 0.3rem;
+      background: linear-gradient(to right, transparent, #00000050);
+      border-radius: 1rem;
+      padding: 0.3rem 0.5rem 0.3rem 0.3rem;
+      flex-shrink: 0;
+      z-index: 1;
+
+      img {
+        flex-shrink: 0;
+      }
+
+      .asics-shop-amount {
+        color: #fff;
+        white-space: nowrap;
+        font-family: 'Inter' !important;
+        font-weight: 600;
+        font-size: 13px;
+      }
+    }
 
     h1 {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
       text-align: center;
       color: #fff;
-      max-width: 100%;
-      width: 100%;
+      width: max-content;
       font-family: 'Inter' !important;
       font-weight: 600;
       font-size: 28px;
+      margin: 0;
+      z-index: 0;
     }
 
     .close {
-      position: absolute;
-      right: 0;
-      width: 20%;
       display: flex;
       align-items: center;
       justify-content: end;
+      flex-shrink: 0;
+      width: 20%;
+      z-index: 1;
     }
   }
 

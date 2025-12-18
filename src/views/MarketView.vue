@@ -1758,7 +1758,18 @@ const ownedBoostersDisplay = computed(() => {
     return []
   }
 
-  return cachedBoostAssets.value.map((boostAsset, idx) => {
+  // Получаем активные бусты из get_active_boosts() (как на бекенде)
+  // Активен только один буст каждого типа (первый найденный, который соответствует условиям)
+  const activeBoostTypes = new Set()
+  
+  // Сортируем бусты по purchase_time (новые первыми) для консистентности
+  const sortedAssets = [...cachedBoostAssets.value].sort((a, b) => {
+    const timeA = new Date(a.purchase_time || 0).getTime()
+    const timeB = new Date(b.purchase_time || 0).getTime()
+    return timeB - timeA
+  })
+  
+  const mapped = sortedAssets.map((boostAsset, idx) => {
     // Находим соответствующий gemItem из gemsSheet
     const boostTypeMap = {
       'jarvis': 'Jarvis Bot',
@@ -1798,6 +1809,18 @@ const ownedBoostersDisplay = computed(() => {
     // Убираем паттерны типа "Class 1", "Class 2", "Class 3", "Class 4" из названия (в любом месте строки)
     cleanName = cleanName.replace(/\s*Class\s+\d+\s*/gi, '').trim()
 
+    // Определяем, активен ли этот буст
+    // Активен только если: условия выполнены И буст включен И это первый буст этого типа
+    const conditionsMet = boostAsset.conditions_met || false
+    const isEnabled = boostAsset.is_enabled !== undefined ? boostAsset.is_enabled : true
+    const isFirstOfType = !activeBoostTypes.has(boostAsset.boost_type)
+    const isActive = conditionsMet && isEnabled && isFirstOfType
+    
+    // Если буст активен, добавляем его тип в множество активных типов
+    if (isActive) {
+      activeBoostTypes.add(boostAsset.boost_type)
+    }
+
     return {
       boostAsset,
       gemItem: gemItem || null,
@@ -1806,12 +1829,14 @@ const ownedBoostersDisplay = computed(() => {
       name: cleanName,
       boost_type: boostAsset.boost_type,
       boost_class: boostAsset.boost_class,
-      is_active: boostAsset.is_active || false,
-      is_enabled: boostAsset.is_enabled !== undefined ? boostAsset.is_enabled : true, // По умолчанию true если не указано
-      conditions_met: boostAsset.conditions_met || false,
+      is_active: isActive,
+      is_enabled: isEnabled,
+      conditions_met: conditionsMet,
       purchase_time: boostAsset.purchase_time,
     }
   })
+  
+  return mapped
 })
 
 // Обработчик переключения на вкладку Your
@@ -2388,7 +2413,9 @@ onUnmounted(() => {
                   <span class="success-detail-value">
                     {{ (() => {
                       const powerPlantBenefit = purchasedBoost.gemItem.benefits.find(b => b.includes('power_plant_lvl'))
-                      return powerPlantBenefit ? (t(powerPlantBenefit) || powerPlantBenefit) : ''
+                      if (!powerPlantBenefit) return ''
+                      const translated = t(powerPlantBenefit)
+                      return translated !== powerPlantBenefit ? translated : powerPlantBenefit.replace(/_/g, ' ')
                     })() }}
                   </span>
                 </span>
@@ -2681,7 +2708,7 @@ onUnmounted(() => {
                 }"
               >
                 <span v-if="checkPowerPlantLevelMatch(benefit) || checkHashrateMatch(benefit)" class="boosters-shop-check-icon">✓</span>
-                {{ t(`gems.${benefit}`) }}
+                {{ t(`gems.${benefit}`) || benefit.replace(/_/g, ' ') }}
               </span>
             </div>
             <button class="boosters-shop-buy-btn"
@@ -2748,7 +2775,7 @@ onUnmounted(() => {
                 >
                   <span v-if="checkPowerPlantLevelMatch(benefit) || checkHashrateMatch(benefit)" class="boosters-shop-check-icon">✓</span>
                   <span v-else-if="!owned.conditions_met && (benefit.includes('power_plant_lvl:') || benefit.includes('gh_s:')) && !checkPowerPlantLevelMatch(benefit) && !checkHashrateMatch(benefit)" class="boosters-shop-cross-icon">✗</span>
-                  {{ t(`gems.${benefit}`) }}
+                  {{ t(`gems.${benefit}`) || benefit.replace(/_/g, ' ') }}
                 </span>
               </div>
               <button
@@ -2838,7 +2865,7 @@ onUnmounted(() => {
               <!-- Для Starter Pack показываем benefits -->
               <template v-if="powerPlantItem.type === 'Starter Pack' && powerPlantItem.benefits">
                 <span class="boosters-shop-description" v-for="(benefit, idx) in powerPlantItem.benefits" :key="idx">
-                  {{ t(`gems.${benefit}`) }}
+                  {{ t(`gems.${benefit}`) || benefit.replace(/_/g, ' ') }}
                 </span>
               </template>
               <!-- Для остальных электростанций показываем характеристики из бэкенда -->
