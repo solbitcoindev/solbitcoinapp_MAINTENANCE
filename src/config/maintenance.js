@@ -9,7 +9,7 @@ export const TRADE_ENABLED_KW = false   // Когда true - кнопка Trade 
 export const TRADE_ENABLED_SBTC = true // Когда true - кнопка Trade (sBTC) открывает Raydium
 export const WHEEL_ENABLED = true // Когда true - кнопка Колеса фортуны доступна
 export const ANNOUNCEMENT_BANNER_ENABLED = true  // Когда true - показывается AnnouncementBanner
-export const DASHBOARD_ENABLED = true  // Когда true - клик на дашборд работает
+export const DASHBOARD_ENABLED = false  // Когда true - клик на дашборд работает
 
 // Контроль выводов на блокчейн и в приложение
 // Флаги для kW токенов

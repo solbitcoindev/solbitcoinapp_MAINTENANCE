@@ -458,7 +458,7 @@ const getBoostersRarityStyle = (gemItem) => {
 
   // Конвертируем class_X в rarity и применяем стили как в Power Plants Shop
   const rarity = convertClassToRarity(gemItem?.rarity)
-  
+
   switch (rarity) {
     case 'mythic':
       return 'background: linear-gradient(270deg, rgba(231, 87, 236, 1) 0%, rgba(94, 124, 234, 1) 100%);'
@@ -1195,8 +1195,8 @@ const buyGem = async (gemItem) => {
   const boostInfo = getBoostTypeAndClass(gemItem)
   if (boostInfo && boostInfo.boost_class) {
     // Это буст - используем покупку через Solana
-    const boostPrice = gemsSaleActive && gemItem?.enableSale !== false
-      ? getGemPrice(gemItem)
+    const boostPrice = boostersSaleActive.value && gemItem?.enableSale !== false
+      ? getBoosterPrice(gemItem)
       : gemItem.price
 
     await buyBoost(gemItem, boostPrice)
@@ -1786,14 +1786,14 @@ const ownedBoostersDisplay = computed(() => {
   // Получаем активные бусты из get_active_boosts() (как на бекенде)
   // Активен только один буст каждого типа (первый найденный, который соответствует условиям)
   const activeBoostTypes = new Set()
-  
+
   // Сортируем бусты по purchase_time (новые первыми) для консистентности
   const sortedAssets = [...cachedBoostAssets.value].sort((a, b) => {
     const timeA = new Date(a.purchase_time || 0).getTime()
     const timeB = new Date(b.purchase_time || 0).getTime()
     return timeB - timeA
   })
-  
+
   const mapped = sortedAssets.map((boostAsset, idx) => {
     // Находим соответствующий gemItem из gemsSheet
     const boostTypeMap = {
@@ -1840,7 +1840,7 @@ const ownedBoostersDisplay = computed(() => {
     const isEnabled = boostAsset.is_enabled !== undefined ? boostAsset.is_enabled : true
     const isFirstOfType = !activeBoostTypes.has(boostAsset.boost_type)
     const isActive = conditionsMet && isEnabled && isFirstOfType
-    
+
     // Если буст активен, добавляем его тип в множество активных типов
     if (isActive) {
       activeBoostTypes.add(boostAsset.boost_type)
@@ -1860,7 +1860,7 @@ const ownedBoostersDisplay = computed(() => {
       purchase_time: boostAsset.purchase_time,
     }
   })
-  
+
   return mapped
 })
 
@@ -2084,7 +2084,7 @@ const fetchData = async () => {
     const response = await axios.get('https://api.ston.fi/v1/assets/EQBhF8jWase_Cn1dNTTe_3KMWQQzDbVw_lUUkvW5k6s61ikb', {
       signal: controller1.signal
     })
-    
+
     if (response?.data?.asset?.dex_usd_price) {
       raydiumKwPrice.value = response.data.asset.dex_usd_price
     }
@@ -2122,7 +2122,7 @@ const onBannerLeave = (el, done) => {
       el.style.opacity = '0'
       el.style.transform = 'translateY(-10px)'
       el.style.filter = 'blur(3px)'
-      
+
       // Вызываем done после завершения анимации
       setTimeout(done, 300)
     })
@@ -2733,10 +2733,10 @@ onUnmounted(() => {
           <div class="asics-shop-promo-banner-text">
             <div class="asics-shop-promo-banner-title">
               <span class="asics-shop-promo-banner-icon-inline">🔥</span>
-              {{ t('boosters_shop.promo_banner_title') || `Special Offer: ${boostersSalePercent}% OFF!` }}
+              <span class="asics-shop-promo-banner-title-text" v-html="t('boosters_shop.promo_banner_title') || 'Christmas Sale -50%'"></span>
               <span class="asics-shop-promo-banner-icon-inline">🔥</span>
             </div>
-            <div class="asics-shop-promo-banner-description">{{ t('boosters_shop.promo_banner_text') || 'Only the first 100 Boosters with an incredible discount for early project believers!' }}</div>
+            <div class="asics-shop-promo-banner-description">{{ t('boosters_shop.promo_banner_text') || 'Discounts are valid for one month, from December 19 to January 19.' }}</div>
           </div>
         </div>
       </div>
@@ -4423,7 +4423,8 @@ onUnmounted(() => {
     .asics-shop-promo-banner-icon-inline {
       display: inline-block;
       font-size: 1.2rem;
-      margin: 0 0.3rem;
+      margin: 0;
+      flex-shrink: 0;
       animation: iconBounce 2.5s cubic-bezier(0.68, -0.55, 0.265, 1.55) infinite,
                  iconGlow 2s ease-in-out infinite;
       vertical-align: middle;
@@ -4488,15 +4489,23 @@ onUnmounted(() => {
           line-height: 1.4;
           text-shadow: 0 2px 8px rgba(252, 217, 9, 0.4);
           letter-spacing: 0.02em;
-          word-wrap: break-word;
-          overflow-wrap: break-word;
-          white-space: normal;
           width: 100%;
           display: flex;
           align-items: center;
           justify-content: center;
-          flex-wrap: wrap;
-          gap: 0.2rem;
+          flex-wrap: nowrap;
+          gap: 0.3rem;
+        }
+
+        .asics-shop-promo-banner-title-text {
+          word-wrap: break-word;
+          overflow-wrap: break-word;
+          white-space: normal;
+          text-align: center;
+          display: block;
+          width: 100%;
+          flex: 1;
+          min-width: 0;
         }
 
         .asics-shop-promo-banner-description {
@@ -4696,7 +4705,8 @@ onUnmounted(() => {
   .asics-shop-promo-banner-icon-inline {
     display: inline-block;
     font-size: 1.2rem;
-    margin: 0 0.3rem;
+    margin: 0;
+    flex-shrink: 0;
     animation: iconBounceGlobal 2.5s cubic-bezier(0.68, -0.55, 0.265, 1.55) infinite,
                iconGlowGlobal 2s ease-in-out infinite;
     vertical-align: middle;

@@ -179,6 +179,110 @@ const sbtcMiningBalanceLoading = ref(false)
 const SBTC_MINING_WALLET = 'CvRzBFCMHpvshw9kRuc3m3TsiYFRrFETp8HRmuJJfM2y'
 const SBTC_MINT_ADDRESS = 'Bed7NA23HErs4AaQuiVbSAuxigb4aDjMGFXDZhWviCL4'
 
+// Соотношения для расчета цен (только Raydium)
+const KW_PER_SOL = 457000 // 1 SOL = 457000 kW
+
+// Курс SOL/USD
+const solPriceUsd = ref(0)
+const SOL_PRICE_CACHE_KEY = 'sol_price_cache'
+const SOL_PRICE_UPDATE_INTERVAL = 300000 // 5 минут
+let solPriceUpdateInterval = null
+
+// Загрузить курс SOL из кеша
+function loadSolPriceFromCache() {
+  try {
+    const cached = localStorage.getItem(SOL_PRICE_CACHE_KEY)
+    if (cached) {
+      const { price, timestamp } = JSON.parse(cached)
+      const now = Date.now()
+      const cacheAge = now - timestamp
+
+      // Если кеш не старше 5 минут, используем его
+      if (cacheAge < SOL_PRICE_UPDATE_INTERVAL) {
+        console.log('📦 Loading SOL price from cache:', { price, cacheAge: Math.round(cacheAge / 1000) + 's' })
+        return price
+      }
+    }
+  } catch (e) {
+    console.warn('⚠️ Failed to load SOL price from cache:', e)
+  }
+  return null
+}
+
+// Сохранить курс SOL в кеш
+function saveSolPriceToCache(price) {
+  try {
+    const cacheData = {
+      price,
+      timestamp: Date.now()
+    }
+    localStorage.setItem(SOL_PRICE_CACHE_KEY, JSON.stringify(cacheData))
+    console.log('💾 SOL price saved to cache:', price)
+  } catch (e) {
+    console.warn('⚠️ Failed to save SOL price to cache:', e)
+  }
+}
+
+// Функция для получения курса SOL из CoinGecko API
+async function fetchSolPrice(useCache = true) {
+  // Загружаем из кеша, если запрошено
+  if (useCache) {
+    const cachedPrice = loadSolPriceFromCache()
+    if (cachedPrice !== null) {
+      solPriceUsd.value = cachedPrice
+      console.log('✅ Using cached SOL price:', cachedPrice, 'USD')
+      return
+    }
+  }
+
+  try {
+    console.log('🔄 Fetching SOL price from CoinGecko...')
+    // Используем CoinGecko API для получения курса SOL
+    const response = await fetch('https://api.coingecko.com/api/v3/simple/price?ids=solana&vs_currencies=usd', {
+      method: 'GET',
+      headers: {
+        'Accept': 'application/json'
+      }
+    })
+
+    if (!response.ok) {
+      throw new Error(`CoinGecko API error: ${response.status}`)
+    }
+
+    const data = await response.json()
+    const price = data?.solana?.usd
+
+    if (price && price > 0) {
+      const oldPrice = solPriceUsd.value
+      solPriceUsd.value = price
+      saveSolPriceToCache(price)
+
+      if (oldPrice !== price) {
+        console.log('✅ SOL price updated:', { old: oldPrice, new: price })
+      } else {
+        console.log('✅ SOL price unchanged:', price, 'USD')
+      }
+    } else {
+      throw new Error('Invalid price data from CoinGecko')
+    }
+  } catch (error) {
+    console.error('❌ Error fetching SOL price:', error)
+    // При ошибке используем цену из app.prices как fallback
+    const fallbackPrice = app.prices?.['SOL'] || 0
+    if (fallbackPrice > 0) {
+      solPriceUsd.value = fallbackPrice
+      console.log('⚠️ Using fallback SOL price from app.prices:', fallbackPrice)
+    }
+  }
+}
+
+// Рассчитываем цену за 1 kW в USD (как в MarketView, но для 1 kW)
+const kwPriceUsd = computed(() => {
+  if (!solPriceUsd.value || solPriceUsd.value === 0) return 0
+  // (1 kW / 457000 kW) * цена_SOL_USD = цена за 1 kW в USD
+  return (1 / KW_PER_SOL) * solPriceUsd.value
+})
+
 // Функция для получения цены sBTC с DEXScreener API
 const fetchSbtcPrice = async () => {
   if (sbtcPriceLoading.value) return
@@ -733,6 +837,7 @@ let sbtcBalanceInterval = null
 onBeforeMount(() => {
   fetchChart()
   fetchSbtcPrice()
+  fetchSolPrice() // Загружаем цену SOL для расчета цены kW
   // Небольшая задержка для загрузки solanaWeb3
   setTimeout(() => {
     fetchSbtcMiningBalance()
@@ -741,6 +846,10 @@ onBeforeMount(() => {
   sbtcPriceInterval = setInterval(() => {
     fetchSbtcPrice()
   }, 5 * 60 * 1000)
+  // Обновляем цену SOL каждые 5 минут
+  solPriceUpdateInterval = setInterval(() => {
+    fetchSolPrice(false) // false = не использовать кеш, обновить с API
+  }, SOL_PRICE_UPDATE_INTERVAL)
   // Обновляем баланс sBTC каждые 2 минуты
   sbtcBalanceInterval = setInterval(() => {
     fetchSbtcMiningBalance()
@@ -758,6 +867,10 @@ onUnmounted(() => {
   if (sbtcPriceInterval) {
     clearInterval(sbtcPriceInterval)
     sbtcPriceInterval = null
+  }
+  if (solPriceUpdateInterval) {
+    clearInterval(solPriceUpdateInterval)
+    solPriceUpdateInterval = null
   }
   if (sbtcBalanceInterval) {
     clearInterval(sbtcBalanceInterval)
@@ -1106,7 +1219,7 @@ watch(currFilter, async () => {
               <div class="stat-grouping">
                 <span class="stat-grouping-title">{{ t('dashboard.same_cost') }}</span>
                 <h1 class="stat-grouping-value">{{+((asicItem.consumption * 24 * 30 / (asicItem.speed * 30)) *
-                  app?.raydium_kw).toFixed(5) }}$</h1>
+                  kwPriceUsd).toFixed(5) }}$</h1>
               </div>
               <div class="stat-grouping">
                 <span class="stat-grouping-title">{{ t('dashboard.apr') }}
@@ -1144,10 +1257,10 @@ watch(currFilter, async () => {
                 <span class="stat-grouping-title">{{ t('dashboard.your_earn') }}</span>
                 <h1 class="stat-grouping-value">
                   <!--  {{+(app?.gen_config?.find(el => el.station_type == item && el.level ==
-                  1)?.generation_rate * 24 * 30 * app?.raydium_kw).toFixed(2)}}$ - -->
+                  1)?.generation_rate * 24 * 30 * kwPriceUsd).toFixed(2)}}$ - -->
                   {{ t('common.to') }} {{+(app?.gen_config?.find(el =>
                     el.station_type == item && el.level ==
-                    3)?.generation_rate * 24 * 30 * app?.raydium_kw).toFixed(2)}}$
+                    3)?.generation_rate * 24 * 30 * kwPriceUsd).toFixed(2)}}$
                 </h1>
               </div>
               <div class="stat-grouping">

@@ -756,10 +756,10 @@ onUnmounted(() => {
           <div class="asics-shop-promo-banner-text">
             <div class="asics-shop-promo-banner-title">
               <span class="asics-shop-promo-banner-icon-inline">🔥</span>
-              {{ t('boosters_shop.promo_banner_title') || `Special Offer: ${boostSalePercent}% OFF!` }}
+              <span class="asics-shop-promo-banner-title-text" v-html="t('boosters_shop.promo_banner_title') || 'Christmas Sale -50%'"></span>
               <span class="asics-shop-promo-banner-icon-inline">🔥</span>
             </div>
-            <div class="asics-shop-promo-banner-description">{{ t('boosters_shop.promo_banner_text') || 'Only the first 100 Boosters with an incredible discount for early project believers!' }}</div>
+            <div class="asics-shop-promo-banner-description">{{ t('boosters_shop.promo_banner_text') || 'Discounts are valid for one month, from December 19 to January 19.' }}</div>
           </div>
         </div>
       </div>
@@ -1883,7 +1883,8 @@ onUnmounted(() => {
   .asics-shop-promo-banner-icon-inline {
     display: inline-block;
     font-size: 1.2rem;
-    margin: 0 0.3rem;
+    margin: 0;
+    flex-shrink: 0;
     animation: iconBounceBoost 2.5s cubic-bezier(0.68, -0.55, 0.265, 1.55) infinite,
                iconGlowBoost 2s ease-in-out infinite;
     vertical-align: middle;
@@ -1948,15 +1949,23 @@ onUnmounted(() => {
         line-height: 1.4;
         text-shadow: 0 2px 8px rgba(252, 217, 9, 0.4);
         letter-spacing: 0.02em;
-        word-wrap: break-word;
-        overflow-wrap: break-word;
-        white-space: normal;
         width: 100%;
         display: flex;
         align-items: center;
         justify-content: center;
-        flex-wrap: wrap;
-        gap: 0.2rem;
+        flex-wrap: nowrap;
+        gap: 0.3rem;
+      }
+
+      .asics-shop-promo-banner-title-text {
+        word-wrap: break-word;
+        overflow-wrap: break-word;
+        white-space: normal;
+        text-align: center;
+        display: block;
+        width: 100%;
+        flex: 1;
+        min-width: 0;
       }
 
       .asics-shop-promo-banner-description {
