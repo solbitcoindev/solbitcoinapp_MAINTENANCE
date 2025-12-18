@@ -195,6 +195,11 @@ const starterPackSaleActive = true // Изменить на true для акти
 const starterPackSalePercent = 50 // Процент скидки (например 50 = -50%)
 const starterPackSaleEndDate = new Date('2024-12-31T23:59:59') // Дата окончания акции
 
+// Активность акции для Boost компонента (можно включать/выключать)
+const boostSaleActive = true // Изменить на true для активации скидки
+const boostSalePercent = 50 // Процент скидки (например 50 = -50%)
+const boostSaleEndDate = new Date('2024-12-31T23:59:59') // Дата окончания акции
+
 const gemsSheet = [
   {
     shop: true,
@@ -800,5 +805,5 @@ const getStarterPackPrice = (starterPack) => {
   return Math.round(discountedPrice * 10) / 10
 }
 
-export { asicsSheet, gemsSheet, powerPlantsSheet, gemsSaleActive, gemsSalePercent, gemsSaleEndDate, getGemPrice, sortGemsBySale, asicsSaleActive, asicsSalePercent, asicsSaleEndDate, getAsicPrice, isAsicInSale, boostersSaleActive, boostersSalePercent, boostersSaleEndDate, getBoosterPrice, starterPackSaleActive, starterPackSalePercent, starterPackSaleEndDate, getStarterPackPrice }
+export { asicsSheet, gemsSheet, powerPlantsSheet, gemsSaleActive, gemsSalePercent, gemsSaleEndDate, getGemPrice, sortGemsBySale, asicsSaleActive, asicsSalePercent, asicsSaleEndDate, getAsicPrice, isAsicInSale, boostersSaleActive, boostersSalePercent, boostersSaleEndDate, getBoosterPrice, starterPackSaleActive, starterPackSalePercent, starterPackSaleEndDate, getStarterPackPrice, boostSaleActive, boostSalePercent, boostSaleEndDate }
 export default asicsSheet
