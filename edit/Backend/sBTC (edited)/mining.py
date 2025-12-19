@@ -83,6 +83,13 @@ def send_mining_stopped_email(user_profile):
             extra={"user_id": user_profile.user_id},
         )
         return
+    
+    if not user_profile.email:
+        logger.warning(
+            "Cannot send mining stop email: user has no email",
+            extra={"user_id": user_profile.user_id},
+        )
+        return
 
     subject = "Attention! – Mining Equipment Issue"
     text_body = (
@@ -146,6 +153,7 @@ def main():
                         mining_was_stopped=True,
                         mining_last_stopped=timezone.now(),
                     )
+                    user_profile.refresh_from_db()
                     send_mining_stopped_email(user_profile)
                     continue
 
