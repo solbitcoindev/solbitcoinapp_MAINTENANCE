@@ -364,11 +364,55 @@ export const useAppStore = defineStore('app', {
         }
         // При ошибке загрузки профиля очищаем состояние кошелька
         this.clearSolanaWallet()
+        // ВАЖНО: При ошибке запроса НЕ меняем состояние майнинга
+        // Майнинг контролируется бэкендом через mining.py, который работает независимо от фронтенда
+        // Если запрос не удался, это не значит, что майнинг остановился - он продолжает работать в БД
+        console.warn('⚠️ Failed to fetch user profile, keeping current mining state (mining continues on backend)', {
+          previousMiningState: this.isMining,
+          error: e.message,
+          timestamp: new Date().toISOString()
+        })
+        return
       }
+
+      // Сохраняем предыдущее состояние майнинга ПЕРЕД обновлением
+      const previousMiningState = this.isMining
+
       this.score = this.user?.energy || 0
       this.power = this.user?.power || 0
       this.storage = this.user?.storage || 0
-      this.isMining = !!this.user?.is_mining
+
+      const backendMiningState = !!this.user?.is_mining
+
+      // ВАЖНО: Майнинг контролируется бэкендом через mining.py (работает каждые 3 секунды)
+      // Фронтенд только отображает состояние из БД. Реальный майнинг работает независимо от фронтенда.
+      // 
+      // Защита от случайной остановки при синхронизации:
+      // - Если майнинг был запущен, но бэкенд вернул false - НЕ меняем состояние на фронтенде
+      // - Это защита от временных ошибок синхронизации (сеть, таймауты и т.д.)
+      // - Если в БД is_mining=True, то mining.py продолжит майнить, даже если фронтенд не получил данные
+      if (previousMiningState && !backendMiningState) {
+        console.warn('⚠️ Mining was running but backend returned false - keeping mining state (mining continues on backend if DB has is_mining=True)', {
+          user_id: this.user?.user_id,
+          previousState: previousMiningState,
+          backendState: backendMiningState,
+          timestamp: new Date().toISOString()
+        })
+        // НЕ обновляем isMining, оставляем предыдущее состояние
+        // Майнинг продолжает работать на бэкенде (mining.py проверяет БД каждые 3 секунды)
+        // Это только визуальная защита - реальный майнинг контролируется бэкендом
+      } else {
+        // В остальных случаях синхронизируем состояние с бэкендом
+        // Если бэкенд успешно вернул is_mining=false, значит в БД майнинг действительно остановлен
+        if (previousMiningState !== backendMiningState) {
+          console.log(`🔄 Mining state changed: ${previousMiningState} -> ${backendMiningState}`, {
+            user_id: this.user?.user_id,
+            timestamp: new Date().toISOString(),
+            note: backendMiningState ? 'Mining started' : 'Mining stopped in DB'
+          })
+        }
+        this.isMining = backendMiningState
+      }
 
       try {
         this.stations = (await host.get('power-station-configs/'))?.data

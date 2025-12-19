@@ -1175,6 +1175,13 @@ ASIC возвращён в раздел "Оборудование", чтобы �
         )
 
     def add_tbtc_mining(self):
+        # Инициализируем переменные в начале метода, чтобы они были доступны в блоке except
+        # Это предотвращает UnboundLocalError при логировании ошибки
+        mined = 0
+        mined_tokens_balance_s21 = 0
+        mined_tokens_balance_sx = 0
+        rent_mined_tokens_balance = 0
+        
         try:
             if self.last_tbtc_added is None:
                 self.last_tbtc_added = self.started_mining_at
@@ -1187,7 +1194,7 @@ ASIC возвращён в раздел "Оборудование", чтобы �
             active_rentals = NFTRentalAgreement.objects.filter(
                 end_date__gte=now, renter=self
             )
-            rent_mined_tokens_balance = 0
+            # rent_mined_tokens_balance уже инициализирован в начале метода
             # print('total', total_mining_speed)
             for rental in active_rentals:
                 if rental.last_collected is None:
@@ -1223,9 +1230,7 @@ ASIC возвращён в раздел "Оборудование", чтобы �
             print()
 
             # МИГРАЦИЯ NFT → SOLANA ASSETS: TON NFT отключены, используем только Solana Assets
-            mined = 0
-            mined_tokens_balance_s21 = 0
-            mined_tokens_balance_sx = 0
+            # Переменные уже инициализированы в начале метода
             
             # Получаем все активные Solana assets пользователя
             solana_assets = UserAsset.objects.filter(user=self, status='success')
@@ -1317,6 +1322,7 @@ ASIC возвращён в раздел "Оборудование", чтобы �
             self.refresh_from_db()
             logging.info(f"{datetime.now()} | MINED {self.user_id}: {mined}")
         except Exception:
+            # Переменные уже инициализированы в начале метода, поэтому можем безопасно их использовать
             logging.exception(f"{datetime.now()} | NOT ADDED {self.user_id}: {mined}")
 
     def stop_mining(self, reason=""):
