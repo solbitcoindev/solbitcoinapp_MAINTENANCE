@@ -1281,9 +1281,10 @@ watch(currFilter, async () => {
 .dashboard-modal {
   position: fixed;
   bottom: 0;
+  top: 60px;
   z-index: 100;
   width: 100%;
-  height: calc(100vh - 140px);
+  height: calc(100vh - 60px);
   display: flex;
   padding-top: 10px;
   flex-direction: column;
@@ -1316,6 +1317,8 @@ watch(currFilter, async () => {
     width: 90%;
     padding: 1rem 0;
     align-items: center;
+    justify-content: center;
+    position: relative;
 
     // .ton {
     //   display: flex;
@@ -1342,14 +1345,21 @@ watch(currFilter, async () => {
       width: 100%;
       font-family: 'Inter' !important;
       font-weight: 600;
+      margin: 0;
+      flex: 1;
       font-size: 28px;
     }
 
     .close {
-      width: 20%;
+      position: absolute;
+      right: 0;
+      top: 50%;
+      transform: translateY(-50%);
       display: flex;
       align-items: center;
-      justify-content: end;
+      justify-content: center;
+      width: 40px;
+      height: 40px;
     }
   }
 

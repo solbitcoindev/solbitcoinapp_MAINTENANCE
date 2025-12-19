@@ -168,6 +168,7 @@ const openSbtcTrade = () => {
 const raydiumFBTCPrice = ref(0)
 const raydiumKwPrice = ref(0)
 let controller = null
+let sbtcPriceInterval = null
 
 // Соотношения для расчета цен (только Raydium)
 const KW_PER_SOL = 457000 // 1 SOL = 457000 kW
@@ -298,16 +299,63 @@ const kwPriceUsd = computed(() => {
   return (1000 / KW_PER_SOL) * solPriceUsd.value
 })
 
-// Рассчитываем цену за 1 sBTC в долларах (Raydium)
-// Временно закомментировано - используем статичное значение
-// const sbtcPriceUsd = computed(() => {
-//   if (!solPriceUsd.value || solPriceUsd.value === 0) return 0
-//   // (1 sBTC / 1600 sBTC) * цена_SOL_USD = цена за 1 sBTC в USD
-//   return (1 / SBTC_PER_SOL) * solPriceUsd.value
-// })
-const sbtcPriceUsd = computed(() => {
-  return 0.10 // Статичное значение
+// Цена sBTC с DEXScreener API (динамическое обновление)
+const sbtcPriceUsd = ref(0)
+const sbtcPriceLoading = ref(false)
+
+// Computed для получения цены sBTC с fallback на данные из dashboard
+const sbtcPriceDisplay = computed(() => {
+  // Приоритет 1: цена из API
+  if (sbtcPriceUsd.value > 0) {
+    return sbtcPriceUsd.value
+  }
+  // Приоритет 2: цена из dashboard (последнее значение из графика)
+  const dashboardPrice = app?.dashboard?.sbtc_price || app?.dashboard?.tbtc_price
+  if (dashboardPrice && dashboardPrice.length > 0) {
+    const lastPrice = dashboardPrice[dashboardPrice.length - 1]?.value
+    if (lastPrice && lastPrice > 0) {
+      return lastPrice
+    }
+  }
+  // Приоритет 3: цена из app.prices
+  if (app?.prices?.['sBTC'] || app?.prices?.['tBTC']) {
+    return app.prices['sBTC'] || app.prices['tBTC']
+  }
+  return 0
 })
+
+// Функция для получения цены sBTC с DEXScreener API
+const fetchSbtcPrice = async () => {
+  if (sbtcPriceLoading.value) return
+  sbtcPriceLoading.value = true
+  try {
+    // DEXScreener API для Solana пары sBTC/SOL
+    // Pair address: 4pwynfhs4ucnsae4sozpl5xmdqnl7untcqangf2nnrtj
+    const response = await fetch('https://api.dexscreener.com/latest/dex/pairs/solana/4pwynfhs4ucnsae4sozpl5xmdqnl7untcqangf2nnrtj', {
+      method: 'GET',
+      headers: {
+        'Accept': 'application/json'
+      }
+    })
+
+    if (response.ok) {
+      const data = await response.json()
+      const pair = data?.pairs?.[0]
+      if (pair?.priceUsd) {
+        sbtcPriceUsd.value = parseFloat(pair.priceUsd)
+        console.log('✅ sBTC price from DEXScreener:', sbtcPriceUsd.value)
+      } else {
+        console.warn('⚠️ sBTC price not found in DEXScreener response')
+      }
+    } else {
+      console.warn('⚠️ DEXScreener API response not OK:', response.status)
+    }
+  } catch (error) {
+    console.error('❌ Error fetching sBTC price from DEXScreener:', error)
+  } finally {
+    sbtcPriceLoading.value = false
+  }
+}
 
 const imagePathGems = (path) => {
   if (!path) return null
@@ -2166,6 +2214,14 @@ onMounted(() => {
   // Загружаем курс SOL при монтировании компонента
   fetchSolPrice(true) // true = использовать кеш если доступен
   startSolPriceUpdateInterval()
+  
+  // Загружаем цену sBTC при монтировании
+  fetchSbtcPrice()
+  
+  // Обновляем цену sBTC каждые 5 минут
+  sbtcPriceInterval = setInterval(() => {
+    fetchSbtcPrice()
+  }, 5 * 60 * 1000)
 })
 
 onUnmounted(() => {
@@ -2173,6 +2229,10 @@ onUnmounted(() => {
   window.removeEventListener('focus', startInterval())
   window.removeEventListener('blur', stopInterval())
   stopSolPriceUpdateInterval()
+  if (sbtcPriceInterval) {
+    clearInterval(sbtcPriceInterval)
+    sbtcPriceInterval = null
+  }
   if (controller) {
     controller.abort()
   }
@@ -2292,7 +2352,17 @@ onUnmounted(() => {
         <div class="price-group">
           <div class="indicator-row">
             <!-- <UpTrend /> -->
-            <h3>${{ sbtcPriceUsd.toFixed(4) || '0.0000' }}</h3>
+            <h3>
+              <template v-if="sbtcPriceLoading && sbtcPriceDisplay === 0">
+                {{ locale == 'en' ? 'Loading...' : 'Загрузка...' }}
+              </template>
+              <template v-else-if="sbtcPriceDisplay > 0">
+                ${{ sbtcPriceDisplay.toFixed(4) }}
+              </template>
+              <template v-else>
+                $0.0000
+              </template>
+            </h3>
           </div>
           <button class="trade-btn" @click="openSbtcTrade">{{
               t('market.trade_btn') }} <img src="@/assets/sBTC.webp" width="18px" height="18px" /></button>
