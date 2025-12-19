@@ -553,7 +553,7 @@
     "fbtc_staking": "sBTC in staking",
     "energy_cons": "Energy consumption per 1 sBTC",
     "same_cost": "Cost price of 1 sBTC",
-    "apr": "APR (annual percentage rate)",
+    "apr": "APY (annual percentage yield)",
     "stations_nft": "NFT Power Stations",
     "mine_kw_per_month": "kW token mining per month",
     "your_earn": "Your monthly profit",

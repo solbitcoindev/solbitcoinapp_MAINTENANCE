@@ -551,7 +551,7 @@
     "fbtc_staking": "sBTC в стейкинге",
     "energy_cons": "Энергозатраты на 1 sBTC",
     "same_cost": "Себестоимость 1 sBTC",
-    "apr": "APR (окупаемость в годовых)",
+    "apr": "APY (доходность в годовых)",
     "stations_nft": "Электростанции NFT",
     "mine_kw_per_month": "Добыча токенов kW за месяц",
     "your_earn": "Ваша ежемесячная прибыль",

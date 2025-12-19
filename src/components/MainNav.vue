@@ -1,9 +1,21 @@
 <script setup>
-import { defineAsyncComponent, onMounted } from 'vue'
+import { defineAsyncComponent, onMounted, computed } from 'vue'
 import { RouterLink } from 'vue-router'
 import { useTabsStore } from '@/stores/tabs'
 import { useI18n } from 'vue-i18n'
 import { useTelegram } from '@/services/telegram'
+import {
+  gemsSaleActive,
+  gemsSalePercent,
+  asicsSaleActive,
+  asicsSalePercent,
+  boostersSaleActive,
+  boostersSalePercent,
+  starterPackSaleActive,
+  starterPackSalePercent,
+  boostSaleActive,
+  boostSalePercent
+} from '@/services/data'
 const WalletIcon = defineAsyncComponent(() => import('@/assets/wallet-nav.svg'))
 const BoostIcon = defineAsyncComponent(() => import('@/assets/boost-nav.svg'))
 const HomeIcon = defineAsyncComponent(() => import('@/assets/home-nav.svg'))
@@ -15,10 +27,25 @@ const tab = useTabsStore()
 const { tg } = useTelegram()
 const { t } = useI18n()
 
+// Проверка активности акций и определение максимального процента
+const hasAnySaleActive = computed(() => {
+  return gemsSaleActive || asicsSaleActive || boostersSaleActive || starterPackSaleActive || boostSaleActive
+})
+
+const maxSalePercent = computed(() => {
+  const percents = []
+  if (gemsSaleActive) percents.push(gemsSalePercent)
+  if (asicsSaleActive) percents.push(asicsSalePercent)
+  if (boostersSaleActive) percents.push(boostersSalePercent)
+  if (starterPackSaleActive) percents.push(starterPackSalePercent)
+  if (boostSaleActive) percents.push(boostSalePercent)
+  return percents.length > 0 ? Math.max(...percents) : 0
+})
+
 function setNav(navig) {
   const wasOnHome = tab.tab === 'home'
   const wasOnBoost = tab.category === 'boost'
-  
+
   if (navig !== 'boost') {
     // Сохраняем текущую категорию перед переходом на другие табы
     if (wasOnHome && !wasOnBoost) {
@@ -37,7 +64,7 @@ function setNav(navig) {
     tab.setTab('home')
     tab.category = navig
   }
-  
+
   if (navig == 'home') {
     if (tab.category === 'boost') {
       // Возвращаемся к предыдущей категории вместо всегда energizer
@@ -141,6 +168,7 @@ onMounted(() => {
         unactive: !tab.marketEnabled,
       }" @click="() => { if (tab.marketEnabled) navigate() }"
         aria-hidden="true" />
+      <div v-if="hasAnySaleActive && tab.marketEnabled" class="market-sale-badge">-{{ maxSalePercent }}%</div>
       <span class="menu-label" :class="{
         active: isActive,
         unactive: !tab.marketEnabled,
@@ -186,7 +214,7 @@ onMounted(() => {
   visibility: visible !important;
   opacity: 1 !important;
   border-radius: 24px;
-  box-shadow: 
+  box-shadow:
     0 8px 32px rgba(0, 0, 0, 0.4),
     0 2px 8px rgba(0, 0, 0, 0.2),
     inset 0 1px 0 rgba(255, 255, 255, 0.1);
@@ -253,10 +281,11 @@ onMounted(() => {
   transition: all 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
   will-change: transform, background, border-color, box-shadow;
   border: 1px solid transparent;
+  overflow: visible;
 
   &.active {
     border: 1px solid;
-    box-shadow: 
+    box-shadow:
       0 4px 12px,
       inset 0 1px 0 rgba(255, 255, 255, 0.1);
     transform: translateY(-1px);
@@ -280,7 +309,7 @@ onMounted(() => {
       rgba(49, 207, 255, 0.12) 100%
     );
     border: 1px solid rgba(49, 207, 255, 1);
-    box-shadow: 
+    box-shadow:
       0 2px 8px rgba(49, 207, 255, 0.5),
       0 0 12px rgba(49, 207, 255, 0.6),
       inset 0 1px 0 rgba(255, 255, 255, 0.2);
@@ -300,7 +329,7 @@ onMounted(() => {
       rgba(49, 255, 128, 0.12) 100%
     );
     border: 1px solid rgba(49, 255, 128, 1);
-    box-shadow: 
+    box-shadow:
       0 2px 8px rgba(49, 255, 128, 0.5),
       0 0 12px rgba(49, 255, 128, 0.6),
       inset 0 1px 0 rgba(255, 255, 255, 0.2);
@@ -320,7 +349,7 @@ onMounted(() => {
       rgba(129, 67, 252, 0.12) 100%
     );
     border: 1px solid rgba(129, 67, 252, 1);
-    box-shadow: 
+    box-shadow:
       0 2px 8px rgba(129, 67, 252, 0.5),
       0 0 12px rgba(129, 67, 252, 0.6),
       inset 0 1px 0 rgba(255, 255, 255, 0.2);
@@ -340,7 +369,7 @@ onMounted(() => {
       rgba(49, 207, 255, 0.12) 100%
     );
     border: 1px solid rgba(49, 207, 255, 1);
-    box-shadow: 
+    box-shadow:
       0 2px 8px rgba(49, 207, 255, 0.5),
       0 0 12px rgba(49, 207, 255, 0.6),
       inset 0 1px 0 rgba(255, 255, 255, 0.2);
@@ -363,6 +392,44 @@ onMounted(() => {
   &:hover:not(.active):not(.disabled) {
     background: rgba(255, 255, 255, 0.05);
     transform: translateY(-2px);
+  }
+}
+
+.market-sale-badge {
+  position: absolute;
+  top: -10px;
+  right: -5px;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #ff3b59 0%, #e00b0b 100%);
+  color: #fff;
+  font-family: 'Inter', sans-serif;
+  font-size: 8px;
+  font-weight: 700;
+  box-shadow:
+    0 2px 6px rgba(255, 59, 89, 0.5),
+    0 0 10px rgba(255, 59, 89, 0.3),
+    inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  z-index: 20;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+  letter-spacing: 0;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  animation: saleBadgePulse 2s ease-in-out infinite;
+}
+
+@keyframes saleBadgePulse {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.1);
+    opacity: 0.9;
   }
 }
 </style>
