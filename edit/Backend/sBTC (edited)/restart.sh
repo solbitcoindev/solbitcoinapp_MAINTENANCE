@@ -10,6 +10,7 @@ declare -A SCREENS=(
   ["s_gen"]="python generation.py"
   ["s_mine"]="python mining.py"
   ["s_boost"]="python boosters.py"
+  ["s_charts"]="python charts.py"
   ["s_serv"]="gunicorn --workers 4 --bind 0.0.0.0:8001 --timeout 120 tonbtc.wsgi:application"
   # ["mail"]="python -m tgbot.mail.main"
 )

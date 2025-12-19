@@ -8,7 +8,7 @@ const asicsSheet = [
     consumption: 1,
     speed: 0.25,
     price: 0.05, // Минимальная цена в SOL
-    apr: 150,
+    apr: 135.2,
   },
   {
     shop: true,
@@ -19,7 +19,7 @@ const asicsSheet = [
     consumption: 2,
     speed: 0.5,
     price: 0.1, // Минимальная цена в SOL
-    apr: 150,
+    apr: 135.2,
   },
   {
     shop: true,
@@ -30,7 +30,7 @@ const asicsSheet = [
     consumption: 4,
     speed: 1,
     price: 0.2, // Минимальная цена в SOL
-    apr: 150,
+    apr: 135.2,
   },
   {
     shop: true,
@@ -41,7 +41,7 @@ const asicsSheet = [
     consumption: 10,
     speed: 2.5,
     price: 0.4, // Минимальная цена в SOL
-    apr: 187.5,
+    apr: 169.0,
   },
   {
     shop: true,
@@ -55,7 +55,7 @@ const asicsSheet = [
     // new_price: 24,
     // perc: 25,
     // sale: true,
-    apr: 234.4,
+    apr: 211.2,
   },
   {
     shop: true,
@@ -66,7 +66,7 @@ const asicsSheet = [
     consumption: 52,
     speed: 15,
     price: 1.6, // Минимальная цена в SOL
-    apr: 281.3,
+    apr: 253.5,
   },
   {
     shop: true,
@@ -77,7 +77,7 @@ const asicsSheet = [
     consumption: 125,
     speed: 37.5,
     price: 3.2, // Минимальная цена в SOL
-    apr: 351.6,
+    apr: 316.8,
   },
   {
     shop: true,
@@ -88,7 +88,7 @@ const asicsSheet = [
     consumption: 320,
     speed: 100,
     price: 6.4, // Минимальная цена в SOL
-    apr: 468.8,
+    apr: 422.5,
   },
   {
     shop: true,
@@ -99,7 +99,7 @@ const asicsSheet = [
     consumption: 670,
     speed: 250,
     price: 12.8, // Минимальная цена в SOL
-    apr: 585.9,
+    apr: 528.1,
   },
   {
     shop: true,
@@ -110,7 +110,7 @@ const asicsSheet = [
     consumption: 1460,
     speed: 625,
     price: 25.6, // Минимальная цена в SOL
-    apr: 732.4,
+    apr: 660.1,
   },
   {
     shop: true,
@@ -121,7 +121,7 @@ const asicsSheet = [
     consumption: 3000,
     speed: 1500,
     price: 51.2, // Минимальная цена в SOL
-    apr: 878.9,
+    apr: 792.1,
   },
   {
     shop: false,

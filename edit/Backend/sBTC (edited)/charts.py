@@ -15,6 +15,7 @@ django.setup()
 from core.models import (
     AsicsCoefs,
     BoosterRefund,
+    BoostAsset,
     BufferTransaction,
     GlobalStats,
     NFTDatabase,
@@ -24,6 +25,7 @@ from core.models import (
     UserProfile,
     NFTRentalAgreement,
 )
+from core.utils import check_boost_class_conditions
 
 tonapi = Tonapi(
     api_key="AHNKO56KDTDIYGIAAAAKPVWGBLOQ2J4Z6W4ZYIP35GPCI6BSG647XSPXK6YEJHY4MTVHRFA"
@@ -59,6 +61,23 @@ def get_tbtc_staking():
     resp = tonapi.accounts.get_jetton_balance("0:5e925265b4d72e8c61ce308ff226c0102892f147841fcc0aa9f56bb5469d58f5", "0:4ea81880ad1e391949627f1773678d196a1755863b54ec68d8fa556daabb87bd")
     return int(resp.balance) / 10**4
 
+def get_sbtc_price():
+    """Получает цену sBTC в USD из DEXScreener API"""
+    try:
+        # Pair address: 4pwynfhs4ucnsae4sozpl5xmdqnl7untcqangf2nnrtj
+        url = "https://api.dexscreener.com/latest/dex/pairs/solana/4pwynfhs4ucnsae4sozpl5xmdqnl7untcqangf2nnrtj"
+        headers = {'Accept': 'application/json'}
+        response = requests.get(url, headers=headers, timeout=10)
+        if response.status_code == 200:
+            data = response.json()
+            pair = data.get("pairs", [{}])[0]
+            price = pair.get("priceUsd")
+            if price:
+                return float(price)
+    except Exception as e:
+        logging.error(f"Error fetching sBTC price from DEXScreener: {e}")
+    return None
+
 from django.db import transaction
 
 def get_trans(addr):
@@ -77,38 +96,82 @@ def main():
     today = timezone.now().date()
     now = timezone.now()
 
+    # Получаем пользователей с активным Jarvis из BoostAsset (вечные бусты)
+    users_with_jarvis_from_db = set()
+    boost_assets = BoostAsset.objects.filter(
+        boost_type='jarvis',
+        status='success',
+        is_enabled=True
+    ).select_related('user')
+    
+    for asset in boost_assets:
+        # Проверяем условия класса (та же логика, что была для NFT)
+        if check_boost_class_conditions(asset.user, 'jarvis', asset.boost_class):
+            users_with_jarvis_from_db.add(asset.user_id)
+    
+    # Получаем пользователей с временным Jarvis (jarvis_expires)
+    users_with_temporary_jarvis = set(
+        UserProfile.objects.filter(
+            Q(jarvis_expires__gt=now)
+            & Q(jarvis_expires__isnull=False)
+            & ~Q(jarvis_expires__year=2100)  # Исключаем вечные бусты (год 2100)
+        ).values_list('id', flat=True)
+    )
+    
+    # Объединяем оба списка
+    all_users_with_jarvis = users_with_jarvis_from_db | users_with_temporary_jarvis
+    
+    # Подсчитываем генерацию для всех пользователей:
+    # 1. Станции, которые еще не заполнены (storage < limit)
+    # 2. Станции с активным Jarvis (даже если заполнены)
+    # 3. Премиальные станции (работают независимо от building_until)
+    total_generation = (
+        UserProfile.objects.filter(
+            Q(storage__lt=F("storage_limit"))  # Станція ще не заповнена
+            | (
+                Q(id__in=all_users_with_jarvis)
+                & (Q(building_until__lt=now) | Q(building_until__isnull=True))
+            )
+            | Q(premium_station_type__isnull=False) & ~Q(premium_station_type="")  # Премиальные станции работают всегда
+        ).aggregate(total=Sum(F("generation_rate") * F("power") / 100))
+    )["total"] or 0
+
     ChartData.objects.update_or_create(
         chart_type="station_power",
         date=today,
-        defaults={"value": UserProfile.objects
-        .filter(
-            Q(storage__lt=F("storage_limit"))  # Станція ще не заповнена
-            | (
-                Q(jarvis_expires__gt=now)
-                & Q(jarvis_expires__isnull=False)
-                & (Q(building_until__lt=now) | Q(building_until__isnull=True))
-            )
-        )
-        .aggregate(total=Sum(F("generation_rate")*F("power")/100))["total"] or 0},
+        defaults={"value": total_generation},
     )
     
+    # Подсчитываем общий активный хешрейт асиков
+    # Логика идентична get_total_active_asic_hashrate() из views.py
     mining_user_ids = UserProfile.objects.filter(is_mining=True).values_list("id", flat=True)
-    total_hashrate = NFTRentalAgreement.objects.filter(
-        renter_id__in=mining_user_ids
-    ).aggregate(total=Sum("hashrate"))["total"] or 0
-    total_hashrate_minus = NFTRentalAgreement.objects.filter(
-        owner_id__in=mining_user_ids
-    ).aggregate(total=Sum("hashrate"))["total"] or 0
+    total_hashrate = (
+        NFTRentalAgreement.objects.filter(renter_id__in=mining_user_ids).aggregate(
+            total=Sum("hashrate")
+        )["total"]
+        or 0
+    )
+    total_hashrate_minus = (
+        NFTRentalAgreement.objects.filter(owner_id__in=mining_user_ids).aggregate(
+            total=Sum("hashrate")
+        )["total"]
+        or 0
+    )
+    total_active_asic_hashrate = (
+        total_hashrate / 1000
+        - total_hashrate_minus / 1000
+        + (
+            UserProfile.objects.filter(is_mining=True).aggregate(
+                total=Sum("mining_farm_speed")
+            )["total"]
+            or 0
+        )
+    )
+    
     ChartData.objects.update_or_create(
         chart_type="network_hashrate",
         date=today,
-        defaults={
-            "value": total_hashrate/1000-total_hashrate_minus/1000 +(UserProfile.objects
-            .filter(
-                is_mining=True
-            )
-            .aggregate(total=Sum("mining_farm_speed"))["total"] or 0)
-        },
+        defaults={"value": total_active_asic_hashrate},
     )
     
     ChartData.objects.update_or_create(
@@ -117,10 +180,10 @@ def main():
         defaults={"value": UserProfile.objects.filter(
             Q(storage__lt=F("storage_limit"))  # Станція ще не заповнена
             | (
-                Q(jarvis_expires__gt=now)
-                & Q(jarvis_expires__isnull=False)
+                Q(id__in=all_users_with_jarvis)
                 & (Q(building_until__lt=now) | Q(building_until__isnull=True))
             )
+            | Q(premium_station_type__isnull=False) & ~Q(premium_station_type="")  # Премиальные станции работают всегда
         ).count()},
         )
     
@@ -138,35 +201,56 @@ def main():
         },
     )
     
-    gecko_data = get_gecko("v2/networks/ton/pools/EQAHxCJBgyH8aXBizy3zLnHfZPYBQ4DAlkVXYZ3yrKNHcrX2/")
-    ChartData.objects.update_or_create(
-        chart_type="kw_price",
-        date=today,
-        defaults={
-            "value": float(gecko_data["data"]["attributes"]["base_token_price_usd"])*1000,
-        },
-    )
+    # Обновление цен с обработкой ошибок
+    # Временно отключено обновление цены kW - будет включено после листинга
+    # try:
+    #     gecko_data = get_gecko("v2/networks/ton/pools/EQAHxCJBgyH8aXBizy3zLnHfZPYBQ4DAlkVXYZ3yrKNHcrX2/")
+    #     if gecko_data and "data" in gecko_data and "attributes" in gecko_data["data"]:
+    #         ChartData.objects.update_or_create(
+    #             chart_type="kw_price",
+    #             date=today,
+    #             defaults={
+    #                 "value": float(gecko_data["data"]["attributes"]["base_token_price_usd"])*1000,
+    #             },
+    #         )
+    # except Exception as e:
+    #     logging.error(f"Error updating kw_price: {e}")
+    #     traceback.print_exc()
     
-    gecko_data = get_gecko("v2/networks/ton/pools/EQDRJ6wZJeaYYcR3FrqaShDgV2SyDtKBwoGI_wChiTrXL9mr/")
-    ChartData.objects.update_or_create(
-        chart_type="tbtc_price",
-        date=today,
-        defaults={
-            "value": float(gecko_data["data"]["attributes"]["base_token_price_usd"]),
-        },
-    )
+    # Обновление цены sBTC из DEXScreener API
+    try:
+        sbtc_price = get_sbtc_price()
+        if sbtc_price and sbtc_price > 0:
+            ChartData.objects.update_or_create(
+                chart_type="tbtc_price",
+                date=today,
+                defaults={"value": sbtc_price},
+            )
+        else:
+            logging.warning("Failed to get sBTC price from DEXScreener, skipping tbtc_price update")
+    except Exception as e:
+        logging.error(f"Error updating tbtc_price (sBTC): {e}")
+        traceback.print_exc()
 
-    ChartData.objects.update_or_create(
-        chart_type="tbtc_remaining",
-        date=today,
-        defaults={"value": get_tbtc_remaining()},
-    )
+    try:
+        ChartData.objects.update_or_create(
+            chart_type="tbtc_remaining",
+            date=today,
+            defaults={"value": get_tbtc_remaining()},
+        )
+    except Exception as e:
+        logging.error(f"Error updating tbtc_remaining: {e}")
+        traceback.print_exc()
 
-    ChartData.objects.update_or_create(
-        chart_type="tbtc_staked",
-        date=today,
-        defaults={"value": get_tbtc_staking()},
-    )
+    try:
+        ChartData.objects.update_or_create(
+            chart_type="tbtc_staked",
+            date=today,
+            defaults={"value": get_tbtc_staking()},
+        )
+    except Exception as e:
+        logging.error(f"Error updating tbtc_staked: {e}")
+        traceback.print_exc()
     
     transactions = get_trans(
         "UQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAJKZ"

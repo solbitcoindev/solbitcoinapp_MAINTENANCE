@@ -96,6 +96,24 @@ scp "/Users/vladskorobahatko/Dev/SolBitcoinDev/solbitcoinapp/edit/Backend/sBTC (
 scp "/Users/vladskorobahatko/Dev/SolBitcoinDev/solbitcoinapp/edit/Backend/sBTC (edited)/mint_nft.py" projects-srv:/home/admsrv/sbtc/mint_nft.py
 ```
 
+### charts.py
+```bash
+scp "/Users/vladskorobahatko/Dev/SolBitcoinDev/solbitcoinapp/edit/Backend/sBTC (edited)/charts.py" projects-srv:/home/admsrv/sbtc/charts.py
+```
+
+### restart.sh
+```bash
+scp "/Users/vladskorobahatko/Dev/SolBitcoinDev/solbitcoinapp/edit/Backend/sBTC (edited)/restart.sh" projects-srv:/home/admsrv/sbtc/restart.sh
+```
+
+---
+
+## Команды для перезапуска сервисов
+
+### Перезапуск s_charts (charts.py)
+```bash
+ssh projects-srv "screen -S s_charts -X quit 2>/dev/null || true; screen -dmS s_charts bash -lc 'cd /home/admsrv/sbtc && source .venv/bin/activate && python charts.py'"
+```
 ---
 
 ## Файлы tasks/
