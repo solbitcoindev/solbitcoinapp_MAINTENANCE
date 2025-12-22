@@ -1227,8 +1227,6 @@ ASIC возвращён в раздел "Оборудование", чтобы �
                 )
                 add_chart_tbtc(owner_mined)
 
-            print()
-
             # МИГРАЦИЯ NFT → SOLANA ASSETS: TON NFT отключены, используем только Solana Assets
             # Переменные уже инициализированы в начале метода
             

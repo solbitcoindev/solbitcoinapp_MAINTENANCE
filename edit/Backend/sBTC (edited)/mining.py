@@ -233,10 +233,48 @@ def main():
                     )
                     MiningStats.objects.update(energy_saved_powerbank=F("energy_saved_powerbank") + user_profile.powerbank_max_consume)
                 MiningStats.objects.update(energy_saved_magnet=F("energy_saved_magnet") + energy_saved_magnet)
-        except Exception:
-            logger.exception(f"error mining")
-            print(traceback.format_exc())
-            user_profile.stop_mining(f"error {traceback.format_exc()}")
+        except Exception as e:
+            # КРИТИЧЕСКИ ВАЖНО: НЕ останавливаем майнинг при временных ошибках
+            # Временные ошибки (BrokenPipeError, проблемы с БД и т.д.) не должны останавливать майнинг
+            # Майнинг должен продолжаться даже при временных сбоях
+            
+            error_type = type(e).__name__
+            error_message = str(e)
+            
+            # Список временных ошибок, которые НЕ должны останавливать майнинг
+            temporary_errors = [
+                'BrokenPipeError',
+                'ConnectionError',
+                'TimeoutError',
+                'OperationalError',  # Django DB временные ошибки
+                'DatabaseError',     # Django DB общие ошибки
+            ]
+            
+            is_temporary_error = any(temp_err in error_type for temp_err in temporary_errors)
+            
+            if is_temporary_error:
+                # Временная ошибка - логируем, но НЕ останавливаем майнинг
+                logger.warning(
+                    f"Temporary error in mining loop for user {user_profile.user_id}: {error_type} - {error_message}. Mining continues.",
+                    extra={"user_id": user_profile.user_id, "error_type": error_type}
+                )
+                # Продолжаем работу - майнинг не останавливается
+                continue
+            else:
+                # Критическая ошибка - логируем детально, но ВСЕ РАВНО НЕ останавливаем майнинг автоматически
+                # Автоматическая остановка майнинга должна происходить только в явных случаях:
+                # - Недостаточно энергии (уже обрабатывается выше)
+                # - Плановые остановки (уже обрабатывается выше)
+                # - Ручная остановка пользователем
+                logger.error(
+                    f"Error in mining loop for user {user_profile.user_id}: {error_type} - {error_message}",
+                    extra={"user_id": user_profile.user_id, "error_type": error_type},
+                    exc_info=True
+                )
+                # НЕ вызываем stop_mining() - майнинг продолжает работать
+                # Если ошибка критическая, она повторится и будет видна в логах
+                # Администратор может вручную остановить майнинг при необходимости
+                continue
 
 
 if __name__ == "__main__":
