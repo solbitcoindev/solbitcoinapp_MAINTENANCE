@@ -6001,7 +6001,16 @@ class ValidateCraftCodeView(APIView):
         
         if not target_station_type or not code:
             return Response(
-                {"error": "target_station_type and code are required"},
+                {"error": "target_station_type and code are required", "valid": False},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        # Валидация формата кода (как в ValidateUpgradeCodeView)
+        from core.models import StationUpgradeCode, STATION_CODE_REGEX
+        code_normalized = StationUpgradeCode.normalize_code(code)
+        if not STATION_CODE_REGEX.match(code_normalized):
+            return Response(
+                {"error": "Invalid code format. Code must match <Ns><6 digits> (e.g. 1s124214)", "valid": False},
                 status=status.HTTP_400_BAD_REQUEST
             )
         
@@ -6011,7 +6020,8 @@ class ValidateCraftCodeView(APIView):
         if is_valid:
             return Response({
                 "valid": True,
-                "message": "Code is valid"
+                "message": "Code is valid",
+                "station_type": result.station_type if hasattr(result, 'station_type') else target_station_type
             }, status=status.HTTP_200_OK)
         else:
             return Response({

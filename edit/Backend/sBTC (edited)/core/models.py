@@ -2661,36 +2661,36 @@ def can_craft_station(user_profile, target_station_type):
 
 
 def validate_craft_code(user_profile, target_station_type, code):
-    """Валидирует код перед крафтом (ДО списания ресурсов)"""
+    """Валидирует код перед крафтом (ДО списания ресурсов)
+    
+    Использует ту же логику, что и ValidateUpgradeCodeView для апгрейда 2-5 уровня
+    """
     # Импортируем здесь чтобы избежать циклических зависимостей
     # StationUpgradeCode и STATION_CODE_REGEX определены ниже в этом же файле
     
     # Нормализуем код
     code_normalized = StationUpgradeCode.normalize_code(code)
     if not STATION_CODE_REGEX.match(code_normalized):
-        return False, "Invalid code format"
+        return False, "Invalid code format. Code must match <Ns><6 digits> (e.g. 1s124214)"
     
     # Проверяем соответствие кода целевой станции
     expected_station_type = StationUpgradeCode.station_type_from_code(code_normalized)
     if not expected_station_type or expected_station_type != target_station_type:
         return False, "Code does not match target station type"
     
-    # Проверяем код в БД
+    # Проверяем код в БД (БЕЗ select_for_update для валидации, как в ValidateUpgradeCodeView)
     try:
-        upgrade_code = StationUpgradeCode.objects.select_for_update().get(
-            code=code_normalized,
-            status='active',
-        )
+        upgrade_code = StationUpgradeCode.objects.get(code=code_normalized)
     except StationUpgradeCode.DoesNotExist:
-        return False, "Invalid or expired code"
+        return False, "Code not found"
     
+    # Проверяем соответствие типа станции в БД
     if upgrade_code.station_type and upgrade_code.station_type != target_station_type:
         return False, "Code does not match target station type"
     
+    # Проверяем валидность кода (используем тот же метод, что и ValidateUpgradeCodeView)
     if not upgrade_code.is_valid():
-        upgrade_code.status = 'expired'
-        upgrade_code.save(update_fields=['status'])
-        return False, "Code has expired"
+        return False, "Code is expired or invalid"
     
     if upgrade_code.used_by:
         return False, "Code already used"
@@ -2780,19 +2780,29 @@ def craft_station(user_profile, target_station_type, code=None, sol_payment_sign
         
         # Получаем 2 станции для крафта
         # Включаем станции со статусом 'ready', 'inactive' и 'active' (но исключаем активную)
-        stations_to_use = UserStation.objects.filter(
+        stations_query = UserStation.objects.filter(
             user=user_profile,
             station_type=required_station_type,
             status__in=['ready', 'inactive', 'active']  # Готовые, неактивные или активные станции
         ).exclude(
             id=user_profile.active_upgraded_station_id if user_profile.active_upgraded_station_id else None
-        )[:2]
+        )
         
-        if stations_to_use.count() < 2:
+        # Получаем список ID станций (без limit для проверки количества)
+        station_ids = list(stations_query.values_list('id', flat=True))
+        
+        if len(station_ids) < 2:
             return False, "Not enough stations for crafting"
+        
+        # Берем первые 2 станции для крафта
+        stations_to_use_ids = station_ids[:2]
+        stations_to_use = UserStation.objects.filter(id__in=stations_to_use_ids)
         
         # Получаем конфигурацию
         config_storage = StoragePowerStationConfig.objects.get(
+            station_type=target_station_type, level=1
+        )
+        config_gen = GenPowerStationConfig.objects.get(
             station_type=target_station_type, level=1
         )
         
@@ -2806,13 +2816,6 @@ def craft_station(user_profile, target_station_type, code=None, sol_payment_sign
             upgrade_code.used_by = user_profile
             upgrade_code.used_at = timezone.now()
             upgrade_code.save(update_fields=['status', 'used_by', 'used_at'])
-        
-        # Списание ресурсов (только после успешной валидации кода)
-        UserProfile.objects.filter(user_id=user_profile.user_id).update(
-            energy=F("energy") - config_storage.price_kw,
-            tbtc_wallet=F("tbtc_wallet") - config_storage.price_tbtc,
-            building_until=building_until,
-        )
         
         # Создаем новую станцию с правильным building_until
         new_station = create_user_station(
@@ -2828,7 +2831,55 @@ def craft_station(user_profile, target_station_type, code=None, sol_payment_sign
         
         # Удаляем использованные станции (СЖИГАЕМ их - полностью удаляем из БД)
         # Это аналогично burn NFT в блокчейне - станции больше не существуют
-        stations_to_use.delete()
+        # Используем filter по ID вместо delete() на QuerySet с limit
+        UserStation.objects.filter(id__in=stations_to_use_ids).delete()
+        
+        # Сохраняем предыдущее состояние перед применением новой станции
+        # (если уже была активная станция 5+ уровня)
+        prev_station_data = {}
+        if user_profile.active_upgraded_station:
+            # Уже есть активная станция 5+ уровня - сохраняем её параметры
+            prev_station_data = {
+                "prev_station_energy": user_profile.energy,
+                "prev_station_power": user_profile.power,
+                "prev_station_type": user_profile.station_type,
+                "prev_station_storage_level": user_profile.storage_level,
+                "prev_station_generation_level": user_profile.generation_level,
+                "prev_station_engineer_level": user_profile.engineer_level,
+            }
+        elif not user_profile.active_upgraded_station:
+            # Первая станция 5+ уровня - сохраняем параметры обычной станции
+            prev_station_data = {
+                "prev_station_energy": user_profile.energy,
+                "prev_station_power": user_profile.power,
+                "prev_station_type": user_profile.station_type,
+                "prev_station_storage_level": user_profile.station_level,
+                "prev_station_generation_level": user_profile.generation_level,
+                "prev_station_engineer_level": user_profile.engineer_level,
+            }
+        
+        # ВАЖНО: Сразу применяем параметры новой станции к UserProfile (как при апгрейде на 5 уровень)
+        # Параметры используются сразу, но станция находится в стройке
+        # Уровни storage и generation начинаются с 1 для новой станции
+        update_data = {
+            "energy": F("energy") - config_storage.price_kw,
+            "tbtc_wallet": F("tbtc_wallet") - config_storage.price_tbtc,
+            "station_type": target_station_type,  # Сразу меняем тип станции
+            "storage_level": 1,  # Начальный уровень storage для новой станции
+            "generation_level": 1,  # Начальный уровень generation для новой станции
+            "storage_limit": config_storage.storage_limit,  # Сразу применяем storage_limit новой станции
+            "generation_rate": config_gen.generation_rate,  # Сразу применяем generation_rate новой станции
+            "building_until": building_until,  # Время стройки новой станции
+            "active_upgraded_station": new_station,  # Связываем новую станцию с профилем
+        }
+        update_data.update(prev_station_data)
+        
+        UserProfile.objects.filter(user_id=user_profile.user_id).update(**update_data)
+        
+        # Синхронизируем уровни в UserStation с UserProfile (начинаем с 1)
+        new_station.storage_level = 1
+        new_station.generation_level = 1
+        new_station.save(update_fields=['storage_level', 'generation_level'])
         
         # Обновляем статистику
         GlobalSpendStats.objects.update(

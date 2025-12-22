@@ -110,7 +110,7 @@
             <button 
               class="confirm" 
               @click="confirm"
-              :disabled="isProcessing || (showCodeInput && kind === 'mint' && (!codeInput || !codeIsValid))"
+              :disabled="isConfirmDisabled"
             >
               {{ t('modals.craft_station.confirm') }}
             </button>
@@ -350,7 +350,24 @@ async function validateCode() {
   
   isValidatingCode.value = true
   try {
-    const res = await host.post('validate-upgrade-code/', { code: codeUpper })
+    // Определяем, является ли следующая станция 6+ уровня (для крафта требуется другой эндпоинт)
+    const nextStationType = getNextStationType()
+    const currentIndex = allStations.indexOf(app.user?.station_type)
+    const nextIndex = currentIndex + 1
+    const isCraftLevel = nextIndex >= 5 // Индекс 5 = 6-я станция (Thermonuclear power plant)
+    
+    let res
+    if (isCraftLevel && nextStationType) {
+      // Для крафта 6+ уровня используем эндпоинт validate-craft-code
+      res = await host.post('validate-craft-code/', { 
+        code: codeUpper,
+        target_station_type: nextStationType
+      })
+    } else {
+      // Для апгрейда 5 уровня используем эндпоинт validate-upgrade-code
+      res = await host.post('validate-upgrade-code/', { code: codeUpper })
+    }
+    
     lastValidatedCode = codeUpper
     if (res.data.valid) {
       codeIsValid.value = true
@@ -399,6 +416,34 @@ const codeInputClass = computed(() => {
     return 'code-input code-input-invalid'
   }
   return 'code-input code-input-pending'
+})
+
+const isConfirmDisabled = computed(() => {
+  if (isProcessing.value) {
+    return true
+  }
+  
+  if (showCodeInput.value && props.kind === 'mint') {
+    const nextStationType = getNextStationType()
+    const currentIndex = allStations.indexOf(app.user?.station_type)
+    const nextIndex = currentIndex + 1
+    const isCraftLevel = nextIndex >= 5
+    
+    // Для крафта 6+ уровня код обязателен
+    if (isCraftLevel) {
+      return !codeInput.value || !codeIsValid.value
+    }
+    
+    // Для 5 уровня проверяем requires_code
+    const targetConfig = app.stations?.storage_configs?.find(
+      config => config.station_type === nextStationType && config.level === 1
+    )
+    if (targetConfig?.requires_code === true) {
+      return !codeInput.value || !codeIsValid.value
+    }
+  }
+  
+  return false
 })
 
 // Computed for dynamic placeholder
@@ -708,7 +753,132 @@ function convertTimeFormat(timeStr) {
 }
 
 async function confirm() {
+  console.log("=== CONFIRM CALLED ===", {
+    kind: props.kind,
+    codeInput: codeInput.value,
+    codeIsValid: codeIsValid.value,
+    showCodeInput: showCodeInput.value,
+    isProcessing: isProcessing.value,
+    isConfirmDisabled: isConfirmDisabled.value,
+    currentStation: app.user?.station_type
+  })
+  
   if (props.kind == 'mint') {
+    // Сначала определяем уровень крафта
+    const curr_station = app.user?.station_type
+    const nextStationType = getNextStationType()
+    const currentIndex = allStations.indexOf(app.user?.station_type)
+    const nextIndex = currentIndex + 1
+    const isCraftLevel = nextIndex >= 5 // Индекс 5 = 6-я станция (Thermonuclear power plant)
+    
+    console.log("CONFIRM: Station info", {
+      curr_station,
+      nextStationType,
+      currentIndex,
+      nextIndex,
+      isCraftLevel
+    })
+    
+    // Для крафта 6+ уровня используем другую логику
+    if (isCraftLevel) {
+      console.log("CONFIRM: Processing craft level (6+)")
+      
+      // Проверяем ресурсы
+      const targetConfig = app.stations?.storage_configs?.find(
+        config => config.station_type === nextStationType && config.level === 1
+      )
+      
+      if (!targetConfig) {
+        console.error("CONFIRM: Target config not found")
+        emit('close', {
+          status: 'error',
+          title: t('notification.st_error'),
+          body: 'Configuration not found',
+        })
+        return
+      }
+      
+      const kwPrice = targetConfig.price_kw
+      const tbtcPrice = targetConfig.price_tbtc
+      
+      if (kwPrice && app?.user?.energy < kwPrice) {
+        console.log("CONFIRM: Insufficient kW", { required: kwPrice, have: app?.user?.energy })
+        emit('close', {
+          status: 'error',
+          title: t('notification.st_error'),
+          body: t('notification.insufficient_funds'),
+        })
+        return;
+      }
+      
+      if (tbtcPrice && app?.user?.tbtc_wallet < tbtcPrice) {
+        console.log("CONFIRM: Insufficient sBTC", { required: tbtcPrice, have: app?.user?.tbtc_wallet })
+        emit('close', {
+          status: 'error',
+          title: t('notification.st_error'),
+          body: t('notification.insufficient_funds'),
+        })
+        return;
+      }
+      
+      // Проверяем код (обязателен для крафта 6+ уровня)
+      if (!codeInput.value) {
+        console.log("CONFIRM: Code not entered")
+        codeError.value = t('modals.upgrade_modal.code_required')
+        showCodeInput.value = true
+        return
+      }
+      
+      if (!codeIsValid.value) {
+        console.log("CONFIRM: Code not valid", { codeInput: codeInput.value })
+        codeError.value = t('modals.upgrade_modal.invalid_code')
+        return
+      }
+      
+      // Отправляем запрос на крафт
+      try {
+        const craftPayload = {
+          target_station_type: nextStationType,
+          code: codeInput.value.toUpperCase().trim()
+        }
+        
+        console.log("CONFIRM: Sending craft request", craftPayload)
+        
+        const res = await host.post('craft-station/', craftPayload)
+        console.log("CONFIRM: Craft response", res)
+        
+        if (res.status === 200 && res.data.status === 'success') {
+          await app.initUser()
+          emit('close', {
+            status: 'success',
+            title: t('notification.st_success'),
+            body: res.data.message || t('modals.craft_station.process_started', { station: nextStationType })
+          })
+        } else {
+          const errorMsg = res.data?.error || res.data?.message || t('notification.st_error')
+          console.error("CONFIRM: Craft error response", res.data)
+          emit('close', {
+            status: 'error',
+            title: t('notification.st_error'),
+            body: errorMsg,
+          })
+        }
+      } catch (err) {
+        console.error("CONFIRM: Craft exception", err)
+        console.error("CONFIRM: Craft exception response", err.response?.data)
+        const errorMessage = err.response?.data?.error || err.response?.data?.message || err.message || t('notification.st_error')
+        emit('close', {
+          status: 'error',
+          title: t('notification.st_error'),
+          body: errorMessage,
+        })
+      }
+      return // Важно: выходим здесь для крафта 6+ уровня
+    }
+    
+    // Для апгрейда 5 уровня и ниже - используем старую логику
+    console.log("CONFIRM: Processing upgrade level (5 or below)")
+    
     // Check resource sufficiency
     let kwPrice = props.kw
     let tbtcPrice = ((app.user?.current_mint && app.stationsNft.length) || allStations.indexOf(app.user?.station_type) == 3) ? props.tbtc : +(+app.stations?.storage_configs?.find((el) => el?.station_type == allStations[allStations.indexOf(app.user?.station_type)] && el?.level == 1)?.price_tbtc / 2)
@@ -730,7 +900,6 @@ async function confirm() {
     }
 
     // Check if code is required
-    const nextStationType = getNextStationType()
     if (nextStationType) {
       const targetConfig = app.stations?.storage_configs?.find(
         config => config.station_type === nextStationType && config.level === 1
