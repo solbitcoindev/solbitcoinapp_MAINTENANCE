@@ -346,29 +346,29 @@ async function speedUpBuilding(event) {
     event.stopPropagation()
     event.preventDefault()
   }
-  
+
   console.log('🚀 speedUpBuilding called', {
     orbitalStationLock: orbitalStation.value.lock,
     hydroStationLock: hydroStation.value.lock,
     buildingUntil: app?.user?.building_until
   })
-  
+
   // Проверяем, что идет строительство
   if (!app?.user?.building_until && !orbitalStation.value.lock && !hydroStation.value.lock) {
     console.warn('⚠️ No building in progress')
     showMeModal('warning', t('notification.st_attention'), 'No building in progress')
     return
   }
-  
+
   try {
     if (controller) {
       controller.abort()
     }
     controller = new AbortController()
-    
+
     let endpoint = ''
     let payload = null
-    
+
     if (orbitalStation.value.lock) {
       endpoint = 'timed-nft-stars/'
       payload = { timed_nft_id: orbitalStation.value?.data?.id }
@@ -382,10 +382,10 @@ async function speedUpBuilding(event) {
       payload = null
       console.log('📡 Calling regular building speedup:', endpoint)
     }
-    
+
     const response = await host.post(endpoint, payload, { signal: controller.signal })
     console.log('✅ Speed up response:', response.status, response.data)
-    
+
     if (response.status == 200) {
       controller = null
       // Оплата теперь внутренняя через sBTC, не нужно открывать ссылку
@@ -542,39 +542,39 @@ async function loadUserStations() {
   try {
     const response = await host.get('user-stations/')
     userStations.value = response.data.stations || []
-    
+
     // Получаем ID активной станции из ответа бэкенда
     const activeStationFromBackend = response.data.active_station
     let finalActiveStationId = activeStationFromBackend?.id
-    
+
     // Если ID нет в active_station, ищем активную станцию в списке по типу и флагу is_active
     // Это работает как для upgraded станций (is_upgraded: true), так и для обычных (is_upgraded: false)
     if (!finalActiveStationId && activeStationFromBackend?.station_type) {
       // Ищем активную станцию в списке по типу и флагу is_active
-      const activeStationInList = userStations.value.find(s => 
-        s.is_active === true && 
+      const activeStationInList = userStations.value.find(s =>
+        s.is_active === true &&
         s.station_type === activeStationFromBackend.station_type
       )
       if (activeStationInList) {
         finalActiveStationId = activeStationInList.id
       }
     }
-    
+
     console.log('🔍 Active station detection:', {
       activeStationFromBackend,
       finalActiveStationId,
       allStationsWithIsActive: userStations.value.map(s => ({ id: s.id, type: s.station_type, is_active: s.is_active }))
     })
-    
+
     // Определяем нужный тип станции для крафта (предыдущий уровень)
     const stations = allStations.value || []
     const currentIndex = stations.indexOf(app.user?.station_type)
     if (currentIndex >= 0 && currentIndex < stations.length) {
       // Для крафта нужна станция ПРЕДЫДУЩЕГО уровня (текущая станция пользователя)
       const requiredStationType = stations[currentIndex] // Текущая станция - это и есть нужный тип для крафта следующей
-      
+
       // Фильтруем станции нужного типа, исключая активную
-      // ЛОГИКА: 
+      // ЛОГИКА:
       // - Если есть 1 станция нужного типа (активная) → она исключается, в правом окне пусто
       // - Если есть 2+ станции нужного типа (одна активная, остальные неактивные) → активная исключается, остальные показываются
       availableStationsForCraft.value = userStations.value.filter(station => {
@@ -582,12 +582,12 @@ async function loadUserStations() {
         if (station.station_type !== requiredStationType) {
           return false
         }
-        
+
         // 2. Проверяем, что станция не в процессе строительства
         if (station.status === 'building') {
           return false
         }
-        
+
         // 3. ВАЖНО: Исключаем активную станцию (она уже показана слева)
         // Активная станция определяется по ID из бэкенда ИЛИ по флагу is_active
         if (finalActiveStationId && station.id === finalActiveStationId) {
@@ -596,25 +596,25 @@ async function loadUserStations() {
         if (station.is_active === true) {
           return false // Активная станция по флагу - исключаем
         }
-        
+
         // 4. Проверяем, что станция доступна для крафта
         if (!['ready', 'inactive', 'active'].includes(station.status)) {
           return false
         }
-        
+
         // Все проверки пройдены - станция подходит для отображения справа
         return true
       })
-      
+
       console.log('🔍 loadUserStations - Filtering result:', {
         currentStation: app.user?.station_type,
         requiredStationType,
         activeStationFromBackend: response.data.active_station,
         finalActiveStationId,
-        allUserStations: userStations.value.map(s => ({ 
-          id: s.id, 
-          type: s.station_type, 
-          status: s.status, 
+        allUserStations: userStations.value.map(s => ({
+          id: s.id,
+          type: s.station_type,
+          status: s.status,
           is_active: s.is_active,
           matchesRequiredType: s.station_type === requiredStationType,
           isActiveById: finalActiveStationId && s.id === finalActiveStationId,
@@ -622,9 +622,9 @@ async function loadUserStations() {
           shouldExclude: (finalActiveStationId && s.id === finalActiveStationId) || s.is_active === true
         })),
         availableStationsCount: availableStationsForCraft.value.length,
-        availableStations: availableStationsForCraft.value.map(s => ({ 
-          id: s.id, 
-          type: s.station_type, 
+        availableStations: availableStationsForCraft.value.map(s => ({
+          id: s.id,
+          type: s.station_type,
           status: s.status,
           is_active: s.is_active
         }))
@@ -738,7 +738,7 @@ const imagePathCard = computed(() => {
     const imageName = imageMap[app.user.premium_station_type] || `${app.user.premium_station_type}.webp`
     return new URL(`../assets/${imageName}`, import.meta.url).href
   }
-  
+
   const stations = allStations.value
   const currentStationIndex = stations.indexOf(app.user.station_type)
   const currentLevel = app.user.storage_level
@@ -1719,8 +1719,8 @@ onUnmounted(() => {
               allStations?.indexOf(app.user?.station_type) >= 3 &&
               (!app.user?.building_until || getTimeRemaining(app.user?.building_until).remain <= 0)
             " class="upg-btn"
-              :class="{ 
-                'mint': (app.stationsNft.length && app.user?.current_mint) || allStations?.indexOf(app.user?.station_type) == 3, 
+              :class="{
+                'mint': (app.stationsNft.length && app.user?.current_mint) || allStations?.indexOf(app.user?.station_type) == 3,
                 'upg-btn-unactive': allStations?.indexOf(app.user?.station_type) == 3 && (!app.stationsNft.length || !app.user?.current_mint)
                 // Для станций 5+ уровня (индекс >= 4) кнопка всегда активна, если выполнены базовые условия
               }"
@@ -2107,14 +2107,14 @@ onUnmounted(() => {
                 <!-- Показываем пустое окно с кнопками, если второй станции нет -->
                 <template v-else>
                   <div class="undefinable">
-                  <button class="get-gems" @click="
+                  <!-- <button class="get-gems" @click="
                     () => {
                       tg?.openLink('https://getgems.io/collection/EQB-pBhnWEYPbIu25uM1Yp5MqGFjQ-8Jes5CT2Dr-OVd705u')
                     }
                   ">
                     {{ t('modals.mintable.buy_on') }}<label class="flex justify-center items-center gap-1">GetGems<img
                         src="@/assets/get-gems.png" width="14px" height="14px" alt="icon" /></label>
-                  </button>
+                  </button> -->
                   <button class="craft-new"
                     @click="craft('renew', 0, null, null, (app.withdraw_config.engineer_minus == -10 ? 0 : Math.max(1, app.user?.engineer_level - Math.max(0, allStations.indexOf(app.user?.station_type) + app.withdraw_config.engineer_minus))), app.stations?.storage_configs?.[0]?.duration, null)">
                     {{ t('modals.mintable.build_new') }}</button>
@@ -2401,29 +2401,7 @@ onUnmounted(() => {
             app?.user?.has_hydro_station ? t(`stations.${'Hydroelectric power plant'}`) :
             (app.user?.station_type ? t(`stations.${app.user?.station_type}`) : '')
           }}</span>
-          <button class="station-label-btn" v-if="
-            !app.user.has_orbital_station &&
-            !app.user.has_hydro_station &&
-            !app.stationsNft.length &&
-            !app.user?.current_mint &&
-            app.user?.station_type !== allStations?.[allStations.length - 1] &&
-            allStations?.indexOf(app.user?.station_type) >= 4 &&
-            (!app.user?.building_until || getTimeRemaining(app.user?.building_until).remain <= 0)
-          " @click="
-            () => {
-              craft(
-                'mint',
-                0,
-                app.stations?.storage_configs?.find((el) => el?.station_type == allStations?.[allStations.indexOf(app.user?.station_type) + 1] && el?.level == 1)?.price_tbtc,
-                app.user?.station_type,
-                null,
-                app.stations?.storage_configs?.find((el) => el?.station_type == allStations?.[allStations.indexOf(app.user?.station_type) + 1] && el?.level == 1)?.duration,
-                null
-              )
-            }
-          ">
-            {{ t('general.main.create_first') }}
-          </button>
+
         </div>
         <div class="statistic">
           <div class="power">
