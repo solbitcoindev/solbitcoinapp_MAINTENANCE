@@ -46,6 +46,7 @@ from .models import (
     UserAsset,
     UserProfile,
     UserProfileWheelProxy,
+    UserStation,
     UserStaking,
     WalletTopup,
     WalletTopupExchangeRate,
@@ -553,40 +554,42 @@ class BoosterRefundAdmin(admin.ModelAdmin):
     search_fields = ("user__user_id", "user__username", "booster__slug")
 
 
-@admin.register(StationNFTOwner)
-class MintRequestAdmin(admin.ModelAdmin):
-    list_display = (
-        "user",
-        "wallet",
-        "nft",
-    )
-    search_fields = ("user__user_id", "user__username", "wallet", "nft")
-    autocomplete_fields = ["user"]
+# Закомментировано - старая система NFT
+# @admin.register(StationNFTOwner)
+# class MintRequestAdmin(admin.ModelAdmin):
+#     list_display = (
+#         "user",
+#         "wallet",
+#         "nft",
+#     )
+#     search_fields = ("user__user_id", "user__username", "wallet", "nft")
+#     autocomplete_fields = ["user"]
 
 
-@admin.register(MintRequest)
-class MintRequestAdmin(admin.ModelAdmin):
-    list_display = (
-        "user",
-        "wallet2",
-        "nft_required",
-        "nft_sent_1",
-        "nft_sent_2",
-        "kw_spent",
-        "tbtc_spent",
-        "status",
-        "created_at",
-    )
-    autocomplete_fields = ["user"]
-    list_filter = ("status", "created_at")
-    search_fields = ("user__user_id", "wallet")
-
-    def wallet2(self, obj):
-        if not obj.wallet:
-            return ""
-        return pytoniq_core.Address(obj.wallet).to_str(
-            is_user_friendly=True, is_bounceable=False
-        )
+# Закомментировано - старая система NFT
+# @admin.register(MintRequest)
+# class MintRequestAdmin(admin.ModelAdmin):
+#     list_display = (
+#         "user",
+#         "wallet2",
+#         "nft_required",
+#         "nft_sent_1",
+#         "nft_sent_2",
+#         "kw_spent",
+#         "tbtc_spent",
+#         "status",
+#         "created_at",
+#     )
+#     autocomplete_fields = ["user"]
+#     list_filter = ("status", "created_at")
+#     search_fields = ("user__user_id", "wallet")
+#
+#     def wallet2(self, obj):
+#         if not obj.wallet:
+#             return ""
+#         return pytoniq_core.Address(obj.wallet).to_str(
+#             is_user_friendly=True, is_bounceable=False
+#         )
 
 
 class NFTStationAdmin(admin.ModelAdmin):
@@ -638,14 +641,15 @@ class UserActionLogAdmin(admin.ModelAdmin):
 admin.site.register(UserActionLog, UserActionLogAdmin)
 
 
-class StationRollbackLogAdmin(admin.ModelAdmin):
-    autocomplete_fields = ["user"]
-    # list_display = ("user_id", "username", "wallet", "from_station", "date")
-    # search_fields = ("user__user_id", "user__username", "user__ton_wallet")
-    # list_filter = ("from_station", "date")
-
-
-admin.site.register(StationRollbackLog, StationRollbackLogAdmin)
+# Закомментировано - старая система NFT
+# class StationRollbackLogAdmin(admin.ModelAdmin):
+#     autocomplete_fields = ["user"]
+#     # list_display = ("user_id", "username", "wallet", "from_station", "date")
+#     # search_fields = ("user__user_id", "user__username", "user__ton_wallet")
+#     # list_filter = ("from_station", "date")
+#
+#
+# admin.site.register(StationRollbackLog, StationRollbackLogAdmin)
 
 
 @admin.register(NFTRentalAgreement)
@@ -1097,11 +1101,12 @@ class WalletInfoAdmin(admin.ModelAdmin):
     autocomplete_fields = ["user"]
 
 
-@admin.register(OrbitalOwner)
-class OrbitalOwnerAdmin(admin.ModelAdmin):
-    list_display = ("user", "nft_address")
-    search_fields = ("user__user_id", "user__username", "nft_address")
-    autocomplete_fields = ["user"]
+# Закомментировано - старая система NFT
+# @admin.register(OrbitalOwner)
+# class OrbitalOwnerAdmin(admin.ModelAdmin):
+#     list_display = ("user", "nft_address")
+#     search_fields = ("user__user_id", "user__username", "nft_address")
+#     autocomplete_fields = ["user"]
 
 
 # МИГРАЦИЯ NFT → SOLANA ASSETS
@@ -1302,6 +1307,106 @@ class AssetsDeleteProxy(models.Model):
         verbose_name_plural = "Assets Delete"
         app_label = 'core'
         managed = False  # Не создавать таблицу в БД
+
+@admin.register(UserStation)
+class UserStationAdmin(admin.ModelAdmin):
+    list_display = (
+        'id',
+        'user',
+        'station_type',
+        'source',
+        'status',
+        'created_at',
+        'building_until',
+        'is_active_display',
+    )
+    list_filter = (
+        'station_type',
+        'source',
+        'status',
+        'created_at',
+    )
+    search_fields = (
+        'user__user_id',
+        'user__username',
+        'station_type',
+        'station_hash',
+    )
+    readonly_fields = (
+        'station_hash',
+        'created_at',
+        'crafted_from_stations',
+    )
+    autocomplete_fields = ['user', 'purchased_from_user']
+    
+    def save_model(self, request, obj, form, change):
+        """Переопределяем save для генерации хеша при создании"""
+        from core.models import generate_station_hash
+        
+        # Если это новое создание и хеш не установлен - генерируем его
+        if not change and not obj.station_hash:
+            obj.station_hash = generate_station_hash(
+                obj.user.user_id if obj.user else 0,
+                obj.station_type,
+                obj.source or 'admin'
+            )
+        
+        # Если создается через админку и нет building_until - устанавливаем статус 'ready'
+        if not change and not obj.building_until and obj.status == 'building':
+            obj.status = 'ready'
+        
+        super().save_model(request, obj, form, change)
+    
+    fieldsets = (
+        ('Основная информация', {
+            'fields': ('user', 'station_type', 'station_hash', 'status')
+        }),
+        ('Уровни станции', {
+            'fields': ('storage_level', 'generation_level', 'engineer_level')
+        }),
+        ('Источник и история', {
+            'fields': (
+                'source',
+                'upgraded_from_station_type',
+                'crafted_from_stations',
+                'purchased_from_user',
+                'purchase_price_sol',
+            )
+        }),
+        ('Стройка', {
+            'fields': ('building_until',)
+        }),
+        ('Метаданные', {
+            'fields': ('metadata',),
+            'classes': ('collapse',)
+        }),
+        ('Системная информация', {
+            'fields': ('created_at',),
+            'classes': ('collapse',)
+        }),
+    )
+    
+    def is_active_display(self, obj):
+        """Показывает, активна ли станция"""
+        return obj.status == 'active'
+    is_active_display.boolean = True
+    is_active_display.short_description = 'Активна'
+    
+    actions = ['mark_as_ready', 'mark_as_inactive']
+    
+    def mark_as_ready(self, request, queryset):
+        """Помечает станции как готовые к активации"""
+        from django.utils import timezone
+        updated = queryset.update(status='ready', building_until=None)
+        self.message_user(request, f'{updated} станций помечено как готовые.')
+    mark_as_ready.short_description = 'Пометить как готовые'
+    
+    def mark_as_inactive(self, request, queryset):
+        """Помечает станции как неактивные"""
+        updated = queryset.update(status='inactive')
+        self.message_user(request, f'{updated} станций помечено как неактивные.')
+    mark_as_inactive.short_description = 'Пометить как неактивные'
+
 
 @admin.register(AssetsAddProxy)
 class AssetsAddProxyAdmin(ModelAdmin):

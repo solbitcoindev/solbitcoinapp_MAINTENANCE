@@ -1,4 +1,5 @@
 import csv
+import hashlib
 import logging
 import math
 import random
@@ -7,6 +8,12 @@ import time
 import traceback
 from datetime import datetime, timedelta
 import uuid
+
+try:
+    import base58
+except ImportError:
+    # Fallback для base58 если библиотека не установлена
+    base58 = None
 
 from django.db import models, transaction
 from django.db.models import F, Sum
@@ -258,6 +265,16 @@ class UserProfile(models.Model):
     premium_station_type = models.CharField(max_length=255, default="", blank=True)
     premium_station_asset = models.ForeignKey(
         'UserAsset', null=True, blank=True, on_delete=models.SET_NULL, related_name='premium_station_user'
+    )
+
+    # Активная станция из улучшения (5+ уровень)
+    active_upgraded_station = models.ForeignKey(
+        'UserStation', 
+        null=True, 
+        blank=True, 
+        on_delete=models.SET_NULL,
+        related_name='active_station_user',
+        help_text="Активная станция, полученная через улучшение (5+ уровень)"
     )
 
     # Сохраненное состояние до активации премиальной станции
@@ -990,6 +1007,22 @@ ASIC возвращён в раздел "Оборудование", чтобы �
             if not next_station_type:
                 return False, "Maximum station level reached"
             
+            # Проверяем, является ли следующая станция уровнем 5+ (Nuclear power plant и выше)
+            station_levels = [
+                "Boiler house",
+                "Coal power plant",
+                "Thermal power plant",
+                "Geothermal power plant",
+                "Nuclear power plant",
+                "Thermonuclear power plant",
+                "Dyson Sphere",
+                "Neutron star",
+                "Antimatter",
+                "Galactic core",
+            ]
+            next_station_level = station_levels.index(next_station_type) + 1 if next_station_type in station_levels else 0
+            is_level_5_or_higher = next_station_level >= 5
+            
             config_storage = StoragePowerStationConfig.objects.get(
                 station_type=next_station_type, level=1
             )
@@ -1101,22 +1134,64 @@ ASIC возвращён в раздел "Оборудование", чтобы �
                         upgrade_code.save(update_fields=['status', 'used_by', 'used_at'])
 
                 print(config_storage.get_duration())
-                UserProfile.objects.filter(user_id=self.user_id).update(
-                    energy=F("energy") - config_storage.price_kw,
-                    tbtc_wallet=F("tbtc_wallet") - config_storage.price_tbtc,
-                    station_type=next_station_type,
-                    storage_level=1,
-                    generation_level=1,
-                    storage_limit=config_storage.storage_limit,
-                    generation_rate=config_gen.generation_rate,
-                    building_until=timezone.now()
-                    + config_storage.get_duration()
-                    * self.sbt_get_building_reduction(),
-                )
+                
+                # Если это переход на уровень 5+, создаем UserStation и сразу применяем параметры новой станции
+                if is_level_5_or_higher:
+                    # Вычисляем время стройки
+                    building_duration = config_storage.get_duration() * self.sbt_get_building_reduction()
+                    building_until = timezone.now() + building_duration
+                    
+                    # ВАЖНО: Создаем UserStation со статусом 'building' и правильным building_until
+                    user_station = create_user_station(
+                        self,
+                        next_station_type,
+                        source="upgrade",
+                        upgraded_from=self.station_type,
+                        building_until=building_until
+                    )
+                    
+                    # ВАЖНО: Сразу применяем параметры новой станции к UserProfile
+                    # Параметры используются сразу, но станция находится в стройке
+                    # Уровни storage и generation начинаются с 1 для новой станции
+                    UserProfile.objects.filter(user_id=self.user_id).update(
+                        energy=F("energy") - config_storage.price_kw,
+                        tbtc_wallet=F("tbtc_wallet") - config_storage.price_tbtc,
+                        station_type=next_station_type,  # Сразу меняем тип станции
+                        storage_level=1,  # Начальный уровень storage для новой станции
+                        generation_level=1,  # Начальный уровень generation для новой станции
+                        storage_limit=config_storage.storage_limit,  # Сразу применяем storage_limit новой станции
+                        generation_rate=config_gen.generation_rate,  # Сразу применяем generation_rate новой станции
+                        building_until=building_until,  # Время стройки новой станции
+                    )
+                    
+                    # Синхронизируем уровни в UserStation с UserProfile (начинаем с 1)
+                    user_station.storage_level = 1
+                    user_station.generation_level = 1
+                    user_station.save(update_fields=['storage_level', 'generation_level'])
+                    
+                    action_logger.info(
+                        f"user {self.user_id} | created UserStation {next_station_type} (id: {user_station.id}) "
+                        f"for upgrade, applied parameters immediately, building until {building_until}"
+                    )
+                else:
+                    # Для станций 1-4 уровня обновляем напрямую (старая логика)
+                    UserProfile.objects.filter(user_id=self.user_id).update(
+                        energy=F("energy") - config_storage.price_kw,
+                        tbtc_wallet=F("tbtc_wallet") - config_storage.price_tbtc,
+                        station_type=next_station_type,
+                        storage_level=1,
+                        generation_level=1,
+                        storage_limit=config_storage.storage_limit,
+                        generation_rate=config_gen.generation_rate,
+                        building_until=timezone.now()
+                        + config_storage.get_duration()
+                        * self.sbt_get_building_reduction(),
+                    )
+                    action_logger.info(
+                        f"user {self.user_id} | upgraded station {self.energy} kw, {self.tbtc_wallet} tbtc"
+                    )
+                
                 self.refresh_from_db()
-                action_logger.info(
-                    f"user {self.user_id} | upgraded station {self.energy} kw, {self.tbtc_wallet} tbtc"
-                )
                 
                 StationUpgradeEvent.objects.create(
                     user=self,
@@ -1397,6 +1472,25 @@ ASIC возвращён в раздел "Оборудование", чтобы �
         if current_index < len(station_types) - 1:
             return station_types[current_index + 1]
         return None
+
+    def get_station_level(self):
+        """Возвращает уровень станции (1-10)"""
+        station_types = [
+            "Boiler house",
+            "Coal power plant",
+            "Thermal power plant",
+            "Geothermal power plant",
+            "Nuclear power plant",
+            "Thermonuclear power plant",
+            "Dyson Sphere",
+            "Neutron star",
+            "Antimatter",
+            "Galactic core",
+        ]
+        try:
+            return station_types.index(self.station_type) + 1
+        except ValueError:
+            return 0
 
     def __str__(self):
         name = self.first_name or ""
@@ -2283,6 +2377,539 @@ class UserAsset(models.Model):
         user.mining_farm_speed = total_mining_farm_speed
         user.save(update_fields=['nft_string', 'total_mining_speed', 'total_farm_consumption', 'mining_farm_speed'])
         logging.info(f"Recalculated user {user.user_id} stats after delete: mining_speed={total_mining_speed}, consumption={total_farm_consumption}")
+
+
+class UserStation(models.Model):
+    """Станция пользователя, полученная через улучшение или P2P-покупку"""
+    
+    SOURCE_CHOICES = [
+        ('upgrade', 'Upgrade'),           # Получена через улучшение
+        ('craft', 'Craft'),                # Получена через крафт (6+ уровень)
+        ('p2p_purchase', 'P2P Purchase'),  # Куплена на P2P-маркете
+        ('admin', 'Admin'),                # Добавлена администратором
+    ]
+    
+    STATUS_CHOICES = [
+        ('building', 'Building'),          # В процессе стройки
+        ('ready', 'Ready'),                # Готова к активации
+        ('active', 'Active'),              # Активна (используется)
+        ('inactive', 'Inactive'),          # Неактивна (в инвентаре)
+    ]
+    
+    user = models.ForeignKey(
+        UserProfile, 
+        on_delete=models.CASCADE, 
+        related_name='user_stations'
+    )
+    
+    # Основная информация о станции
+    station_type = models.CharField(max_length=255, verbose_name="Station Type")
+    station_hash = models.CharField(max_length=128, unique=True, verbose_name="Station Hash")
+    
+    # Уровни станции (на момент создания)
+    storage_level = models.IntegerField(default=3, verbose_name="Storage Level")
+    generation_level = models.IntegerField(default=3, verbose_name="Generation Level")
+    engineer_level = models.IntegerField(default=0, verbose_name="Engineer Level")
+    
+    # Источник получения станции
+    source = models.CharField(max_length=32, choices=SOURCE_CHOICES, default='upgrade', verbose_name="Source")
+    
+    # Статус станции
+    status = models.CharField(max_length=32, choices=STATUS_CHOICES, default='building', verbose_name="Status")
+    
+    # Информация о создании/получении
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="Created At")
+    building_until = models.DateTimeField(null=True, blank=True, verbose_name="Building Until")
+    
+    # Информация о крафте (для станций 6+ уровня)
+    crafted_from_stations = models.ManyToManyField(
+        'self',
+        symmetrical=False,
+        related_name='crafted_into_stations',
+        blank=True,
+        help_text="Станции, использованные для крафта этой станции"
+    )
+    upgraded_from_station_type = models.CharField(
+        max_length=255, 
+        blank=True,
+        verbose_name="Upgraded From Station Type",
+        help_text="Тип станции, из которой была улучшена (для уровня 5)"
+    )
+    
+    # Информация о P2P-покупке
+    purchased_from_user = models.ForeignKey(
+        UserProfile,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='sold_stations',
+        verbose_name="Purchased From User",
+        help_text="Пользователь, у которого была куплена станция"
+    )
+    purchase_price_sol = models.DecimalField(
+        max_digits=20, 
+        decimal_places=9, 
+        null=True, 
+        blank=True,
+        verbose_name="Purchase Price SOL",
+        help_text="Цена покупки в SOL (для P2P)"
+    )
+    
+    # Дополнительные метаданные
+    metadata = models.JSONField(
+        null=True, 
+        blank=True,
+        verbose_name="Metadata",
+        help_text="Дополнительные метаданные станции"
+    )
+    
+    class Meta:
+        verbose_name = "User Station"
+        verbose_name_plural = "User Stations"
+        ordering = ['-created_at']
+        indexes = [
+            models.Index(fields=['user', 'station_type']),
+            models.Index(fields=['user', 'status']),
+            models.Index(fields=['status', 'building_until']),
+        ]
+    
+    def __str__(self):
+        return f"{self.station_type} ({self.user.user_id}) - {self.get_status_display()}"
+    
+    def is_building(self):
+        """Проверяет, находится ли станция в процессе стройки"""
+        if self.status != 'building':
+            return False
+        if self.building_until and self.building_until > timezone.now():
+            return True
+        return False
+    
+    def can_be_activated(self):
+        """Проверяет, можно ли активировать станцию"""
+        return self.status == 'ready' or (self.status == 'building' and not self.is_building())
+    
+    def can_be_sold(self):
+        """Проверяет, можно ли продать станцию"""
+        return self.status != 'active'  # Нельзя продать активную станцию
+    
+    def check_and_update_status(self):
+        """Проверяет и обновляет статус станции, если стройка завершена"""
+        if self.status == 'building' and not self.is_building():
+            self.status = 'ready'
+            self.building_until = None
+            self.save(update_fields=['status', 'building_until'])
+            return True
+        return False
+
+
+# Функции для работы со станциями
+
+def check_and_update_user_stations_status(user_profile):
+    """Проверяет и обновляет статусы всех станций пользователя, у которых закончилась стройка.
+    Автоматически активирует станции после окончания стройки."""
+    now = timezone.now()
+    updated_stations = UserStation.objects.filter(
+        user=user_profile,
+        status='building',
+        building_until__lte=now
+    )
+    
+    updated_count = 0
+    for station in updated_stations:
+        # Если станция готова к активации - активируем её автоматически
+        if station.can_be_activated():
+            # Активируем станцию автоматически после окончания стройки
+            success, error = activate_station_after_building(user_profile, station)
+            if success:
+                updated_count += 1
+            else:
+                # Если активация не удалась, просто меняем статус на ready
+                station.status = 'ready'
+                station.building_until = None
+                station.save(update_fields=['status', 'building_until'])
+        else:
+            # Если станция не может быть активирована, просто меняем статус на ready
+            station.status = 'ready'
+            station.building_until = None
+            station.save(update_fields=['status', 'building_until'])
+            updated_count += 1
+    
+    return updated_count
+
+def get_previous_station_type(station_type):
+    """Возвращает тип станции, требуемый для крафта"""
+    station_types = [
+        "Boiler house",
+        "Coal power plant",
+        "Thermal power plant",
+        "Geothermal power plant",
+        "Nuclear power plant",
+        "Thermonuclear power plant",
+        "Dyson Sphere",
+        "Neutron star",
+        "Antimatter",
+        "Galactic core",
+    ]
+    
+    try:
+        index = station_types.index(station_type)
+        if index > 0:
+            return station_types[index - 1]
+    except ValueError:
+        pass
+    
+    return None
+
+
+def generate_station_hash(user_id, station_type, source, timestamp=None):
+    """Генерирует уникальный хеш станции"""
+    if timestamp is None:
+        timestamp = time.time()
+    
+    if base58:
+        return base58.b58encode(
+            hashlib.sha256(
+                f"{user_id}_{station_type}_{timestamp}_{source}".encode()
+            ).digest()
+        ).decode()
+    else:
+        # Fallback если base58 не доступен
+        return hashlib.sha256(
+            f"{user_id}_{station_type}_{timestamp}_{source}".encode()
+        ).hexdigest()[:64]
+
+
+def create_user_station(user_profile, station_type, source="upgrade", upgraded_from=None, building_until=None):
+    """Создает UserStation для станции
+    
+    Args:
+        user_profile: Профиль пользователя
+        station_type: Тип станции
+        source: Источник создания ('upgrade', 'craft', 'p2p_purchase', 'admin')
+        upgraded_from: Тип станции, из которой была улучшена (для upgrade)
+        building_until: Время окончания стройки (если None, вычисляется автоматически)
+    """
+    from core.models import StoragePowerStationConfig
+    
+    # Генерируем уникальный хеш станции
+    station_hash = generate_station_hash(user_profile.user_id, station_type, source)
+    
+    # Если building_until не передан, вычисляем автоматически
+    if building_until is None:
+        config_storage = StoragePowerStationConfig.objects.get(
+            station_type=station_type, level=1
+        )
+        building_duration = config_storage.get_duration() * user_profile.sbt_get_building_reduction()
+        building_until = timezone.now() + building_duration
+    
+    user_station = UserStation.objects.create(
+        user=user_profile,
+        station_type=station_type,
+        station_hash=station_hash,
+        storage_level=3,  # Максимальный уровень для новой станции
+        generation_level=3,
+        engineer_level=0,  # Начальный уровень инженера
+        source=source,
+        status='building',
+        building_until=building_until,
+        upgraded_from_station_type=upgraded_from or user_profile.station_type,
+        metadata={
+            "created_at_upgrade": timezone.now().isoformat(),
+            "original_station_type": user_profile.station_type,
+        }
+    )
+    
+    return user_station
+
+
+def can_craft_station(user_profile, target_station_type):
+    """Проверяет возможность крафта станции"""
+    from core.models import StoragePowerStationConfig
+    
+    # Получаем требуемый тип станции для крафта
+    required_station_type = get_previous_station_type(target_station_type)
+    if not required_station_type:
+        return False, "Invalid target station type"
+    
+    # Проверяем наличие 2 станций нужного типа
+    # Включаем станции со статусом 'ready', 'inactive' и 'active' (активную можно деактивировать)
+    # Исключаем только станции со статусом 'building'
+    available_stations = UserStation.objects.filter(
+        user=user_profile,
+        station_type=required_station_type,
+        status__in=['ready', 'inactive', 'active']  # Готовые, неактивные или активные станции
+    ).exclude(
+        id=user_profile.active_upgraded_station_id if user_profile.active_upgraded_station_id else None
+    )
+    
+    if available_stations.count() < 2:
+        return False, f"Need 2 {required_station_type} stations (found {available_stations.count()})"
+    
+    # Проверяем условия улучшения текущей станции
+    if user_profile.storage_level != 3 or user_profile.generation_level != 3:
+        return False, "Station must be at max storage and generation levels"
+    
+    # Проверяем ресурсы
+    config_storage = StoragePowerStationConfig.objects.get(
+        station_type=target_station_type, level=1
+    )
+    if user_profile.energy < config_storage.price_kw or \
+       user_profile.tbtc_wallet < config_storage.price_tbtc:
+        return False, "Not enough resources"
+    
+    return True, None
+
+
+def validate_craft_code(user_profile, target_station_type, code):
+    """Валидирует код перед крафтом (ДО списания ресурсов)"""
+    # Импортируем здесь чтобы избежать циклических зависимостей
+    # StationUpgradeCode и STATION_CODE_REGEX определены ниже в этом же файле
+    
+    # Нормализуем код
+    code_normalized = StationUpgradeCode.normalize_code(code)
+    if not STATION_CODE_REGEX.match(code_normalized):
+        return False, "Invalid code format"
+    
+    # Проверяем соответствие кода целевой станции
+    expected_station_type = StationUpgradeCode.station_type_from_code(code_normalized)
+    if not expected_station_type or expected_station_type != target_station_type:
+        return False, "Code does not match target station type"
+    
+    # Проверяем код в БД
+    try:
+        upgrade_code = StationUpgradeCode.objects.select_for_update().get(
+            code=code_normalized,
+            status='active',
+        )
+    except StationUpgradeCode.DoesNotExist:
+        return False, "Invalid or expired code"
+    
+    if upgrade_code.station_type and upgrade_code.station_type != target_station_type:
+        return False, "Code does not match target station type"
+    
+    if not upgrade_code.is_valid():
+        upgrade_code.status = 'expired'
+        upgrade_code.save(update_fields=['status'])
+        return False, "Code has expired"
+    
+    if upgrade_code.used_by:
+        return False, "Code already used"
+    
+    return True, upgrade_code
+
+
+def get_craft_info(user_profile, target_station_type):
+    """Возвращает информацию о крафте для отображения в UI"""
+    # Автоматически проверяем и обновляем статусы станций перед получением информации
+    check_and_update_user_stations_status(user_profile)
+    
+    # StoragePowerStationConfig определен выше в этом же файле
+    
+    required_station_type = get_previous_station_type(target_station_type)
+    if not required_station_type:
+        return None
+    
+    # Получаем доступные станции для крафта
+    # Включаем станции со статусом 'ready', 'inactive' и 'active' (активную можно деактивировать)
+    available_stations = UserStation.objects.filter(
+        user=user_profile,
+        station_type=required_station_type,
+        status__in=['ready', 'inactive', 'active']  # Готовые, неактивные или активные станции
+    ).exclude(
+        id=user_profile.active_upgraded_station_id if user_profile.active_upgraded_station_id else None
+    )[:2]
+    
+    # Получаем конфигурацию целевой станции
+    config_storage = StoragePowerStationConfig.objects.get(
+        station_type=target_station_type, level=1
+    )
+    
+    can_craft, error = can_craft_station(user_profile, target_station_type)
+    
+    return {
+        "target_station_type": target_station_type,
+        "required_station_type": required_station_type,
+        "available_stations": [
+            {
+                "id": s.id,
+                "station_type": s.station_type,
+                "status": s.status,
+                "created_at": s.created_at.isoformat(),
+            }
+            for s in available_stations
+        ],
+        "required_count": 2,
+        "has_enough_stations": available_stations.count() >= 2,
+        "price_kw": float(config_storage.price_kw),
+        "price_tbtc": float(config_storage.price_tbtc),
+        "building_duration": config_storage.get_duration().total_seconds(),
+        "can_craft": can_craft,
+        "error": error if not can_craft else None,
+    }
+
+
+def craft_station(user_profile, target_station_type, code=None, sol_payment_signature=None):
+    """Крафтит новую станцию из 2 станций предыдущего уровня"""
+    from core.models import StoragePowerStationConfig, GlobalSpendStats
+    
+    # ВАЖНО: Код проверяется ПЕРВЫМ, ДО всех операций со списанием
+    
+    # Проверка кода (обязательно перед списанием)
+    upgrade_code = None
+    if code:
+        is_valid, result = validate_craft_code(user_profile, target_station_type, code)
+        if not is_valid:
+            return False, result
+        upgrade_code = result
+    elif sol_payment_signature:
+        # Альтернатива коду - SOL платеж (логика аналогична upgrade_station)
+        # TODO: Реализовать проверку SOL платежа
+        return False, "SOL payment verification not implemented yet"
+    else:
+        return False, "Code or SOL payment required for crafting"
+    
+    # Проверяем возможность крафта
+    can_craft, error = can_craft_station(user_profile, target_station_type)
+    if not can_craft:
+        return False, error
+    
+    required_station_type = get_previous_station_type(target_station_type)
+    
+    # Получаем 2 станции для крафта
+    # Включаем станции со статусом 'ready', 'inactive' и 'active' (но исключаем активную)
+    stations_to_use = UserStation.objects.filter(
+        user=user_profile,
+        station_type=required_station_type,
+        status__in=['ready', 'inactive', 'active']  # Готовые, неактивные или активные станции
+    ).exclude(
+        id=user_profile.active_upgraded_station_id if user_profile.active_upgraded_station_id else None
+    )[:2]
+    
+    if stations_to_use.count() < 2:
+        return False, "Not enough stations for crafting"
+    
+    # Получаем конфигурацию
+    config_storage = StoragePowerStationConfig.objects.get(
+        station_type=target_station_type, level=1
+    )
+    
+    # Вычисляем время стройки
+    building_duration = config_storage.get_duration() * user_profile.sbt_get_building_reduction()
+    building_until = timezone.now() + building_duration
+    
+    with transaction.atomic():
+        # Помечаем код как использованный (если использовался код)
+        if upgrade_code:
+            upgrade_code.status = 'used'
+            upgrade_code.used_by = user_profile
+            upgrade_code.used_at = timezone.now()
+            upgrade_code.save(update_fields=['status', 'used_by', 'used_at'])
+        
+        # Списание ресурсов (только после успешной валидации кода)
+        UserProfile.objects.filter(user_id=user_profile.user_id).update(
+            energy=F("energy") - config_storage.price_kw,
+            tbtc_wallet=F("tbtc_wallet") - config_storage.price_tbtc,
+            building_until=building_until,
+        )
+        
+        # Создаем новую станцию с правильным building_until
+        new_station = create_user_station(
+            user_profile, 
+            target_station_type, 
+            source="craft",
+            building_until=building_until
+        )
+        
+        # Связываем использованные станции с новой через ManyToMany (для истории)
+        # ВАЖНО: Делаем это ДО удаления, иначе связь не сохранится
+        new_station.crafted_from_stations.set(stations_to_use)
+        
+        # Удаляем использованные станции (СЖИГАЕМ их - полностью удаляем из БД)
+        # Это аналогично burn NFT в блокчейне - станции больше не существуют
+        stations_to_use.delete()
+        
+        # Обновляем статистику
+        GlobalSpendStats.objects.update(
+            energy_spent_build=F("energy_spent_build") + config_storage.price_kw,
+            energy_spent_upgrade=F("energy_spent_upgrade") + config_storage.price_kw,
+            tbtc_spent_build=F("tbtc_spent_build") + config_storage.price_tbtc,
+            tbtc_spent_upgrade=F("tbtc_spent_upgrade") + config_storage.price_tbtc
+        )
+    
+    return True, new_station
+
+
+def activate_station_after_building(user_profile, user_station):
+    """Активирует станцию после окончания стройки"""
+    from core.models import StoragePowerStationConfig, GenPowerStationConfig, EngineerConfig
+    
+    with transaction.atomic():
+        # Проверяем, что станция готова к активации
+        if not user_station.can_be_activated():
+            return False, "Station is not ready for activation"
+        
+        # Сохраняем текущее состояние
+        if user_profile.active_upgraded_station:
+            # Уже есть активная станция 5+ уровня - сохраняем её параметры
+            prev_energy = user_profile.energy
+            prev_power = user_profile.power
+            prev_station_type = user_profile.station_type
+            prev_storage_level = user_profile.station_level
+            prev_generation_level = user_profile.generation_level
+            prev_engineer_level = user_profile.engineer_level
+        else:
+            # Первая станция 5+ уровня - сохраняем параметры обычной станции
+            prev_energy = user_profile.energy
+            prev_power = user_profile.power
+            prev_station_type = user_profile.station_type
+            prev_storage_level = user_profile.storage_level
+            prev_generation_level = user_profile.generation_level
+            prev_engineer_level = user_profile.engineer_level
+        
+        # Получаем конфигурацию новой станции
+        station_type = user_station.station_type
+        config_storage = StoragePowerStationConfig.objects.get(
+            station_type=station_type, level=1
+        )
+        config_gen = GenPowerStationConfig.objects.get(
+            station_type=station_type, level=1
+        )
+        
+        # Активируем станцию
+        # ВАЖНО: При улучшении параметры уже применены, поэтому сохраняем текущие energy и storage
+        # Используем уровни из UserStation (они синхронизированы с UserProfile при создании)
+        update_data = {
+            "active_upgraded_station": user_station,
+            "station_type": station_type,
+            "storage_level": user_station.storage_level,  # Используем уровень из UserStation
+            "generation_level": user_station.generation_level,  # Используем уровень из UserStation
+            "engineer_level": user_station.engineer_level,  # Используем уровень из UserStation
+            # Сохраняем текущие energy и storage (не сбрасываем, так как параметры уже применены при улучшении)
+            # storage_limit и generation_rate уже применены при улучшении, но обновляем на всякий случай
+            "storage_limit": config_storage.storage_limit,
+            "generation_rate": config_gen.generation_rate,
+            "building_until": None,
+        }
+        
+        # Сохраняем предыдущее состояние только если это первая станция 5+
+        if not user_profile.active_upgraded_station:
+            update_data.update({
+                "prev_station_energy": prev_energy,
+                "prev_station_power": prev_power,
+                "prev_station_type": prev_station_type,
+                "prev_station_storage_level": prev_storage_level,
+                "prev_station_generation_level": prev_generation_level,
+                "prev_station_engineer_level": prev_engineer_level,
+            })
+        
+        UserProfile.objects.filter(user_id=user_profile.user_id).update(**update_data)
+        
+        # Обновляем статус станции
+        user_station.status = 'active'
+        user_station.building_until = None
+        user_station.save(update_fields=['status', 'building_until'])
+    
+    return True, None
 
 
 # МИГРАЦИЯ NFT → SOLANA ASSETS: Boost Assets

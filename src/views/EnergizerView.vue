@@ -177,6 +177,8 @@ const orbitalStation = computed(() => {
 
 const openCraftStation = ref(false)
 const craftParams = ref({ kind: null, kw: null, tbtc: null, nft: null, eng_lost: null, time: null, notif_id: null })
+const userStations = ref([])
+const availableStationsForCraft = ref([])
 
 const craft = (kind, kw, tbtc, nft, eng_lost, time, notif_id) => {
   if (!app.solanaWallet.isConnected) {
@@ -482,6 +484,33 @@ function openAsics() {
 
 function openUpgrade() {
   upgradeIsOpen.value = true
+}
+
+async function loadUserStations() {
+  try {
+    const response = await host.get('user-stations/')
+    userStations.value = response.data.stations || []
+    
+    // Определяем нужный тип станции для крафта (предыдущий уровень)
+    const stations = allStations.value || []
+    const currentIndex = stations.indexOf(app.user?.station_type)
+    if (currentIndex >= 0 && currentIndex < stations.length) {
+      const requiredStationType = stations[currentIndex] // Текущая станция - это и есть нужный тип для крафта следующей
+      
+      // Фильтруем станции нужного типа, исключая активную
+      availableStationsForCraft.value = userStations.value.filter(station => {
+        return station.station_type === requiredStationType && 
+               station.status !== 'building' &&
+               station.id !== app.user?.active_upgraded_station?.id
+      })
+    } else {
+      availableStationsForCraft.value = []
+    }
+  } catch (error) {
+    console.error('Error loading user stations:', error)
+    userStations.value = []
+    availableStationsForCraft.value = []
+  }
 }
 
 const imagePath = computed(() => {
@@ -1535,7 +1564,11 @@ onUnmounted(() => {
               allStations?.indexOf(app.user?.station_type) >= 3 &&
               (!app.user?.building_until || getTimeRemaining(app.user?.building_until).remain <= 0)
             " class="upg-btn"
-              :class="{ 'mint': (app.stationsNft.length && app.user?.current_mint) || allStations?.indexOf(app.user?.station_type) == 3, 'upg-btn-unactive': (!app.stationsNft.length || !app.user?.current_mint) && allStations?.indexOf(app.user?.station_type) !== 3 }"
+              :class="{ 
+                'mint': (app.stationsNft.length && app.user?.current_mint) || allStations?.indexOf(app.user?.station_type) == 3, 
+                'upg-btn-unactive': allStations?.indexOf(app.user?.station_type) == 3 && (!app.stationsNft.length || !app.user?.current_mint)
+                // Для станций 5+ уровня (индекс >= 4) кнопка всегда активна, если выполнены базовые условия
+              }"
               @click="() => {
                 if (allStations?.indexOf(app.user?.station_type) == 3) {
                   craft(
@@ -1547,8 +1580,15 @@ onUnmounted(() => {
                     app.stations?.storage_configs?.find((el) => el?.station_type == allStations?.[allStations.indexOf(app.user?.station_type) + 1] && el?.level == 1)?.duration,
                     null
                   )
-                }
-                if (app.stationsNft.length && app.user?.current_mint) {
+                } else if (allStations?.indexOf(app.user?.station_type) == 4) {
+                  // Для перехода с 5-й станции на 6-ю открываем меню крафта вместо модалки
+                  loadUserStations()
+                  mintableIsOpen = true
+                } else if (allStations?.indexOf(app.user?.station_type) > 4) {
+                  // Для станций 6+ уровня также открываем меню крафта
+                  loadUserStations()
+                  mintableIsOpen = true
+                } else if (app.stationsNft.length && app.user?.current_mint) {
                   mintableIsOpen = true
                 }
               }
@@ -1904,7 +1944,13 @@ onUnmounted(() => {
             <div class="content">
               <h1>{{ t(`stations.${app.user.station_type}`) }}</h1>
               <div class="station-nft">
-                <div v-if="!conditionsToMint" class="undefinable">
+                <!-- Показываем одну доступную станцию, если она есть -->
+                <template v-if="availableStationsForCraft.length > 0">
+                  <img :src="imagePath" alt="station" />
+                  <span class="level">{{ t('common.lvl').toUpperCase() }} {{ availableStationsForCraft[0].storage_level }}</span>
+                </template>
+                <!-- Показываем кнопки покупки/строительства, если станций нет -->
+                <div v-else-if="!conditionsToMint" class="undefinable">
                   <button class="get-gems" @click="
                     () => {
                       tg?.openLink('https://getgems.io/collection/EQB-pBhnWEYPbIu25uM1Yp5MqGFjQ-8Jes5CT2Dr-OVd705u')
@@ -1917,14 +1963,17 @@ onUnmounted(() => {
                     @click="craft('renew', 0, null, null, (app.withdraw_config.engineer_minus == -10 ? 0 : Math.max(1, app.user?.engineer_level - Math.max(0, allStations.indexOf(app.user?.station_type) + app.withdraw_config.engineer_minus))), app.stations?.storage_configs?.[0]?.duration, null)">
                     {{ t('modals.mintable.build_new') }}</button>
                 </div>
-                <img :src="imagePath" alt="station" />
-                <span class="level">LVL {{ app.user?.storage_level }}</span>
+                <!-- Fallback: показываем одну станцию, если нет данных -->
+                <template v-else>
+                  <img :src="imagePath" alt="station" />
+                  <span class="level">LVL {{ app.user?.storage_level }}</span>
+                </template>
               </div>
               <div class="conditions">
-                <img v-if="conditionsToMint" src="@/assets/green-pin.png" :width="12" />
-                <img v-if="!conditionsToMint" src="@/assets/red-pin.png" :width="12" />
-                <span v-if="conditionsToMint">{{ t('modals.mintable.nft_detected') }}</span>
-                <span v-if="!conditionsToMint">{{ t('modals.mintable.nft_undetected') }}</span>
+                <img v-if="availableStationsForCraft.length >= 2 || conditionsToMint" src="@/assets/green-pin.png" :width="12" />
+                <img v-else src="@/assets/red-pin.png" :width="12" />
+                <span v-if="availableStationsForCraft.length >= 2 || conditionsToMint">{{ t('modals.mintable.nft_detected') }}</span>
+                <span v-else>{{ t('modals.mintable.nft_undetected') }}</span>
               </div>
             </div>
           </div>
@@ -1978,8 +2027,8 @@ onUnmounted(() => {
                   null,
                   app.stations?.storage_configs?.find((el) => el?.station_type == allStations?.[allStations.indexOf(app.user?.station_type) + 1] && el?.level == 1)?.duration,
                   null
-                )" :disabled="!conditionsToMint">
-                {{ conditionsToMint ? t('modals.mintable.craft_nft') : t('modals.mintable.cond_not_met') }}
+                )" :disabled="!(availableStationsForCraft.length >= 2 || conditionsToMint)">
+                {{ (availableStationsForCraft.length >= 2 || conditionsToMint) ? t('modals.mintable.craft_nft') : t('modals.mintable.cond_not_met') }}
               </button>
             </div>
             <div class="item col-span-2 !gap-0">
@@ -2810,6 +2859,75 @@ onUnmounted(() => {
           align-items: center;
           margin: 0 auto;
           padding-bottom: 3rem;
+
+          .available-stations {
+            display: flex;
+            flex-direction: column;
+            gap: 0.75rem;
+            width: 100%;
+            align-items: center;
+          }
+
+          .station-item {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 0.5rem;
+            padding: 0.75rem;
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 8px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            width: 100%;
+
+            &.has-station {
+              background: rgba(76, 175, 80, 0.1);
+              border-color: rgba(76, 175, 80, 0.3);
+            }
+
+            &.missing {
+              background: rgba(244, 67, 54, 0.1);
+              border-color: rgba(244, 67, 54, 0.3);
+              opacity: 0.6;
+            }
+
+            img {
+              width: 80px;
+              height: 80px;
+              object-fit: contain;
+            }
+
+            .station-status {
+              font-size: 10px;
+              padding: 2px 6px;
+              border-radius: 4px;
+              font-weight: 500;
+
+              &.status-ready {
+                background: rgba(76, 175, 80, 0.2);
+                color: #4caf50;
+              }
+
+              &.status-active {
+                background: rgba(33, 150, 243, 0.2);
+                color: #2196f3;
+              }
+
+              &.status-inactive {
+                background: rgba(158, 158, 158, 0.2);
+                color: #9e9e9e;
+              }
+
+              &.status-building {
+                background: rgba(255, 152, 0, 0.2);
+                color: #ff9800;
+              }
+
+              &.status-missing {
+                background: rgba(244, 67, 54, 0.2);
+                color: #f44336;
+              }
+            }
+          }
 
           .level {
             color: #fff;

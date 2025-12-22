@@ -2,7 +2,7 @@ from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
 from . import views
-from .views import AccelerateRentBlockView, RefreshTokenView, SwitchOrbitalView, TimedUserNFTView, UserBurnedTBTCView, UserAssetsView, UserPremiumStationsView, EnablePremiumStationView  # Import the new view
+from .views import AccelerateRentBlockView, RefreshTokenView, SwitchOrbitalView, TimedUserNFTView, UserBurnedTBTCView, UserAssetsView, UserPremiumStationsView, EnablePremiumStationView, CraftStationInfoView, ValidateCraftCodeView, CraftStationView, UserStationsView, ActivateUpgradedStationView, DeactivateUpgradedStationView  # Import the new view
 from .views import AddTonWalletView  # Import the new view
 from .views import AvailableNFTRentalsView  # Import the new view
 from .views import BufferTransactionView  # Import the new view
@@ -208,6 +208,37 @@ urlpatterns = [
         "rollback-station/",
         views.RollbackStationView.as_view(),
         name="rollback-station",
+    ),
+    # Endpoints для работы со станциями 5+ уровня (UserStation)
+    path(
+        "craft-station-info/",
+        CraftStationInfoView.as_view(),
+        name="craft-station-info",
+    ),
+    path(
+        "validate-craft-code/",
+        ValidateCraftCodeView.as_view(),
+        name="validate-craft-code",
+    ),
+    path(
+        "craft-station/",
+        CraftStationView.as_view(),
+        name="craft-station",
+    ),
+    path(
+        "user-stations/",
+        UserStationsView.as_view(),
+        name="user-stations",
+    ),
+    path(
+        "activate-station/",
+        ActivateUpgradedStationView.as_view(),
+        name="activate-station",
+    ),
+    path(
+        "deactivate-station/",
+        DeactivateUpgradedStationView.as_view(),
+        name="deactivate-station",
     ),
     path(
         "nft-rental/",

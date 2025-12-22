@@ -28,6 +28,40 @@ async def get_trans():
 
 
 from django.db.models import F
+from django.utils import timezone
+
+
+@shared_task
+def update_stations_building_status():
+    """Обновляет статус станций, у которых закончилась стройка"""
+    from core.models import UserStation
+    from shared import setup_logger
+    
+    action_logger = setup_logger()
+    now = timezone.now()
+    
+    # Находим все станции, которые находятся в стройке и время стройки истекло
+    stations_to_update = UserStation.objects.filter(
+        status='building',
+        building_until__lte=now
+    )
+    
+    updated_count = 0
+    for station in stations_to_update:
+        station.status = 'ready'
+        station.building_until = None
+        station.save(update_fields=['status', 'building_until'])
+        updated_count += 1
+        
+        # Логируем обновление
+        action_logger.info(
+            f"Station {station.id} ({station.station_type}) building completed for user {station.user.user_id}"
+        )
+    
+    if updated_count > 0:
+        logger.info(f"Updated {updated_count} stations from building to ready status")
+    
+    return updated_count
 
 
 @shared_task

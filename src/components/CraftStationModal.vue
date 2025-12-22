@@ -8,7 +8,7 @@
         <div class="grouping">
           <div class="modal-header">
             {{ kind == 'mint'
-              ? (allStations.indexOf(app.user?.station_type) >= 5 ? t('modals.craft_station.title_craft') :
+              ? (allStations.indexOf(app.user?.station_type) >= 4 ? t('modals.craft_station.title_craft') :
                 t('modals.craft_station.title_mint'))
               : t('modals.craft_station.title_warning')
             }}
@@ -17,11 +17,15 @@
             {{ kind == 'renew'
               ? t('modals.craft_station.message_renew', { station: app.user.station_type })
               : kind == 'mint'
-                ? t('modals.craft_station.message_mint', {
-                  station: allStations[allStations.indexOf(app.user?.station_type) + ((!!app.user?.current_mint ||
-                    allStations.indexOf(app.user?.station_type) == 3) ? 1 : 0)]
-                }) + (app.stationsNft.length || app.user?.current_mint ? t('modals.craft_station.message_mint_burn') :
-                  allStations.indexOf(app.user?.station_type) == 3 ? t('modals.craft_station.message_mint_special') : '')
+                ? (allStations.indexOf(app.user?.station_type) >= 4 
+                  ? t('modals.craft_station.message_craft', {
+                      station: t(`stations.${allStations[allStations.indexOf(app.user?.station_type) + 1] || app.user?.station_type}`)
+                    })
+                  : t('modals.craft_station.message_mint', {
+                      station: allStations[allStations.indexOf(app.user?.station_type) + ((!!app.user?.current_mint ||
+                        allStations.indexOf(app.user?.station_type) == 3) ? 1 : 0)]
+                    }) + (app.stationsNft.length || app.user?.current_mint ? t('modals.craft_station.message_mint_burn') :
+                      allStations.indexOf(app.user?.station_type) == 3 ? t('modals.craft_station.message_mint_special') : ''))
                 : kind == 'notfound'
                   ? t('modals.craft_station.message_notfound', { station: app.user.station_type })
                   : ''
@@ -573,7 +577,8 @@ async function buyWithSOL() {
 
           const mintResponse = await host.post('mint-station/', mintPayload)
 
-          if (mintResponse.status === 200 && mintResponse.data.message !== 'Insufficient resources') {
+          // Обработка нового формата ответа: {status: "success", message: "..."} или {status: "error", message: "..."}
+          if (mintResponse.status === 200 && (mintResponse.data.status === 'success' || (mintResponse.data.status !== 'error' && mintResponse.data.message !== 'Insufficient resources'))) {
             // Save data for success modal display
             upgradedStationType.value = nextStationType
 
@@ -596,35 +601,31 @@ async function buyWithSOL() {
               upgradeSuccess.value = false
               isProcessing.value = false
               upgradedStationType.value = null
-              showCodeInput.value = false
-              codeInput.value = ''
+              showCodeInput.value = ''
               codeError.value = ''
               codeSuccessMessage.value = ''
               codeIsValid.value = false
               lastValidatedCode = ''
               emit('close')
             }, 3000)
-          } else if (mintResponse.status === 200 && mintResponse.data.message === 'Insufficient resources') {
-            isProcessing.value = false
-            emit('close', {
-              status: 'error',
-              title: t('notification.st_error'),
-              body: t('notification.insufficient_funds'),
-            })
           } else {
+            // Обработка ошибок с учетом нового формата ответа
             isProcessing.value = false
+            const errorMessage = mintResponse.data?.message || mintResponse.data?.error || t('notification.insufficient_funds')
             emit('close', {
               status: 'error',
               title: t('notification.st_error'),
-              body: mintResponse.data?.error || t('notification.transaction_failed'),
+              body: errorMessage,
             })
           }
         } catch (mintErr) {
           isProcessing.value = false
+          // Обработка ошибок с учетом нового формата ответа
+          const errorMessage = mintErr.response?.data?.message || mintErr.response?.data?.error || mintErr.message || t('notification.transaction_failed')
           emit('close', {
             status: 'error',
             title: t('notification.st_error'),
-            body: mintErr.response?.data?.error || t('notification.transaction_failed'),
+            body: errorMessage,
           })
         }
       } else {
@@ -819,34 +820,41 @@ async function confirm() {
       
       const res = await host.post('mint-station/', mintPayload)
       console.log("BURN Response: ", res)
-      if (res.status == 200 && res.data.message !== 'Insufficient resources') {
-        await app.initUser()
-        if (!app.stationsNft.length) {
+      
+      // Обработка нового формата ответа: {status: "success", message: "..."} или {status: "error", message: "..."}
+      if (res.status == 200) {
+        // Проверяем новый формат ответа
+        if (res.data.status === 'success' || (res.data.status !== 'error' && res.data.message !== 'Insufficient resources')) {
+          await app.initUser()
+          if (!app.stationsNft.length) {
+            emit('close', {
+              status: 'success',
+              title: t('notification.st_success'),
+              body: t('modals.craft_station.process_started', { station: allStations[allStations.indexOf(curr_station)] })
+            })
+          } else {
+            emit('close', {
+              status: 'success',
+              title: t('notification.st_success'),
+              body: t('modals.craft_station.nft_sent_burn', { station: allStations[allStations.indexOf(curr_station) + 1] })
+            })
+          }
+        } else if (res.data.status === 'error' || res.data.message == 'Insufficient resources') {
           emit('close', {
-            status: 'success',
-            title: t('notification.st_success'),
-            body: t('modals.craft_station.process_started', { station: allStations[allStations.indexOf(curr_station)] })
-          })
-        } else {
-          emit('close', {
-            status: 'success',
-            title: t('notification.st_success'),
-            body: t('modals.craft_station.nft_sent_burn', { station: allStations[allStations.indexOf(curr_station) + 1] })
+            status: 'error',
+            title: t('notification.st_error'),
+            body: res.data.message || t('notification.insufficient_funds'),
           })
         }
-      } else if (res.status == 200 && res.data.message == 'Insufficient resources') {
-        emit('close', {
-          status: 'error',
-          title: t('notification.st_error'),
-          body: t('notification.insufficient_funds'),
-        })
       }
     } catch (err) {
       console.log(err)
+      // Обработка ошибок с учетом нового формата
+      const errorMessage = err.response?.data?.message || err.response?.data?.error || err.message || t('notification.st_error')
       emit('close', {
         status: 'error',
         title: t('notification.st_error'),
-        body: err.response.data.error,
+        body: errorMessage,
       })
     }
   }

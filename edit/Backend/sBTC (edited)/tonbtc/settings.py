@@ -261,6 +261,10 @@ CELERY_BEAT_SCHEDULE = {
     #     "task": "core.tasks.check_transactions",
     #     "schedule": timedelta(seconds=10),
     # },
+    "update-stations-building-status": {
+        "task": "core.tasks.update_stations_building_status",
+        "schedule": timedelta(seconds=60),  # Каждую минуту проверяем статус стройки
+    },
 }
 
 CACHES = {

@@ -280,9 +280,10 @@ def create_user_station(user_profile, station_type, source="upgrade", upgraded_f
 
 **Условия для улучшения:**
 - Текущая станция: уровень 5-9 (в зависимости от целевой станции)
-- `storage_level = 3` и `generation_level = 3`
+- `storage_level = 3` и `generation_level = 3` (например, станция 5.3.3)
 - Наличие **2 станций предыдущего уровня** в активах пользователя
 - Достаточно ресурсов (energy и tBTC)
+- **Ввод кода** для подтверждения улучшения (обязательно перед списанием)
 
 **Правила крафта:**
 - **Thermonuclear Power Plant** (6) → требуется 2 × Nuclear Power Plant (5)
@@ -291,17 +292,29 @@ def create_user_station(user_profile, station_type, source="upgrade", upgraded_f
 - **Antimatter** (9) → требуется 2 × Neutron Star (8)
 - **Galactic Core** (10) → требуется 2 × Antimatter (9)
 
-**Процесс крафта:**
-1. Проверка наличия 2 станций нужного типа в `UserStation`
-2. Проверка условий улучшения (storage_level, generation_level, ресурсы)
-3. Списание ресурсов
-4. **Удаление 2 использованных станций** из `UserStation` (станции **сжигаются**, полностью удаляются из БД)
-5. Создание новой `UserStation` с типом целевой станции
-6. Связывание новой станции с удаленными через `crafted_from_stations` (для истории)
-7. Запуск стройки
-8. После окончания стройки станция доступна для активации
+**Процесс крафта (последовательность действий):**
 
-**Важно:** При крафте станции 6+ уровня (например, Dyson Sphere из 2×Thermonuclear Power Plant) использованные станции **полностью удаляются** из базы данных. Это аналогично "сжиганию" NFT в блокчейне - станции больше не существуют в системе.
+1. **Пользователь доходит до станции 5.3.3** (Nuclear Power Plant с storage_level=3 и generation_level=3)
+2. **Получает возможность сделать крафт** станции 6.1.1 (Thermonuclear Power Plant)
+3. **При нажатии на кнопку "Крафт":**
+   - Открывается меню крафта
+   - Показывается информация о выполнении условий
+   - Подтягиваются **2 станции из БД** (если есть) в поля справа
+   - Отображается информация о требуемых ресурсах (kW, sBTC)
+4. **Пользователь вводит код** для подтверждения улучшения
+5. **После успешной валидации кода:**
+   - Проверка наличия 2 станций нужного типа в `UserStation`
+   - Проверка условий улучшения (storage_level, generation_level, ресурсы)
+   - **Списание ресурсов** (energy и tBTC)
+   - **Удаление 2 использованных станций** из `UserStation` (станции **сжигаются**, полностью удаляются из БД)
+   - Создание новой `UserStation` с типом целевой станции
+   - Связывание новой станции с удаленными через `crafted_from_stations` (для истории)
+   - Запуск стройки
+6. После окончания стройки станция доступна для активации
+
+**Важно:** 
+- Код требуется **ДО** списания ресурсов и станций
+- При крафте станции 6+ уровня (например, Dyson Sphere из 2×Thermonuclear Power Plant) использованные станции **полностью удаляются** из базы данных. Это аналогично "сжиганию" NFT в блокчейне - станции больше не существуют в системе.
 
 **Код проверки и крафта:**
 ```python
@@ -338,8 +351,101 @@ def can_craft_station(user_profile, target_station_type):
     
     return True, None
 
-def craft_station(user_profile, target_station_type):
+def get_craft_info(user_profile, target_station_type):
+    """Возвращает информацию о крафте для отображения в UI"""
+    required_station_type = get_previous_station_type(target_station_type)
+    if not required_station_type:
+        return None
+    
+    # Получаем доступные станции для крафта
+    available_stations = UserStation.objects.filter(
+        user=user_profile,
+        station_type=required_station_type,
+        status__in=['ready', 'inactive']
+    ).exclude(
+        id=user_profile.active_upgraded_station_id
+    )[:2]
+    
+    # Получаем конфигурацию целевой станции
+    config_storage = StoragePowerStationConfig.objects.get(
+        station_type=target_station_type, level=1
+    )
+    
+    return {
+        "target_station_type": target_station_type,
+        "required_station_type": required_station_type,
+        "available_stations": [
+            {
+                "id": s.id,
+                "station_type": s.station_type,
+                "status": s.status,
+                "created_at": s.created_at.isoformat(),
+            }
+            for s in available_stations
+        ],
+        "required_count": 2,
+        "has_enough_stations": available_stations.count() >= 2,
+        "price_kw": float(config_storage.price_kw),
+        "price_tbtc": float(config_storage.price_tbtc),
+        "building_duration": config_storage.get_duration().total_seconds(),
+        "can_craft": can_craft_station(user_profile, target_station_type)[0],
+    }
+
+def validate_craft_code(user_profile, target_station_type, code):
+    """Валидирует код перед крафтом (ДО списания ресурсов)"""
+    from core.models import StationUpgradeCode, STATION_CODE_REGEX
+    
+    # Нормализуем код
+    code_normalized = StationUpgradeCode.normalize_code(code)
+    if not STATION_CODE_REGEX.match(code_normalized):
+        return False, "Invalid code format"
+    
+    # Проверяем соответствие кода целевой станции
+    expected_station_type = StationUpgradeCode.station_type_from_code(code_normalized)
+    if not expected_station_type or expected_station_type != target_station_type:
+        return False, "Code does not match target station type"
+    
+    # Проверяем код в БД
+    try:
+        upgrade_code = StationUpgradeCode.objects.select_for_update().get(
+            code=code_normalized,
+            status='active',
+        )
+    except StationUpgradeCode.DoesNotExist:
+        return False, "Invalid or expired code"
+    
+    if upgrade_code.station_type and upgrade_code.station_type != target_station_type:
+        return False, "Code does not match target station type"
+    
+    if not upgrade_code.is_valid():
+        upgrade_code.status = 'expired'
+        upgrade_code.save(update_fields=['status'])
+        return False, "Code has expired"
+    
+    if upgrade_code.used_by:
+        return False, "Code already used"
+    
+    return True, upgrade_code
+
+def craft_station(user_profile, target_station_type, code=None, sol_payment_signature=None):
     """Крафтит новую станцию из 2 станций предыдущего уровня"""
+    # ВАЖНО: Код проверяется ПЕРВЫМ, ДО всех операций со списанием
+    
+    # Проверка кода (обязательно перед списанием)
+    upgrade_code = None
+    if code:
+        is_valid, result = validate_craft_code(user_profile, target_station_type, code)
+        if not is_valid:
+            return False, result
+        upgrade_code = result
+    elif sol_payment_signature:
+        # Альтернатива коду - SOL платеж (логика аналогична upgrade_station)
+        # ... проверка SOL платежа ...
+        pass
+    else:
+        return False, "Code or SOL payment required for crafting"
+    
+    # Проверяем возможность крафта
     can_craft, error = can_craft_station(user_profile, target_station_type)
     if not can_craft:
         return False, error
@@ -368,7 +474,14 @@ def craft_station(user_profile, target_station_type):
     building_until = timezone.now() + building_duration
     
     with transaction.atomic():
-        # Списание ресурсов
+        # Помечаем код как использованный (если использовался код)
+        if upgrade_code:
+            upgrade_code.status = 'used'
+            upgrade_code.used_by = user_profile
+            upgrade_code.used_at = timezone.now()
+            upgrade_code.save(update_fields=['status', 'used_by', 'used_at'])
+        
+        # Списание ресурсов (только после успешной валидации кода)
         UserProfile.objects.filter(user_id=user_profile.user_id).update(
             energy=F("energy") - config_storage.price_kw,
             tbtc_wallet=F("tbtc_wallet") - config_storage.price_tbtc,
@@ -664,10 +777,12 @@ POST /api/upgrade-station-to-5/
 **Request:**
 ```json
 {
-  "code": "5s123456",  // Опционально, если требуется код
-  "sol_payment_signature": "..."  // Опционально, альтернатива коду
+  "code": "5s123456",  // ОБЯЗАТЕЛЬНО, если требуется код (проверяется ДО списания)
+  "sol_payment_signature": "..."  // Альтернатива коду
 }
 ```
+
+**Примечание:** Для улучшения до 5 уровня код может не требоваться (зависит от конфигурации `requires_code` в `StoragePowerStationConfig`). Для станций 6+ уровня код **всегда обязателен**.
 
 **Response:**
 ```json
@@ -679,7 +794,78 @@ POST /api/upgrade-station-to-5/
 }
 ```
 
-#### 7.2. Крафт станции 6+ уровня
+#### 7.2. Получение информации о крафте (перед крафтом)
+
+```
+GET /api/craft-station-info/?target_station_type=Thermonuclear power plant
+```
+
+**Response:**
+```json
+{
+  "target_station_type": "Thermonuclear power plant",
+  "required_station_type": "Nuclear power plant",
+  "available_stations": [
+    {
+      "id": 123,
+      "station_type": "Nuclear power plant",
+      "status": "ready",
+      "created_at": "2024-01-01T10:00:00Z"
+    },
+    {
+      "id": 125,
+      "station_type": "Nuclear power plant",
+      "status": "inactive",
+      "created_at": "2024-01-01T11:00:00Z"
+    }
+  ],
+  "required_count": 2,
+  "has_enough_stations": true,
+  "price_kw": 1000.0,
+  "price_tbtc": 50.0,
+  "building_duration": 3600,
+  "can_craft": true,
+  "requirements_met": {
+    "storage_level": true,
+    "generation_level": true,
+    "has_stations": true,
+    "has_resources": true
+  }
+}
+```
+
+#### 7.3. Валидация кода перед крафтом
+
+```
+POST /api/validate-craft-code/
+```
+
+**Request:**
+```json
+{
+  "target_station_type": "Thermonuclear power plant",
+  "code": "6s123456"
+}
+```
+
+**Response:**
+```json
+{
+  "valid": true,
+  "message": "Code is valid"
+}
+```
+
+или
+
+```json
+{
+  "valid": false,
+  "error": "Invalid or expired code"
+}
+```
+
+#### 7.4. Крафт станции 6+ уровня
 
 ```
 POST /api/craft-station/
@@ -689,8 +875,8 @@ POST /api/craft-station/
 ```json
 {
   "target_station_type": "Thermonuclear power plant",
-  "code": "6s123456",  // Опционально
-  "sol_payment_signature": "..."  // Опционально
+  "code": "6s123456",  // ОБЯЗАТЕЛЬНО перед списанием
+  "sol_payment_signature": "..."  // Альтернатива коду
 }
 ```
 
@@ -705,7 +891,7 @@ POST /api/craft-station/
 }
 ```
 
-#### 7.3. Получение списка доступных станций
+#### 7.5. Получение списка доступных станций
 
 ```
 GET /api/user-stations/
@@ -739,7 +925,7 @@ GET /api/user-stations/
 }
 ```
 
-#### 7.4. Активация станции
+#### 7.6. Активация станции
 
 ```
 POST /api/activate-station/
@@ -752,13 +938,122 @@ POST /api/activate-station/
 }
 ```
 
-#### 7.5. Деактивация станции
+#### 7.7. Деактивация станции
 
 ```
 POST /api/deactivate-station/
 ```
 
-### 8. Вспомогательные функции
+### 8. Примеры View классов для API
+
+#### 8.1. Получение информации о крафте
+
+```python
+class CraftStationInfoView(APIView):
+    """Получение информации о крафте станции перед началом процесса"""
+    
+    @require_auth
+    def get(self, request):
+        user_profile = request.user_profile
+        target_station_type = request.query_params.get('target_station_type')
+        
+        if not target_station_type:
+            return Response(
+                {"error": "target_station_type is required"},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        craft_info = get_craft_info(user_profile, target_station_type)
+        if not craft_info:
+            return Response(
+                {"error": "Invalid target station type"},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        return Response(craft_info, status=status.HTTP_200_OK)
+```
+
+#### 8.2. Валидация кода перед крафтом
+
+```python
+class ValidateCraftCodeView(APIView):
+    """Валидация кода перед крафтом (без списания ресурсов)"""
+    
+    @require_auth
+    def post(self, request):
+        user_profile = request.user_profile
+        target_station_type = request.data.get('target_station_type')
+        code = request.data.get('code')
+        
+        if not target_station_type or not code:
+            return Response(
+                {"error": "target_station_type and code are required"},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        is_valid, result = validate_craft_code(user_profile, target_station_type, code)
+        
+        if is_valid:
+            return Response({
+                "valid": True,
+                "message": "Code is valid"
+            }, status=status.HTTP_200_OK)
+        else:
+            return Response({
+                "valid": False,
+                "error": result
+            }, status=status.HTTP_400_BAD_REQUEST)
+```
+
+#### 8.3. Крафт станции
+
+```python
+class CraftStationView(APIView):
+    """Крафт станции 6+ уровня"""
+    
+    @require_auth
+    def post(self, request):
+        user_profile = request.user_profile
+        target_station_type = request.data.get('target_station_type')
+        code = request.data.get('code')
+        sol_payment_signature = request.data.get('sol_payment_signature')
+        
+        if not target_station_type:
+            return Response(
+                {"error": "target_station_type is required"},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        if not code and not sol_payment_signature:
+            return Response(
+                {"error": "Code or SOL payment signature is required"},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        success, result = craft_station(
+            user_profile, 
+            target_station_type, 
+            code=code,
+            sol_payment_signature=sol_payment_signature
+        )
+        
+        if not success:
+            return Response(
+                {"error": result},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        new_station = result
+        return Response({
+            "status": "success",
+            "message": "Station crafting started",
+            "building_until": new_station.building_until.isoformat() if new_station.building_until else None,
+            "station_id": new_station.id,
+            "used_stations": list(new_station.crafted_from_stations.values_list('id', flat=True))
+        }, status=status.HTTP_200_OK)
+```
+
+### 9. Вспомогательные функции
 
 ```python
 def get_previous_station_type(station_type):
@@ -833,7 +1128,7 @@ def check_station_upgrade_requirements(user_profile, target_station_type):
     return True, None
 ```
 
-### 9. Миграция данных
+### 10. Миграция данных
 
 Для существующих пользователей с NFT станциями необходимо создать соответствующие `UserStation`:
 
@@ -889,7 +1184,7 @@ def migrate_nft_stations_to_user_stations():
             )
 ```
 
-### 10. Проверка совместимости
+### 11. Проверка совместимости
 
 #### 10.1. Проверка для улучшения 5-й станции
 
@@ -906,7 +1201,7 @@ def migrate_nft_stations_to_user_stations():
 - ✅ Достаточно ресурсов
 - ✅ Станция не находится в процессе стройки
 
-### 11. Обработка ошибок
+### 12. Обработка ошибок
 
 ```python
 class StationUpgradeError(Exception):
@@ -926,7 +1221,7 @@ class InsufficientStationsError(StationUpgradeError):
     pass
 ```
 
-### 12. Автоматическое обновление статуса станций
+### 13. Автоматическое обновление статуса станций
 
 Необходимо создать задачу (celery task или cron job) для автоматического обновления статуса станций после окончания стройки:
 
@@ -981,7 +1276,7 @@ CELERY_BEAT_SCHEDULE = {
 }
 ```
 
-### 13. Логирование
+### 14. Логирование
 
 Все операции улучшения станций должны логироваться:
 
@@ -1002,7 +1297,7 @@ def log_station_upgrade(user_profile, action, details):
     )
 ```
 
-### 14. Админ-панель для UserStation
+### 15. Админ-панель для UserStation
 
 Отдельная админка для управления станциями пользователей:
 

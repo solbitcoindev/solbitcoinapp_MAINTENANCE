@@ -176,6 +176,7 @@
       "title_warning": "Warning!",
       "message_renew": "All progress of {station} NFT will be reset. By clicking \"Confirm\", you agree to return to Boiler House and start building a new {station} from scratch.",
       "message_mint": "To create {station} NFT, confirm the deduction of assets from your balance.",
+      "message_craft": "To create {station}, confirm the deduction of assets from your balance.",
       "message_mint_burn": "Important! NFTs used in the creation process will be burned!",
       "message_mint_special": "Important! If you sell the received NFT, the mined kW balance and progress will be reset, and you will return to Boiler House.",
       "message_notfound": "NFT {station} not found. Progress will be reset. By clicking \"Confirm\", you agree to rollback the current station to Boiler House, cancel kW and lose engineers.",

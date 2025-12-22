@@ -5816,15 +5816,16 @@ class MintStationView(APIView):
                 current_mint="wait",
             )
 
-            mint_request = MintRequest.objects.create(
-                user=user_profile,
-                wallet=user_profile.ton_wallet,
-                nft_required=user_profile.station_type,
-                kw_spent=required_kw,
-                tbtc_spent=required_tbtc,
-                nft_sent_1=burn_nft1,
-                nft_sent_2=burn_nft2,
-            )
+            # Закомментировано - старая система NFT, больше не создаем MintRequest
+            # mint_request = MintRequest.objects.create(
+            #     user=user_profile,
+            #     wallet=user_profile.ton_wallet,
+            #     nft_required=user_profile.station_type,
+            #     kw_spent=required_kw,
+            #     tbtc_spent=required_tbtc,
+            #     nft_sent_1=burn_nft1,
+            #     nft_sent_2=burn_nft2,
+            # )
         else:
             if user_profile.ton_wallet is None or user_profile.ton_wallet == "":
                 return Response(
@@ -5860,39 +5861,30 @@ class MintStationView(APIView):
             code = request.data.get("code")
             sol_payment_signature = request.data.get("sol_payment_signature")
             
-            if not user_profile.upgrade_station(code=code, sol_payment_signature=sol_payment_signature):
+            # Вызываем upgrade_station в транзакции, так как она использует select_for_update()
+            from django.db import transaction
+            with transaction.atomic():
+                success, error_message = user_profile.upgrade_station(code=code, sol_payment_signature=sol_payment_signature)
+            
+            if not success:
                 return Response(
-                    {"message": "Insufficient resources"},
-                    status=status.HTTP_200_OK,
+                    {"status": "error", "message": error_message},
+                    status=status.HTTP_400_BAD_REQUEST,
                 )
 
-            StationNFTOwner.objects.filter(user=user_profile).delete()
-            UserProfile.objects.filter(user_id=user_profile.user_id).update(
-                current_mint="wait"
-            )
+            # Для новой системы (5+ уровень) upgrade_station уже создает UserStation
+            # Старая логика с StationNFTOwner и MintRequest больше не нужна
+            # Закомментировано - старая система NFT
+            # StationNFTOwner.objects.filter(user=user_profile).delete()
+            # UserProfile.objects.filter(user_id=user_profile.user_id).update(
+            #     current_mint="wait"
+            # )
 
-            config_storage = StoragePowerStationConfig.objects.get(
-                station_type=user_profile.station_type, level=1
-            )
-            required_kw, required_tbtc = (
-                config_storage.price_kw,
-                config_storage.price_tbtc,
-            )
-            # Create mint request
-            mint_request = MintRequest.objects.create(
-                user=user_profile,
-                wallet=user_profile.ton_wallet,
-                nft_required=user_profile.station_type,
-                kw_spent=required_kw,
-                tbtc_spent=required_tbtc,
-                nft_sent_1=burn_nft1,
-                nft_sent_2=burn_nft2,
-            )
-
-        StationNFTOwner.objects.create(
-            user=user_profile,
-            wallet=user_profile.ton_wallet,
-        )
+        # Закомментировано - старая система NFT
+        # StationNFTOwner.objects.create(
+        #     user=user_profile,
+        #     wallet=user_profile.ton_wallet,
+        # )
 
         # Check NFT ownership after minting process
         # if not check_nft_ownership(user_profile, mint_request.nft_required):
@@ -5901,7 +5893,442 @@ class MintStationView(APIView):
         #         status=status.HTTP_400_BAD_REQUEST,
         #     )
 
-        return Response({"status": "Mint request created"}, status=status.HTTP_200_OK)
+        return Response({"status": "success", "message": "Station upgrade completed"}, status=status.HTTP_200_OK)
+
+
+class CraftStationInfoView(APIView):
+    """Получение информации о крафте станции перед началом процесса"""
+    
+    @swagger_auto_schema(
+        tags=["station"],
+        operation_description="Получить информацию о крафте станции (доступные станции, цены, условия)",
+        manual_parameters=[
+            openapi.Parameter(
+                'target_station_type',
+                openapi.IN_QUERY,
+                description="Тип целевой станции для крафта",
+                type=openapi.TYPE_STRING,
+                required=True,
+            ),
+        ],
+        responses={
+            200: openapi.Response(
+                description="Информация о крафте",
+                examples={
+                    "application/json": {
+                        "target_station_type": "Thermonuclear power plant",
+                        "required_station_type": "Nuclear power plant",
+                        "available_stations": [
+                            {
+                                "id": 123,
+                                "station_type": "Nuclear power plant",
+                                "status": "ready",
+                                "created_at": "2024-01-01T10:00:00Z"
+                            }
+                        ],
+                        "required_count": 2,
+                        "has_enough_stations": True,
+                        "price_kw": 1000.0,
+                        "price_tbtc": 50.0,
+                        "building_duration": 3600,
+                        "can_craft": True,
+                    }
+                }
+            ),
+            400: "Invalid target station type",
+        },
+    )
+    @require_auth
+    def get(self, request):
+        user_profile = request.user_profile
+        target_station_type = request.query_params.get('target_station_type')
+        
+        if not target_station_type:
+            return Response(
+                {"error": "target_station_type is required"},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        from core.models import get_craft_info
+        craft_info = get_craft_info(user_profile, target_station_type)
+        if not craft_info:
+            return Response(
+                {"error": "Invalid target station type"},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        return Response(craft_info, status=status.HTTP_200_OK)
+
+
+class ValidateCraftCodeView(APIView):
+    """Валидация кода перед крафтом (без списания ресурсов)"""
+    
+    @swagger_auto_schema(
+        tags=["station"],
+        operation_description="Валидировать код перед крафтом станции",
+        request_body=openapi.Schema(
+            type=openapi.TYPE_OBJECT,
+            required=["target_station_type", "code"],
+            properties={
+                "target_station_type": openapi.Schema(
+                    type=openapi.TYPE_STRING,
+                    description="Тип целевой станции для крафта"
+                ),
+                "code": openapi.Schema(
+                    type=openapi.TYPE_STRING,
+                    description="Код для подтверждения крафта"
+                ),
+            },
+        ),
+        responses={
+            200: openapi.Response(
+                description="Результат валидации",
+                examples={
+                    "application/json": {
+                        "valid": True,
+                        "message": "Code is valid"
+                    }
+                }
+            ),
+            400: "Invalid code",
+        },
+    )
+    @require_auth
+    def post(self, request):
+        user_profile = request.user_profile
+        target_station_type = request.data.get('target_station_type')
+        code = request.data.get('code')
+        
+        if not target_station_type or not code:
+            return Response(
+                {"error": "target_station_type and code are required"},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        from core.models import validate_craft_code
+        is_valid, result = validate_craft_code(user_profile, target_station_type, code)
+        
+        if is_valid:
+            return Response({
+                "valid": True,
+                "message": "Code is valid"
+            }, status=status.HTTP_200_OK)
+        else:
+            return Response({
+                "valid": False,
+                "error": result
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+
+class CraftStationView(APIView):
+    """Крафт станции 6+ уровня"""
+    
+    @swagger_auto_schema(
+        tags=["station"],
+        operation_description="Крафт станции 6+ уровня из 2 станций предыдущего уровня",
+        request_body=openapi.Schema(
+            type=openapi.TYPE_OBJECT,
+            required=["target_station_type"],
+            properties={
+                "target_station_type": openapi.Schema(
+                    type=openapi.TYPE_STRING,
+                    description="Тип целевой станции для крафта"
+                ),
+                "code": openapi.Schema(
+                    type=openapi.TYPE_STRING,
+                    description="Код для подтверждения крафта (обязателен перед списанием)"
+                ),
+                "sol_payment_signature": openapi.Schema(
+                    type=openapi.TYPE_STRING,
+                    description="SOL транзакция для обхода кода (альтернатива коду)"
+                ),
+            },
+        ),
+        responses={
+            200: openapi.Response(
+                description="Крафт начат",
+                examples={
+                    "application/json": {
+                        "status": "success",
+                        "message": "Station crafting started",
+                        "building_until": "2024-01-01T12:00:00Z",
+                        "station_id": 124,
+                        "used_stations": [123, 125]
+                    }
+                }
+            ),
+            400: "Invalid request or insufficient resources",
+        },
+    )
+    @require_auth
+    def post(self, request):
+        user_profile = request.user_profile
+        target_station_type = request.data.get('target_station_type')
+        code = request.data.get('code')
+        sol_payment_signature = request.data.get('sol_payment_signature')
+        
+        if not target_station_type:
+            return Response(
+                {"error": "target_station_type is required"},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        if not code and not sol_payment_signature:
+            return Response(
+                {"error": "Code or SOL payment signature is required"},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        from core.models import craft_station, check_and_update_user_stations_status
+        
+        # Автоматически проверяем и обновляем статусы станций перед крафтом
+        check_and_update_user_stations_status(user_profile)
+        success, result = craft_station(
+            user_profile, 
+            target_station_type, 
+            code=code,
+            sol_payment_signature=sol_payment_signature
+        )
+        
+        if not success:
+            return Response(
+                {"error": result},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        new_station = result
+        used_station_ids = list(new_station.crafted_from_stations.values_list('id', flat=True))
+        
+        return Response({
+            "status": "success",
+            "message": "Station crafting started",
+            "building_until": new_station.building_until.isoformat() if new_station.building_until else None,
+            "station_id": new_station.id,
+            "used_stations": used_station_ids
+        }, status=status.HTTP_200_OK)
+
+
+class UserStationsView(APIView):
+    """Получение списка всех станций пользователя"""
+    
+    @swagger_auto_schema(
+        tags=["station"],
+        operation_description="Получить список всех станций пользователя (5+ уровень)",
+        responses={
+            200: openapi.Response(
+                description="Список станций",
+                examples={
+                    "application/json": {
+                        "stations": [
+                            {
+                                "id": 123,
+                                "station_type": "Nuclear power plant",
+                                "storage_level": 3,
+                                "generation_level": 3,
+                                "engineer_level": 0,
+                                "source": "upgrade",
+                                "status": "ready",
+                                "is_active": False,
+                                "can_activate": True,
+                                "created_at": "2024-01-01T10:00:00Z",
+                                "building_until": None
+                            }
+                        ],
+                        "active_station": {
+                            "id": 122,
+                            "station_type": "Geothermal power plant",
+                            "storage_level": 3,
+                            "generation_level": 3,
+                            "is_upgraded": False
+                        }
+                    }
+                }
+            ),
+        },
+    )
+    @require_auth
+    def get(self, request):
+        user_profile = request.user_profile
+        from core.models import UserStation, check_and_update_user_stations_status
+        
+        # Автоматически проверяем и обновляем статусы станций, у которых закончилась стройка
+        check_and_update_user_stations_status(user_profile)
+        
+        # Получаем все станции пользователя
+        stations = UserStation.objects.filter(user=user_profile)
+        
+        # Формируем список станций
+        stations_list = []
+        for station in stations:
+            is_active = user_profile.active_upgraded_station_id == station.id if user_profile.active_upgraded_station_id else False
+            stations_list.append({
+                "id": station.id,
+                "station_type": station.station_type,
+                "storage_level": station.storage_level,
+                "generation_level": station.generation_level,
+                "engineer_level": station.engineer_level,
+                "source": station.source,
+                "status": station.status,
+                "is_active": is_active,
+                "can_activate": station.can_be_activated(),
+                "created_at": station.created_at.isoformat(),
+                "building_until": station.building_until.isoformat() if station.building_until else None,
+            })
+        
+        # Формируем информацию об активной станции
+        active_station_info = None
+        if user_profile.active_upgraded_station:
+            active_station = user_profile.active_upgraded_station
+            active_station_info = {
+                "id": active_station.id,
+                "station_type": active_station.station_type,
+                "storage_level": user_profile.storage_level,
+                "generation_level": user_profile.generation_level,
+                "is_upgraded": True,
+            }
+        else:
+            # Активна обычная станция (1-4 уровень)
+            active_station_info = {
+                "station_type": user_profile.station_type,
+                "storage_level": user_profile.storage_level,
+                "generation_level": user_profile.generation_level,
+                "is_upgraded": False,
+            }
+        
+        return Response({
+            "stations": stations_list,
+            "active_station": active_station_info
+        }, status=status.HTTP_200_OK)
+
+
+class ActivateUpgradedStationView(APIView):
+    """Активация станции из улучшения"""
+    
+    @swagger_auto_schema(
+        tags=["station"],
+        operation_description="Активация станции 5+ уровня из улучшения",
+        request_body=openapi.Schema(
+            type=openapi.TYPE_OBJECT,
+            required=["station_id"],
+            properties={
+                "station_id": openapi.Schema(
+                    type=openapi.TYPE_INTEGER,
+                    description="ID станции для активации"
+                ),
+            },
+        ),
+        responses={
+            200: "Станция активирована",
+            400: "Ошибка активации",
+        },
+    )
+    @require_auth
+    def post(self, request):
+        user_profile = request.user_profile
+        station_id = request.data.get("station_id")
+        
+        if not station_id:
+            return Response({"error": "station_id is required"}, status=400)
+        
+        from core.models import UserStation, StoragePowerStationConfig, GenPowerStationConfig, EngineerConfig, check_and_update_user_stations_status
+        
+        # Автоматически проверяем и обновляем статусы станций перед активацией
+        check_and_update_user_stations_status(user_profile)
+        
+        try:
+            user_station = UserStation.objects.get(
+                id=station_id,
+                user=user_profile
+            )
+        except UserStation.DoesNotExist:
+            return Response({"error": "Station not found"}, status=400)
+        
+        # Проверяем статус конкретной станции еще раз (на случай если она только что обновилась)
+        user_station.check_and_update_status()
+        
+        # Проверяем, что станция готова к активации
+        if not user_station.can_be_activated():
+            return Response({"error": "Station is not ready for activation"}, status=400)
+        
+        # Активируем станцию через функцию из models.py
+        from core.models import activate_station_after_building
+        success, error = activate_station_after_building(user_profile, user_station)
+        
+        if not success:
+            return Response({"error": error}, status=400)
+        
+        return Response({"status": "Station activated"}, status=200)
+
+
+class DeactivateUpgradedStationView(APIView):
+    """Деактивация станции 5+ уровня и восстановление предыдущей станции"""
+    
+    @swagger_auto_schema(
+        tags=["station"],
+        operation_description="Деактивация активной станции 5+ уровня и восстановление предыдущей станции",
+        responses={
+            200: "Станция деактивирована",
+            400: "Ошибка",
+        },
+    )
+    @require_auth
+    def post(self, request):
+        user_profile = request.user_profile
+        
+        if not user_profile.active_upgraded_station:
+            return Response({"error": "No active upgraded station"}, status=400)
+        
+        if not user_profile.prev_station_type:
+            return Response({"error": "No previous station to restore"}, status=400)
+        
+        from core.models import StoragePowerStationConfig, GenPowerStationConfig, EngineerConfig
+        
+        with transaction.atomic():
+            # Восстанавливаем предыдущее состояние
+            prev_storage_config = StoragePowerStationConfig.objects.filter(
+                station_type=user_profile.prev_station_type,
+                level=user_profile.prev_station_storage_level,
+            ).first()
+            prev_generation_config = GenPowerStationConfig.objects.filter(
+                station_type=user_profile.prev_station_type,
+                level=user_profile.prev_station_generation_level,
+            ).first()
+            
+            if not prev_storage_config or not prev_generation_config:
+                return Response({"error": "Previous station configuration not found"}, status=400)
+            
+            # Меняем статус активной станции на inactive
+            active_station = user_profile.active_upgraded_station
+            active_station.status = 'inactive'
+            active_station.save(update_fields=['status'])
+            
+            UserProfile.objects.filter(user_id=user_profile.user_id).update(
+                active_upgraded_station=None,
+                energy=user_profile.prev_station_energy,
+                power=user_profile.prev_station_power,
+                station_type=user_profile.prev_station_type,
+                storage_level=user_profile.prev_station_storage_level,
+                generation_level=user_profile.prev_station_generation_level,
+                engineer_level=user_profile.prev_station_engineer_level,
+                building_until=user_profile.prev_station_building_until,
+                storage=0,
+                storage_limit=prev_storage_config.storage_limit,
+                generation_rate=prev_generation_config.generation_rate,
+                kw_per_tap=EngineerConfig.objects.get(level=user_profile.prev_station_engineer_level).tap_power if user_profile.prev_station_engineer_level else user_profile.kw_per_tap,
+                # Очищаем сохраненное состояние
+                prev_station_energy=0,
+                prev_station_power=100,
+                prev_station_type="",
+                prev_station_storage_level=None,
+                prev_station_generation_level=None,
+                prev_station_engineer_level=None,
+                prev_station_building_until=None,
+            )
+            
+            user_profile.refresh_from_db()
+            user_profile.check_storage_generation()
+        
+        return Response({"status": "Station deactivated"}, status=200)
 
 
 class RollbackStationView(APIView):
