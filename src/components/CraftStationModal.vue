@@ -32,8 +32,9 @@
             }}
           </div>
           <div class="price">
+            <!-- Отображаем kW для крафта (5+ уровень) или для минта с NFT -->
             <div
-              v-if="(app.user?.current_mint && app.stationsNft.length) || allStations.indexOf(app.user?.station_type) == 3"
+              v-if="props.kw && props.kind == 'mint' && (allStations.indexOf(app.user?.station_type) >= 4 || (app.user?.current_mint && app.stationsNft.length) || allStations.indexOf(app.user?.station_type) == 3)"
               class="tbtc-price">
               <span>{{
                 kind == 'mint' ? t('modals.craft_station.cost_kw') : t('modals.craft_station.energy_balance')
@@ -41,10 +42,11 @@
               <span class="font-semibold flex gap-1">{{ props.kw || 0 }}<img class="ml-1" src="@/assets/kW.png"
                   width="16px" height="16px" /></span>
             </div>
+            <!-- Отображаем sBTC для крафта (5+ уровень) или для минта -->
             <div v-if="props.tbtc && props.kind == 'mint'" class="tbtc-price">
               <span>{{ t('modals.craft_station.cost_fbtc') }}</span>
               <span class="font-semibold flex gap-1">{{((app.user?.current_mint && app.stationsNft.length) ||
-                allStations.indexOf(app.user?.station_type) == 3) ? props.tbtc
+                allStations.indexOf(app.user?.station_type) == 3 || allStations.indexOf(app.user?.station_type) >= 4) ? props.tbtc
                 : +(+app.stations?.storage_configs?.find((el) => el?.station_type ==
                   allStations[allStations.indexOf(app.user?.station_type)] && el?.level == 1)?.price_tbtc / 2).toFixed(2)
               }}<img class="ml-1" src="@/assets/sBTC.webp" width="16px" height="16px" /></span>
@@ -798,53 +800,137 @@ async function confirm() {
         }
       }
       const curr_station = app.user?.station_type
-      
-      // Prepare payload for mint-station
-      const mintPayload = {}
-      if (nfts_to_burn.length >= 2) {
-        mintPayload.burn_nft1 = nfts_to_burn[0]
-        mintPayload.burn_nft2 = nfts_to_burn[1]
-      }
-      
-      // If code is required and valid, add it to payload
       const nextStationType = getNextStationType()
-      if (nextStationType) {
+      const currentIndex = allStations.indexOf(app.user?.station_type)
+      const nextIndex = currentIndex + 1
+      
+      // Определяем, является ли следующая станция 6+ уровня (для крафта требуется другой эндпоинт)
+      const isCraftLevel = nextIndex >= 5 // Индекс 5 = 6-я станция (Thermonuclear power plant)
+      
+      console.log("CRAFT DEBUG:", {
+        currentStation: app.user?.station_type,
+        currentIndex,
+        nextIndex,
+        nextStationType,
+        isCraftLevel,
+        codeInput: codeInput.value,
+        codeIsValid: codeIsValid.value
+      })
+      
+      if (isCraftLevel) {
+        // Для крафта 6+ уровня используем эндпоинт craft-station
+        if (!nextStationType) {
+          emit('close', {
+            status: 'error',
+            title: t('notification.st_error'),
+            body: t('modals.upgrade_modal.no_next_station'),
+          })
+          return
+        }
+        
+        // Проверяем, что код введен и валиден
+        // Для крафта 6+ уровня код ВСЕГДА требуется
         const targetConfig = app.stations?.storage_configs?.find(
           config => config.station_type === nextStationType && config.level === 1
         )
         
-        if (targetConfig?.requires_code === true && codeInput.value && codeIsValid.value) {
-          mintPayload.code = codeInput.value.toUpperCase().trim()
+        // Для крафта 6+ уровня код обязателен
+        if (!codeInput.value) {
+          codeError.value = t('modals.upgrade_modal.code_required')
+          showCodeInput.value = true
+          return
         }
-      }
-      
-      const res = await host.post('mint-station/', mintPayload)
-      console.log("BURN Response: ", res)
-      
-      // Обработка нового формата ответа: {status: "success", message: "..."} или {status: "error", message: "..."}
-      if (res.status == 200) {
-        // Проверяем новый формат ответа
-        if (res.data.status === 'success' || (res.data.status !== 'error' && res.data.message !== 'Insufficient resources')) {
-          await app.initUser()
-          if (!app.stationsNft.length) {
+        
+        if (!codeIsValid.value) {
+          codeError.value = t('modals.upgrade_modal.invalid_code')
+          return
+        }
+        
+        try {
+          const craftPayload = {
+            target_station_type: nextStationType,
+            code: codeInput.value.toUpperCase().trim()  // Код всегда передается для крафта 6+ уровня
+          }
+          
+          console.log("CRAFT Payload:", craftPayload)
+          
+          const res = await host.post('craft-station/', craftPayload)
+          console.log("CRAFT Response: ", res)
+          
+          if (res.status === 200 && res.data.status === 'success') {
+            await app.initUser()
             emit('close', {
               status: 'success',
               title: t('notification.st_success'),
-              body: t('modals.craft_station.process_started', { station: allStations[allStations.indexOf(curr_station)] })
+              body: res.data.message || t('modals.craft_station.process_started', { station: nextStationType })
             })
           } else {
+            const errorMsg = res.data?.error || res.data?.message || t('notification.st_error')
+            console.error("CRAFT Error Response:", res.data)
             emit('close', {
-              status: 'success',
-              title: t('notification.st_success'),
-              body: t('modals.craft_station.nft_sent_burn', { station: allStations[allStations.indexOf(curr_station) + 1] })
+              status: 'error',
+              title: t('notification.st_error'),
+              body: errorMsg,
             })
           }
-        } else if (res.data.status === 'error' || res.data.message == 'Insufficient resources') {
+        } catch (err) {
+          console.error("CRAFT Exception:", err)
+          console.error("CRAFT Exception Response:", err.response?.data)
+          const errorMessage = err.response?.data?.error || err.response?.data?.message || err.message || t('notification.st_error')
           emit('close', {
             status: 'error',
             title: t('notification.st_error'),
-            body: res.data.message || t('notification.insufficient_funds'),
+            body: errorMessage,
           })
+        }
+      } else {
+        // Для апгрейда 5 уровня используем эндпоинт mint-station
+        // Prepare payload for mint-station
+        const mintPayload = {}
+        if (nfts_to_burn.length >= 2) {
+          mintPayload.burn_nft1 = nfts_to_burn[0]
+          mintPayload.burn_nft2 = nfts_to_burn[1]
+        }
+        
+        // If code is required and valid, add it to payload
+        if (nextStationType) {
+          const targetConfig = app.stations?.storage_configs?.find(
+            config => config.station_type === nextStationType && config.level === 1
+          )
+          
+          if (targetConfig?.requires_code === true && codeInput.value && codeIsValid.value) {
+            mintPayload.code = codeInput.value.toUpperCase().trim()
+          }
+        }
+        
+        const res = await host.post('mint-station/', mintPayload)
+        console.log("MINT Response: ", res)
+        
+        // Обработка нового формата ответа: {status: "success", message: "..."} или {status: "error", message: "..."}
+        if (res.status == 200) {
+          // Проверяем новый формат ответа
+          if (res.data.status === 'success' || (res.data.status !== 'error' && res.data.message !== 'Insufficient resources')) {
+            await app.initUser()
+            if (!app.stationsNft.length) {
+              emit('close', {
+                status: 'success',
+                title: t('notification.st_success'),
+                body: t('modals.craft_station.process_started', { station: allStations[allStations.indexOf(curr_station)] })
+              })
+            } else {
+              emit('close', {
+                status: 'success',
+                title: t('notification.st_success'),
+                body: t('modals.craft_station.nft_sent_burn', { station: allStations[allStations.indexOf(curr_station) + 1] })
+              })
+            }
+          } else if (res.data.status === 'error' || res.data.message == 'Insufficient resources') {
+            emit('close', {
+              status: 'error',
+              title: t('notification.st_error'),
+              body: res.data.message || t('notification.insufficient_funds'),
+            })
+          }
         }
       }
     } catch (err) {

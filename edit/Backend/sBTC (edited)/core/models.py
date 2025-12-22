@@ -2751,53 +2751,55 @@ def get_craft_info(user_profile, target_station_type):
 def craft_station(user_profile, target_station_type, code=None, sol_payment_signature=None):
     """Крафтит новую станцию из 2 станций предыдущего уровня"""
     from core.models import StoragePowerStationConfig, GlobalSpendStats
+    from django.db import transaction
     
-    # ВАЖНО: Код проверяется ПЕРВЫМ, ДО всех операций со списанием
-    
-    # Проверка кода (обязательно перед списанием)
-    upgrade_code = None
-    if code:
-        is_valid, result = validate_craft_code(user_profile, target_station_type, code)
-        if not is_valid:
-            return False, result
-        upgrade_code = result
-    elif sol_payment_signature:
-        # Альтернатива коду - SOL платеж (логика аналогична upgrade_station)
-        # TODO: Реализовать проверку SOL платежа
-        return False, "SOL payment verification not implemented yet"
-    else:
-        return False, "Code or SOL payment required for crafting"
-    
-    # Проверяем возможность крафта
-    can_craft, error = can_craft_station(user_profile, target_station_type)
-    if not can_craft:
-        return False, error
-    
-    required_station_type = get_previous_station_type(target_station_type)
-    
-    # Получаем 2 станции для крафта
-    # Включаем станции со статусом 'ready', 'inactive' и 'active' (но исключаем активную)
-    stations_to_use = UserStation.objects.filter(
-        user=user_profile,
-        station_type=required_station_type,
-        status__in=['ready', 'inactive', 'active']  # Готовые, неактивные или активные станции
-    ).exclude(
-        id=user_profile.active_upgraded_station_id if user_profile.active_upgraded_station_id else None
-    )[:2]
-    
-    if stations_to_use.count() < 2:
-        return False, "Not enough stations for crafting"
-    
-    # Получаем конфигурацию
-    config_storage = StoragePowerStationConfig.objects.get(
-        station_type=target_station_type, level=1
-    )
-    
-    # Вычисляем время стройки
-    building_duration = config_storage.get_duration() * user_profile.sbt_get_building_reduction()
-    building_until = timezone.now() + building_duration
-    
+    # ВАЖНО: Вся логика выполняется в транзакции для атомарности и корректной работы select_for_update()
     with transaction.atomic():
+        # ВАЖНО: Код проверяется ПЕРВЫМ, ДО всех операций со списанием
+        
+        # Проверка кода (обязательно перед списанием)
+        upgrade_code = None
+        if code:
+            is_valid, result = validate_craft_code(user_profile, target_station_type, code)
+            if not is_valid:
+                return False, result
+            upgrade_code = result
+        elif sol_payment_signature:
+            # Альтернатива коду - SOL платеж (логика аналогична upgrade_station)
+            # TODO: Реализовать проверку SOL платежа
+            return False, "SOL payment verification not implemented yet"
+        else:
+            return False, "Code or SOL payment required for crafting"
+        
+        # Проверяем возможность крафта
+        can_craft, error = can_craft_station(user_profile, target_station_type)
+        if not can_craft:
+            return False, error
+        
+        required_station_type = get_previous_station_type(target_station_type)
+        
+        # Получаем 2 станции для крафта
+        # Включаем станции со статусом 'ready', 'inactive' и 'active' (но исключаем активную)
+        stations_to_use = UserStation.objects.filter(
+            user=user_profile,
+            station_type=required_station_type,
+            status__in=['ready', 'inactive', 'active']  # Готовые, неактивные или активные станции
+        ).exclude(
+            id=user_profile.active_upgraded_station_id if user_profile.active_upgraded_station_id else None
+        )[:2]
+        
+        if stations_to_use.count() < 2:
+            return False, "Not enough stations for crafting"
+        
+        # Получаем конфигурацию
+        config_storage = StoragePowerStationConfig.objects.get(
+            station_type=target_station_type, level=1
+        )
+        
+        # Вычисляем время стройки
+        building_duration = config_storage.get_duration() * user_profile.sbt_get_building_reduction()
+        building_until = timezone.now() + building_duration
+        
         # Помечаем код как использованный (если использовался код)
         if upgrade_code:
             upgrade_code.status = 'used'
