@@ -117,6 +117,7 @@ from .models import OverheatConfig  # New import
 from .models import StationRollbackLog  # New import
 from .models import UserActionLog  # New import
 from .models import (
+    BoostAsset,
     BufferTransaction,
     GenPowerStationConfig,
     StoragePowerStationConfig,
@@ -3801,6 +3802,9 @@ class UserBoostAssetsView(APIView):
     def get(self, request):
         user_profile: UserProfile = request.user_profile
         
+        # ВАЖНО: Обновляем профиль из БД перед проверкой условий
+        user_profile.refresh_from_db()
+        
         # Получаем все успешные бусты пользователя
         boost_assets = BoostAsset.objects.filter(
             user=user_profile,
@@ -3808,6 +3812,9 @@ class UserBoostAssetsView(APIView):
         ).order_by('-purchase_time')
         
         # Преобразуем в формат для фронтенда
+        # ВАЖНО: Активен только один буст каждого типа и класса (первый найденный)
+        active_boost_keys = set()  # Храним ключи (boost_type, boost_class) активных бустов
+        
         result = []
         for asset in boost_assets:
             boost_display_name = {
@@ -3820,7 +3827,15 @@ class UserBoostAssetsView(APIView):
             
             # Проверяем, активен ли буст (выполнены ли условия И включен ли буст)
             conditions_met = check_boost_class_conditions(user_profile, asset.boost_type, asset.boost_class)
-            is_active = conditions_met and asset.is_enabled
+            
+            # Активен только если: условия выполнены И включен И это первый буст этого типа и класса
+            boost_key = (asset.boost_type, asset.boost_class)
+            is_first_of_type_class = boost_key not in active_boost_keys
+            is_active = conditions_met and asset.is_enabled and is_first_of_type_class
+            
+            # Если буст активен, добавляем его ключ в множество
+            if is_active:
+                active_boost_keys.add(boost_key)
             
             result.append({
                 "id": asset.id,
@@ -3942,6 +3957,28 @@ class ToggleBoostAssetView(APIView):
                 {"error": "Conditions not met. Cannot enable boost."},
                 status=status.HTTP_400_BAD_REQUEST
             )
+        
+        # ВАЖНО: Если пытаемся включить буст, проверяем что нет уже активного буста того же типа и класса
+        if not boost_asset.is_enabled and conditions_met:
+            # Проверяем есть ли уже включенный буст того же типа и класса с выполненными условиями
+            existing_active = BoostAsset.objects.filter(
+                user=user_profile,
+                boost_type=boost_asset.boost_type,
+                boost_class=boost_asset.boost_class,
+                status='success',
+                is_enabled=True
+            ).exclude(id=boost_asset.id).first()
+            
+            if existing_active:
+                # Проверяем, выполнены ли условия для существующего буста
+                existing_conditions_met = check_boost_class_conditions(
+                    user_profile, existing_active.boost_type, existing_active.boost_class
+                )
+                if existing_conditions_met:
+                    return Response(
+                        {"error": f"Another {boost_asset.boost_type} class {boost_asset.boost_class} is already active. Disable it first."},
+                        status=status.HTTP_400_BAD_REQUEST
+                    )
         
         # Переключаем статус
         boost_asset.is_enabled = not boost_asset.is_enabled

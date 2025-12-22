@@ -1748,7 +1748,21 @@ const userStationLevel = computed(() => {
     "Galactic core",
   ]
 
-  const stationIndex = STATION_LEVELS.indexOf(app.user.station_type)
+  // ВАЖНО: Если есть активная премиальная станция, используем маппинг (как на бэкенде)
+  let stationTypeToCheck = app.user.station_type
+  if (app.user.premium_station_type) {
+    // Маппинг премиальных станций на обычные
+    const premiumMapping = {
+      'Hydroelectric Power Plant': 'Nuclear power plant',
+      'Orbital Power Plant': 'Thermonuclear power plant',
+    }
+    const mappedType = premiumMapping[app.user.premium_station_type]
+    if (mappedType) {
+      stationTypeToCheck = mappedType
+    }
+  }
+
+  const stationIndex = STATION_LEVELS.indexOf(stationTypeToCheck)
   if (stationIndex === -1) return null
 
   // Возвращаем индекс + 1 (как в бекенде: get_station_level() + 1)
@@ -1832,8 +1846,8 @@ const ownedBoostersDisplay = computed(() => {
   }
 
   // Получаем активные бусты из get_active_boosts() (как на бекенде)
-  // Активен только один буст каждого типа (первый найденный, который соответствует условиям)
-  const activeBoostTypes = new Set()
+  // Активен только один буст каждого типа И класса (первый найденный, который соответствует условиям)
+  const activeBoostKeys = new Set()  // Храним ключи (boost_type, boost_class) активных бустов
 
   // Сортируем бусты по purchase_time (новые первыми) для консистентности
   const sortedAssets = [...cachedBoostAssets.value].sort((a, b) => {
@@ -1883,15 +1897,17 @@ const ownedBoostersDisplay = computed(() => {
     cleanName = cleanName.replace(/\s*Class\s+\d+\s*/gi, '').trim()
 
     // Определяем, активен ли этот буст
-    // Активен только если: условия выполнены И буст включен И это первый буст этого типа
+    // Активен только если: условия выполнены И буст включен И это первый буст этого типа И класса
     const conditionsMet = boostAsset.conditions_met || false
     const isEnabled = boostAsset.is_enabled !== undefined ? boostAsset.is_enabled : true
-    const isFirstOfType = !activeBoostTypes.has(boostAsset.boost_type)
-    const isActive = conditionsMet && isEnabled && isFirstOfType
+    const boostKey = `${boostAsset.boost_type}_${boostAsset.boost_class}`
+    const isFirstOfTypeClass = !activeBoostKeys.has(boostKey)
+    // Используем is_active с бэкенда, но также проверяем локально для консистентности
+    const isActive = (boostAsset.is_active !== undefined ? boostAsset.is_active : false) && isFirstOfTypeClass
 
-    // Если буст активен, добавляем его тип в множество активных типов
+    // Если буст активен, добавляем его ключ в множество активных ключей
     if (isActive) {
-      activeBoostTypes.add(boostAsset.boost_type)
+      activeBoostKeys.add(boostKey)
     }
 
     return {
@@ -2214,10 +2230,10 @@ onMounted(() => {
   // Загружаем курс SOL при монтировании компонента
   fetchSolPrice(true) // true = использовать кеш если доступен
   startSolPriceUpdateInterval()
-  
+
   // Загружаем цену sBTC при монтировании
   fetchSbtcPrice()
-  
+
   // Обновляем цену sBTC каждые 5 минут
   sbtcPriceInterval = setInterval(() => {
     fetchSbtcPrice()
@@ -2929,11 +2945,31 @@ onUnmounted(() => {
                 class="boosters-shop-toggle-btn"
                 :class="{
                   'boost-active': owned.is_active && owned.is_enabled,
-                  'boost-inactive-btn': !owned.is_active && (owned.conditions_met || !owned.conditions_met)
+                  'boost-inactive-btn': !owned.is_active && (owned.conditions_met || !owned.conditions_met),
+                  'boost-disabled-yellow': !owned.is_active && owned.conditions_met && ownedBoostersDisplay.some(other =>
+                    other.boost_type === owned.boost_type &&
+                    other.boost_class === owned.boost_class &&
+                    other.is_active &&
+                    other.boostAsset.id !== owned.boostAsset.id
+                  )
                 }"
+                :disabled="!owned.is_active && owned.conditions_met && ownedBoostersDisplay.some(other =>
+                  other.boost_type === owned.boost_type &&
+                  other.boost_class === owned.boost_class &&
+                  other.is_active &&
+                  other.boostAsset.id !== owned.boostAsset.id
+                )"
                 @click="!owned.conditions_met ? showBoostConditionsModal(owned) : toggleBoost(owned.boostAsset.id)">
                 <span v-if="owned.is_active && owned.is_enabled">
                   {{ t('boosters_shop.disable') || 'Disable' }}
+                </span>
+                <span v-else-if="!owned.is_active && owned.conditions_met && ownedBoostersDisplay.some(other =>
+                  other.boost_type === owned.boost_type &&
+                  other.boost_class === owned.boost_class &&
+                  other.is_active &&
+                  other.boostAsset.id !== owned.boostAsset.id
+                )">
+                  {{ t('boosters_shop.activated') || 'Activated' }}
                 </span>
                 <span v-else>
                   {{ t('boosters_shop.activate') || 'Activate' }}
@@ -6414,7 +6450,30 @@ onUnmounted(() => {
             }
           }
 
-          &:active:not(:disabled) {
+          &.boost-disabled-yellow {
+            background: linear-gradient(to bottom, #ffd43b, #fcc419);
+            cursor: not-allowed;
+            opacity: 0.9;
+            animation: none; // Убираем анимацию пульсации
+            color: #ffffff; // Черный цвет текста
+
+            &:hover {
+              background: linear-gradient(to bottom, #ffd43b, #fcc419);
+              transform: translateY(-50%);
+              animation: none; // Убираем анимацию при hover
+              color: #ffffff; // Черный цвет текста при hover
+            }
+
+            &:disabled {
+              opacity: 0.9;
+              cursor: not-allowed;
+              pointer-events: none;
+              animation: none; // Убираем анимацию для disabled
+              color: #ffffff; // Черный цвет текста для disabled
+            }
+          }
+
+            &:active:not(:disabled) {
             transform: translateY(-50%) scale(0.95);
           }
         }

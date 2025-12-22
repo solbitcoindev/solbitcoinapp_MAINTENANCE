@@ -799,7 +799,23 @@ ASIC возвращён в раздел "Оборудование", чтобы �
             "Antimatter",
             "Galactic core",
         ]
-        return STATION_LEVELS.index(self.station_type)
+        # Если есть премиальная станция, используем маппинг
+        station_type_to_check = self.station_type
+        if self.premium_station_type:
+            # Маппинг премиальных станций на обычные
+            premium_mapping = {
+                'Hydroelectric Power Plant': 'Nuclear power plant',
+                'Orbital Power Plant': 'Thermonuclear power plant',
+            }
+            mapped_type = premium_mapping.get(self.premium_station_type)
+            if mapped_type:
+                station_type_to_check = mapped_type
+        
+        try:
+            return STATION_LEVELS.index(station_type_to_check)
+        except ValueError:
+            # Если станция не найдена, возвращаем -1 (будет обработано в вызывающем коде)
+            return -1
 
     def reset_station(self):
 

@@ -627,6 +627,8 @@
     "purchase_complete": "Покупка завершена!",
     "class": "Класс",
     "power_plant_level": "Уровень станции",
+    "activate": "Активировать",
+    "activated": "Активировано",
     "rare": "Rare",
     "epic": "Epic",
     "legendary": "Legendary",

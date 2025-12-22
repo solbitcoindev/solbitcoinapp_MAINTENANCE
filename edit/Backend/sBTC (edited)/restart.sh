@@ -31,5 +31,5 @@ for NAME in "${!SCREENS[@]}"; do
       sleep 1
     fi
   fi
-  screen -dmS "$NAME" ${SCREENS[$NAME]}
+  screen -dmS "$NAME" bash -c "${SCREENS[$NAME]}"
 done

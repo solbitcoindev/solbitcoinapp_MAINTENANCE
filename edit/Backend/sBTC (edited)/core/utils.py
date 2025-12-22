@@ -770,10 +770,11 @@ def check_boost_class_conditions(user, boost_type: str, boost_class: int) -> boo
     """
     if boost_type == 'jarvis':
         # Логика из t.py:728-737
-        station_level = user.get_station_level() + 1
+        # ВАЖНО: get_station_level() уже возвращает уровень (1-10), а не индекс (0-9)!
+        station_level = user.get_station_level()
         conditions = {
             4: (1, 3),   # Класс 4: уровни станции 1-3
-            3: (4, 5),   # Класс 3: уровни станции 4-5
+            3: (3, 5),   # Класс 3: уровни станции 3-5
             2: (6, 7),   # Класс 2: уровни станции 6-7
             1: (8, 9),   # Класс 1: уровни станции 8-9
         }
@@ -803,14 +804,39 @@ def check_boost_class_conditions(user, boost_type: str, boost_class: int) -> boo
     
     elif boost_type == 'cryo':
         # Логика аналогична Jarvis Bot - проверка уровня станции
-        station_level = user.get_station_level() + 1
+        # ВАЖНО: get_station_level() уже возвращает уровень (1-10), а не индекс (0-9)!
+        station_level = user.get_station_level()
+        if station_level == 0 or station_level == -1:
+            # Станция не найдена в списке - возвращаем False
+            import logging
+            logger = logging.getLogger(__name__)
+            logger.warning(
+                f"CRYO CHECK FAILED: user_id={user.user_id}, station_type={user.station_type}, "
+                f"premium_station_type={getattr(user, 'premium_station_type', None)}, "
+                f"get_station_level()={station_level} (station not found in list)"
+            )
+            return False
+        
         conditions = {
-            3: (3, 5),   # Класс 3: уровни станции 3-5
-            2: (6, 7),   # Класс 2: уровни станции 6-7
+            3: (3, 5),   # Класс 3 (EPIC): уровни станции 3-5 (Thermal power plant, Geothermal power plant, Nuclear power plant)
+            2: (6, 7),   # Класс 2 (Legendary): уровни станции 6-7
             1: (8, 9),   # Класс 1: уровни станции 8-9
         }
         min_level, max_level = conditions.get(boost_class, (0, 0))
-        return min_level <= station_level <= max_level
+        # Проверяем условие: min_level <= station_level <= max_level
+        result = min_level <= station_level <= max_level
+        
+        # Логирование для отладки
+        import logging
+        logger = logging.getLogger(__name__)
+        logger.info(
+            f"CRYO CHECK: user_id={user.user_id}, station_type={user.station_type}, "
+            f"premium_station_type={getattr(user, 'premium_station_type', None) or 'None'}, "
+            f"get_station_level()={station_level}, station_level={station_level}, "
+            f"boost_class={boost_class}, condition=({min_level}, {max_level}), result={result}"
+        )
+        
+        return result
     
     elif boost_type == 'electrics':
         # Electrics без условий (или добавить условия если нужно)
