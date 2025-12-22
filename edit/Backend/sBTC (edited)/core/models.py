@@ -2817,23 +2817,6 @@ def craft_station(user_profile, target_station_type, code=None, sol_payment_sign
             upgrade_code.used_at = timezone.now()
             upgrade_code.save(update_fields=['status', 'used_by', 'used_at'])
         
-        # Создаем новую станцию с правильным building_until
-        new_station = create_user_station(
-            user_profile, 
-            target_station_type, 
-            source="craft",
-            building_until=building_until
-        )
-        
-        # Связываем использованные станции с новой через ManyToMany (для истории)
-        # ВАЖНО: Делаем это ДО удаления, иначе связь не сохранится
-        new_station.crafted_from_stations.set(stations_to_use)
-        
-        # Удаляем использованные станции (СЖИГАЕМ их - полностью удаляем из БД)
-        # Это аналогично burn NFT в блокчейне - станции больше не существуют
-        # Используем filter по ID вместо delete() на QuerySet с limit
-        UserStation.objects.filter(id__in=stations_to_use_ids).delete()
-        
         # Сохраняем предыдущее состояние перед применением новой станции
         # (если уже была активная станция 5+ уровня)
         prev_station_data = {}
@@ -2853,17 +2836,47 @@ def craft_station(user_profile, target_station_type, code=None, sol_payment_sign
                 "prev_station_energy": user_profile.energy,
                 "prev_station_power": user_profile.power,
                 "prev_station_type": user_profile.station_type,
-                "prev_station_storage_level": user_profile.station_level,
+                "prev_station_storage_level": user_profile.storage_level,
                 "prev_station_generation_level": user_profile.generation_level,
                 "prev_station_engineer_level": user_profile.engineer_level,
             }
         
+        # Создаем новую станцию с правильным building_until
+        # ВАЖНО: Сначала создаем станцию, чтобы получить её ID для active_upgraded_station
+        new_station = create_user_station(
+            user_profile, 
+            target_station_type, 
+            source="craft",
+            building_until=building_until
+        )
+        
+        # Сразу синхронизируем уровни в UserStation с начальными значениями (1)
+        new_station.storage_level = 1
+        new_station.generation_level = 1
+        new_station.save(update_fields=['storage_level', 'generation_level'])
+        
+        # Связываем использованные станции с новой через ManyToMany (для истории)
+        # ВАЖНО: Делаем это ДО удаления, иначе связь не сохранится
+        new_station.crafted_from_stations.set(stations_to_use)
+        
+        # Удаляем использованные станции (СЖИГАЕМ их - полностью удаляем из БД)
+        # Это аналогично burn NFT в блокчейне - станции больше не существуют
+        # Используем filter по ID вместо delete() на QuerySet с limit
+        UserStation.objects.filter(id__in=stations_to_use_ids).delete()
+        
         # ВАЖНО: Сразу применяем параметры новой станции к UserProfile (как при апгрейде на 5 уровень)
         # Параметры используются сразу, но станция находится в стройке
         # Уровни storage и generation начинаются с 1 для новой станции
+        
+        # Обновляем UserProfile с новыми параметрами
+        # Используем отдельные вызовы для F() выражений и обычных значений
+        UserProfile.objects.filter(user_id=user_profile.user_id).update(
+            energy=F("energy") - config_storage.price_kw,
+            tbtc_wallet=F("tbtc_wallet") - config_storage.price_tbtc,
+        )
+        
+        # Обновляем остальные поля отдельно (без F() выражений)
         update_data = {
-            "energy": F("energy") - config_storage.price_kw,
-            "tbtc_wallet": F("tbtc_wallet") - config_storage.price_tbtc,
             "station_type": target_station_type,  # Сразу меняем тип станции
             "storage_level": 1,  # Начальный уровень storage для новой станции
             "generation_level": 1,  # Начальный уровень generation для новой станции
@@ -2876,10 +2889,8 @@ def craft_station(user_profile, target_station_type, code=None, sol_payment_sign
         
         UserProfile.objects.filter(user_id=user_profile.user_id).update(**update_data)
         
-        # Синхронизируем уровни в UserStation с UserProfile (начинаем с 1)
-        new_station.storage_level = 1
-        new_station.generation_level = 1
-        new_station.save(update_fields=['storage_level', 'generation_level'])
+        # Обновляем user_profile для дальнейшего использования
+        user_profile.refresh_from_db()
         
         # Обновляем статистику
         GlobalSpendStats.objects.update(
@@ -2907,7 +2918,7 @@ def activate_station_after_building(user_profile, user_station):
             prev_energy = user_profile.energy
             prev_power = user_profile.power
             prev_station_type = user_profile.station_type
-            prev_storage_level = user_profile.station_level
+            prev_storage_level = user_profile.storage_level
             prev_generation_level = user_profile.generation_level
             prev_engineer_level = user_profile.engineer_level
         else:

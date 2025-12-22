@@ -340,21 +340,73 @@ const getTimeRemaining = (futureISO) => {
   return { time: timeRemaining.value, remain: timeRemainingMs.value }
 }
 
-async function speedUpBuilding() {
-  controller = new AbortController()
-  const invoiceLink = orbitalStation.value.lock ?
-    await host.post(`timed-nft-stars/`, { timed_nft_id: orbitalStation.value?.data?.id }, { signal: controller.signal }) :
-    hydroStation.value.lock ?
-      await host.post(`timed-nft-stars/`, { timed_nft_id: hydroStation.value?.data?.id }, { signal: controller.signal }) :
-      await host.post(`speed-build-stars/`, null, { signal: controller.signal })
-  if (invoiceLink.status == 200) {
-    controller = null
-    // Telegram removed: open link in new tab if present
-    const link = invoiceLink.data?.link
-    if (link) {
-      window.open(link, '_blank', 'noopener')
+async function speedUpBuilding(event) {
+  // Останавливаем всплытие события, чтобы оно не доходило до родительского элемента с @touchstart="increment"
+  if (event) {
+    event.stopPropagation()
+    event.preventDefault()
+  }
+  
+  console.log('🚀 speedUpBuilding called', {
+    orbitalStationLock: orbitalStation.value.lock,
+    hydroStationLock: hydroStation.value.lock,
+    buildingUntil: app?.user?.building_until
+  })
+  
+  // Проверяем, что идет строительство
+  if (!app?.user?.building_until && !orbitalStation.value.lock && !hydroStation.value.lock) {
+    console.warn('⚠️ No building in progress')
+    showMeModal('warning', t('notification.st_attention'), 'No building in progress')
+    return
+  }
+  
+  try {
+    if (controller) {
+      controller.abort()
     }
-    showMeModal('success', t('notification.st_success'), t('notification.building_speedup'))
+    controller = new AbortController()
+    
+    let endpoint = ''
+    let payload = null
+    
+    if (orbitalStation.value.lock) {
+      endpoint = 'timed-nft-stars/'
+      payload = { timed_nft_id: orbitalStation.value?.data?.id }
+      console.log('📡 Calling orbital station speedup:', endpoint, payload)
+    } else if (hydroStation.value.lock) {
+      endpoint = 'timed-nft-stars/'
+      payload = { timed_nft_id: hydroStation.value?.data?.id }
+      console.log('📡 Calling hydro station speedup:', endpoint, payload)
+    } else {
+      endpoint = 'speed-build-stars/'
+      payload = null
+      console.log('📡 Calling regular building speedup:', endpoint)
+    }
+    
+    const response = await host.post(endpoint, payload, { signal: controller.signal })
+    console.log('✅ Speed up response:', response.status, response.data)
+    
+    if (response.status == 200) {
+      controller = null
+      // Оплата теперь внутренняя через sBTC, не нужно открывать ссылку
+      console.log('✅ Building speeded up successfully')
+      showMeModal('success', t('notification.st_success'), t('notification.building_speedup'))
+      // Обновляем данные пользователя после успешного ускорения
+      await app.initUser()
+      // Также обновляем данные станции, если это upgraded station
+      if (app?.user?.active_upgraded_station) {
+        await loadUserStations()
+      }
+    } else {
+      console.warn('⚠️ Unexpected response status:', response.status)
+      showMeModal('error', t('notification.st_error'), 'Unexpected response from server')
+    }
+  } catch (error) {
+    console.error('❌ Speed up building error:', error)
+    console.error('❌ Error response:', error.response?.data)
+    console.error('❌ Error status:', error.response?.status)
+    const errorMsg = error.response?.data?.error || error.response?.data?.message || error.message || t('notification.insufficient_funds')
+    showMeModal('error', t('notification.st_error'), errorMsg)
   }
 }
 
@@ -491,17 +543,91 @@ async function loadUserStations() {
     const response = await host.get('user-stations/')
     userStations.value = response.data.stations || []
     
+    // Получаем ID активной станции из ответа бэкенда
+    const activeStationFromBackend = response.data.active_station
+    let finalActiveStationId = activeStationFromBackend?.id
+    
+    // Если ID нет в active_station, ищем активную станцию в списке по типу и флагу is_active
+    // Это работает как для upgraded станций (is_upgraded: true), так и для обычных (is_upgraded: false)
+    if (!finalActiveStationId && activeStationFromBackend?.station_type) {
+      // Ищем активную станцию в списке по типу и флагу is_active
+      const activeStationInList = userStations.value.find(s => 
+        s.is_active === true && 
+        s.station_type === activeStationFromBackend.station_type
+      )
+      if (activeStationInList) {
+        finalActiveStationId = activeStationInList.id
+      }
+    }
+    
+    console.log('🔍 Active station detection:', {
+      activeStationFromBackend,
+      finalActiveStationId,
+      allStationsWithIsActive: userStations.value.map(s => ({ id: s.id, type: s.station_type, is_active: s.is_active }))
+    })
+    
     // Определяем нужный тип станции для крафта (предыдущий уровень)
     const stations = allStations.value || []
     const currentIndex = stations.indexOf(app.user?.station_type)
     if (currentIndex >= 0 && currentIndex < stations.length) {
+      // Для крафта нужна станция ПРЕДЫДУЩЕГО уровня (текущая станция пользователя)
       const requiredStationType = stations[currentIndex] // Текущая станция - это и есть нужный тип для крафта следующей
       
       // Фильтруем станции нужного типа, исключая активную
+      // ЛОГИКА: 
+      // - Если есть 1 станция нужного типа (активная) → она исключается, в правом окне пусто
+      // - Если есть 2+ станции нужного типа (одна активная, остальные неактивные) → активная исключается, остальные показываются
       availableStationsForCraft.value = userStations.value.filter(station => {
-        return station.station_type === requiredStationType && 
-               station.status !== 'building' &&
-               station.id !== app.user?.active_upgraded_station?.id
+        // 1. Проверяем, что станция нужного типа
+        if (station.station_type !== requiredStationType) {
+          return false
+        }
+        
+        // 2. Проверяем, что станция не в процессе строительства
+        if (station.status === 'building') {
+          return false
+        }
+        
+        // 3. ВАЖНО: Исключаем активную станцию (она уже показана слева)
+        // Активная станция определяется по ID из бэкенда ИЛИ по флагу is_active
+        if (finalActiveStationId && station.id === finalActiveStationId) {
+          return false // Активная станция по ID - исключаем
+        }
+        if (station.is_active === true) {
+          return false // Активная станция по флагу - исключаем
+        }
+        
+        // 4. Проверяем, что станция доступна для крафта
+        if (!['ready', 'inactive', 'active'].includes(station.status)) {
+          return false
+        }
+        
+        // Все проверки пройдены - станция подходит для отображения справа
+        return true
+      })
+      
+      console.log('🔍 loadUserStations - Filtering result:', {
+        currentStation: app.user?.station_type,
+        requiredStationType,
+        activeStationFromBackend: response.data.active_station,
+        finalActiveStationId,
+        allUserStations: userStations.value.map(s => ({ 
+          id: s.id, 
+          type: s.station_type, 
+          status: s.status, 
+          is_active: s.is_active,
+          matchesRequiredType: s.station_type === requiredStationType,
+          isActiveById: finalActiveStationId && s.id === finalActiveStationId,
+          isActiveByFlag: s.is_active === true,
+          shouldExclude: (finalActiveStationId && s.id === finalActiveStationId) || s.is_active === true
+        })),
+        availableStationsCount: availableStationsForCraft.value.length,
+        availableStations: availableStationsForCraft.value.map(s => ({ 
+          id: s.id, 
+          type: s.station_type, 
+          status: s.status,
+          is_active: s.is_active
+        }))
       })
     } else {
       availableStationsForCraft.value = []
@@ -534,6 +660,35 @@ const imagePath = computed(() => {
     return new URL(`../assets/Hydroelectric power plant.webp`, import.meta.url).href
   }
   return new URL(`../assets/${app?.user?.station_type}-${app?.user?.storage_level}.webp`, import.meta.url).href
+})
+
+// Computed для изображения станции в правом окне крафта (Required NFT)
+const requiredStationImagePath = computed(() => {
+  // Если есть доступная станция для крафта, используем её тип и уровень
+  if (availableStationsForCraft.value.length > 0) {
+    const station = availableStationsForCraft.value[0]
+    const imageMap = {
+      'Hydroelectric Power Plant': 'Hydroelectric power plant.webp',
+      'Orbital Power Plant': 'Orbital Power Plant.webp',
+      'Singularity Reactor': 'Singularity Reactor.webp',
+      'Proton Star': 'Proton Star.webp',
+      'Dark Matter': 'Dark Matter.webp',
+      'Boiler house': 'Boiler house-3.webp',
+      'Coal power plant': 'Coal power plant-3.webp',
+      'Thermal power plant': 'Thermal power plant-3.webp',
+      'Geothermal power plant': 'Geothermal power plant-3.webp',
+      'Nuclear power plant': 'Nuclear power plant-3.webp',
+      'Thermonuclear power plant': 'Thermonuclear power plant-3.webp',
+      'Dyson Sphere': 'Dyson Sphere-3.webp',
+      'Neutron star': 'Neutron star-3.webp',
+      'Antimatter': 'Antimatter-3.webp',
+      'Galactic core': 'Galactic core-3.webp',
+    }
+    const imageName = imageMap[station.station_type] || `${station.station_type}-3.webp`
+    return new URL(`../assets/${imageName}`, import.meta.url).href
+  }
+  // Если нет доступных станций, возвращаем null (не показываем изображение)
+  return null
 })
 
 const activeStationTitle = computed(() => {
@@ -1944,13 +2099,14 @@ onUnmounted(() => {
             <div class="content">
               <h1>{{ t(`stations.${app.user.station_type}`) }}</h1>
               <div class="station-nft">
-                <!-- Показываем одну доступную станцию, если она есть -->
-                <template v-if="availableStationsForCraft.length > 0">
-                  <img :src="imagePath" alt="station" />
+                <!-- Показываем вторую станцию того же типа, если она есть (активная уже исключена из списка) -->
+                <template v-if="availableStationsForCraft.length >= 1">
+                  <img :src="requiredStationImagePath" alt="station" />
                   <span class="level">{{ t('common.lvl').toUpperCase() }} {{ availableStationsForCraft[0].storage_level }}</span>
                 </template>
-                <!-- Показываем кнопки покупки/строительства, если станций нет -->
-                <div v-else-if="!conditionsToMint" class="undefinable">
+                <!-- Показываем пустое окно с кнопками, если второй станции нет -->
+                <template v-else>
+                  <div class="undefinable">
                   <button class="get-gems" @click="
                     () => {
                       tg?.openLink('https://getgems.io/collection/EQB-pBhnWEYPbIu25uM1Yp5MqGFjQ-8Jes5CT2Dr-OVd705u')
@@ -1962,17 +2118,13 @@ onUnmounted(() => {
                   <button class="craft-new"
                     @click="craft('renew', 0, null, null, (app.withdraw_config.engineer_minus == -10 ? 0 : Math.max(1, app.user?.engineer_level - Math.max(0, allStations.indexOf(app.user?.station_type) + app.withdraw_config.engineer_minus))), app.stations?.storage_configs?.[0]?.duration, null)">
                     {{ t('modals.mintable.build_new') }}</button>
-                </div>
-                <!-- Fallback: показываем одну станцию, если нет данных -->
-                <template v-else>
-                  <img :src="imagePath" alt="station" />
-                  <span class="level">LVL {{ app.user?.storage_level }}</span>
+                  </div>
                 </template>
               </div>
               <div class="conditions">
-                <img v-if="availableStationsForCraft.length >= 2 || conditionsToMint" src="@/assets/green-pin.png" :width="12" />
+                <img v-if="availableStationsForCraft.length >= 1 || conditionsToMint" src="@/assets/green-pin.png" :width="12" />
                 <img v-else src="@/assets/red-pin.png" :width="12" />
-                <span v-if="availableStationsForCraft.length >= 2 || conditionsToMint">{{ t('modals.mintable.nft_detected') }}</span>
+                <span v-if="availableStationsForCraft.length >= 1 || conditionsToMint">{{ t('modals.mintable.nft_detected') }}</span>
                 <span v-else>{{ t('modals.mintable.nft_undetected') }}</span>
               </div>
             </div>
@@ -2027,8 +2179,8 @@ onUnmounted(() => {
                   null,
                   app.stations?.storage_configs?.find((el) => el?.station_type == allStations?.[allStations.indexOf(app.user?.station_type) + 1] && el?.level == 1)?.duration,
                   null
-                )" :disabled="!(availableStationsForCraft.length >= 2 || conditionsToMint)">
-                {{ (availableStationsForCraft.length >= 2 || conditionsToMint) ? t('modals.mintable.craft_nft') : t('modals.mintable.cond_not_met') }}
+                )" :disabled="!(availableStationsForCraft.length >= 1 || conditionsToMint)">
+                {{ (availableStationsForCraft.length >= 1 || conditionsToMint) ? t('modals.mintable.craft_nft') : t('modals.mintable.cond_not_met') }}
               </button>
             </div>
             <div class="item col-span-2 !gap-0">
@@ -2168,24 +2320,26 @@ onUnmounted(() => {
               </div>
               <button class="building-speedup-btn py-[0.3rem] px-[1.2rem]"
                 :class="{ 'px-[0.5rem]': (app?.user?.has_gold_sbt && app?.user?.has_gold_sbt_nft) || (app?.user?.has_silver_sbt && app?.user?.has_silver_sbt_nft) || premiumActive }"
-                @click="speedUpBuilding">
+                @click.stop="speedUpBuilding"
+                @touchstart.stop="speedUpBuilding">
                 <span v-if="!app?.user?.has_gold_sbt && !app?.user?.has_silver_sbt && !premiumActive">
                   {{ t('common.speedup') }}
                   <div class="flex items-center justify-center gap-1">
-                    <img src="@/assets/stars.png" :width="20" />
+                    <img src="@/assets/sBTC.webp" :width="20" />
                     {{
                       orbitalStation.lock ?
                         Math.ceil(getTimeRemaining(orbitalStation.time).remain / 1000 / 60 /
                           app.stations?.gradation_config?.find(el => el.name == ORBITAL_STATION)?.gradation_minutes) *
-                        app.stations?.gradation_config?.find(el => el.name == ORBITAL_STATION)?.gradation_value
+                        (app.stations?.gradation_config?.find(el => el.name == ORBITAL_STATION)?.gradation_value_tbtc || app.stations?.gradation_config?.find(el => el.name == ORBITAL_STATION)?.gradation_value || 0)
                         :
                         hydroStation.lock ?
                           Math.ceil(getTimeRemaining(hydroStation.time).remain / 1000 / 60 /
                             app.stations?.gradation_config?.find(el => el.name == HYDRO_STATION)?.gradation_minutes) *
-                          app.stations?.gradation_config?.find(el => el.name == HYDRO_STATION)?.gradation_value
+                          (app.stations?.gradation_config?.find(el => el.name == HYDRO_STATION)?.gradation_value_tbtc || app.stations?.gradation_config?.find(el => el.name == HYDRO_STATION)?.gradation_value || 0)
                           :
                           Math.ceil(getTimeRemaining(app?.user?.building_until).remain / 1000 / 60 /
-                            app.withdraw_config.gradation_minutes) * app.withdraw_config.gradation_value}}
+                            app.withdraw_config.gradation_minutes) * (app.withdraw_config.gradation_value_tbtc || app.withdraw_config.gradation_value || 0)
+                    }}
                   </div>
                 </span>
                 <span v-else>
@@ -2195,30 +2349,30 @@ onUnmounted(() => {
                     <label v-else class="text-[#FCD909]">(SBT)</label>
                   </div>
                   <div class="flex justify-center items-center font-bold gap-1 text-[#FCD909]">
-                    <img src="@/assets/stars.png" width="15px" alt="Stars" />
+                    <img src="@/assets/sBTC.webp" width="15px" alt="sBTC" />
                     {{
                       orbitalStation.lock ?
                         Math.ceil(getTimeRemaining(orbitalStation.time).remain / 1000 / 60 /
-                          app.stations?.gradation_config?.find(el => el.name == ORBITAL_STATION)?.gradation_minutes *
-                          app.stations?.gradation_config?.find(el => el.name == ORBITAL_STATION)?.gradation_value
+                          app.stations?.gradation_config?.find(el => el.name == ORBITAL_STATION)?.gradation_minutes) *
+                          (app.stations?.gradation_config?.find(el => el.name == ORBITAL_STATION)?.gradation_value_tbtc || app.stations?.gradation_config?.find(el => el.name == ORBITAL_STATION)?.gradation_value || 0)
                           *
                           ((app?.user?.has_gold_sbt && app?.user?.has_gold_sbt_nft) || premiumActive ?
                             0.9 : (app?.user?.has_silver_sbt && app?.user?.has_silver_sbt_nft) ?
-                              0.95 : 1)) :
+                              0.95 : 1) :
                         hydroStation.lock ?
                           Math.ceil(getTimeRemaining(hydroStation.time).remain / 1000 / 60 /
-                            app.stations?.gradation_config?.find(el => el.name == HYDRO_STATION)?.gradation_minutes *
-                            app.stations?.gradation_config?.find(el => el.name == HYDRO_STATION)?.gradation_value
+                            app.stations?.gradation_config?.find(el => el.name == HYDRO_STATION)?.gradation_minutes) *
+                            (app.stations?.gradation_config?.find(el => el.name == HYDRO_STATION)?.gradation_value_tbtc || app.stations?.gradation_config?.find(el => el.name == HYDRO_STATION)?.gradation_value || 0)
                             *
                             ((app?.user?.has_gold_sbt && app?.user?.has_gold_sbt_nft) || premiumActive ?
                               0.9 : (app?.user?.has_silver_sbt && app?.user?.has_silver_sbt_nft) ?
-                                0.95 : 1)) :
+                                0.95 : 1) :
                           Math.ceil(getTimeRemaining(app?.user?.building_until).remain / 1000 / 60 /
-                            app.withdraw_config.gradation_minutes * app.withdraw_config.gradation_value *
+                            app.withdraw_config.gradation_minutes) * (app.withdraw_config.gradation_value_tbtc || app.withdraw_config.gradation_value || 0) *
                             ((app?.user?.has_gold_sbt && app?.user?.has_gold_sbt_nft) ||
                               premiumActive ?
                               0.9 : (app?.user?.has_silver_sbt && app?.user?.has_silver_sbt_nft) ?
-                                0.95 : 1))}}
+                                0.95 : 1)}}
                     <span class="text-[8px] text-white font-bold line-through decoration-red-400 decoration-[2px]">
                       {{
                         orbitalStation.lock ?
@@ -2854,6 +3008,7 @@ onUnmounted(() => {
           position: relative;
           display: flex;
           width: 80%;
+          min-height: 200px; /* Минимальная высота для сохранения одинаковой высоты с левым окном */
           flex-direction: column;
           justify-content: center;
           align-items: center;
@@ -2949,18 +3104,21 @@ onUnmounted(() => {
             top: 0;
             width: 100%;
             height: 100%;
+            min-height: 200px; /* Минимальная высота для сохранения одинаковой высоты с левым окном */
             margin: 0 auto;
             background: #000000cd;
             display: flex;
             flex-direction: column;
             align-items: center;
-            gap: 0.5rem;
-            padding: 2rem 0;
+            justify-content: center; /* Центрируем кнопки по вертикали */
+            gap: 0.75rem; /* Увеличиваем отступ между кнопками */
+            padding: 2rem 1rem; /* Добавляем горизонтальные отступы */
             z-index: 0;
 
             .get-gems,
             .craft-new {
               width: 100%;
+              max-width: 200px; /* Ограничиваем максимальную ширину кнопок */
               display: flex;
               flex-direction: column;
               justify-content: center;
@@ -2972,9 +3130,12 @@ onUnmounted(() => {
               font-size: 12px;
               letter-spacing: 0px;
               text-align: center;
-              padding: 0.2rem .5rem;
+              padding: 0.5rem 1rem; /* Увеличиваем отступы для лучшей читаемости */
               border-radius: 0.7rem;
               transition: all 100ms ease-in-out;
+              cursor: pointer;
+              border: none;
+              color: #212121;
 
               &:active {
                 opacity: 0.6;

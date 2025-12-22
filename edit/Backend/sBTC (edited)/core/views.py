@@ -6198,12 +6198,54 @@ class UserStationsView(APIView):
             }
         else:
             # Активна обычная станция (1-4 уровень)
-            active_station_info = {
-                "station_type": user_profile.station_type,
-                "storage_level": user_profile.storage_level,
-                "generation_level": user_profile.generation_level,
-                "is_upgraded": False,
-            }
+            # Но также проверяем, может быть активная станция 5+ уровня не установлена в active_upgraded_station
+            # В этом случае ищем её в списке станций по типу
+            station_levels = [
+                "Boiler house",
+                "Coal power plant",
+                "Thermal power plant",
+                "Geothermal power plant",
+                "Nuclear power plant",
+                "Thermonuclear power plant",
+                "Dyson Sphere",
+                "Neutron star",
+                "Antimatter",
+                "Galactic core",
+            ]
+            current_station_level = station_levels.index(user_profile.station_type) if user_profile.station_type in station_levels else -1
+            
+            # Если текущая станция 5+ уровня (индекс >= 4), но active_upgraded_station не установлена
+            # Ищем активную станцию в списке по типу
+            if current_station_level >= 4:
+                active_station_in_list = UserStation.objects.filter(
+                    user=user_profile,
+                    station_type=user_profile.station_type,
+                    status__in=['active', 'ready']
+                ).first()
+                if active_station_in_list:
+                    active_station_info = {
+                        "id": active_station_in_list.id,
+                        "station_type": active_station_in_list.station_type,
+                        "storage_level": user_profile.storage_level,
+                        "generation_level": user_profile.generation_level,
+                        "is_upgraded": True,
+                    }
+                else:
+                    # Если не нашли в списке, возвращаем без id (для обратной совместимости)
+                    active_station_info = {
+                        "station_type": user_profile.station_type,
+                        "storage_level": user_profile.storage_level,
+                        "generation_level": user_profile.generation_level,
+                        "is_upgraded": False,
+                    }
+            else:
+                # Активна обычная станция (1-4 уровень)
+                active_station_info = {
+                    "station_type": user_profile.station_type,
+                    "storage_level": user_profile.storage_level,
+                    "generation_level": user_profile.generation_level,
+                    "is_upgraded": False,
+                }
         
         return Response({
             "stations": stations_list,
@@ -6472,10 +6514,14 @@ class SpeedBuildView(APIView):
                 config.gradation_value_tbtc = 0.05
                 config.save()
 
-            # Convert Stars price to tBTC price
-            stars_price = int(price * user_profile.sbt_get_stars_discount())
-            # Calculate tBTC price based on completed gradation periods
-            gradation_periods = remaining_minutes // config.gradation_minutes
+            # Calculate remaining minutes until building completes
+            from django.utils import timezone
+            remaining_minutes = math.ceil(
+                (user_profile.building_until - timezone.now()).total_seconds() / 60
+            ) if user_profile.building_until else 0
+            
+            # Calculate tBTC price based on remaining gradation periods
+            gradation_periods = math.ceil(remaining_minutes / config.gradation_minutes) if remaining_minutes > 0 else 0
             tbtc_price = gradation_periods * config.gradation_value_tbtc
 
             # Check if user has enough tBTC
@@ -6487,10 +6533,11 @@ class SpeedBuildView(APIView):
 
             # Process payment with internal tBTC
             user_profile.tbtc_wallet -= tbtc_price
-            user_profile.save()
-
-            # Speed up building
-            user_profile.speed_up_building()
+            
+            # Speed up building - set building_until to None to complete building immediately
+            user_profile.building_until = None
+            
+            user_profile.save(update_fields=['tbtc_wallet', 'building_until'])
 
             return Response(
                 {"message": "Building speeded up successfully", "tbtc_price": tbtc_price},
@@ -6499,6 +6546,13 @@ class SpeedBuildView(APIView):
         except UserProfile.DoesNotExist:
             return Response(
                 {"error": "User not found"}, status=status.HTTP_404_NOT_FOUND
+            )
+        except Exception as e:
+            import traceback
+            action_logger.error(f"Error in SpeedBuildView: {str(e)}\n{traceback.format_exc()}")
+            return Response(
+                {"error": str(e)},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR
             )
 
 
