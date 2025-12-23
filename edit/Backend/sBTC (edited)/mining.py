@@ -248,6 +248,7 @@ def main():
                 'TimeoutError',
                 'OperationalError',  # Django DB временные ошибки
                 'DatabaseError',     # Django DB общие ошибки
+                'UnboundLocalError', # Ошибка инициализации переменных (временная проблема кода)
             ]
             
             is_temporary_error = any(temp_err in error_type for temp_err in temporary_errors)

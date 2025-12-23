@@ -12,6 +12,7 @@ declare -A SCREENS=(
   ["s_boost"]="python boosters.py"
   ["s_charts"]="python charts.py"
   ["s_serv"]="gunicorn --workers 4 --bind 0.0.0.0:8001 --timeout 120 tonbtc.wsgi:application"
+  ["s_check_sbtc_balance"]="python check_sbtc_balance.py"
   # ["mail"]="python -m tgbot.mail.main"
 )
 

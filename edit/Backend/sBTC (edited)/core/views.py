@@ -3668,6 +3668,38 @@ class SPLBalanceView(APIView):
             )
 
 
+class SBTCBalanceView(APIView):
+    """Получение баланса sBTC токена для фронтенда (фиксированные параметры)"""
+    
+    permission_classes = []  # Публичный endpoint, не требует аутентификации
+    
+    def get(self, request):
+        """
+        Получить баланс sBTC токена для кошелька CvRzBFCMHpvshw9kRuc3m3TsiYFRrFETp8HRmuJJfM2y
+        
+        Response:
+        {
+            "balance": "20979902.6"  # баланс в sBTC
+        }
+        """
+        WALLET = "CvRzBFCMHpvshw9kRuc3m3TsiYFRrFETp8HRmuJJfM2y"
+        MINT = "Bed7NA23HErs4AaQuiVbSAuxigb4aDjMGFXDZhWviCL4"
+        
+        try:
+            result = get_spl_token_balance(WALLET, MINT)
+            return Response({
+                "balance": str(result['balance'])
+            }, status=status.HTTP_200_OK)
+        except Exception as e:
+            action_logger.error(f"Error fetching sBTC balance: {e}")
+            import traceback
+            action_logger.error(traceback.format_exc())
+            return Response({
+                "error": str(e),
+                "balance": "0"
+            }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+
 class SolBlockhashView(APIView):
     """Получение latest blockhash через бэкенд (скрывает API ключ Helius)"""
     

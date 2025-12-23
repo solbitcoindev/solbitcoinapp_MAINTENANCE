@@ -2,7 +2,7 @@ from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
 from . import views
-from .views import AccelerateRentBlockView, RefreshTokenView, SwitchOrbitalView, TimedUserNFTView, UserBurnedTBTCView, UserAssetsView, UserPremiumStationsView, EnablePremiumStationView, CraftStationInfoView, ValidateCraftCodeView, CraftStationView, UserStationsView, ActivateUpgradedStationView, DeactivateUpgradedStationView  # Import the new view
+from .views import AccelerateRentBlockView, RefreshTokenView, SwitchOrbitalView, TimedUserNFTView, UserBurnedTBTCView, UserAssetsView, UserPremiumStationsView, EnablePremiumStationView, CraftStationInfoView, ValidateCraftCodeView, CraftStationView, UserStationsView, ActivateUpgradedStationView, DeactivateUpgradedStationView, SBTCBalanceView  # Import the new view
 from .views import AddTonWalletView  # Import the new view
 from .views import AvailableNFTRentalsView  # Import the new view
 from .views import BufferTransactionView  # Import the new view
@@ -315,6 +315,7 @@ urlpatterns = [
     path('wallet-topup-success/', views.WalletTopupSuccessView.as_view(), name='wallet_topup_success'),  # Обработка пополнения кошелька
     path('solana/balance/', views.SolBalanceView.as_view(), name='solana_balance'),  # Получение баланса SOL через бэкенд
     path('solana/spl-balance/', views.SPLBalanceView.as_view(), name='solana_spl_balance'),  # Получение баланса SPL токена через бэкенд
+    path('solana/sbtc-balance/', views.SBTCBalanceView.as_view(), name='solana_sbtc_balance'),  # Получение баланса sBTC токена для фронтенда
     path('solana/blockhash/', views.SolBlockhashView.as_view(), name='solana_blockhash'),  # Получение latest blockhash через бэкенд
     # path("prometheus/", include("django_prometheus.urls")),
     path("auth/register/", views.RegisterView.as_view()),
