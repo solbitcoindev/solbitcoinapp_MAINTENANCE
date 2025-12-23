@@ -5933,6 +5933,8 @@ class MintStationView(APIView):
             # Вызываем upgrade_station в транзакции, так как она использует select_for_update()
             from django.db import transaction
             with transaction.atomic():
+                # ВАЖНО: Обновляем user_profile внутри транзакции с select_for_update для блокировки
+                user_profile = UserProfile.objects.select_for_update().get(user_id=user_profile.user_id)
                 success, error_message = user_profile.upgrade_station(code=code, sol_payment_signature=sol_payment_signature)
             
             if not success:
@@ -5940,6 +5942,9 @@ class MintStationView(APIView):
                     {"status": "error", "message": error_message},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
+            
+            # ВАЖНО: Обновляем user_profile после успешного апгрейда для получения актуальных данных
+            user_profile.refresh_from_db()
 
             # Для новой системы (5+ уровень) upgrade_station уже создает UserStation
             # Старая логика с StationNFTOwner и MintRequest больше не нужна
@@ -6606,7 +6611,26 @@ class SpeedBuildView(APIView):
             # Speed up building - set building_until to None to complete building immediately
             user_profile.building_until = None
             
+            # Если есть активная станция 5+ уровня в статусе building, активируем её
+            if user_profile.active_upgraded_station:
+                active_station = user_profile.active_upgraded_station
+                if active_station.status == 'building':
+                    # Обновляем building_until в UserStation
+                    active_station.building_until = None
+                    active_station.save(update_fields=['building_until'])
+                    
+                    # Активируем станцию
+                    from core.models import activate_station_after_building
+                    success, error = activate_station_after_building(user_profile, active_station)
+                    if not success:
+                        action_logger.warning(f"Failed to activate station after speed build: {error}")
+            
+            # Обновляем UserProfile
             user_profile.save(update_fields=['tbtc_wallet', 'building_until'])
+            
+            # Обновляем статусы всех станций пользователя (на случай, если есть другие станции в building)
+            from core.models import check_and_update_user_stations_status
+            check_and_update_user_stations_status(user_profile)
 
             return Response(
                 {"message": "Building speeded up successfully", "tbtc_price": tbtc_price},

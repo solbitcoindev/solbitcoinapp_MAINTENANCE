@@ -840,11 +840,16 @@ ASIC возвращён в раздел "Оборудование", чтобы �
         ).first()
 
         print(config_storage.get_duration())
+        # Ограничиваем storage до максимума Boiler house уровня 1
         UserProfile.objects.filter(user_id=self.user_id).update(
             station_type="Boiler house",
             storage_level=1,
             generation_level=1,
             storage_limit=config_storage.storage_limit,
+            storage=Case(
+                When(storage__gt=config_storage.storage_limit, then=config_storage.storage_limit),
+                default=F("storage")
+            ),  # Ограничиваем storage до максимума Boiler house уровня 1
             generation_rate=config_gen.generation_rate,
             engineer_level=max(
                 1, self.engineer_level - max(0, engineer_level_deduction)
@@ -1014,6 +1019,7 @@ ASIC возвращён в раздел "Оборудование", чтобы �
             tuple: (success: bool, error_message: str)
         """
         self.refresh_from_db()
+        action_logger.info(f"UPGRADE_STATION: Called for user {self.user_id}, storage_level={self.storage_level}, generation_level={self.generation_level}")
         if self.storage_level == 3 and self.generation_level == 3:
             action_logger.info(
                 f"user {self.user_id} | upgrading station {self.energy} kw, {self.tbtc_wallet} tbtc"
@@ -1097,12 +1103,16 @@ ASIC возвращён в раздел "Оборудование", чтобы �
                         return False, "Code does not match target station type"
 
                     # Code validation and record locking
+                    # ВАЖНО: select_for_update() требует активной транзакции
+                    # Транзакция должна быть открыта в вызывающем коде (views.py)
                     try:
                         upgrade_code = StationUpgradeCode.objects.select_for_update().get(
                             code=code_normalized,
                             status='active',
                         )
+                        action_logger.info(f"UPGRADE_STATION: Code found and locked: {code_normalized}")
                     except StationUpgradeCode.DoesNotExist:
+                        action_logger.error(f"UPGRADE_STATION: Code not found: {code_normalized}")
                         return False, "Invalid or expired code"
                     
                     if upgrade_code.station_type and upgrade_code.station_type != next_station_type:
@@ -1117,10 +1127,12 @@ ASIC возвращён в раздел "Оборудование", чтобы �
                     if upgrade_code.used_by:
                         return False, "Code already used"
             
+            action_logger.info(f"UPGRADE_STATION: Checking resources: energy={self.energy} >= {config_storage.price_kw}, tbtc={self.tbtc_wallet} >= {config_storage.price_tbtc}")
             if (
                 self.energy >= config_storage.price_kw
                 and self.tbtc_wallet >= config_storage.price_tbtc
             ):
+                action_logger.info(f"UPGRADE_STATION: Resources sufficient, proceeding with upgrade")
                 config_gen = GenPowerStationConfig.objects.get(
                     station_type=next_station_type, level=1
                 )
@@ -1153,9 +1165,11 @@ ASIC возвращён в раздел "Оборудование", чтобы �
                 
                 # Если это переход на уровень 5+, создаем UserStation и сразу применяем параметры новой станции
                 if is_level_5_or_higher:
+                    action_logger.info(f"UPGRADE_STATION: Level 5+ detected, creating UserStation for {next_station_type}")
                     # Вычисляем время стройки
                     building_duration = config_storage.get_duration() * self.sbt_get_building_reduction()
                     building_until = timezone.now() + building_duration
+                    action_logger.info(f"UPGRADE_STATION: Building duration={building_duration}, building_until={building_until}")
                     
                     # ВАЖНО: Создаем UserStation со статусом 'building' и правильным building_until
                     user_station = create_user_station(
@@ -1165,25 +1179,37 @@ ASIC возвращён в раздел "Оборудование", чтобы �
                         upgraded_from=self.station_type,
                         building_until=building_until
                     )
+                    action_logger.info(f"UPGRADE_STATION: Created UserStation id={user_station.id}, type={user_station.station_type}, status={user_station.status}")
                     
                     # ВАЖНО: Сразу применяем параметры новой станции к UserProfile
                     # Параметры используются сразу, но станция находится в стройке
                     # Уровни storage и generation начинаются с 1 для новой станции
-                    UserProfile.objects.filter(user_id=self.user_id).update(
+                    # Ограничиваем storage до максимума новой станции
+                    # ВАЖНО: Устанавливаем active_upgraded_station для связи с UserStation
+                    # ВАЖНО: update() не может установить ForeignKey напрямую, нужно использовать id
+                    action_logger.info(f"UPGRADE_STATION: Updating UserProfile with new station parameters")
+                    updated_count = UserProfile.objects.filter(user_id=self.user_id).update(
                         energy=F("energy") - config_storage.price_kw,
                         tbtc_wallet=F("tbtc_wallet") - config_storage.price_tbtc,
                         station_type=next_station_type,  # Сразу меняем тип станции
                         storage_level=1,  # Начальный уровень storage для новой станции
                         generation_level=1,  # Начальный уровень generation для новой станции
                         storage_limit=config_storage.storage_limit,  # Сразу применяем storage_limit новой станции
+                        storage=Case(
+                            When(storage__gt=config_storage.storage_limit, then=config_storage.storage_limit),
+                            default=F("storage")
+                        ),  # Ограничиваем storage до максимума новой станции
                         generation_rate=config_gen.generation_rate,  # Сразу применяем generation_rate новой станции
                         building_until=building_until,  # Время стройки новой станции
+                        active_upgraded_station_id=user_station.id,  # Связываем новую станцию с профилем через id
                     )
+                    action_logger.info(f"UPGRADE_STATION: Updated {updated_count} UserProfile records, set active_upgraded_station_id={user_station.id}")
                     
                     # Синхронизируем уровни в UserStation с UserProfile (начинаем с 1)
                     user_station.storage_level = 1
                     user_station.generation_level = 1
                     user_station.save(update_fields=['storage_level', 'generation_level'])
+                    action_logger.info(f"UPGRADE_STATION: Saved UserStation levels")
                     
                     action_logger.info(
                         f"user {self.user_id} | created UserStation {next_station_type} (id: {user_station.id}) "
@@ -1191,6 +1217,7 @@ ASIC возвращён в раздел "Оборудование", чтобы �
                     )
                 else:
                     # Для станций 1-4 уровня обновляем напрямую (старая логика)
+                    # Ограничиваем storage до максимума новой станции
                     UserProfile.objects.filter(user_id=self.user_id).update(
                         energy=F("energy") - config_storage.price_kw,
                         tbtc_wallet=F("tbtc_wallet") - config_storage.price_tbtc,
@@ -1198,6 +1225,10 @@ ASIC возвращён в раздел "Оборудование", чтобы �
                         storage_level=1,
                         generation_level=1,
                         storage_limit=config_storage.storage_limit,
+                        storage=Case(
+                            When(storage__gt=config_storage.storage_limit, then=config_storage.storage_limit),
+                            default=F("storage")
+                        ),  # Ограничиваем storage до максимума новой станции
                         generation_rate=config_gen.generation_rate,
                         building_until=timezone.now()
                         + config_storage.get_duration()
@@ -2641,6 +2672,9 @@ def create_user_station(user_profile, station_type, source="upgrade", upgraded_f
 def can_craft_station(user_profile, target_station_type):
     """Проверяет возможность крафта станции"""
     from core.models import StoragePowerStationConfig
+    import logging
+    
+    logger = logging.getLogger(__name__)
     
     # Получаем требуемый тип станции для крафта
     required_station_type = get_previous_station_type(target_station_type)
@@ -2650,16 +2684,60 @@ def can_craft_station(user_profile, target_station_type):
     # Проверяем наличие 2 станций нужного типа
     # Включаем станции со статусом 'ready', 'inactive' и 'active' (активную можно деактивировать)
     # Исключаем только станции со статусом 'building'
-    available_stations = UserStation.objects.filter(
+    
+    # Сначала получаем все станции нужного типа для логирования (включая все статусы)
+    all_stations_of_type = list(UserStation.objects.filter(
+        user=user_profile,
+        station_type=required_station_type
+    ).values('id', 'status', 'station_type'))
+    
+    # Получаем активную станцию пользователя для логирования
+    active_station_info = None
+    if user_profile.active_upgraded_station_id:
+        active_station_obj = UserStation.objects.filter(id=user_profile.active_upgraded_station_id).first()
+        if active_station_obj:
+            active_station_info = {
+                'id': active_station_obj.id,
+                'station_type': active_station_obj.station_type,
+                'status': active_station_obj.status
+            }
+    
+    # Получаем станции нужного типа с подходящими статусами
+    stations_query = UserStation.objects.filter(
         user=user_profile,
         station_type=required_station_type,
         status__in=['ready', 'inactive', 'active']  # Готовые, неактивные или активные станции
-    ).exclude(
-        id=user_profile.active_upgraded_station_id if user_profile.active_upgraded_station_id else None
     )
     
-    if available_stations.count() < 2:
-        return False, f"Need 2 {required_station_type} stations (found {available_stations.count()})"
+    # ВАЖНО: НЕ исключаем активную станцию из подсчета для крафта
+    # Пользователь может использовать активную станцию для крафта новой станции
+    # Новая станция заменит активную после завершения стройки
+    excluded_station_id = None
+    # Логируем информацию об активной станции, но не исключаем её
+    if user_profile.active_upgraded_station_id:
+        active_station = UserStation.objects.filter(
+            id=user_profile.active_upgraded_station_id,
+            station_type=required_station_type
+        ).first()
+        if active_station:
+            logger.info(f"Active station ID {user_profile.active_upgraded_station_id} (type: {active_station.station_type}, status: {active_station.status}) is available for craft")
+    
+    available_stations = stations_query
+    station_count = available_stations.count()
+    
+    # Детальное логирование для диагностики
+    available_station_ids = list(available_stations.values_list('id', flat=True))
+    logger.info(f"Craft check for {target_station_type}: "
+                f"required_station_type={required_station_type}, "
+                f"active_station_id={user_profile.active_upgraded_station_id}, "
+                f"active_station_info={active_station_info}, "
+                f"all_stations_of_type={all_stations_of_type}, "
+                f"excluded_station_id={excluded_station_id}, "
+                f"available_station_ids={available_station_ids}, "
+                f"available_count={station_count}")
+    
+    if station_count < 2:
+        return False, f"Need 2 {required_station_type} stations (found {station_count})"
     
     # Проверяем условия улучшения текущей станции
     if user_profile.storage_level != 3 or user_profile.generation_level != 3:
@@ -2726,14 +2804,15 @@ def get_craft_info(user_profile, target_station_type):
         return None
     
     # Получаем доступные станции для крафта
-    # Включаем станции со статусом 'ready', 'inactive' и 'active' (активную можно деактивировать)
-    available_stations = UserStation.objects.filter(
+    # Включаем станции со статусом 'ready', 'inactive' и 'active'
+    # ВАЖНО: НЕ исключаем активную станцию - пользователь может использовать её для крафта
+    stations_query = UserStation.objects.filter(
         user=user_profile,
         station_type=required_station_type,
         status__in=['ready', 'inactive', 'active']  # Готовые, неактивные или активные станции
-    ).exclude(
-        id=user_profile.active_upgraded_station_id if user_profile.active_upgraded_station_id else None
-    )[:2]
+    )
+    
+    available_stations = stations_query[:2]
     
     # Получаем конфигурацию целевой станции
     config_storage = StoragePowerStationConfig.objects.get(
@@ -2795,13 +2874,13 @@ def craft_station(user_profile, target_station_type, code=None, sol_payment_sign
         required_station_type = get_previous_station_type(target_station_type)
         
         # Получаем 2 станции для крафта
-        # Включаем станции со статусом 'ready', 'inactive' и 'active' (но исключаем активную)
+        # Включаем станции со статусом 'ready', 'inactive' и 'active'
+        # ВАЖНО: НЕ исключаем активную станцию - пользователь может использовать её для крафта
+        # Новая станция заменит активную после завершения стройки
         stations_query = UserStation.objects.filter(
             user=user_profile,
             station_type=required_station_type,
             status__in=['ready', 'inactive', 'active']  # Готовые, неактивные или активные станции
-        ).exclude(
-            id=user_profile.active_upgraded_station_id if user_profile.active_upgraded_station_id else None
         )
         
         # Получаем список ID станций (без limit для проверки количества)
@@ -2892,11 +2971,17 @@ def craft_station(user_profile, target_station_type, code=None, sol_payment_sign
         )
         
         # Обновляем остальные поля отдельно (без F() выражений)
+        # Ограничиваем storage до максимума новой станции
+        current_storage = user_profile.storage
+        new_storage_limit = config_storage.storage_limit
+        limited_storage = min(float(current_storage), float(new_storage_limit))
+        
         update_data = {
             "station_type": target_station_type,  # Сразу меняем тип станции
             "storage_level": 1,  # Начальный уровень storage для новой станции
             "generation_level": 1,  # Начальный уровень generation для новой станции
             "storage_limit": config_storage.storage_limit,  # Сразу применяем storage_limit новой станции
+            "storage": limited_storage,  # Ограничиваем storage до максимума новой станции
             "generation_rate": config_gen.generation_rate,  # Сразу применяем generation_rate новой станции
             "building_until": building_until,  # Время стройки новой станции
             "active_upgraded_station": new_station,  # Связываем новую станцию с профилем
@@ -2957,16 +3042,23 @@ def activate_station_after_building(user_profile, user_station):
         
         # Активируем станцию
         # ВАЖНО: При улучшении параметры уже применены, поэтому сохраняем текущие energy и storage
-        # Используем уровни из UserStation (они синхронизированы с UserProfile при создании)
+        # Используем уровни из UserStation для storage и generation (они синхронизированы с UserProfile при создании)
+        # НО для engineer_level сохраняем текущий уровень пользователя, так как инженер не сбрасывается при крафте
+        # Ограничиваем storage до максимума новой станции
+        current_storage = user_profile.storage
+        new_storage_limit = config_storage.storage_limit
+        limited_storage = min(float(current_storage), float(new_storage_limit))
+        
         update_data = {
             "active_upgraded_station": user_station,
             "station_type": station_type,
             "storage_level": user_station.storage_level,  # Используем уровень из UserStation
             "generation_level": user_station.generation_level,  # Используем уровень из UserStation
-            "engineer_level": user_station.engineer_level,  # Используем уровень из UserStation
+            "engineer_level": user_profile.engineer_level,  # ВАЖНО: Сохраняем текущий уровень инженера пользователя, не из UserStation
             # Сохраняем текущие energy и storage (не сбрасываем, так как параметры уже применены при улучшении)
             # storage_limit и generation_rate уже применены при улучшении, но обновляем на всякий случай
             "storage_limit": config_storage.storage_limit,
+            "storage": limited_storage,  # Ограничиваем storage до максимума новой станции
             "generation_rate": config_gen.generation_rate,
             "building_until": None,
         }
@@ -2984,10 +3076,11 @@ def activate_station_after_building(user_profile, user_station):
         
         UserProfile.objects.filter(user_id=user_profile.user_id).update(**update_data)
         
-        # Обновляем статус станции
+        # Обновляем статус станции и синхронизируем engineer_level с UserProfile
         user_station.status = 'active'
         user_station.building_until = None
-        user_station.save(update_fields=['status', 'building_until'])
+        user_station.engineer_level = user_profile.engineer_level  # Синхронизируем уровень инженера с UserProfile
+        user_station.save(update_fields=['status', 'building_until', 'engineer_level'])
     
     return True, None
 
@@ -3204,8 +3297,9 @@ class StationUpgradeCode(models.Model):
         ANTIMATTER = "Antimatter", "Antimatter"
         GALACTIC_CORE = "Galactic core", "Galactic core"
 
-    # Формат кода: 8 символов, префикс <Ns> + 6 цифр, например 1s124214
-    code = models.CharField(max_length=8, unique=True, db_index=True, verbose_name="Code")
+    # Формат кода: до 10 символов, префикс <Ns> или <10s> + 6 цифр, например 1s124214 или 10s124214
+    # Для станций 1-9: формат "NsXXXXXX" (8 символов), для станции 10: формат "10sXXXXXX" (10 символов)
+    code = models.CharField(max_length=10, unique=True, db_index=True, verbose_name="Code")
     station_type = models.CharField(
         max_length=50,
         choices=StationType.choices,

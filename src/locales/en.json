@@ -189,7 +189,7 @@
       "rollback_time": "Rollback time:",
       "confirm": "Confirm",
       "cancel": "Cancel",
-      "process_started": "Process of creating {station}  started.",
+      "process_started": "Process of creating {station} started.",
       "nft_sent_burn": "Your power plants have been burned. The creation process of the {station} has started.",
       "progress_reset": "Your current progress has been reset."
     },

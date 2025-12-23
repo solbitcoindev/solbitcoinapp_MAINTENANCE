@@ -159,6 +159,12 @@ function getExpectedPrefix() {
   return prefixMap[next] || null
 }
 
+function getExpectedCodeLength(prefix) {
+  // Для префикса "10s" код должен быть 9 символов (3 символа префикса "10s" + 6 цифр)
+  // Для остальных префиксов (1s-9s) код должен быть 8 символов (2 символа префикса "Ns" + 6 цифр)
+  return prefix === '10s' ? 9 : 8
+}
+
 // Валидация формата кода на фронтенде: префикс <Ns> + 6 цифр
 function validateCodeFormat(code) {
   const codeRegex = /^(1s|2s|3s|4s|5s|6s|7s|8s|9s|10s)[0-9]{6}$/i
@@ -194,8 +200,11 @@ async function validateCode() {
   const codeUpper = codeInput.value.toUpperCase().trim()
   codeInput.value = codeUpper
 
+  const expectedPrefix = getExpectedPrefix()
+  const expectedLength = expectedPrefix ? getExpectedCodeLength(expectedPrefix) : 8
+  
   // Если код не изменился и уже был проверен - сохраняем состояние валидности
-  if (codeUpper === lastValidatedCode && codeUpper.length === 8) {
+  if (codeUpper === lastValidatedCode && codeUpper.length === expectedLength) {
     // Восстанавливаем состояние валидности для уже проверенного кода
     if (codeIsValid.value) {
       codeError.value = ''
@@ -219,7 +228,6 @@ async function validateCode() {
   }
 
   // Ранняя проверка префикса (когда введено минимум 2 символа)
-  const expectedPrefix = getExpectedPrefix()
   if (expectedPrefix) {
     const codeLower = codeUpper.toLowerCase()
     const expectedLower = expectedPrefix.toLowerCase()
@@ -239,7 +247,7 @@ async function validateCode() {
           return
         }
         // Префикс правильный, но код еще неполный - очищаем ошибку и ждем дальнейшего ввода
-        if (codeLower.length < 8) {
+        if (codeLower.length < expectedLength) {
           codeError.value = ''
           codeSuccessMessage.value = ''
           codeIsValid.value = false
@@ -276,7 +284,7 @@ async function validateCode() {
   }
 
   // Проверка формата (только для полного кода)
-  if (codeUpper.length === 8 && !validateCodeFormat(codeUpper)) {
+  if (codeUpper.length === expectedLength && !validateCodeFormat(codeUpper)) {
     lastValidatedCode = ''
     codeError.value = t('modals.upgrade_modal.invalid_code_format')
     codeSuccessMessage.value = ''
@@ -284,8 +292,8 @@ async function validateCode() {
     return
   }
 
-  // Если код неполный (меньше 8 символов), не валидируем дальше
-  if (codeUpper.length < 8) {
+  // Если код неполный (меньше ожидаемой длины), не валидируем дальше
+  if (codeUpper.length < expectedLength) {
     // Не очищаем ошибку, если она уже была показана (например, неправильный префикс)
     // Очищаем только если ошибки не было
     if (!codeError.value) {
@@ -767,7 +775,7 @@ const premiumStationTitle = computed(() => {
                 @input="validateCode"
                 @blur="validateCode"
                 @keyup.enter="upgradeStation"
-                maxlength="8"
+                maxlength="10"
                 style="text-transform: uppercase;"
               />
               <p v-if="codeError" class="code-error">{{ codeError }}</p>

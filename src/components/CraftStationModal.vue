@@ -87,7 +87,7 @@
               @input="validateCode"
               @blur="validateCode"
               @keyup.enter="confirm"
-              maxlength="8"
+              maxlength="10"
               :disabled="isProcessing"
               style="text-transform: uppercase;"
             />
@@ -228,6 +228,12 @@ function getExpectedPrefix() {
   return prefixMap[next] || null
 }
 
+function getExpectedCodeLength(prefix) {
+  // Для префикса "10s" код должен быть 9 символов (3 символа префикса "10s" + 6 цифр)
+  // Для остальных префиксов (1s-9s) код должен быть 8 символов (2 символа префикса "Ns" + 6 цифр)
+  return prefix === '10s' ? 9 : 8
+}
+
 function validateCodeFormat(code) {
   const codeRegex = /^(1s|2s|3s|4s|5s|6s|7s|8s|9s|10s)[0-9]{6}$/i
   return codeRegex.test(code.trim())
@@ -254,9 +260,17 @@ async function validateCode() {
   const codeUpper = codeInput.value.toUpperCase().trim()
   codeInput.value = codeUpper
   
-  if (codeUpper === lastValidatedCode && codeUpper.length === 8) {
+  const expectedPrefix = getExpectedPrefix()
+  const expectedLength = expectedPrefix ? getExpectedCodeLength(expectedPrefix) : 8
+  
+  console.log('VALIDATE CODE: Called', { codeUpper, expectedPrefix, expectedLength, codeLength: codeUpper.length })
+  
+  // Если код уже был проверен и валиден, показываем сообщение об успехе
+  if (codeUpper === lastValidatedCode && codeUpper.length === expectedLength) {
     if (codeIsValid.value) {
       codeError.value = ''
+      codeSuccessMessage.value = t('modals.upgrade_modal.valid_code')
+      console.log('VALIDATE CODE: Already validated, showing success')
     }
     return
   }
@@ -272,26 +286,38 @@ async function validateCode() {
     codeIsValid.value = false
     codeError.value = ''
     codeSuccessMessage.value = ''
+    isValidatingCode.value = false
     return
   }
   
-  const expectedPrefix = getExpectedPrefix()
+  // Не валидируем на бекенде, если код еще неполный
+  if (codeUpper.length < expectedLength) {
+    isValidatingCode.value = false
+    console.log('VALIDATE CODE: Code incomplete, waiting for more input', { codeLength: codeUpper.length, expectedLength })
+    return
+  }
+  
   if (expectedPrefix) {
     const codeLower = codeUpper.toLowerCase()
     const expectedLower = expectedPrefix.toLowerCase()
     
+    console.log('VALIDATE CODE: Checking prefix', { codeLower, expectedLower, codeLength: codeLower.length })
+    
     if (codeLower.length >= 2) {
       const inputPrefix = extractPrefixFromInput(codeUpper)
+      console.log('VALIDATE CODE: Extracted prefix', { inputPrefix, expectedLower })
       
       if (inputPrefix) {
         if (inputPrefix.toLowerCase() !== expectedLower) {
+          console.log('VALIDATE CODE: Prefix mismatch', { inputPrefix, expectedLower })
           lastValidatedCode = ''
           codeError.value = t('modals.upgrade_modal.code_prefix_mismatch', { prefix: expectedPrefix })
           codeSuccessMessage.value = ''
           codeIsValid.value = false
           return
         }
-        if (codeLower.length < 8) {
+        if (codeLower.length < expectedLength) {
+          console.log('VALIDATE CODE: Code incomplete after prefix check', { codeLength: codeLower.length, expectedLength })
           codeError.value = ''
           codeSuccessMessage.value = ''
           codeIsValid.value = false
@@ -324,7 +350,8 @@ async function validateCode() {
     }
   }
   
-  if (codeUpper.length === 8 && !validateCodeFormat(codeUpper)) {
+  if (codeUpper.length === expectedLength && !validateCodeFormat(codeUpper)) {
+    console.log('VALIDATE CODE: Invalid format', { codeUpper, expectedLength })
     lastValidatedCode = ''
     codeError.value = t('modals.upgrade_modal.invalid_code_format')
     codeSuccessMessage.value = ''
@@ -332,7 +359,8 @@ async function validateCode() {
     return
   }
   
-  if (codeUpper.length < 8) {
+  if (codeUpper.length < expectedLength) {
+    console.log('VALIDATE CODE: Code too short', { codeLength: codeUpper.length, expectedLength })
     if (!codeError.value) {
       codeSuccessMessage.value = ''
     }
@@ -341,12 +369,15 @@ async function validateCode() {
   }
   
   if (expectedPrefix && !codeUpper.toLowerCase().startsWith(expectedPrefix.toLowerCase())) {
+    console.log('VALIDATE CODE: Prefix check failed', { codeUpper, expectedPrefix })
     lastValidatedCode = ''
     codeError.value = t('modals.upgrade_modal.code_prefix_mismatch', { prefix: expectedPrefix })
     codeSuccessMessage.value = ''
     codeIsValid.value = false
     return
   }
+  
+  console.log('VALIDATE CODE: All checks passed, proceeding to backend validation')
   
   isValidatingCode.value = true
   try {
@@ -356,23 +387,30 @@ async function validateCode() {
     const nextIndex = currentIndex + 1
     const isCraftLevel = nextIndex >= 5 // Индекс 5 = 6-я станция (Thermonuclear power plant)
     
+    console.log('VALIDATE CODE: Starting validation', { codeUpper, nextStationType, isCraftLevel, expectedLength })
+    
     let res
     if (isCraftLevel && nextStationType) {
       // Для крафта 6+ уровня используем эндпоинт validate-craft-code
+      console.log('VALIDATE CODE: Using validate-craft-code endpoint')
       res = await host.post('validate-craft-code/', { 
         code: codeUpper,
         target_station_type: nextStationType
       })
     } else {
       // Для апгрейда 5 уровня используем эндпоинт validate-upgrade-code
+      console.log('VALIDATE CODE: Using validate-upgrade-code endpoint')
       res = await host.post('validate-upgrade-code/', { code: codeUpper })
     }
+    
+    console.log('VALIDATE CODE: Response received', { valid: res.data.valid, error: res.data.error })
     
     lastValidatedCode = codeUpper
     if (res.data.valid) {
       codeIsValid.value = true
       codeError.value = ''
       codeSuccessMessage.value = t('modals.upgrade_modal.valid_code')
+      console.log('VALIDATE CODE: Code is valid, showing success message')
     } else {
       codeIsValid.value = false
       codeSuccessMessage.value = ''
@@ -385,6 +423,7 @@ async function validateCode() {
       } else {
         codeError.value = backendError || t('modals.upgrade_modal.invalid_code')
       }
+      console.log('VALIDATE CODE: Code is invalid', { error: codeError.value })
     }
   } catch (err) {
     lastValidatedCode = codeUpper
@@ -463,6 +502,19 @@ function checkIfCodeRequired() {
   }
   
   const nextStationType = getNextStationType()
+  const currentIndex = allStations.indexOf(app.user?.station_type)
+  const nextIndex = currentIndex + 1
+  const isCraftLevel = nextIndex >= 5 // Индекс 5 = 6-я станция (Thermonuclear power plant)
+  
+  // Для крафта 6+ уровня код всегда требуется
+  if (isCraftLevel && nextStationType) {
+    showCodeInput.value = true
+    if (!codeInput.value) {
+      codeError.value = ''
+    }
+    return
+  }
+  
   const isTypeChange = (
     nextStationType && 
     nextStationType !== app.user.station_type &&
@@ -1067,11 +1119,20 @@ async function confirm() {
             config => config.station_type === nextStationType && config.level === 1
           )
           
+          console.log("MINT: Code check", {
+            nextStationType,
+            targetConfig: targetConfig ? { requires_code: targetConfig.requires_code, price_kw: targetConfig.price_kw, price_tbtc: targetConfig.price_tbtc } : null,
+            codeInput: codeInput.value,
+            codeIsValid: codeIsValid.value,
+            hasCode: !!(codeInput.value && codeIsValid.value)
+          })
+          
           if (targetConfig?.requires_code === true && codeInput.value && codeIsValid.value) {
             mintPayload.code = codeInput.value.toUpperCase().trim()
           }
         }
         
+        console.log("MINT: Sending payload", mintPayload)
         const res = await host.post('mint-station/', mintPayload)
         console.log("MINT Response: ", res)
         
@@ -1084,13 +1145,13 @@ async function confirm() {
               emit('close', {
                 status: 'success',
                 title: t('notification.st_success'),
-                body: t('modals.craft_station.process_started', { station: allStations[allStations.indexOf(curr_station)] })
+                body: t('modals.craft_station.process_started', { station: nextStationType || allStations[allStations.indexOf(curr_station) + 1] })
               })
             } else {
               emit('close', {
                 status: 'success',
                 title: t('notification.st_success'),
-                body: t('modals.craft_station.nft_sent_burn', { station: allStations[allStations.indexOf(curr_station) + 1] })
+                body: t('modals.craft_station.nft_sent_burn', { station: nextStationType || allStations[allStations.indexOf(curr_station) + 1] })
               })
             }
           } else if (res.data.status === 'error' || res.data.message == 'Insufficient resources') {

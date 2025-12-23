@@ -217,7 +217,13 @@ class UserProfileAdmin(admin.ModelAdmin):
         ("referrer__user_id", NumericRangeFilter),
     ]
 
-    actions = ["export_as_csv", "mark_as_blocked", "mark_as_unblocked"]
+    actions = [
+        "export_as_csv",
+        "mark_as_blocked",
+        "mark_as_unblocked",
+        "restart_mining_after_error",
+        "force_start_mining",
+    ]
 
     def export_as_csv(self, request, queryset):
         meta = self.model._meta
@@ -261,6 +267,35 @@ class UserProfileAdmin(admin.ModelAdmin):
         queryset.update(blocked=False)
 
     mark_as_unblocked.short_description = "Unblock selected users"
+
+    @admin.action(description="Restart mining (only users stopped after error)")
+    def restart_mining_after_error(self, request, queryset):
+        now = timezone.now()
+        updated = (
+            queryset.filter(is_mining=False, mining_was_stopped=True)
+            .update(
+                is_mining=True,
+                mining_was_stopped=False,
+                started_mining_at=now,
+            )
+        )
+        self.message_user(
+            request,
+            f"Restarted mining for {updated} user(s) that were stopped after error.",
+        )
+
+    @admin.action(description="Force start mining (selected users)")
+    def force_start_mining(self, request, queryset):
+        now = timezone.now()
+        updated = queryset.update(
+            is_mining=True,
+            mining_was_stopped=False,
+            started_mining_at=now,
+        )
+        self.message_user(
+            request,
+            f"Force started mining for {updated} user(s).",
+        )
 
     search_fields = ("user_id", "station_type", "ton_wallet", "username", "first_name", "email")
 
@@ -1390,7 +1425,7 @@ class UserStationAdmin(admin.ModelAdmin):
         """Показывает, активна ли станция"""
         return obj.status == 'active'
     is_active_display.boolean = True
-    is_active_display.short_description = 'Активна'
+    is_active_display.short_description = 'Active'
     
     actions = ['mark_as_ready', 'mark_as_inactive']
     
@@ -2102,7 +2137,8 @@ class StationUpgradeCodeAdmin(admin.ModelAdmin):
 
                 codes = []
                 for _ in range(count):
-                    # Генерация случайного кода (8 символов: <prefix> + 6 цифр), пример: 1s124214
+                    # Генерация случайного кода (8-10 символов: <prefix> + 6 цифр)
+                    # Примеры: 1s124214 (8 символов), 10s124214 (10 символов для Galactic core)
                     code = f"{prefix}{''.join(secrets.choice('0123456789') for _ in range(6))}"
                     # Проверка уникальности
                     while StationUpgradeCode.objects.filter(code=code).exists():
