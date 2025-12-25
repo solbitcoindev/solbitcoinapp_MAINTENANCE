@@ -1,12 +1,14 @@
 from datetime import datetime
+import csv
 
 import django
 import pytoniq_core
 from django import forms
 from django.contrib import admin
 from django.db.models import F
+from django.http import HttpResponse
 from django.shortcuts import redirect, render
-from django.urls import path
+from django.urls import path, reverse
 from django.utils import timezone
 
 from core import models
@@ -17,6 +19,7 @@ from .models import Notification  # Import the Notification model
 from .models import (
     AsicsCoefs,
     AutoWithdrawalRequest,
+    Booster,
     BoosterRefund,
     EmailSubscription,
     EngineerConfig,
@@ -365,7 +368,7 @@ class WithdrawalRequestAdmin(admin.ModelAdmin):
         "note",
     )
     search_fields = ("user__user_id", "wallet_address", "token_contract_address")
-    actions = ["mark_as_processed", "mark_as_unprocessed"]
+    actions = ["mark_as_processed", "mark_as_unprocessed", "export_to_csv"]
 
     @admin.action(description="Mark selected withdrawal requests as processed")
     def mark_as_processed(self, request, queryset):
@@ -382,6 +385,179 @@ class WithdrawalRequestAdmin(admin.ModelAdmin):
             request,
             f"{updated} withdrawal request(s) were marked as not processed.",
         )
+
+    @admin.action(description="Export withdrawal requests to CSV")
+    def export_to_csv(self, request, queryset):
+        # Константы адресов токенов
+        SBTC_ADDRESS = "Bed7NA23HErs4AaQuiVbSAuxigb4aDjMGFXDZhWviCL4"
+        KW_ADDRESS = "4fFS8haXMKTWfcSWjve5dxN1TX5bM1qTaxbKREhhxLa3"
+        
+        # Используем выбранные записи (queryset) вместо фильтрации всех записей
+        withdrawals = queryset.select_related('user').order_by('claimed_at')
+        
+        # Создаем HTTP ответ с CSV
+        response = HttpResponse(content_type='text/csv; charset=utf-8')
+        response['Content-Disposition'] = 'attachment; filename="withdrawal_requests.csv"'
+        
+        # Добавляем BOM для корректного отображения в Excel
+        response.write('\ufeff')
+        
+        writer = csv.writer(response)
+        
+        # Получаем базовый URL для админки
+        # Используем request.build_absolute_uri для получения полного URL
+        admin_base_url = request.build_absolute_uri('/admpan12453/')
+        # Убираем лишний слэш в конце если есть
+        if admin_base_url.endswith('/'):
+            admin_base_url = admin_base_url[:-1]
+        
+        # Заголовки CSV
+        headers = [
+            'User ID',
+            'Username',
+            'Wallet Address',
+            'Token Amount Full',
+            'Token Amount After Commission',
+            'Token Contract Address',
+            'Claimed At',
+            'Mining Speed / Generation Rate',
+            'Hours Since Last Claim',
+            'Could Mine/Generate Amount',
+            'Had Energy For Mining',
+            'Suspicion Status',
+            'Admin Link'
+        ]
+        writer.writerow(headers)
+        
+        for withdrawal in withdrawals:
+            user = withdrawal.user
+            
+            # Получаем последний обработанный клейм для этого пользователя и токена
+            last_claim = WithdrawalRequest.objects.filter(
+                user=user,
+                token_contract_address=withdrawal.token_contract_address,
+                processed=True
+            ).order_by('-claimed_at').first()
+            
+            # Вычисляем время с последнего клейма
+            if last_claim:
+                hours_since_last_claim = (withdrawal.claimed_at - last_claim.claimed_at).total_seconds() / 3600
+            else:
+                # Если нет предыдущего клейма, используем дату регистрации пользователя
+                hours_since_last_claim = (withdrawal.claimed_at - user.register_date).total_seconds() / 3600
+            
+            # Вычисляем сумму после комиссии
+            if withdrawal.commision_percent > 0:
+                if withdrawal.token_contract_address == SBTC_ADDRESS and float(withdrawal.token_amount) < 100:
+                    # Правило "минус 1" для малых сумм sBTC
+                    token_amount_after_commission = float(withdrawal.token_amount) - 1
+                else:
+                    token_amount_after_commission = float(withdrawal.token_amount) * (1 - withdrawal.commision_percent)
+            else:
+                token_amount_after_commission = float(withdrawal.token_amount)
+            
+            # Аналитика в зависимости от типа токена
+            if withdrawal.token_contract_address == SBTC_ADDRESS:
+                # Для sBTC: используем сохраненное Total Mining Speed или текущее значение
+                if withdrawal.total_mining_speed is not None and withdrawal.total_mining_speed > 0:
+                    total_mining_speed = withdrawal.total_mining_speed
+                else:
+                    # Fallback на текущее значение если не сохранено
+                    total_mining_speed = (
+                        user.total_mining_speed - user.rent_total_mining_speed_minus
+                    )
+                
+                # Вычисляем сколько мог добыть за период
+                could_mine_amount = total_mining_speed * hours_since_last_claim
+                
+                # Проверяем была ли энергия для майнинга на момент запроса
+                # Используем сохраненное значение energy (kw_wallet на момент запроса)
+                # Получаем потребление фермы (используем текущее значение как приближение)
+                farm_consumption = (
+                    user.total_farm_consumption 
+                    - user.rent_farm_consumption_minus 
+                    + user.rent_farm_consumption_plus
+                )
+                
+                # Учитываем Powerbank если был активен
+                if user.is_powerbank_active and hasattr(user, 'powerbank_max_consume'):
+                    farm_consumption -= user.powerbank_max_consume
+                
+                # Учитываем Magnit буст
+                booster = Booster.objects.filter(slug="magnit").first()
+                magnit_percent = float(getattr(booster, "n1", 20)) if booster else 20
+                
+                if user.premium_sub_expires and user.premium_sub_expires > timezone.now():
+                    magnit_percent = 24
+                
+                # Проверяем активные бусты через get_active_boosts()
+                if hasattr(user, 'get_active_boosts'):
+                    active_boosts = user.get_active_boosts()
+                    if 'magnit' in active_boosts:
+                        farm_consumption = farm_consumption * (1 - magnit_percent / 100)
+                
+                if farm_consumption <= 0:
+                    farm_consumption = 1
+                
+                # Проверяем наличие энергии (минимум на 24 часа)
+                had_energy = withdrawal.energy >= farm_consumption * 24 if farm_consumption > 0 else False
+                
+                # Определяем подозрительность
+                suspicion_status = "Нет подозрений"
+                if could_mine_amount < float(withdrawal.token_amount):
+                    suspicion_status = "Есть подозрения: недостаточно времени для добычи"
+                elif not had_energy:
+                    suspicion_status = "Есть подозрения: недостаточно энергии для майнинга"
+                
+                mining_speed_or_rate = f"{total_mining_speed:.2f} sBTC/h"
+                could_amount = could_mine_amount
+                
+            elif withdrawal.token_contract_address == KW_ADDRESS:
+                # Для kW: используем сохраненное Generation Rate
+                generation_rate = float(withdrawal.generation_rate)
+                
+                # Вычисляем сколько мог сгенерировать за период
+                could_generate_amount = generation_rate * hours_since_last_claim
+                
+                # Для kW не требуется проверка энергии для генерации (энергия генерируется)
+                had_energy = "N/A"
+                
+                # Определяем подозрительность
+                suspicion_status = "Нет подозрений"
+                if could_generate_amount < float(withdrawal.token_amount):
+                    suspicion_status = "Есть подозрения: недостаточно времени для генерации"
+                
+                mining_speed_or_rate = f"{generation_rate:.2f} kW/h"
+                could_amount = could_generate_amount
+                
+            else:
+                mining_speed_or_rate = "N/A"
+                could_amount = 0
+                had_energy = "N/A"
+                suspicion_status = "Неизвестный токен"
+            
+            # Формируем ссылку на админку для UserAsset
+            # Формат: https://api.sbtc.mn/admpan12453/core/userasset/?q={user_id}
+            admin_link = f"{admin_base_url}/core/userasset/?q={user.user_id}"
+            
+            # Записываем строку в CSV
+            writer.writerow([
+                user.user_id,
+                user.username,
+                withdrawal.wallet_address,
+                float(withdrawal.token_amount),
+                f"{token_amount_after_commission:.8f}",
+                withdrawal.token_contract_address,
+                withdrawal.claimed_at.strftime('%Y-%m-%d %H:%M:%S'),
+                mining_speed_or_rate,
+                f"{hours_since_last_claim:.2f}",
+                f"{could_amount:.8f}",
+                "Да" if had_energy is True else "Нет" if had_energy is False else had_energy,
+                suspicion_status,
+                admin_link
+            ])
+        
+        return response
 
 
 @admin.register(EngineerConfig)

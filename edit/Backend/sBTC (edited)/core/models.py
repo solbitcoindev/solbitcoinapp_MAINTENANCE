@@ -1724,6 +1724,7 @@ class WithdrawalRequest(models.Model):
     generation_rate = models.DecimalField(max_digits=36, decimal_places=16, default=5)
     note = models.CharField(max_length=255, default="withdraw")
     commision_percent = models.FloatField(default=0)
+    total_mining_speed = models.FloatField(default=0, null=True, blank=True)  # Total mining speed для sBTC на момент запроса
 
     is_auto = models.BooleanField(default=False)
 

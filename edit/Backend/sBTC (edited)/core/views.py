@@ -1470,6 +1470,13 @@ def common_withdrawal(request):
             # поэтому для отображения/отмены используем исходное значение из запроса.
             display_token_amount = requested_amount
 
+        # Вычисляем total_mining_speed для sBTC на момент запроса
+        total_mining_speed_value = None
+        if token_contract_address == "Bed7NA23HErs4AaQuiVbSAuxigb4aDjMGFXDZhWviCL4":
+            total_mining_speed_value = (
+                user_profile.total_mining_speed - user_profile.rent_total_mining_speed_minus
+            )
+
         withdrawal_request = WithdrawalRequest.objects.create(
             user=user_profile,
             wallet_address=wallet_address if withdrawal_type == "blockchain" else "",  # Для In-App wallet_address = пустая строка
@@ -1486,6 +1493,7 @@ def common_withdrawal(request):
             tbtc_claimed_period=tbtc_claimed_period,
             note=note,
             commision_percent=commision_percent,
+            total_mining_speed=total_mining_speed_value,
         )
         return Response(
             {
