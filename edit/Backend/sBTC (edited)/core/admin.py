@@ -395,9 +395,14 @@ class WithdrawalRequestAdmin(admin.ModelAdmin):
         # Используем выбранные записи (queryset) вместо фильтрации всех записей
         withdrawals = queryset.select_related('user').order_by('claimed_at')
         
+        # Формируем имя файла с датой создания
+        from datetime import datetime
+        date_str = datetime.now().strftime('%Y-%m-%d_%H-%M-%S')
+        filename = f'withdrawal_requests_{date_str}.csv'
+        
         # Создаем HTTP ответ с CSV
         response = HttpResponse(content_type='text/csv; charset=utf-8')
-        response['Content-Disposition'] = 'attachment; filename="withdrawal_requests.csv"'
+        response['Content-Disposition'] = f'attachment; filename="{filename}"'
         
         # Добавляем BOM для корректного отображения в Excel
         response.write('\ufeff')
