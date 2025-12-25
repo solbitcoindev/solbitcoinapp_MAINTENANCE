@@ -1029,11 +1029,12 @@ ASIC возвращён в раздел "Оборудование", чтобы �
                 f"user {self.user_id} | upgrading station {self.energy} kw, {self.tbtc_wallet} tbtc"
             )
             next_station_type = self.get_next_station_type()
-            print(next_station_type)
+            action_logger.info(f"UPGRADE_STATION: next_station_type={next_station_type}, current_station_type={self.station_type}")
             if not next_station_type:
                 return False, "Maximum station level reached"
             
             # Проверяем, является ли следующая станция уровнем 5+ (Nuclear power plant и выше)
+            # ВАЖНО: Используем тот же список, что и в get_next_station_type() для консистентности
             station_levels = [
                 "Boiler house",
                 "Coal power plant",
@@ -1046,8 +1047,32 @@ ASIC возвращён в раздел "Оборудование", чтобы �
                 "Antimatter",
                 "Galactic core",
             ]
-            next_station_level = station_levels.index(next_station_type) + 1 if next_station_type in station_levels else 0
+            
+            # ВАЖНО: Проверяем наличие next_station_type в списке и логируем для отладки
+            if next_station_type not in station_levels:
+                action_logger.error(f"UPGRADE_STATION: next_station_type '{next_station_type}' not found in station_levels list!")
+                action_logger.error(f"UPGRADE_STATION: current_station_type='{self.station_type}', station_levels={station_levels}")
+                # Используем тот же список для пересчета next_station_type
+                try:
+                    current_index = station_levels.index(self.station_type)
+                    if current_index < len(station_levels) - 1:
+                        next_station_type = station_levels[current_index + 1]
+                        action_logger.info(f"UPGRADE_STATION: Recalculated next_station_type={next_station_type} from station_levels")
+                    else:
+                        return False, "Maximum station level reached"
+                except ValueError:
+                    action_logger.error(f"UPGRADE_STATION: Current station_type '{self.station_type}' not found in station_levels!")
+                    return False, "Invalid station type"
+            
+            # ВАЖНО: Теперь next_station_type гарантированно есть в station_levels
+            try:
+                next_station_level = station_levels.index(next_station_type) + 1
+            except ValueError:
+                action_logger.error(f"UPGRADE_STATION: Critical error - next_station_type '{next_station_type}' still not found after recalculation!")
+                return False, "Critical error: station type mismatch"
+            
             is_level_5_or_higher = next_station_level >= 5
+            action_logger.info(f"UPGRADE_STATION: next_station_level={next_station_level}, is_level_5_or_higher={is_level_5_or_higher}, next_station_type='{next_station_type}'")
             
             config_storage = StoragePowerStationConfig.objects.get(
                 station_type=next_station_type, level=1
@@ -1170,20 +1195,31 @@ ASIC возвращён в раздел "Оборудование", чтобы �
                 # Если это переход на уровень 5+, создаем UserStation и сразу применяем параметры новой станции
                 if is_level_5_or_higher:
                     action_logger.info(f"UPGRADE_STATION: Level 5+ detected, creating UserStation for {next_station_type}")
-                    # Вычисляем время стройки
-                    building_duration = config_storage.get_duration() * self.sbt_get_building_reduction()
-                    building_until = timezone.now() + building_duration
-                    action_logger.info(f"UPGRADE_STATION: Building duration={building_duration}, building_until={building_until}")
-                    
-                    # ВАЖНО: Создаем UserStation со статусом 'building' и правильным building_until
-                    user_station = create_user_station(
-                        self,
-                        next_station_type,
-                        source="upgrade",
-                        upgraded_from=self.station_type,
-                        building_until=building_until
-                    )
-                    action_logger.info(f"UPGRADE_STATION: Created UserStation id={user_station.id}, type={user_station.station_type}, status={user_station.status}")
+                    try:
+                        # Вычисляем время стройки
+                        building_duration = config_storage.get_duration() * self.sbt_get_building_reduction()
+                        building_until = timezone.now() + building_duration
+                        action_logger.info(f"UPGRADE_STATION: Building duration={building_duration}, building_until={building_until}")
+                        
+                        # ВАЖНО: Создаем UserStation со статусом 'building' и правильным building_until
+                        user_station = create_user_station(
+                            self,
+                            next_station_type,
+                            source="upgrade",
+                            upgraded_from=self.station_type,
+                            building_until=building_until
+                        )
+                        action_logger.info(f"UPGRADE_STATION: Created UserStation id={user_station.id}, type={user_station.station_type}, status={user_station.status}")
+                        
+                        # ВАЖНО: Проверяем, что UserStation действительно создан
+                        if not user_station or not user_station.id:
+                            action_logger.error(f"UPGRADE_STATION: UserStation creation failed! user_station={user_station}")
+                            return False, "Failed to create UserStation"
+                    except Exception as e:
+                        import traceback
+                        action_logger.error(f"UPGRADE_STATION: Exception during UserStation creation: {e}")
+                        action_logger.error(f"UPGRADE_STATION: Traceback: {traceback.format_exc()}")
+                        return False, f"Error creating UserStation: {str(e)}"
                     
                     # ВАЖНО: Сразу применяем параметры новой станции к UserProfile
                     # Параметры используются сразу, но станция находится в стройке
@@ -1251,6 +1287,38 @@ ASIC возвращён в раздел "Оборудование", чтобы �
                     )
                 
                 self.refresh_from_db()
+                
+                # ВАЖНО: Для уровня 5+ проверяем, что UserStation действительно создан
+                if is_level_5_or_higher:
+                    # Проверяем, что UserStation создан и связан с профилем
+                    from core.models import UserStation
+                    try:
+                        user_station_check = UserStation.objects.filter(
+                            user_id=self.user_id,
+                            station_type=next_station_type,
+                            source='upgrade'
+                        ).order_by('-created_at').first()
+                        
+                        if not user_station_check:
+                            action_logger.error(f"UPGRADE_STATION: UserStation not found after upgrade! user_id={self.user_id}, next_station_type={next_station_type}")
+                            return False, "UserStation was not created during upgrade"
+                        
+                        # Проверяем, что active_upgraded_station_id установлен
+                        self.refresh_from_db()
+                        if self.active_upgraded_station_id != user_station_check.id:
+                            action_logger.error(f"UPGRADE_STATION: active_upgraded_station_id mismatch! Expected {user_station_check.id}, got {self.active_upgraded_station_id}")
+                            # Исправляем это
+                            UserProfile.objects.filter(user_id=self.user_id).update(
+                                active_upgraded_station_id=user_station_check.id
+                            )
+                            action_logger.info(f"UPGRADE_STATION: Fixed active_upgraded_station_id to {user_station_check.id}")
+                        
+                        action_logger.info(f"UPGRADE_STATION: Verified UserStation creation: id={user_station_check.id}, status={user_station_check.status}")
+                    except Exception as e:
+                        import traceback
+                        action_logger.error(f"UPGRADE_STATION: Exception during UserStation verification: {e}")
+                        action_logger.error(f"UPGRADE_STATION: Traceback: {traceback.format_exc()}")
+                        return False, f"Error verifying UserStation: {str(e)}"
                 
                 StationUpgradeEvent.objects.create(
                     user=self,
@@ -1515,6 +1583,7 @@ ASIC возвращён в раздел "Оборудование", чтобы �
         )
 
     def get_next_station_type(self):
+        # ВАЖНО: Используем тот же список, что и в upgrade_station для консистентности
         station_types = [
             "Boiler house",
             "Coal power plant",
@@ -1527,9 +1596,15 @@ ASIC возвращён в раздел "Оборудование", чтобы �
             "Antimatter",
             "Galactic core",
         ]
-        current_index = station_types.index(self.station_type)
-        if current_index < len(station_types) - 1:
-            return station_types[current_index + 1]
+        try:
+            current_index = station_types.index(self.station_type)
+            if current_index < len(station_types) - 1:
+                next_type = station_types[current_index + 1]
+                action_logger.info(f"GET_NEXT_STATION_TYPE: current='{self.station_type}', next='{next_type}', index={current_index}")
+                return next_type
+        except ValueError:
+            action_logger.error(f"GET_NEXT_STATION_TYPE: station_type '{self.station_type}' not found in station_types list!")
+            action_logger.error(f"GET_NEXT_STATION_TYPE: station_types={station_types}")
         return None
 
     def get_station_level(self):

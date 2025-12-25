@@ -1105,7 +1105,123 @@ async function confirm() {
           })
         }
       } else {
-        // Для апгрейда 5 уровня используем эндпоинт mint-station
+        // Для уровня 5 (Nuclear power plant, nextIndex === 4) используем upgrade-station
+        if (nextIndex === 4) {
+          console.log("UPGRADE LEVEL 5: Processing upgrade to Nuclear power plant")
+          
+          const targetConfig = app.stations?.storage_configs?.find(
+            config => config.station_type === nextStationType && config.level === 1
+          )
+          
+          if (!targetConfig) {
+            console.error("UPGRADE LEVEL 5: Target config not found")
+            emit('close', {
+              status: 'error',
+              title: t('notification.st_error'),
+              body: 'Configuration not found',
+            })
+            return
+          }
+          
+          // Проверяем ресурсы
+          const kwPrice = targetConfig.price_kw
+          const tbtcPrice = targetConfig.price_tbtc
+          
+          if (kwPrice && app?.user?.energy < kwPrice) {
+            console.log("UPGRADE LEVEL 5: Insufficient kW", { required: kwPrice, have: app?.user?.energy })
+            emit('close', {
+              status: 'error',
+              title: t('notification.st_error'),
+              body: t('notification.insufficient_funds'),
+            })
+            return
+          }
+          
+          if (tbtcPrice && app?.user?.tbtc_wallet < tbtcPrice) {
+            console.log("UPGRADE LEVEL 5: Insufficient sBTC", { required: tbtcPrice, have: app?.user?.tbtc_wallet })
+            emit('close', {
+              status: 'error',
+              title: t('notification.st_error'),
+              body: t('notification.insufficient_funds'),
+            })
+            return
+          }
+          
+          // Проверяем код (если требуется)
+          if (targetConfig?.requires_code === true) {
+            if (!codeInput.value) {
+              console.log("UPGRADE LEVEL 5: Code required but not entered")
+              codeError.value = t('modals.upgrade_modal.code_required')
+              showCodeInput.value = true
+              return
+            }
+            if (!codeIsValid.value) {
+              console.log("UPGRADE LEVEL 5: Code not valid", { codeInput: codeInput.value })
+              codeError.value = t('modals.upgrade_modal.invalid_code')
+              return
+            }
+          }
+          
+          // Для уровня 5 используем upgrade-station
+          try {
+            const upgradePayload = (targetConfig?.requires_code === true && codeInput.value && codeIsValid.value)
+              ? { code: codeInput.value.toUpperCase().trim() }
+              : {}
+            
+            console.log("UPGRADE LEVEL 5: Sending upgrade-station request", {
+              payload: upgradePayload,
+              nextStationType,
+              requiresCode: targetConfig?.requires_code
+            })
+            
+            const res = await host.post('upgrade-station/', upgradePayload)
+            console.log("UPGRADE LEVEL 5: Response received", {
+              status: res.status,
+              data: res.data
+            })
+            
+            if (res.status == 200) {
+              console.log("UPGRADE LEVEL 5: Success, refreshing user data...")
+              await app.initUser()
+              
+              // Проверяем, что улучшение действительно произошло
+              const updatedUser = app.user
+              console.log("UPGRADE LEVEL 5: User data after refresh", {
+                station_type: updatedUser.station_type,
+                storage_level: updatedUser.storage_level,
+                generation_level: updatedUser.generation_level,
+                building_until: updatedUser.building_until,
+                active_upgraded_station_id: updatedUser.active_upgraded_station_id
+              })
+              
+              emit('close', {
+                status: 'success',
+                title: t('notification.st_success'),
+                body: t('modals.craft_station.process_started', { station: nextStationType })
+              })
+            } else {
+              const errorMsg = res.data?.error || res.data?.message || t('notification.st_error')
+              console.error("UPGRADE LEVEL 5: Error response", res.data)
+              emit('close', {
+                status: 'error',
+                title: t('notification.st_error'),
+                body: errorMsg,
+              })
+            }
+          } catch (err) {
+            console.error("UPGRADE LEVEL 5: Exception", err)
+            console.error("UPGRADE LEVEL 5: Exception response", err.response?.data)
+            const errorMessage = err.response?.data?.error || err.response?.data?.message || err.message || t('notification.st_error')
+            emit('close', {
+              status: 'error',
+              title: t('notification.st_error'),
+              body: errorMessage,
+            })
+          }
+          return // Важно: выходим здесь для уровня 5
+        }
+        
+        // Для апгрейда уровней 1-4 используем эндпоинт mint-station
         // Prepare payload for mint-station
         const mintPayload = {}
         if (nfts_to_burn.length >= 2) {

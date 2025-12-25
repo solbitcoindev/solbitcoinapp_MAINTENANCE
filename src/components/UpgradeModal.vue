@@ -430,10 +430,38 @@ async function upgradeStation() {
 
     // Отправляем запрос с кодом (если требуется)
     const payload = requiresCode && codeInput.value ? { code: codeInput.value.toUpperCase().trim() } : {}
+    
+    console.log('🚀 UPGRADE_STATION: Sending request', {
+      payload,
+      requiresCode,
+      codeInput: codeInput.value,
+      nextStationType,
+      currentStation: app.user.station_type,
+      storageLevel: app.user.storage_level,
+      generationLevel: app.user.generation_level
+    })
+    
     const res = await host.post('upgrade-station/', payload)
+    
+    console.log('✅ UPGRADE_STATION: Response received', {
+      status: res.status,
+      data: res.data
+    })
 
     if (res.status == 200) {
+      console.log('🔄 UPGRADE_STATION: Refreshing user data...')
       await app.initUser()
+      
+      // Проверяем, что улучшение действительно произошло
+      const updatedUser = app.user
+      console.log('📊 UPGRADE_STATION: User data after refresh', {
+        station_type: updatedUser.station_type,
+        storage_level: updatedUser.storage_level,
+        generation_level: updatedUser.generation_level,
+        building_until: updatedUser.building_until,
+        active_upgraded_station_id: updatedUser.active_upgraded_station_id
+      })
+      
       showCodeInput.value = false
       codeInput.value = ''
       codeError.value = ''

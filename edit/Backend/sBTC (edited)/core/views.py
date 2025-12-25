@@ -4551,23 +4551,35 @@ class UpgradeStationView(APIView):
                 user_profile = UserProfile.objects.select_for_update().get(
                     user_id=user_profile.user_id
                 )
-                success, error_message = user_profile.upgrade_station(
-                    code=code,
-                    sol_payment_signature=sol_payment_signature
-                )
-                
-                if success:
-                    return Response(
-                        {"message": "Station upgraded successfully"},
-                        status=status.HTTP_200_OK,
+                try:
+                    success, error_message = user_profile.upgrade_station(
+                        code=code,
+                        sol_payment_signature=sol_payment_signature
                     )
-                else:
+                    
+                    if success:
+                        return Response(
+                            {"message": "Station upgraded successfully"},
+                            status=status.HTTP_200_OK,
+                        )
+                    else:
+                        return Response(
+                            {
+                                "error": error_message or "Not enough resources or maximum level reached",
+                                "requires_code": requires_code and not code
+                            },
+                            status=status.HTTP_400_BAD_REQUEST,
+                        )
+                except Exception as e:
+                    import traceback
+                    action_logger.error(f"UPGRADE_STATION_VIEW: Exception during upgrade_station: {e}")
+                    action_logger.error(f"UPGRADE_STATION_VIEW: Traceback: {traceback.format_exc()}")
                     return Response(
                         {
-                            "error": error_message or "Not enough resources or maximum level reached",
+                            "error": f"Error during station upgrade: {str(e)}",
                             "requires_code": requires_code and not code
                         },
-                        status=status.HTTP_400_BAD_REQUEST,
+                        status=status.HTTP_500_INTERNAL_SERVER_ERROR,
                     )
         except UserProfile.DoesNotExist:
             return Response(
