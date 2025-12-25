@@ -841,14 +841,18 @@ ASIC возвращён в раздел "Оборудование", чтобы �
 
         print(config_storage.get_duration())
         # Ограничиваем storage до максимума Boiler house уровня 1
+        # Конвертируем FloatField в Decimal для совместимости с DecimalField
+        from decimal import Decimal
+        storage_limit_decimal = Decimal(str(config_storage.storage_limit))
         UserProfile.objects.filter(user_id=self.user_id).update(
             station_type="Boiler house",
             storage_level=1,
             generation_level=1,
-            storage_limit=config_storage.storage_limit,
+            storage_limit=storage_limit_decimal,
             storage=Case(
-                When(storage__gt=config_storage.storage_limit, then=config_storage.storage_limit),
-                default=F("storage")
+                When(storage__gt=storage_limit_decimal, then=Value(storage_limit_decimal)),
+                default=F("storage"),
+                output_field=models.DecimalField(max_digits=36, decimal_places=16)
             ),  # Ограничиваем storage до максимума Boiler house уровня 1
             generation_rate=config_gen.generation_rate,
             engineer_level=max(
@@ -1188,16 +1192,20 @@ ASIC возвращён в раздел "Оборудование", чтобы �
                     # ВАЖНО: Устанавливаем active_upgraded_station для связи с UserStation
                     # ВАЖНО: update() не может установить ForeignKey напрямую, нужно использовать id
                     action_logger.info(f"UPGRADE_STATION: Updating UserProfile with new station parameters")
+                    # Конвертируем FloatField в Decimal для совместимости с DecimalField
+                    from decimal import Decimal
+                    storage_limit_decimal = Decimal(str(config_storage.storage_limit))
                     updated_count = UserProfile.objects.filter(user_id=self.user_id).update(
                         energy=F("energy") - config_storage.price_kw,
                         tbtc_wallet=F("tbtc_wallet") - config_storage.price_tbtc,
                         station_type=next_station_type,  # Сразу меняем тип станции
                         storage_level=1,  # Начальный уровень storage для новой станции
                         generation_level=1,  # Начальный уровень generation для новой станции
-                        storage_limit=config_storage.storage_limit,  # Сразу применяем storage_limit новой станции
+                        storage_limit=storage_limit_decimal,  # Сразу применяем storage_limit новой станции
                         storage=Case(
-                            When(storage__gt=config_storage.storage_limit, then=config_storage.storage_limit),
-                            default=F("storage")
+                            When(storage__gt=storage_limit_decimal, then=Value(storage_limit_decimal)),
+                            default=F("storage"),
+                            output_field=models.DecimalField(max_digits=36, decimal_places=16)
                         ),  # Ограничиваем storage до максимума новой станции
                         generation_rate=config_gen.generation_rate,  # Сразу применяем generation_rate новой станции
                         building_until=building_until,  # Время стройки новой станции
@@ -1218,16 +1226,20 @@ ASIC возвращён в раздел "Оборудование", чтобы �
                 else:
                     # Для станций 1-4 уровня обновляем напрямую (старая логика)
                     # Ограничиваем storage до максимума новой станции
+                    # Конвертируем FloatField в Decimal для совместимости с DecimalField
+                    from decimal import Decimal
+                    storage_limit_decimal = Decimal(str(config_storage.storage_limit))
                     UserProfile.objects.filter(user_id=self.user_id).update(
                         energy=F("energy") - config_storage.price_kw,
                         tbtc_wallet=F("tbtc_wallet") - config_storage.price_tbtc,
                         station_type=next_station_type,
                         storage_level=1,
                         generation_level=1,
-                        storage_limit=config_storage.storage_limit,
+                        storage_limit=storage_limit_decimal,
                         storage=Case(
-                            When(storage__gt=config_storage.storage_limit, then=config_storage.storage_limit),
-                            default=F("storage")
+                            When(storage__gt=storage_limit_decimal, then=Value(storage_limit_decimal)),
+                            default=F("storage"),
+                            output_field=models.DecimalField(max_digits=36, decimal_places=16)
                         ),  # Ограничиваем storage до максимума новой станции
                         generation_rate=config_gen.generation_rate,
                         building_until=timezone.now()
