@@ -396,7 +396,6 @@ class WithdrawalRequestAdmin(admin.ModelAdmin):
         withdrawals = queryset.select_related('user').order_by('claimed_at')
         
         # Формируем имя файла с датой создания
-        from datetime import datetime
         date_str = datetime.now().strftime('%Y-%m-%d_%H-%M-%S')
         filename = f'withdrawal_requests_{date_str}.csv'
         
