@@ -51,9 +51,9 @@
     "upgrade": {
       "buy_station_title": "Покупка електростанції",
       "buy_station_desc": "Для покупки станції підтвердіть списання активів з вашого гаманця.",
-      "minted_nft": "Зкарбований NFT",
-      "mintable_nft": "Карбований NFT",
-      "unmintable_nft": "Некарбований NFT",
+      "minted_nft": "Створенний Актив",
+      "mintable_nft": "Торгуємий Актив",
+      "unmintable_nft": "Неторгуємий Актив",
       "power": "Потужність",
       "station_repair_title": "Ремонт електростанції",
       "station_repair_desc": "Для ремонту станції підтвердіть списання активів з вашого гаманця.",

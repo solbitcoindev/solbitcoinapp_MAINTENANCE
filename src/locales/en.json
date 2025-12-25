@@ -58,9 +58,9 @@
     "upgrade": {
       "buy_station_title": "Purchase Power Station",
       "buy_station_desc": "To purchase the station, confirm the deduction of assets from your wallet.",
-      "minted_nft": "Minted NFT",
-      "mintable_nft": "Mintable NFT",
-      "unmintable_nft": "Unmintable NFT",
+      "minted_nft": "Minted Asset",
+      "mintable_nft": "Tradeable Asset",
+      "unmintable_nft": "Untradeable Asset",
       "power": "Power",
       "station_repair_title": "Power Station Repair",
       "station_repair_desc": "To repair the station, confirm the deduction of assets from your wallet.",

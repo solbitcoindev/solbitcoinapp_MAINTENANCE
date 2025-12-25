@@ -58,9 +58,9 @@
     "upgrade": {
       "buy_station_title": "Покупка электростанции",
       "buy_station_desc": "Для покупки станции подтвердите списание активов с вашего кошелька.",
-      "minted_nft": "Счеканиный NFT",
-      "mintable_nft": "Чеканимый NFT",
-      "unmintable_nft": "Нечеканимый NFT",
+      "minted_nft": "Созданный Актив",
+      "mintable_nft": "Торгуемый Актив",
+      "unmintable_nft": "Неторгуемый Актив",
       "power": "Мощность",
       "station_repair_title": "Ремонт электростанции",
       "station_repair_desc": "Для ремонта станции подтвердите списание активов с вашего кошелька.",
