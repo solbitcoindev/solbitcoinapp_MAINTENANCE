@@ -33,8 +33,9 @@ from django.utils import timezone
 
 @shared_task
 def update_stations_building_status():
-    """Обновляет статус станций, у которых закончилась стройка"""
-    from core.models import UserStation
+    """Обновляет статус станций, у которых закончилась стройка.
+    Автоматически активирует станции (устанавливает статус 'active') после окончания стройки."""
+    from core.models import UserStation, activate_station_after_building
     from shared import setup_logger
     
     action_logger = setup_logger()
@@ -48,18 +49,50 @@ def update_stations_building_status():
     
     updated_count = 0
     for station in stations_to_update:
-        station.status = 'ready'
-        station.building_until = None
-        station.save(update_fields=['status', 'building_until'])
-        updated_count += 1
+        # Обновляем объект из БД для получения актуальных данных
+        station.refresh_from_db()
+        user_profile = station.user
         
-        # Логируем обновление
-        action_logger.info(
-            f"Station {station.id} ({station.station_type}) building completed for user {station.user.user_id}"
-        )
+        # Если станция готова к активации - активируем её автоматически
+        if station.can_be_activated():
+            try:
+                # Активируем станцию автоматически после окончания стройки
+                success, error = activate_station_after_building(user_profile, station)
+                if success:
+                    updated_count += 1
+                    action_logger.info(
+                        f"Station {station.id} ({station.station_type}) automatically activated for user {user_profile.user_id}"
+                    )
+                else:
+                    # Если активация не удалась, просто меняем статус на ready
+                    action_logger.warning(
+                        f"Station {station.id} ({station.station_type}) activation failed for user {user_profile.user_id}: {error}. Setting status to 'ready'."
+                    )
+                    station.status = 'ready'
+                    station.building_until = None
+                    station.save(update_fields=['status', 'building_until'])
+                    updated_count += 1
+            except Exception as e:
+                # Если произошла ошибка при активации, логируем и устанавливаем статус ready
+                action_logger.error(
+                    f"Exception during station {station.id} activation for user {user_profile.user_id}: {e}"
+                )
+                station.status = 'ready'
+                station.building_until = None
+                station.save(update_fields=['status', 'building_until'])
+                updated_count += 1
+        else:
+            # Если станция не может быть активирована, просто меняем статус на ready
+            station.status = 'ready'
+            station.building_until = None
+            station.save(update_fields=['status', 'building_until'])
+            updated_count += 1
+            action_logger.info(
+                f"Station {station.id} ({station.station_type}) building completed, set to ready (not activated) for user {user_profile.user_id}"
+            )
     
     if updated_count > 0:
-        logger.info(f"Updated {updated_count} stations from building to ready status")
+        logger.info(f"Updated {updated_count} stations from building status")
     
     return updated_count
 

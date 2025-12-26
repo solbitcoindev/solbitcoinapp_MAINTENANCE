@@ -507,11 +507,11 @@ class WithdrawalRequestAdmin(admin.ModelAdmin):
                 had_energy = withdrawal.energy >= farm_consumption * 24 if farm_consumption > 0 else False
                 
                 # Определяем подозрительность
-                suspicion_status = "Нет подозрений"
+                suspicion_status = "No suspicions"
                 if could_mine_amount < float(withdrawal.token_amount):
-                    suspicion_status = "Есть подозрения: недостаточно времени для добычи"
+                    suspicion_status = "Suspicious: insufficient time for mining"
                 elif not had_energy:
-                    suspicion_status = "Есть подозрения: недостаточно энергии для майнинга"
+                    suspicion_status = "Suspicious: insufficient energy for mining"
                 
                 mining_speed_or_rate = f"{total_mining_speed:.2f} sBTC/h"
                 could_amount = could_mine_amount
@@ -527,9 +527,9 @@ class WithdrawalRequestAdmin(admin.ModelAdmin):
                 had_energy = "N/A"
                 
                 # Определяем подозрительность
-                suspicion_status = "Нет подозрений"
+                suspicion_status = "No suspicions"
                 if could_generate_amount < float(withdrawal.token_amount):
-                    suspicion_status = "Есть подозрения: недостаточно времени для генерации"
+                    suspicion_status = "Suspicious: insufficient time for generation"
                 
                 mining_speed_or_rate = f"{generation_rate:.2f} kW/h"
                 could_amount = could_generate_amount
@@ -538,7 +538,7 @@ class WithdrawalRequestAdmin(admin.ModelAdmin):
                 mining_speed_or_rate = "N/A"
                 could_amount = 0
                 had_energy = "N/A"
-                suspicion_status = "Неизвестный токен"
+                suspicion_status = "Unknown token"
             
             # Формируем ссылку на админку для UserAsset
             # Формат: https://api.sbtc.mn/admpan12453/core/userasset/?q={user_id}
@@ -556,7 +556,7 @@ class WithdrawalRequestAdmin(admin.ModelAdmin):
                 mining_speed_or_rate,
                 f"{hours_since_last_claim:.2f}",
                 f"{could_amount:.8f}",
-                "Да" if had_energy is True else "Нет" if had_energy is False else had_energy,
+                "Yes" if had_energy is True else "No" if had_energy is False else had_energy,
                 suspicion_status,
                 admin_link
             ])
