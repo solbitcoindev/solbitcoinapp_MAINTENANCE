@@ -650,20 +650,31 @@ const getDashboardFrameInfo = (side) => {
     }
   }
   if (side == 'miner') {
-    const hashrate = computed(() => app?.dashboard_info?.total_active_asic_hashrate || 0);
+    // Используем последнее значение из network_hashrate для актуальности, fallback на total_active_asic_hashrate
+    const hashrate = computed(() => 
+      app?.dashboard?.network_hashrate?.[app?.dashboard?.network_hashrate?.length - 1]?.value ||
+      app?.dashboard_info?.total_active_asic_hashrate ||
+      0
+    );
 
+    // Функция для форматирования числа без лишних нулей
+    const formatNum = (num) => parseFloat(num.toFixed(2)).toString()
+
+    // Значения network_hashrate приходят уже в Th/s (терахешах в секунду)
+    // Поэтому для значений >= 100 и < 99900 не делим на 1000
     if (hashrate.value >= 100000000 && hashrate.value < 99900000000) {
-      return `${(hashrate.value / 1000000000).toFixed(2)} ${t('common.per_s', { value: 'Eh' })}`;
+      return `${formatNum(hashrate.value / 1000000000)} ${t('common.per_s', { value: 'Eh' })}`;
     } else if (hashrate.value >= 100000 && hashrate.value < 99900000) {
-      return `${(hashrate.value / 1000000).toFixed(2)} ${t('common.per_s', { value: 'Ph' })}`;
+      return `${formatNum(hashrate.value / 1000000)} ${t('common.per_s', { value: 'Ph' })}`;
     } else if (hashrate.value >= 100 && hashrate.value < 99900) {
-      return `${(hashrate.value / 1000).toFixed(2)} ${t('common.per_s', { value: 'Th' })}`;
+      // Значение уже в Th/s, не делим на 1000
+      return `${formatNum(hashrate.value)} ${t('common.per_s', { value: 'Th' })}`;
     } else if (hashrate.value >= 0.1 && hashrate.value < 99.9) {
-      return `${(hashrate.value).toFixed(2)} ${t('common.per_s', { value: 'Gh' })}`;
+      return `${formatNum(hashrate.value)} ${t('common.per_s', { value: 'Gh' })}`;
     } else if (hashrate.value >= 0.0001 && hashrate.value < 0.099) {
-      return `${(hashrate.value * 1000).toFixed(2)} ${t('common.per_s', { value: 'Mh' })}`;
+      return `${formatNum(hashrate.value * 1000)} ${t('common.per_s', { value: 'Mh' })}`;
     } else {
-      return `${(hashrate.value * 1000000).toFixed(2)} ${t('common.per_s', { value: 'h' })}`;
+      return `${formatNum(hashrate.value * 1000000)} ${t('common.per_s', { value: 'h' })}`;
     }
   }
   if (side == 'investor') {

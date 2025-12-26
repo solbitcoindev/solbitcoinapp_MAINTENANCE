@@ -725,38 +725,55 @@ const buyAsics = async (item, price, link, sale, shop = true) => {
 //   }
 // }
 
+// Функция для форматирования числа без лишних нулей
+const formatDecimal = (num) => {
+  return parseFloat(num.toFixed(2)).toString()
+}
+
 const getSign = (value, side) => {
   if (side == 'energizer') {
     if (value >= 100000000000000 && value < 99900000000000) {
-      return { num: +(value / 1000000000000000).toFixed(2), val: `${(value / 1000000000000000).toFixed(2)} eW/h`, sign: 'eW/h' };
+      const formatted = formatDecimal(value / 1000000000000000)
+      return { num: +formatted, val: `${formatted} eW/h`, sign: 'eW/h' };
     } else if (value >= 100000000000 && value < 99900000000000) {
-      return { num: +(value / 1000000000000).toFixed(2), val: `${(value / 1000000000000).toFixed(2)} pW/h`, sign: 'pW/h' };
+      const formatted = formatDecimal(value / 1000000000000)
+      return { num: +formatted, val: `${formatted} pW/h`, sign: 'pW/h' };
     } else if (value >= 100000000 && value < 99900000000) {
-      return { num: +(value / 1000000000).toFixed(2), val: `${(value / 1000000000).toFixed(2)} tW/h`, sign: 'tW/h' };
+      const formatted = formatDecimal(value / 1000000000)
+      return { num: +formatted, val: `${formatted} tW/h`, sign: 'tW/h' };
     } else if (value >= 100000 && value < 99900000) {
-      return { num: +(value / 1000000).toFixed(2), val: `${(value / 1000000).toFixed(2)} gW/h`, sign: 'gW/h' };
+      const formatted = formatDecimal(value / 1000000)
+      return { num: +formatted, val: `${formatted} gW/h`, sign: 'gW/h' };
     } else if (value >= 100 && value < 99900) {
-      return { num: +(value / 1000).toFixed(2), val: `${(value / 1000).toFixed(2)} mW/h`, sign: 'mW/h' };
+      const formatted = formatDecimal(value / 1000)
+      return { num: +formatted, val: `${formatted} mW/h`, sign: 'mW/h' };
     } else {
-      return { num: +(value).toFixed(2), val: `${(value).toFixed(2)} kW/h`, sign: 'kW/h' };
+      const formatted = formatDecimal(value)
+      return { num: +formatted, val: `${formatted} kW/h`, sign: 'kW/h' };
     }
   }
   if (side == 'miner') {
     // Значения network_hashrate приходят уже в Th/s (терахешах в секунду)
     // Поэтому для значений >= 100 и < 99900 не делим на 1000
     if (value >= 100000000 && value < 99900000000) {
-      return { num: +(value / 1000000000).toFixed(2), val: `${(value / 1000000000).toFixed(2)} Eh/s`, sign: 'Eh/s' };
+      const formatted = formatDecimal(value / 1000000000)
+      return { num: +formatted, val: `${formatted} Eh/s`, sign: 'Eh/s' };
     } else if (value >= 100000 && value < 99900000) {
-      return { num: +(value / 1000000).toFixed(2), val: `${(value / 1000000).toFixed(2)} Ph/s`, sign: 'Ph/s' };
+      const formatted = formatDecimal(value / 1000000)
+      return { num: +formatted, val: `${formatted} Ph/s`, sign: 'Ph/s' };
     } else if (value >= 100 && value < 99900) {
       // Значение уже в Th/s, не делим на 1000
-      return { num: +(value).toFixed(2), val: `${(value).toFixed(2)} Th/s`, sign: 'Th/s' };
+      const formatted = formatDecimal(value)
+      return { num: +formatted, val: `${formatted} Th/s`, sign: 'Th/s' };
     } else if (value >= 0.1 && value < 99.9) {
-      return { num: +(value).toFixed(2), val: `${(value).toFixed(2)} Gh/s`, sign: 'Gh/s' };
+      const formatted = formatDecimal(value)
+      return { num: +formatted, val: `${formatted} Gh/s`, sign: 'Gh/s' };
     } else if (value >= 0.0001 && value < 0.099) {
-      return { num: +(value * 1000).toFixed(2), val: `${(value * 1000).toFixed(2)} Mh/s`, sign: 'Mh/s' };
+      const formatted = formatDecimal(value * 1000)
+      return { num: +formatted, val: `${formatted} Mh/s`, sign: 'Mh/s' };
     } else {
-      return { num: +(value * 1000000).toFixed(2), val: `${(value * 1000000).toFixed(2)} h/s`, sign: 'h/s' };
+      const formatted = formatDecimal(value * 1000000)
+      return { num: +formatted, val: `${formatted} h/s`, sign: 'h/s' };
     }
   }
   else {
