@@ -1371,7 +1371,7 @@ ASIC возвращён в раздел "Оборудование", чтобы �
             dates = generate_random_dates(now, n=stop_count)
             UserProfile.objects.filter(user_id=self.user_id).update(
                 stop_mining_window_start=now,  # Устанавливаем начало нового 24-часового окна
-                stop_mining_next=now + timedelta(days=1),
+                # stop_mining_next больше не используется, оставляем для обратной совместимости
                 stop_mining_at1=dates.pop(0) if dates else None,
                 stop_mining_at2=dates.pop(0) if dates else None,
                 stop_mining_at3=dates.pop(0) if dates else None,

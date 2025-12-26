@@ -742,12 +742,15 @@ const getSign = (value, side) => {
     }
   }
   if (side == 'miner') {
+    // Значения network_hashrate приходят уже в Th/s (терахешах в секунду)
+    // Поэтому для значений >= 100 и < 99900 не делим на 1000
     if (value >= 100000000 && value < 99900000000) {
       return { num: +(value / 1000000000).toFixed(2), val: `${(value / 1000000000).toFixed(2)} Eh/s`, sign: 'Eh/s' };
     } else if (value >= 100000 && value < 99900000) {
       return { num: +(value / 1000000).toFixed(2), val: `${(value / 1000000).toFixed(2)} Ph/s`, sign: 'Ph/s' };
     } else if (value >= 100 && value < 99900) {
-      return { num: +(value / 1000).toFixed(2), val: `${(value / 1000).toFixed(2)} Th/s`, sign: 'Th/s' };
+      // Значение уже в Th/s, не делим на 1000
+      return { num: +(value).toFixed(2), val: `${(value).toFixed(2)} Th/s`, sign: 'Th/s' };
     } else if (value >= 0.1 && value < 99.9) {
       return { num: +(value).toFixed(2), val: `${(value).toFixed(2)} Gh/s`, sign: 'Gh/s' };
     } else if (value >= 0.0001 && value < 0.099) {
@@ -822,6 +825,17 @@ async function fetchChart() {
     await host.get(`all-charts-dashboard/?filter_type=${currFilter.value}`, { signal: controller.signal }).then((res) => {
       if (res.status == 200) {
         app.setDashboard(res.data)
+        // Отладка: логируем последнее значение network_hashrate
+        const networkHashrate = res.data?.network_hashrate
+        if (networkHashrate && networkHashrate.length > 0) {
+          const lastValue = networkHashrate[networkHashrate.length - 1]?.value
+          console.log('📊 Dashboard network_hashrate:', {
+            filter: currFilter.value,
+            lastValue,
+            formatted: getSign(lastValue || 0, 'miner').val,
+            allValues: networkHashrate.map(el => ({ date: el.date, value: el.value }))
+          })
+        }
       }
     })
   } catch (err) {
@@ -1043,8 +1057,8 @@ watch(currFilter, async () => {
               <span class="chart-item-info-title">{{ t('dashboard.hashrate') }}</span>
               <h1 class="chart-item-info-value">{{
                 getSign(
-                  app?.dashboard_info?.total_active_asic_hashrate ||
                   app?.dashboard?.network_hashrate?.[app?.dashboard?.network_hashrate?.length - 1]?.value ||
+                  app?.dashboard_info?.total_active_asic_hashrate ||
                   0,
                   'miner').val }}
               </h1>
