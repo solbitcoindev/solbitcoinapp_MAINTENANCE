@@ -611,6 +611,12 @@ class ActivateBoosterFTBCView(APIView):
                 UserProfile.objects.filter(id=user_profile.id).update(
                     manager_expires=manager_expires,
                     manager_buy_hashrate=F("mining_farm_speed"),
+                    # Очищаем даты остановки при активации менеджера
+                    stop_mining_at1=None,
+                    stop_mining_at2=None,
+                    stop_mining_at3=None,
+                    stop_mining_next=None,
+                    stop_mining_window_start=None,  # Сбрасываем окно, пока менеджер активен
                 )
             elif booster.slug == "electrics":
                 now = timezone.now()

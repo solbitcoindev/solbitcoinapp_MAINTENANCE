@@ -133,22 +133,45 @@ def main():
             active_boosts = user_profile.get_active_boosts()
             is_active_manager = 'asic_manager' in active_boosts
 
+            # Обратная совместимость: если stop_mining_window_start не установлен, устанавливаем его
+            if user_profile.stop_mining_window_start is None:
+                window_start = user_profile.started_mining_at if user_profile.started_mining_at else timezone.now()
+                UserProfile.objects.filter(user_id=user_profile.user_id).update(
+                    stop_mining_window_start=window_start
+                )
+                user_profile.refresh_from_db()
+
+            # Если менеджер НЕ активен и майнинг работает
             if not is_active_manager and not user_profile.mining_was_stopped:
+                # Проверяем, есть ли даты остановки
+                # Если дат нет - значит менеджер только что истек (или майнинг запущен впервые без менеджера)
+                # Нужно сгенерировать новые даты
+                if (not user_profile.stop_mining_at1 and 
+                    not user_profile.stop_mining_at2 and 
+                    not user_profile.stop_mining_at3):
+                    # Дат нет - генерируем новые
+                    user_profile.generate_stop_dates(force=True)
+                    user_profile.refresh_from_db()
+                
+                # Проверяем, нужно ли остановить майнинг (по сгенерированным датам)
                 if (
-                    (
-                        user_profile.stop_mining_at1
-                        and user_profile.stop_mining_at1 < timezone.now()
-                    )
-                    or (
-                        user_profile.stop_mining_at2
-                        and user_profile.stop_mining_at2 < timezone.now()
-                    )
-                    or (
-                        user_profile.stop_mining_at3
-                        and user_profile.stop_mining_at3 < timezone.now()
-                    )
+                    (user_profile.stop_mining_at1 and user_profile.stop_mining_at1 < timezone.now())
+                    or (user_profile.stop_mining_at2 and user_profile.stop_mining_at2 < timezone.now())
+                    or (user_profile.stop_mining_at3 and user_profile.stop_mining_at3 < timezone.now())
                 ):
-                    user_profile.upd_stopper()
+                    # Очистить только прошедшую дату, не генерировать новые
+                    now = timezone.now()
+                    updates = {}
+                    if user_profile.stop_mining_at1 and user_profile.stop_mining_at1 < now:
+                        updates['stop_mining_at1'] = None
+                    if user_profile.stop_mining_at2 and user_profile.stop_mining_at2 < now:
+                        updates['stop_mining_at2'] = None
+                    if user_profile.stop_mining_at3 and user_profile.stop_mining_at3 < now:
+                        updates['stop_mining_at3'] = None
+                    
+                    if updates:
+                        UserProfile.objects.filter(user_id=user_profile.user_id).update(**updates)
+                    
                     UserProfile.objects.filter(user_id=user_profile.user_id).update(
                         mining_was_stopped=True,
                         mining_last_stopped=timezone.now(),
@@ -167,7 +190,8 @@ def main():
                 #         mining_period=0,
                 #     )
                 #     continue
-                user_profile.upd_stopper()
+                # УБРАН вызов upd_stopper() при обновлении периода майнинга
+                # Даты генерируются только при первом запуске, при истечении 24 часов или при перезапуске
                 user_profile.recalc_rent()
                 user_profile.refresh_from_db()
 

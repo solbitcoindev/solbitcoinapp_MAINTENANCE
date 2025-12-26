@@ -423,6 +423,7 @@ class UserProfile(models.Model):
     stop_mining_at2 = models.DateTimeField(null=True, blank=True)
     stop_mining_at3 = models.DateTimeField(null=True, blank=True)
     stop_mining_next = models.DateTimeField(null=True, blank=True)
+    stop_mining_window_start = models.DateTimeField(null=True, blank=True)  # Начало 24-часового окна для генерации дат остановки
     stop_mining_activate_last = models.DateTimeField(null=True, blank=True)
     mining_last_stopped = models.DateTimeField(null=True, blank=True)
 
@@ -1329,52 +1330,77 @@ ASIC возвращён в раздел "Оборудование", чтобы �
                 return False, "Not enough resources"
         return False, "Station not ready for upgrade"
 
-    def upd_stopper(self):
-        # ЛОГИКА: Даты остановки должны генерироваться и без менеджера.
-        # Если менеджер активен — сами остановки не сработают (проверка в mining.py),
-        # но даты можно генерировать; при отсутствии менеджера они нужны для триггера.
+    def clean_passed_dates(self):
+        """Очищает прошедшие даты остановки"""
+        now = timezone.now()
+        updates = {}
+        
+        if self.stop_mining_at1 and self.stop_mining_at1 < now:
+            updates['stop_mining_at1'] = None
+        if self.stop_mining_at2 and self.stop_mining_at2 < now:
+            updates['stop_mining_at2'] = None
+        if self.stop_mining_at3 and self.stop_mining_at3 < now:
+            updates['stop_mining_at3'] = None
+        
+        if updates:
+            UserProfile.objects.filter(user_id=self.user_id).update(**updates)
+            self.refresh_from_db()
+    
+    def generate_stop_dates(self, force=False):
+        """Генерирует новые даты остановки только при необходимости"""
         active_boosts = self.get_active_boosts()
         is_manager_active = 'asic_manager' in active_boosts
-
+        
+        # НЕ генерируем даты остановки при активном ASIC Manager
+        if is_manager_active:
+            return False
+        
         manager = Booster.objects.filter(slug="asic_manager").first()
         stop_count = max(int(manager.n1), 1) if manager and manager.n1 and manager.n1.isdigit() else 3
         now = timezone.now()
         
-        # Генерируем даты остановки если их нет или если прошли старые
-        # Также генерируем если все даты None (буст был отключен и включен заново)
-        should_generate = (
-            self.stop_mining_next is None or 
-            self.stop_mining_next.date() <= now.date() or
+        # Проверяем, нужно ли генерировать новые даты
+        # Используем stop_mining_window_start для проверки 24-часового окна
+        should_generate = force or (
+            self.stop_mining_window_start is None or
+            (now - self.stop_mining_window_start).total_seconds() >= 24 * 3600 or
             (self.stop_mining_at1 is None and self.stop_mining_at2 is None and self.stop_mining_at3 is None)
         )
         
         if should_generate:
             dates = generate_random_dates(now, n=stop_count)
             UserProfile.objects.filter(user_id=self.user_id).update(
+                stop_mining_window_start=now,  # Устанавливаем начало нового 24-часового окна
                 stop_mining_next=now + timedelta(days=1),
                 stop_mining_at1=dates.pop(0) if dates else None,
                 stop_mining_at2=dates.pop(0) if dates else None,
                 stop_mining_at3=dates.pop(0) if dates else None,
             )
             self.refresh_from_db()
+            return True
+        
+        return False
 
-        UserProfile.objects.filter(user_id=self.user_id).update(
-            stop_mining_at1=(
-                None
-                if (self.stop_mining_at1 and self.stop_mining_at1 < now)
-                else self.stop_mining_at1
-            ),
-            stop_mining_at2=(
-                None
-                if (self.stop_mining_at2 and self.stop_mining_at2 < now)
-                else self.stop_mining_at2
-            ),
-            stop_mining_at3=(
-                None
-                if (self.stop_mining_at3 and self.stop_mining_at3 < now)
-                else self.stop_mining_at3
-            ),
-        )
+    def upd_stopper(self):
+        """
+        Обновляет даты остановки майнинга.
+        НЕ генерирует даты при активном ASIC Manager.
+        Использует 24-часовое окно для контроля генерации дат.
+        """
+        active_boosts = self.get_active_boosts()
+        is_manager_active = 'asic_manager' in active_boosts
+        
+        now = timezone.now()
+        
+        # НЕ генерируем даты остановки при активном ASIC Manager
+        if is_manager_active:
+            # Только очищаем прошедшие даты, но не генерируем новые
+            self.clean_passed_dates()
+            return
+        
+        # Если менеджер НЕ активен - очищаем прошедшие даты и генерируем новые (если нужно)
+        self.clean_passed_dates()
+        self.generate_stop_dates()
 
     def add_tbtc_mining(self):
         # Инициализируем переменные в начале метода, чтобы они были доступны в блоке except

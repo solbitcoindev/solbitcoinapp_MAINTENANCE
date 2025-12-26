@@ -2570,7 +2570,14 @@ class BoostPurchaseSuccessView(APIView):
             update_fields.append('jarvis_expires')
         elif boost_type == 'asic_manager':
             user_profile.manager_expires = infinite_date
+            # Очищаем даты остановки при активации менеджера
+            user_profile.stop_mining_at1 = None
+            user_profile.stop_mining_at2 = None
+            user_profile.stop_mining_at3 = None
+            user_profile.stop_mining_next = None
+            user_profile.stop_mining_window_start = None  # Сбрасываем окно, пока менеджер активен
             update_fields.append('manager_expires')
+            update_fields.extend(['stop_mining_at1', 'stop_mining_at2', 'stop_mining_at3', 'stop_mining_next', 'stop_mining_window_start'])
         elif boost_type == 'magnit':
             user_profile.magnit_expires = infinite_date
             update_fields.append('magnit_expires')
@@ -4068,7 +4075,14 @@ class ToggleBoostAssetView(APIView):
                     update_fields_list.append('magnit_expires')
                 elif boost_asset.boost_type == 'asic_manager':
                     user_profile.manager_expires = infinite_date
+                    # Очищаем даты остановки при активации менеджера
+                    user_profile.stop_mining_at1 = None
+                    user_profile.stop_mining_at2 = None
+                    user_profile.stop_mining_at3 = None
+                    user_profile.stop_mining_next = None
+                    user_profile.stop_mining_window_start = None  # Сбрасываем окно, пока менеджер активен
                     update_fields_list.append('manager_expires')
+                    update_fields_list.extend(['stop_mining_at1', 'stop_mining_at2', 'stop_mining_at3', 'stop_mining_next', 'stop_mining_window_start'])
                 elif boost_asset.boost_type == 'cryo':
                     user_profile.cryo_expires = infinite_date
                     update_fields_list.append('cryo_expires')

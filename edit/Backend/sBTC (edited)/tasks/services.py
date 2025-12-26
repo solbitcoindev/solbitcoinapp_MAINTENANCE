@@ -274,8 +274,20 @@ def apply_booster_reward(user: UserProfile, reward: UserReward):
         else:
             # Активуємо новий бустер
             new_expiry = current_time + timezone.timedelta(days=days_to_add)
-            
-        UserProfile.objects.filter(id=user.id).update(**{field_name: new_expiry})
+        
+        # Для ASIC Manager очищаем даты остановки при активации
+        if reward.asset_type == 'asic_manager':
+            UserProfile.objects.filter(id=user.id).update(
+                **{field_name: new_expiry},
+                stop_mining_at1=None,
+                stop_mining_at2=None,
+                stop_mining_at3=None,
+                stop_mining_next=None,
+                stop_mining_window_start=None,  # Сбрасываем окно, пока менеджер активен
+            )
+        else:
+            UserProfile.objects.filter(id=user.id).update(**{field_name: new_expiry})
+        
         return True, f"{reward.asset_type.title()} активовано на {days_to_add} днів"
         
     elif reward.asset_type == "ASIC":
