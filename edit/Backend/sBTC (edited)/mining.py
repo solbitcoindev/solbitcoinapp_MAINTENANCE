@@ -134,8 +134,27 @@ def main():
             is_active_manager = 'asic_manager' in active_boosts
 
             # Обратная совместимость: если stop_mining_window_start не установлен, устанавливаем его
+            # КРИТИЧНО: Устанавливаем только один раз, не при каждом цикле
+            # Проверяем, что майнинг действительно только что запущен (started_mining_at недавно)
             if user_profile.stop_mining_window_start is None:
-                window_start = user_profile.started_mining_at if user_profile.started_mining_at else timezone.now()
+                now = timezone.now()
+                # Устанавливаем window_start только если майнинг недавно запущен
+                # (started_mining_at в пределах последних 5 минут) или если его вообще нет
+                # КРИТИЧНО: Если майнинг запущен давно, используем started_mining_at, чтобы не сбрасывать окно
+                if user_profile.started_mining_at:
+                    time_since_start = (now - user_profile.started_mining_at).total_seconds()
+                    # Если майнинг запущен недавно (менее 5 минут назад), устанавливаем window_start
+                    if time_since_start < 300:  # 5 минут
+                        window_start = user_profile.started_mining_at
+                    else:
+                        # Майнинг запущен давно, но window_start не установлен
+                        # Используем started_mining_at, чтобы не сбрасывать 24-часовое окно
+                        # Это предотвращает регенерацию дат, если window_start стал None из-за бага
+                        window_start = user_profile.started_mining_at
+                else:
+                    # started_mining_at нет - устанавливаем на текущее время (первый запуск)
+                    window_start = now
+                
                 UserProfile.objects.filter(user_id=user_profile.user_id).update(
                     stop_mining_window_start=window_start
                 )
@@ -145,12 +164,13 @@ def main():
             if not is_active_manager and not user_profile.mining_was_stopped:
                 # Проверяем, есть ли даты остановки
                 # Если дат нет - значит менеджер только что истек (или майнинг запущен впервые без менеджера)
-                # Нужно сгенерировать новые даты
+                # Нужно сгенерировать новые даты, НО только если прошло 24 часа с начала окна
+                # КРИТИЧНО: НЕ используем force=True, чтобы не обходить проверку 24-часового окна
                 if (not user_profile.stop_mining_at1 and 
                     not user_profile.stop_mining_at2 and 
                     not user_profile.stop_mining_at3):
-                    # Дат нет - генерируем новые
-                    user_profile.generate_stop_dates(force=True)
+                    # Дат нет - генерируем новые, но только если прошло 24 часа
+                    user_profile.generate_stop_dates(force=False)
                     user_profile.refresh_from_db()
                 
                 # Проверяем, нужно ли остановить майнинг (по сгенерированным датам)

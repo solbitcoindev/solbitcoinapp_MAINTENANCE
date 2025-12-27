@@ -1361,10 +1361,11 @@ ASIC возвращён в раздел "Оборудование", чтобы �
         
         # Проверяем, нужно ли генерировать новые даты
         # Используем stop_mining_window_start для проверки 24-часового окна
+        # КРИТИЧНО: НЕ проверяем наличие дат - генерируем только если прошло 24 часа
+        # Это предотвращает регенерацию дат, если все 3 остановки произошли в течение дня
         should_generate = force or (
             self.stop_mining_window_start is None or
-            (now - self.stop_mining_window_start).total_seconds() >= 24 * 3600 or
-            (self.stop_mining_at1 is None and self.stop_mining_at2 is None and self.stop_mining_at3 is None)
+            (now - self.stop_mining_window_start).total_seconds() >= 24 * 3600
         )
         
         if should_generate:

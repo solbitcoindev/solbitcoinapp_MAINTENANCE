@@ -5841,7 +5841,10 @@ class ReconnectMiningView(APIView):
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 
-            user_profile.upd_stopper()
+            # КРИТИЧНО: При перезапуске НЕ генерируем новые даты
+            # Только очищаем прошедшие даты (если нужно)
+            # Это предотвращает регенерацию дат при каждом перезапуске
+            user_profile.clean_passed_dates()
 
             UserProfile.objects.filter(user_id=user_profile.user_id).update(
                 mining_was_stopped=False, mining_last_stopped=None
