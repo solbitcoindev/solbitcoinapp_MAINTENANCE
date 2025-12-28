@@ -174,24 +174,49 @@ def main():
                     user_profile.refresh_from_db()
                 
                 # Проверяем, нужно ли остановить майнинг (по сгенерированным датам)
-                if (
-                    (user_profile.stop_mining_at1 and user_profile.stop_mining_at1 < timezone.now())
-                    or (user_profile.stop_mining_at2 and user_profile.stop_mining_at2 < timezone.now())
-                    or (user_profile.stop_mining_at3 and user_profile.stop_mining_at3 < timezone.now())
-                ):
-                    # Очистить только прошедшую дату, не генерировать новые
-                    now = timezone.now()
-                    updates = {}
-                    if user_profile.stop_mining_at1 and user_profile.stop_mining_at1 < now:
+                # КРИТИЧНО: Проверяем только даты, которые сработали ПОСЛЕ последней остановки майнинга
+                # Если майнинг был остановлен до момента срабатывания даты, эта дата не должна триггерить новую остановку
+                now = timezone.now()
+                last_stopped = user_profile.mining_last_stopped
+                
+                # Проверяем каждую дату отдельно, чтобы определить, нужно ли останавливать майнинг
+                should_stop = False
+                updates = {}
+                
+                # Проверяем stop_mining_at1
+                if user_profile.stop_mining_at1 and user_profile.stop_mining_at1 < now:
+                    # Если майнинг был остановлен ДО момента срабатывания этой даты, просто очищаем дату
+                    if last_stopped and last_stopped > user_profile.stop_mining_at1:
+                        # Майнинг уже был остановлен до этой даты - просто очищаем, не триггерим остановку
                         updates['stop_mining_at1'] = None
-                    if user_profile.stop_mining_at2 and user_profile.stop_mining_at2 < now:
+                    else:
+                        # Майнинг не был остановлен до этой даты - триггерим остановку
+                        should_stop = True
+                        updates['stop_mining_at1'] = None
+                
+                # Проверяем stop_mining_at2
+                if user_profile.stop_mining_at2 and user_profile.stop_mining_at2 < now:
+                    if last_stopped and last_stopped > user_profile.stop_mining_at2:
                         updates['stop_mining_at2'] = None
-                    if user_profile.stop_mining_at3 and user_profile.stop_mining_at3 < now:
+                    else:
+                        should_stop = True
+                        updates['stop_mining_at2'] = None
+                
+                # Проверяем stop_mining_at3
+                if user_profile.stop_mining_at3 and user_profile.stop_mining_at3 < now:
+                    if last_stopped and last_stopped > user_profile.stop_mining_at3:
                         updates['stop_mining_at3'] = None
-                    
-                    if updates:
-                        UserProfile.objects.filter(user_id=user_profile.user_id).update(**updates)
-                    
+                    else:
+                        should_stop = True
+                        updates['stop_mining_at3'] = None
+                
+                # Очищаем прошедшие даты (если есть)
+                if updates:
+                    UserProfile.objects.filter(user_id=user_profile.user_id).update(**updates)
+                    user_profile.refresh_from_db()
+                
+                # Останавливаем майнинг только если нужно
+                if should_stop:
                     UserProfile.objects.filter(user_id=user_profile.user_id).update(
                         mining_was_stopped=True,
                         mining_last_stopped=timezone.now(),
