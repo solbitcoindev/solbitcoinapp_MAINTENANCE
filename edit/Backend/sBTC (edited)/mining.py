@@ -64,6 +64,11 @@ logger = setup_logging("logs/mining.log")
 
 from django.db.models import F
 
+# Кеш для отслеживания отправленных писем об остановке майнинга
+# Ключ: (user_id, stop_time), где stop_time округлен до секунды
+# Используется для предотвращения множественных отправок писем для одной остановки
+_mining_stop_email_sent_cache = {}
+
 
 def should_send_mining_stop_email(user_profile):
     """
@@ -76,7 +81,13 @@ def should_send_mining_stop_email(user_profile):
     return True
 
 
-def send_mining_stopped_email(user_profile):
+def send_mining_stopped_email(user_profile, stop_time):
+    """
+    Отправляет письмо об остановке майнинга.
+    КРИТИЧНО: Письмо отправляется только один раз для каждой остановки.
+    1 остановка = 1 письмо.
+    stop_time - время остановки (mining_last_stopped), используется как уникальный идентификатор остановки.
+    """
     if not should_send_mining_stop_email(user_profile):
         logger.info(
             "Skip mining stop email due to test flag",
@@ -87,6 +98,30 @@ def send_mining_stopped_email(user_profile):
     if not user_profile.email:
         logger.warning(
             "Cannot send mining stop email: user has no email",
+            extra={"user_id": user_profile.user_id},
+        )
+        return
+    
+    # КРИТИЧНО: Проверяем, что письмо еще не отправлялось для этой остановки
+    # Используем (user_id, stop_time) как уникальный идентификатор остановки
+    # stop_time округляем до секунды для точности
+    stop_time_key = (user_profile.user_id, stop_time.replace(microsecond=0))
+    
+    # Очищаем старые записи из кеша (старше 1 часа), чтобы избежать утечки памяти
+    now = timezone.now()
+    keys_to_remove = []
+    for key, cached_value in _mining_stop_email_sent_cache.items():
+        if isinstance(cached_value, tuple) and len(cached_value) == 2:
+            cached_time = cached_value[1]
+            if (now - cached_time).total_seconds() > 3600:
+                keys_to_remove.append(key)
+    for key in keys_to_remove:
+        _mining_stop_email_sent_cache.pop(key, None)
+    
+    # Проверяем, не отправляли ли мы уже письмо для этой остановки
+    if stop_time_key in _mining_stop_email_sent_cache:
+        logger.info(
+            f"Skip mining stop email: already sent for this stop (stop_time={stop_time})",
             extra={"user_id": user_profile.user_id},
         )
         return
@@ -112,14 +147,20 @@ def send_mining_stopped_email(user_profile):
         )
         msg.attach_alternative(html_body, "text/html")
         msg.send()
+        
+        # КРИТИЧНО: Помечаем, что письмо отправлено для этой остановки
+        # 1 остановка = 1 письмо
+        # Сохраняем время отправки для последующей очистки старых записей
+        _mining_stop_email_sent_cache[stop_time_key] = (True, now)
+        
         logger.info(
             "Mining stop email sent",
-            extra={"user_id": user_profile.user_id, "email": user_profile.email},
+            extra={"user_id": user_profile.user_id, "email": user_profile.email, "stop_time": stop_time},
         )
     except Exception:
         logger.exception(
             "Failed to send mining stop email",
-            extra={"user_id": user_profile.user_id, "email": user_profile.email},
+            extra={"user_id": user_profile.user_id, "email": user_profile.email, "stop_time": stop_time},
         )
 
 
@@ -183,32 +224,40 @@ def main():
                 should_stop = False
                 updates = {}
                 
+                # Функция для проверки, нужно ли триггерить остановку для даты
+                def should_trigger_stop(stop_date):
+                    """
+                    Проверяет, нужно ли триггерить остановку для данной даты.
+                    Возвращает True, если дата должна триггерить остановку, False если нужно только очистить.
+                    """
+                    if not stop_date or stop_date >= now:
+                        return False
+                    
+                    # Если майнинг уже был остановлен ДО момента срабатывания этой даты, просто очищаем дату
+                    if last_stopped and last_stopped > stop_date:
+                        # Майнинг уже был остановлен до этой даты - просто очищаем, не триггерим остановку
+                        return False
+                    
+                    # Майнинг не был остановлен до этой даты - триггерим остановку
+                    return True
+                
                 # Проверяем stop_mining_at1
                 if user_profile.stop_mining_at1 and user_profile.stop_mining_at1 < now:
-                    # Если майнинг был остановлен ДО момента срабатывания этой даты, просто очищаем дату
-                    if last_stopped and last_stopped > user_profile.stop_mining_at1:
-                        # Майнинг уже был остановлен до этой даты - просто очищаем, не триггерим остановку
-                        updates['stop_mining_at1'] = None
-                    else:
-                        # Майнинг не был остановлен до этой даты - триггерим остановку
+                    if should_trigger_stop(user_profile.stop_mining_at1):
                         should_stop = True
-                        updates['stop_mining_at1'] = None
+                    updates['stop_mining_at1'] = None
                 
                 # Проверяем stop_mining_at2
                 if user_profile.stop_mining_at2 and user_profile.stop_mining_at2 < now:
-                    if last_stopped and last_stopped > user_profile.stop_mining_at2:
-                        updates['stop_mining_at2'] = None
-                    else:
+                    if should_trigger_stop(user_profile.stop_mining_at2):
                         should_stop = True
-                        updates['stop_mining_at2'] = None
+                    updates['stop_mining_at2'] = None
                 
                 # Проверяем stop_mining_at3
                 if user_profile.stop_mining_at3 and user_profile.stop_mining_at3 < now:
-                    if last_stopped and last_stopped > user_profile.stop_mining_at3:
-                        updates['stop_mining_at3'] = None
-                    else:
+                    if should_trigger_stop(user_profile.stop_mining_at3):
                         should_stop = True
-                        updates['stop_mining_at3'] = None
+                    updates['stop_mining_at3'] = None
                 
                 # Очищаем прошедшие даты (если есть)
                 if updates:
@@ -217,12 +266,17 @@ def main():
                 
                 # Останавливаем майнинг только если нужно
                 if should_stop:
+                    # КРИТИЧНО: Обновляем mining_last_stopped ПЕРЕД отправкой письма
+                    # stop_time используется как уникальный идентификатор остановки
+                    stop_time = timezone.now()
                     UserProfile.objects.filter(user_id=user_profile.user_id).update(
                         mining_was_stopped=True,
-                        mining_last_stopped=timezone.now(),
+                        mining_last_stopped=stop_time,
                     )
                     user_profile.refresh_from_db()
-                    send_mining_stopped_email(user_profile)
+                    # Отправляем письмо только один раз для каждой остановки
+                    # 1 остановка = 1 письмо
+                    send_mining_stopped_email(user_profile, stop_time)
                     continue
 
             if (

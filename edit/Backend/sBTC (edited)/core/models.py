@@ -67,14 +67,39 @@ action_logger = setup_logger()
 
 
 def generate_random_dates(start: datetime, n):
+    """
+    Генерирует случайные даты остановки майнинга.
+    КРИТИЧНО: Все даты должны быть в будущем относительно start.
+    """
     start_of_day = start.replace(hour=0, minute=0, second=0, microsecond=0)
-
-    first_time = start_of_day + timedelta(seconds=random.randint(0, 24 * 3600 - 1))
+    end_of_day = start_of_day + timedelta(days=1) - timedelta(seconds=1)  # 23:59:59 того же дня
+    
+    # Первая дата должна быть в будущем относительно start, но не позже конца дня
+    min_first_time = start + timedelta(minutes=1)  # Минимум через 1 минуту от start
+    max_first_time = min(end_of_day, start + timedelta(hours=22))  # Максимум до конца дня или через 22 часа
+    
+    if min_first_time > max_first_time:
+        # Если start слишком близко к концу дня, генерируем даты на следующий день
+        start_of_day = start_of_day + timedelta(days=1)
+        end_of_day = start_of_day + timedelta(days=1) - timedelta(seconds=1)
+        min_first_time = start_of_day
+        max_first_time = start_of_day + timedelta(hours=21, minutes=59)
+    
+    first_time = min_first_time + timedelta(
+        seconds=random.randint(0, int((max_first_time - min_first_time).total_seconds()))
+    )
     times = [first_time]
 
     for _ in range(n - 1):
         min_next_time = times[-1] + timedelta(hours=4)
-        max_next_time = start_of_day + timedelta(hours=21, minutes=59)
+        max_next_time = end_of_day
+
+        if min_next_time > max_next_time:
+            # Если следующая дата выходит за пределы дня, генерируем на следующий день
+            start_of_day = start_of_day + timedelta(days=1)
+            end_of_day = start_of_day + timedelta(days=1) - timedelta(seconds=1)
+            min_next_time = start_of_day
+            max_next_time = start_of_day + timedelta(hours=21, minutes=59)
 
         if min_next_time > max_next_time:
             break
