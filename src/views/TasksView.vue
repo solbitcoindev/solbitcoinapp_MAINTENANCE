@@ -402,7 +402,7 @@ onUnmounted(() => {
       background: #182029;
       border-radius: 1rem;
       padding: 1rem;
-      padding-bottom: 130px;
+      padding-bottom: 160px; // Увеличен отступ для expanded навигации (125px + 12px + запас)
       font-family: 'Inter' !important;
 
       h2 {

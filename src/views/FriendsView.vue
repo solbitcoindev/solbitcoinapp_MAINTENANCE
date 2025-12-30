@@ -437,7 +437,7 @@ onUnmounted(() => {
         </div>
       </div>
       <div v-if="currPageRefs.length > 0" class="friends-list"
-        :style="currPageRefs.length >= 5 && 'height: calc(100vh - 350px);'" ref="friendScrollContainer">
+        :style="currPageRefs.length >= 5 && 'height: calc(100vh - 350px); padding-bottom: 160px;'" ref="friendScrollContainer">
         <div class="friend" v-for="(friend, idx) in currPageRefs" :key="idx">
           <div class="first-sec">
             <span class="friend-id">#{{ idx + 1 }}</span>
@@ -513,7 +513,7 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding-bottom: 92px;
+  padding-bottom: 160px; // Увеличен отступ для expanded навигации (125px + 12px + запас)
   overflow-y: scroll;
   -ms-overflow-style: none;
   /* Internet Explorer 10+ */
@@ -825,6 +825,7 @@ onUnmounted(() => {
     /* Internet Explorer 10+ */
     scrollbar-width: none;
     /* Firefox */
+    padding-bottom: 160px; // Отступ для expanded навигации
 
     &::-webkit-scrollbar {
       display: none;

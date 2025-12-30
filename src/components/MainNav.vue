@@ -210,6 +210,13 @@ onMounted(() => {
         aria-hidden="true" />
       <span class="menu-label" :class="{ active: isActive }">{{ t('general.bottom_nav.assets') }}</span>
     </RouterLink>
+    <RouterLink to="/" class="button-container" :class="{ active: tab.tab === 'home' && tab.category !== 'boost' }"
+      :data-category="tab.category" @click="setNav('home')" v-slot="{ isActive, navigate }">
+      <HomeIcon :width="20" :height="20" class="menu-button" :class="{ active: isActive && tab.category !== 'boost' }"
+        @click="navigate" aria-hidden="true" />
+      <span class="menu-label" :class="{ active: isActive && tab.category !== 'boost' }">{{ t('general.bottom_nav.home')
+        }}</span>
+    </RouterLink>
     <RouterLink to="/" class="button-container" :class="{ active: tab.tab === 'home' && tab.category === 'boost' }"
       :data-category="tab.category === 'boost' ? (tab.previousCategory || 'energizer') : tab.category"
       @click="setNav('boost')" v-slot="{ isActive, navigate }">
@@ -217,13 +224,6 @@ onMounted(() => {
         @click="navigate" aria-hidden="true" />
       <span class="menu-label" :class="{ active: isActive && tab.category === 'boost' }">{{
         t('general.bottom_nav.boost') }}</span>
-    </RouterLink>
-    <RouterLink to="/" class="button-container" :class="{ active: tab.tab === 'home' && tab.category !== 'boost' }"
-      :data-category="tab.category" @click="setNav('home')" v-slot="{ isActive, navigate }">
-      <HomeIcon :width="20" :height="20" class="menu-button" :class="{ active: isActive && tab.category !== 'boost' }"
-        @click="navigate" aria-hidden="true" />
-      <span class="menu-label" :class="{ active: isActive && tab.category !== 'boost' }">{{ t('general.bottom_nav.home')
-        }}</span>
     </RouterLink>
     <RouterLink
       to="/market"
@@ -285,11 +285,13 @@ onMounted(() => {
     0 2px 8px rgba(0, 0, 0, 0.2),
     inset 0 1px 0 rgba(255, 255, 255, 0.1);
   transition: 
-    height 0.4s cubic-bezier(0.34, 1.56, 0.64, 1),
-    min-height 0.4s cubic-bezier(0.34, 1.56, 0.64, 1),
-    padding 0.4s cubic-bezier(0.34, 1.56, 0.64, 1),
-    background 0.4s cubic-bezier(0.34, 1.56, 0.64, 1),
-    flex-direction 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+    height 0.6s cubic-bezier(0.25, 0.46, 0.45, 0.94),
+    min-height 0.6s cubic-bezier(0.25, 0.46, 0.45, 0.94),
+    padding 0.6s cubic-bezier(0.25, 0.46, 0.45, 0.94),
+    background 0.6s cubic-bezier(0.25, 0.46, 0.45, 0.94),
+    flex-direction 0.6s cubic-bezier(0.25, 0.46, 0.45, 0.94),
+    gap 0.6s cubic-bezier(0.25, 0.46, 0.45, 0.94),
+    box-shadow 0.6s cubic-bezier(0.25, 0.46, 0.45, 0.94);
   overflow: visible;
   
   &.earn-expanded {
@@ -323,6 +325,8 @@ onMounted(() => {
       background: linear-gradient(180deg, rgba(49, 207, 255, 0.25) 0%, transparent 100%);
       pointer-events: none; // Чтобы не блокировать клики
       z-index: 0; // Под контентом, но видимый
+      opacity: 1;
+      transition: opacity 0.6s cubic-bezier(0.25, 0.46, 0.45, 0.94);
     }
     
     // Поднимаем контент над градиентом
@@ -340,7 +344,7 @@ onMounted(() => {
   justify-content: space-around;
   width: 100%;
   flex-shrink: 0;
-  transition: transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+  transition: transform 0.6s cubic-bezier(0.25, 0.46, 0.45, 0.94) 0.1s;
   
   .menu.earn-expanded & {
     transform: translateY(0);
@@ -357,8 +361,8 @@ onMounted(() => {
   flex-shrink: 0;
   opacity: 0;
   transform: translateY(-10px);
-  transition: opacity 0.4s cubic-bezier(0.34, 1.56, 0.64, 1),
-              transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+  transition: opacity 0.6s cubic-bezier(0.25, 0.46, 0.45, 0.94) 0.1s,
+              transform 0.6s cubic-bezier(0.25, 0.46, 0.45, 0.94) 0.1s;
   
   .menu.earn-expanded & {
     opacity: 1;
@@ -374,8 +378,8 @@ onMounted(() => {
   margin: 0;
   opacity: 0;
   transform: scaleX(0);
-  transition: opacity 0.3s cubic-bezier(0.34, 1.56, 0.64, 1) 0.1s,
-              transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1) 0.1s;
+  transition: opacity 0.6s cubic-bezier(0.25, 0.46, 0.45, 0.94) 0.15s,
+              transform 0.6s cubic-bezier(0.25, 0.46, 0.45, 0.94) 0.15s;
   
   .menu.earn-expanded & {
     opacity: 1;
@@ -519,7 +523,8 @@ onMounted(() => {
     }
     
     // Убираем нижнюю тень которая создает синее свечение снизу навигации
-    .menu.earn-expanded & {
+    // Применяем только к активным кнопкам, чтобы не влиять на неактивные (например, market)
+    .menu.earn-expanded &.active {
       box-shadow:
         0 2px 8px rgba(49, 207, 255, 0.3),
         0 0 8px rgba(49, 207, 255, 0.4),
@@ -598,6 +603,15 @@ onMounted(() => {
   &:hover:not(.active):not(.disabled) {
     background: rgba(255, 255, 255, 0.05);
     transform: translateY(-2px);
+  }
+  
+  // Стили для неактивного состояния SVG (когда кнопка не активна)
+  // Применяем те же стили что и для .unactive - opacity и filter
+  // Это делает все неактивные SVG одинаково тусклыми
+  &:not(.active) .menu-button:not(.active) {
+    opacity: 0.5;
+    // Сохраняем базовый filter для единообразия с другими неактивными SVG
+    filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.2));
   }
 }
 
