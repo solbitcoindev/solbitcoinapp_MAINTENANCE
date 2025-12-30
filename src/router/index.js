@@ -51,6 +51,16 @@ const router = createRouter({
       component: () => import('@/views/FriendsView.vue'),
     },
     {
+      path: '/earn',
+      name: 'earn',
+      redirect: '/friends',
+    },
+    {
+      path: '/assets',
+      name: 'assets',
+      component: () => import('@/views/AssetsView.vue'),
+    },
+    {
       path: '/wheel',
       name: 'wheel',
       component: () => import('@/views/WheelView.vue'),

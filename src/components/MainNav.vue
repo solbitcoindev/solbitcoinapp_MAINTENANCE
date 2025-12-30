@@ -17,9 +17,11 @@ import {
   boostSalePercent
 } from '@/services/data'
 const WalletIcon = defineAsyncComponent(() => import('@/assets/wallet-nav.svg'))
+const AssetsIcon = defineAsyncComponent(() => import('@/assets/assets-nav.svg'))
 const BoostIcon = defineAsyncComponent(() => import('@/assets/boost-nav.svg'))
 const HomeIcon = defineAsyncComponent(() => import('@/assets/home-nav.svg'))
 const MarketIcon = defineAsyncComponent(() => import('@/assets/market-nav.svg'))
+const EarnIcon = defineAsyncComponent(() => import('@/assets/earn-nav.svg'))
 const FriendsIcon = defineAsyncComponent(() => import('@/assets/friends-nav.svg'))
 const TasksIcon = defineAsyncComponent(() => import('@/assets/tasks-nav.svg'))
 
@@ -42,9 +44,36 @@ const maxSalePercent = computed(() => {
   return percents.length > 0 ? Math.max(...percents) : 0
 })
 
+// Earn активна если мы на friends/tasks и earnSubTab установлен (т.е. мы пришли через Earn)
+const isEarnActive = computed(() => {
+  return (tab.tab === 'friends' && tab.earnSubTab === 'friends') || (tab.tab === 'tasks' && tab.earnSubTab === 'tasks')
+})
+const isFriendsActiveInEarn = computed(() => {
+  // Friends активна если мы на Earn и earnSubTab === 'friends', или если мы на friends и earnSubTab === 'friends'
+  return (isEarnActive.value && tab.earnSubTab === 'friends') || (tab.tab === 'friends' && tab.earnSubTab === 'friends')
+})
+
 function setNav(navig) {
   const wasOnHome = tab.tab === 'home'
   const wasOnBoost = tab.category === 'boost'
+  const wasOnEarn = tab.tab === 'earn'
+
+  // Если мы на Earn и нажимаем на Friends или Tasks, меняем только earnSubTab
+  // но оставляем tab.tab = 'earn' чтобы Earn оставалась активной в навигации
+  if (wasOnEarn && (navig === 'friends' || navig === 'tasks')) {
+    tab.setEarnSubTab(navig)
+    // Устанавливаем tab как friends или tasks для правильного роутинга и отображения контента
+    tab.setTab(navig)
+    // Устанавливаем фон
+    if (navig === 'friends') {
+      tab.setBackground('#141e36')
+    } else if (navig === 'tasks') {
+      tab.setBackground('#000000')
+    }
+    document.body.style.background = tab.background
+    tg?.setHeaderColor(tab.background)
+    return
+  }
 
   if (navig !== 'boost') {
     // Сохраняем текущую категорию перед переходом на другие табы
@@ -113,6 +142,19 @@ function setNav(navig) {
       document.body.style.background = tab.background
       tg?.setHeaderColor(tab.background)
       break
+    case 'earn':
+      tab.setBackground('#141e36')
+      document.body.style.background = tab.background
+      tg?.setHeaderColor(tab.background)
+      // При переходе на Earn сразу переходим на Friends
+      tab.setEarnSubTab('friends')
+      tab.setTab('friends')
+      break
+    case 'assets':
+      tab.setBackground('#000000')
+      document.body.style.background = tab.background
+      tg?.setHeaderColor(tab.background)
+      break
   }
 }
 
@@ -132,13 +174,41 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="menu">
+  <div class="menu" :class="{ 'earn-expanded': isEarnActive }">
+    <!-- Friends and Tasks shown when Earn is active - сверху -->
+    <div v-if="isEarnActive" class="earn-submenu">
+      <RouterLink to="/friends" class="button-container earn-submenu-item" :class="{ active: isFriendsActiveInEarn }"
+        :data-category="tab.category === 'boost' ? (tab.previousCategory || 'energizer') : tab.category"
+        @click="() => { tab.setEarnSubTab('friends'); setNav('friends') }" v-slot="{ isActive, navigate }">
+        <FriendsIcon :width="20" :height="20" class="menu-button" :class="{ active: isFriendsActiveInEarn }" @click="navigate"
+          aria-hidden="true" />
+        <span class="menu-label" :class="{ active: isFriendsActiveInEarn }">{{ t('general.bottom_nav.friends') }}</span>
+      </RouterLink>
+      <RouterLink to="/tasks" class="button-container earn-submenu-item" :class="{ active: tab.earnSubTab === 'tasks' }"
+        :data-category="tab.category === 'boost' ? (tab.previousCategory || 'energizer') : tab.category"
+        @click="() => { tab.setEarnSubTab('tasks'); setNav('tasks') }" v-slot="{ isActive, navigate }">
+        <TasksIcon :width="20" :height="20" class="menu-button" :class="{ active: tab.earnSubTab === 'tasks' }" @click="navigate"
+          aria-hidden="true" />
+        <span class="menu-label" :class="{ active: tab.earnSubTab === 'tasks' }">{{ t('general.bottom_nav.tasks') }}</span>
+      </RouterLink>
+    </div>
+    <!-- Разделитель между верхним и нижним рядом -->
+    <div v-if="isEarnActive" class="earn-divider"></div>
+    <!-- Main navigation buttons - в один ряд внизу -->
+    <div class="main-nav-buttons" :class="{ 'earn-mode': isEarnActive }">
     <RouterLink to="/wallet" class="button-container" :class="{ active: tab.tab === 'wallet' }"
       :data-category="tab.category === 'boost' ? (tab.previousCategory || 'energizer') : tab.category"
       @click="setNav('wallet')" v-slot="{ isActive, navigate }">
       <WalletIcon :width="20" :height="20" class="menu-button" :class="{ active: isActive }" @click="navigate"
         aria-hidden="true" />
       <span class="menu-label" :class="{ active: isActive }">{{ t('general.bottom_nav.wallet') }}</span>
+    </RouterLink>
+    <RouterLink to="/assets" class="button-container" :class="{ active: tab.tab === 'assets' }"
+      :data-category="tab.category === 'boost' ? (tab.previousCategory || 'energizer') : tab.category"
+      @click="setNav('assets')" v-slot="{ isActive, navigate }">
+      <AssetsIcon :width="20" :height="20" class="menu-button" :class="{ active: isActive }" @click="navigate"
+        aria-hidden="true" />
+      <span class="menu-label" :class="{ active: isActive }">{{ t('general.bottom_nav.assets') }}</span>
     </RouterLink>
     <RouterLink to="/" class="button-container" :class="{ active: tab.tab === 'home' && tab.category === 'boost' }"
       :data-category="tab.category === 'boost' ? (tab.previousCategory || 'energizer') : tab.category"
@@ -174,20 +244,14 @@ onMounted(() => {
         unactive: !tab.marketEnabled,
       }">{{ t('general.bottom_nav.market') }}</span>
     </RouterLink>
-    <RouterLink to="/friends" class="button-container" :class="{ active: tab.tab === 'friends' }"
+    <RouterLink to="/earn" class="button-container" :class="{ active: isEarnActive }"
       :data-category="tab.category === 'boost' ? (tab.previousCategory || 'energizer') : tab.category"
-      @click="setNav('friends')" v-slot="{ isActive, navigate }">
-      <FriendsIcon :width="20" :height="20" class="menu-button" :class="{ active: isActive }" @click="navigate"
+      @click="setNav('earn')" v-slot="{ isActive, navigate }">
+      <EarnIcon :width="23" :height="19" class="menu-button" :class="{ active: isEarnActive }" @click="navigate"
         aria-hidden="true" />
-      <span class="menu-label" :class="{ active: isActive }">{{ t('general.bottom_nav.friends') }}</span>
+      <span class="menu-label" :class="{ active: isEarnActive }">{{ t('general.bottom_nav.earn') }}</span>
     </RouterLink>
-    <RouterLink to="/tasks" class="button-container" :class="{ active: tab.tab === 'tasks' }"
-      :data-category="tab.category === 'boost' ? (tab.previousCategory || 'energizer') : tab.category"
-      @click="setNav('tasks')" v-slot="{ isActive, navigate }">
-      <TasksIcon :width="20" :height="20" class="menu-button" :class="{ active: isActive }" @click="navigate"
-        aria-hidden="true" />
-      <span class="menu-label" :class="{ active: isActive }">{{ t('general.bottom_nav.tasks') }}</span>
-    </RouterLink>
+    </div>
   </div>
 </template>
 
@@ -198,6 +262,7 @@ onMounted(() => {
   backdrop-filter: blur(24px);
   -webkit-backdrop-filter: blur(24px);
   display: flex !important;
+  flex-direction: row;
   align-items: center;
   justify-content: space-around;
   position: fixed;
@@ -206,6 +271,7 @@ onMounted(() => {
   bottom: 12px;
   width: calc(100% - 24px);
   max-width: 600px;
+  min-height: 68px;
   height: 68px;
   padding: 0 12px;
   padding-bottom: env(safe-area-inset-bottom, 0);
@@ -218,8 +284,140 @@ onMounted(() => {
     0 8px 32px rgba(0, 0, 0, 0.4),
     0 2px 8px rgba(0, 0, 0, 0.2),
     inset 0 1px 0 rgba(255, 255, 255, 0.1);
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: 
+    height 0.4s cubic-bezier(0.34, 1.56, 0.64, 1),
+    min-height 0.4s cubic-bezier(0.34, 1.56, 0.64, 1),
+    padding 0.4s cubic-bezier(0.34, 1.56, 0.64, 1),
+    background 0.4s cubic-bezier(0.34, 1.56, 0.64, 1),
+    flex-direction 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+  overflow: visible;
+  
+  &.earn-expanded {
+    flex-direction: column;
+    justify-content: space-between;
+    align-items: center;
+    min-height: 125px;
+    height: auto;
+    padding: 14px;
+    padding-bottom: calc(14px + env(safe-area-inset-bottom, 0));
+    gap: 12px; // Увеличенный отступ между верхним рядом и разделителем
+    background: rgba(16, 21, 27, 0.4);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    box-shadow:
+      0px 2px 8px 0px rgba(0, 0, 0, 0.2),
+      0px 8px 32px 0px rgba(0, 0, 0, 0.4),
+      inset 0px 1px 0px 1px rgba(255, 255, 255, 0.1);
+    // Обрезаем градиент по форме border-radius, чтобы он точно повторял форму stroke
+    overflow: hidden;
+    
+    // Псевдоэлемент с градиентом, который точно повторяет форму stroke (border-radius: 24px)
+    // Градиент под фреймом (под border) - тусклее
+    &::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      border-radius: 24px; // Тот же border-radius что и у основного элемента (stroke)
+      background: linear-gradient(180deg, rgba(49, 207, 255, 0.25) 0%, transparent 100%);
+      pointer-events: none; // Чтобы не блокировать клики
+      z-index: 0; // Под контентом, но видимый
+    }
+    
+    // Поднимаем контент над градиентом
+    > * {
+      position: relative;
+      z-index: 1;
+    }
+  }
 }
+
+.main-nav-buttons {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-around;
+  width: 100%;
+  flex-shrink: 0;
+  transition: transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+  
+  .menu.earn-expanded & {
+    transform: translateY(0);
+  }
+}
+
+.earn-submenu {
+  display: flex;
+  align-items: center;
+  justify-content: space-around; // Как у основных кнопок - равномерное распределение с отступами от краев
+  gap: 17px; // Отступ между Friends и Tasks (добавляется к пространству space-around)
+  width: 100%;
+  padding: 0;
+  flex-shrink: 0;
+  opacity: 0;
+  transform: translateY(-10px);
+  transition: opacity 0.4s cubic-bezier(0.34, 1.56, 0.64, 1),
+              transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+  
+  .menu.earn-expanded & {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.earn-divider {
+  width: 100%;
+  height: 1px;
+  background: rgba(255, 255, 255, 0.5);
+  flex-shrink: 0;
+  margin: 0;
+  opacity: 0;
+  transform: scaleX(0);
+  transition: opacity 0.3s cubic-bezier(0.34, 1.56, 0.64, 1) 0.1s,
+              transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1) 0.1s;
+  
+  .menu.earn-expanded & {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+}
+
+.earn-submenu-item {
+  flex: 0 0 auto;
+  width: 160px;
+  padding: 6.4px 12.73px;
+  flex-direction: row !important;
+  gap: 3px;
+  border-radius: 16px;
+  justify-content: center;
+  
+  // На больших экранах кнопки растягиваются до указанных параметров
+  @media (min-width: 600px) {
+    flex: 1;
+    max-width: 160px;
+    min-width: 160px;
+  }
+
+  &.active {
+    background: linear-gradient(135deg, rgba(49, 207, 255, 0.2) 0%, rgba(49, 207, 255, 0.12) 100%);
+    border: 1px solid rgba(49, 207, 255, 1);
+    box-shadow:
+      0 0 12px rgba(49, 207, 255, 0.6),
+      0 2px 8px rgba(49, 207, 255, 0.5),
+      inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  }
+
+  &:not(.active) {
+    background: rgba(16, 21, 27, 0.4);
+    border: 1px solid rgba(255, 255, 255, 0.25);
+  }
+
+  .menu-label {
+    white-space: nowrap;
+  }
+}
+
 
 .menu-button {
   color: rgba(255, 255, 255, 0.65);
@@ -318,6 +516,14 @@ onMounted(() => {
     .menu-button {
       filter: drop-shadow(0 0 6px rgba(49, 207, 255, 0.8));
       transition: all 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    
+    // Убираем нижнюю тень которая создает синее свечение снизу навигации
+    .menu.earn-expanded & {
+      box-shadow:
+        0 2px 8px rgba(49, 207, 255, 0.3),
+        0 0 8px rgba(49, 207, 255, 0.4),
+        inset 0 1px 0 rgba(255, 255, 255, 0.2);
     }
   }
 

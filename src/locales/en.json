@@ -581,9 +581,11 @@
     },
     "bottom_nav": {
       "wallet": "Wallet",
+      "assets": "Assets",
       "boost": "Boosts",
       "home": "Home",
       "market": "Market",
+      "earn": "Earn",
       "friends": "Friends",
       "tasks": "Tasks"
     }

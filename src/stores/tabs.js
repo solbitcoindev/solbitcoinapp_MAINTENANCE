@@ -5,6 +5,7 @@ export const useTabsStore = defineStore('tabs', {
     tab: 'home',
     category: 'energizer',
     previousCategory: 'energizer', // Сохраняем предыдущую категорию для возврата с boost
+    earnSubTab: 'friends', // Активная подкнопка в Earn (friends или tasks)
     openAsicShop: false,
     openEquip: false,
     openBoost: false,
@@ -71,6 +72,9 @@ export const useTabsStore = defineStore('tabs', {
     },
     setMarketEnabled(bool) {
       this.marketEnabled = bool
+    },
+    setEarnSubTab(subTab) {
+      this.earnSubTab = subTab
     },
   },
 })
