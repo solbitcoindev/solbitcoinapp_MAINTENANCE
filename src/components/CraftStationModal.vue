@@ -14,9 +14,11 @@
             }}
           </div>
           <div class="modal-body">
-            {{ kind == 'renew'
+            {{ kind == 'renew' && !skipWarning
               ? t('modals.craft_station.message_renew', { station: app.user.station_type })
-              : kind == 'mint'
+              : kind == 'renew' && skipWarning
+                ? ''
+                : kind == 'mint'
                 ? (allStations.indexOf(app.user?.station_type) >= 4 
                   ? t('modals.craft_station.message_craft', {
                       station: t(`stations.${allStations[allStations.indexOf(app.user?.station_type) + 1] || app.user?.station_type}`)
@@ -179,7 +181,11 @@ const props = defineProps({
   eng_lost: String,
   nft: String,
   time: String,
-  notif_id: Number
+  notif_id: Number,
+  skipWarning: {
+    type: Boolean,
+    default: false
+  }
 })
 
 const emit = defineEmits(['close'])

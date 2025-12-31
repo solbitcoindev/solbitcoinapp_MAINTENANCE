@@ -2223,6 +2223,11 @@ onMounted(() => {
   if (route.query.openAsics === 'true') {
     openAsicsShop()
   }
+  
+  // Проверяем query параметр для автоматического открытия Boosters Shop
+  if (route.query.openBoosters === 'true') {
+    openBoostersShop()
+  }
 
   fetchData()
   startInterval()

@@ -174,7 +174,7 @@
       "title_mint": "Mint Power Station",
       "title_craft": "Craft Power Station",
       "title_warning": "Warning!",
-      "message_renew": "All progress of {station} will be reset. By clicking \"Confirm\", you agree to return to Boiler House and start building a new {station} from scratch.",
+      "message_renew": "All progress of {station} will be reset, and the energy balance of the current power plant will be reset to zero. By clicking \"Confirm\", you agree to return to Boiler House and start building a new {station} from scratch.",
       "message_mint": "To create {station}, confirm the deduction of assets from your balance.",
       "message_craft": "To create {station}, confirm the deduction of assets from your balance.",
       "message_mint_burn": "Important! Assets used in the creation process will be burned!",
