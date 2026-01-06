@@ -252,7 +252,16 @@ const checkWalletStatusFromProfile = () => {
 
         // Обновляем состояние из бекенда
         // Сохраняем walletType из текущего состояния, если он есть
-        const currentWalletType = app.solanaWallet?.walletType || localStorage.getItem('solana_wallet_type')
+        // Также проверяем активное подключение WalletConnect для правильного определения типа
+        let currentWalletType = app.solanaWallet?.walletType || localStorage.getItem('solana_wallet_type')
+        
+        // Если walletType не определен, но есть активное подключение WalletConnect, используем его
+        // Это важно для мобильных устройств, где walletType может не сохраниться
+        if (!currentWalletType && (wcConnected.value && wcPublicKey.value)) {
+          currentWalletType = 'WalletConnect'
+          console.log('🔍 Detected WalletConnect connection, setting walletType to WalletConnect')
+        }
+        
         updateWalletState(tonWallet, true, currentWalletType)
 
         // CRITICAL: Preserve encryption keys during sync - they are needed for transactions
@@ -266,10 +275,13 @@ const checkWalletStatusFromProfile = () => {
         // Обновляем localStorage, чтобы он соответствовал бекенду
         localStorage.setItem('solana_wallet_connected', 'true')
         localStorage.setItem('solana_wallet_public_key', tonWallet)
-        // ВАЖНО: Сохраняем walletType в localStorage, если он есть
-        // IMPORTANT: Save walletType to localStorage if it exists
+        // ВАЖНО: Сохраняем walletType в localStorage
+        // Если walletType был определен (включая автоматическое определение WalletConnect), сохраняем его
+        // IMPORTANT: Save walletType to localStorage
+        // If walletType was determined (including auto-detection of WalletConnect), save it
         if (currentWalletType) {
           localStorage.setItem('solana_wallet_type', currentWalletType)
+          console.log('💾 Saved walletType to localStorage during sync:', currentWalletType)
         }
 
         // CRITICAL: Restore encryption keys if they exist (they are needed for mobile transactions)
@@ -415,8 +427,11 @@ const handleWalletConnect = async () => {
     // Проверяем сначала walletType из store, затем wcConnected как резервный вариант
     // Also check if walletType is explicitly 'phantom' to avoid false positives
     // Также проверяем, является ли walletType явно 'phantom', чтобы избежать ложных срабатываний
+    // IMPORTANT: For mobile devices, walletType might not be saved, so we check active WalletConnect connection
+    // ВАЖНО: Для мобильных устройств walletType может не сохраниться, поэтому проверяем активное подключение WalletConnect
+    const hasActiveWalletConnect = wcConnected.value && wcPublicKey.value
     const isWalletConnect = walletType === 'WalletConnect' || walletType === 'walletconnect' ||
-                           (wcConnected.value && !(walletType === 'phantom' || walletType === 'Phantom'))
+                           (hasActiveWalletConnect && !(walletType === 'phantom' || walletType === 'Phantom'))
     const isPhantom = walletType === 'phantom' || walletType === 'Phantom'
 
     // If walletType is explicitly Phantom, always show standard disconnect modal
@@ -438,9 +453,13 @@ const handleWalletConnect = async () => {
         console.log('✅ Opened WalletConnect modal')
       } catch (err) {
         console.error('❌ Error opening WalletConnect modal for disconnect:', err)
-        // Fallback to regular disconnect modal if WalletConnect modal fails
-        // Откат к обычной модалке отключения, если модалка WalletConnect не открылась
-        showDisconnectModal.value = true
+        // Show error notification instead of fallback modal
+        // Показываем уведомление об ошибке вместо резервной модалки
+        showNotification(
+          'error',
+          t('wallet.notifications.disconnectErrorTitle'),
+          t('wallet.notifications.disconnectErrorBody')
+        )
       }
       return
     }
@@ -546,7 +565,7 @@ const connectWalletConnectWallet = async () => {
 
     // Update app state with new wallet data
     if (wcPublicKey.value && wcConnected.value) {
-      updateWalletState(wcPublicKey.value, true, 'walletconnect')
+      updateWalletState(wcPublicKey.value, true, 'WalletConnect')
       const walletName = getWalletDisplayName('walletconnect')
       showNotification(
         'success',
@@ -660,55 +679,41 @@ const handlePhantomReload = () => {
 }
 
 // Handle wallet disconnection confirmation
+// This function should ONLY handle Phantom wallets
+// WalletConnect wallets should be disconnected exclusively through WalletConnect modal
+// Эта функция должна обрабатывать ТОЛЬКО Phantom кошельки
+// WalletConnect кошельки должны отключаться исключительно через модалку WalletConnect
 const handleDisconnectConfirm = async () => {
   if (isConnecting.value || isDisconnecting.value) return
+
+  // Check if this is a WalletConnect wallet - if so, prevent disconnect from standard modal
+  // Проверяем, является ли это WalletConnect кошельком - если да, предотвращаем отключение из стандартной модалки
+  const walletType = app.solanaWallet?.walletType
+  const isWalletConnect = walletType === 'WalletConnect' || walletType === 'walletconnect'
+
+  if (isWalletConnect) {
+    console.warn('⚠️ Attempted to disconnect WalletConnect wallet via standard modal - this should not happen')
+    console.warn('⚠️ WalletConnect wallets must be disconnected exclusively through WalletConnect modal')
+    showDisconnectModal.value = false
+    showNotification(
+      'error',
+      t('wallet.notifications.disconnectErrorTitle'),
+      'WalletConnect wallets must be disconnected through WalletConnect modal'
+    )
+    return
+  }
 
   isConnecting.value = true
   isDisconnecting.value = true
   error.value = ''
 
   try {
-    console.log('=== USER CONFIRMED DISCONNECT WALLET ===')
+    console.log('=== USER CONFIRMED DISCONNECT WALLET (PHANTOM) ===')
 
-    // Disconnect based on wallet type
-    // Отключаемся в зависимости от типа кошелька
-    const walletType = app.solanaWallet?.walletType
-    const isWalletConnect = walletType === 'WalletConnect' || walletType === 'walletconnect'
-
-    if (isWalletConnect) {
-      console.log('🔌 Disconnecting WalletConnect wallet via standard modal...')
-
-      // Set flag before disconnect
-      // Устанавливаем флаг перед отключением
-      localStorage.setItem('wallet_disconnect_in_progress', '1')
-
-      await wcDisconnect()
-
-      // Force clear WalletConnect reactive values
-      // Принудительно очищаем реактивные значения WalletConnect
-      if (wcConnected) {
-        wcConnected.value = false
-      }
-      if (wcPublicKey) {
-        wcPublicKey.value = null
-      }
-
-      // Wait for Vue to process all reactive updates
-      // Ждем, пока Vue обработает все реактивные обновления
-      await nextTick()
-      await nextTick() // Double nextTick to ensure all watchers have run
-
-      // Clear the flag after a delay
-      // Очищаем флаг после задержки
-      setTimeout(() => {
-        localStorage.removeItem('wallet_disconnect_in_progress')
-      }, 10000)
-    } else {
-      // Default to Phantom (for backward compatibility)
-      // По умолчанию используем Phantom (для обратной совместимости)
-      console.log('🔌 Disconnecting Phantom wallet via standard modal...')
-      await phantomDisconnect()
-    }
+    // This function only handles Phantom wallets
+    // Эта функция обрабатывает только Phantom кошельки
+    console.log('🔌 Disconnecting Phantom wallet via standard modal...')
+    await phantomDisconnect()
 
     // Use centralized state update
     updateWalletState(null, false, null)
