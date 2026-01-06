@@ -620,6 +620,12 @@
     "legendary": "Legendary",
     "mythic": "Mythic",
     "common": "Common",
+    "boost_activated": "Бустер активовано",
+    "boost_deactivated": "Бустер деактивовано",
+    "processing_activate": "Активація бустера...",
+    "processing_disable": "Деактивація бустера...",
+    "processing_activate_description": "Будь ласка, зачекайте. Триває активація бустера...",
+    "processing_disable_description": "Будь ласка, зачекайте. Триває деактивація бустера...",
     "promo_banner_title": "Різдвяна розпродаж -50%",
     "promo_banner_text": "Знижки дійсні протягом одного місяця, з 19 грудня по 19 січня."
   },

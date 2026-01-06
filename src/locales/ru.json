@@ -636,6 +636,12 @@
     "legendary": "Legendary",
     "mythic": "Mythic",
     "common": "Common",
+    "boost_activated": "Бустер активирован",
+    "boost_deactivated": "Бустер деактивирован",
+    "processing_activate": "Активация бустера...",
+    "processing_disable": "Деактивация бустера...",
+    "processing_activate_description": "Пожалуйста, подождите. Идет активация бустера...",
+    "processing_disable_description": "Пожалуйста, подождите. Идет деактивация бустера...",
     "promo_banner_title": "Рождественская распродажа -50%",
     "promo_banner_text": "Скидки действительны в течение одного месяца, с 19 декабря по 19 января."
   },

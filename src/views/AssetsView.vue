@@ -1295,8 +1295,8 @@ const toggleBoost = async (boostAssetId) => {
       boostActionSuccess.value = true
       const isEnabled = response.data.is_enabled
       boostActionMessage.value = isEnabled
-        ? (t('boosters_shop.boost_enabled') || 'Boost enabled')
-        : (t('boosters_shop.boost_disabled') || 'Boost disabled')
+        ? (t('boosters_shop.boost_activated') || 'Boost activated')
+        : (t('boosters_shop.boost_deactivated') || 'Boost deactivated')
 
       await app.initUser()
       await fetchBoostAssets(true) // Force reload after toggle
@@ -1934,12 +1934,12 @@ watch([() => app.nfts, () => app.rentedNfts], (newVals, oldVals) => {
               </template>
             </InfoModal>
 
-    <!-- Processing Modal for Station Activation/Deactivation -->
+    <!-- Processing Modal for Station Activation/Deactivation and Boost Toggle -->
     <Transition name="fade">
       <div v-if="isProcessing" class="processing-modal-mask" @click.self="false">
-        <div class="processing-modal-container" :class="{ 'success-state': stationActionSuccess }">
+        <div class="processing-modal-container" :class="{ 'success-state': stationActionSuccess || boostActionSuccess }">
           <!-- Processing state -->
-          <template v-if="!stationActionSuccess">
+          <template v-if="!stationActionSuccess && !boostActionSuccess">
             <div class="processing-spinner-wrapper">
               <div class="processing-spinner"></div>
               <div class="processing-spinner-ring"></div>
@@ -1948,10 +1948,14 @@ watch([() => app.nfts, () => app.rentedNfts], (newVals, oldVals) => {
               <h3 class="processing-title">
                 <template v-if="processingType === 'activate'">{{ t('premium_station.processing_activate') }}</template>
                 <template v-else-if="processingType === 'disable'">{{ t('premium_station.processing_disable') }}</template>
+                <template v-else-if="processingType === 'boost_activate'">{{ t('boosters_shop.processing_activate') || 'Activating boost...' }}</template>
+                <template v-else-if="processingType === 'boost_disable'">{{ t('boosters_shop.processing_disable') || 'Deactivating boost...' }}</template>
               </h3>
               <p class="processing-description">
                 <template v-if="processingType === 'activate'">{{ t('premium_station.processing_activate_description') }}</template>
                 <template v-else-if="processingType === 'disable'">{{ t('premium_station.processing_disable_description') }}</template>
+                <template v-else-if="processingType === 'boost_activate'">{{ t('boosters_shop.processing_activate_description') || 'Please wait while we activate your boost...' }}</template>
+                <template v-else-if="processingType === 'boost_disable'">{{ t('boosters_shop.processing_disable_description') || 'Please wait while we deactivate your boost...' }}</template>
               </p>
             </div>
             <div class="processing-pulse"></div>
@@ -1971,6 +1975,23 @@ watch([() => app.nfts, () => app.rentedNfts], (newVals, oldVals) => {
             </div>
             <div class="success-content">
               <h3 class="success-title">{{ stationActionMessage }}</h3>
+            </div>
+          </template>
+
+          <!-- Success state for boost activation/deactivation -->
+          <template v-else-if="boostActionSuccess">
+            <div class="success-animation-wrapper">
+              <div class="success-checkmark">
+                <Success :width="80" :height="80" style="color: #31ff80" />
+              </div>
+              <div class="success-rings">
+                <div class="success-ring success-ring-1"></div>
+                <div class="success-ring success-ring-2"></div>
+                <div class="success-ring success-ring-3"></div>
+              </div>
+            </div>
+            <div class="success-content">
+              <h3 class="success-title">{{ boostActionMessage }}</h3>
             </div>
           </template>
         </div>
@@ -2062,42 +2083,16 @@ watch([() => app.nfts, () => app.rentedNfts], (newVals, oldVals) => {
   flex-direction: column;
   width: 100%;
   max-width: 100%;
-  background:
-    radial-gradient(ellipse 80% 100% at 50% 0%, rgba(49, 207, 255, 0.15), transparent),
-    linear-gradient(135deg, rgba(8, 12, 20, 0.7) 0%, rgba(10, 20, 35, 0.75) 100%);
-  backdrop-filter: blur(10px);
-  border: 1px solid rgba(49, 207, 255, 0.3);
-  box-shadow:
-    0 4px 20px rgba(0, 0, 0, 0.4),
-    inset 0 1px 0 rgba(255, 255, 255, 0.1),
-    0 0 30px rgba(49, 207, 255, 0.1);
-  border-radius: 1.25rem;
+  background: #08150a50;
+  backdrop-filter: blur(5px);
+  box-shadow: inset 0 0 0 1px #ffffff25;
+  border-radius: 1rem;
   padding: 1rem 1.25rem;
   gap: 1rem;
   margin-bottom: 15px;
   overflow: hidden;
   box-sizing: border-box;
   transition: all 0.3s ease;
-
-  &::before {
-    content: '';
-    position: absolute;
-    top: 0;
-    left: 0;
-    right: 0;
-    height: 2px;
-    background: linear-gradient(90deg, transparent, rgba(49, 207, 255, 0.6), transparent);
-    opacity: 0.6;
-  }
-
-  &:hover {
-    border-color: rgba(49, 207, 255, 0.5);
-    box-shadow:
-      0 6px 25px rgba(0, 0, 0, 0.5),
-      inset 0 1px 0 rgba(255, 255, 255, 0.15),
-      0 0 40px rgba(49, 207, 255, 0.15);
-    transform: translateY(-2px);
-  }
 
   @media (max-width: 480px) {
     padding: 0.85rem 1rem;
@@ -2129,7 +2124,7 @@ watch([() => app.nfts, () => app.rentedNfts], (newVals, oldVals) => {
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  background: radial-gradient(ellipse 60% 60% at center, rgba(49, 207, 255, 0.1), transparent);
+  background: transparent;
   border-radius: 1rem;
   padding: 0.5rem;
   transition: transform 0.3s ease;
@@ -2190,12 +2185,7 @@ watch([() => app.nfts, () => app.rentedNfts], (newVals, oldVals) => {
   height: 100%;
   object-fit: contain;
   border-radius: 0.5rem;
-  filter: drop-shadow(0 4px 12px rgba(49, 207, 255, 0.2));
   transition: filter 0.3s ease;
-
-  .station-image-container:hover & {
-    filter: drop-shadow(0 6px 16px rgba(49, 207, 255, 0.3));
-  }
 }
 
 .station-info {
