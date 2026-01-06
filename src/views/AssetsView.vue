@@ -27,7 +27,13 @@ const selectedTab = ref('powerPlants')
 // Filter selection: 'default', 'premium'
 const selectedFilter = ref('default')
 
-// Premium stations state
+// Module-level cache to persist between component mounts
+let moduleUserStations = []
+let moduleCachedPowerPlantsAssets = []
+let moduleCachedBoostAssets = []
+let moduleActiveStationId = null
+
+// Premium stations state (refs for reactivity)
 const cachedPowerPlantsAssets = ref([])
 const userStations = ref([])
 // Initialize cachedAsicNfts with current data (like in MinerView)
@@ -39,6 +45,36 @@ const cachedAsicNfts = ref(_.concat(
   app?.rentedNfts || []
 ))
 const cachedBoostAssets = ref([])
+
+// Loading flags to prevent duplicate requests (module-level to persist between mounts)
+let isLoadingUserStations = false
+let isLoadingPowerPlants = false
+let isLoadingBoostAssets = false
+
+// Cache timestamps to track when data was last loaded (module-level)
+let lastUserStationsLoad = null
+let lastPowerPlantsLoad = null
+let lastBoostAssetsLoad = null
+
+// Cache data hashes to detect changes (module-level)
+let cachedUserStationsHash = null
+let cachedPowerPlantsHash = null
+let cachedBoostAssetsHash = null
+
+// Helper function to create a simple hash of data
+const createDataHash = (data) => {
+  if (!data || !Array.isArray(data)) return null
+  return JSON.stringify(data.map(item => ({
+    id: item.id,
+    status: item.status,
+    is_active: item.is_active,
+    station_type: item.station_type || item.asset_name || item.metadata?.station_type,
+    purchase_time: item.purchase_time,
+    boost_type: item.boost_type,
+    boost_class: item.boost_class,
+    is_enabled: item.is_enabled
+  })))
+}
 const openBoostConditionsInfo = ref(false)
 const boostConditionsInfoHtml = ref('')
 const isProcessing = ref(false)
@@ -64,14 +100,38 @@ const allStations = computed(() => {
   return [...new Set(app.stations?.storage_configs?.map((el) => el?.station_type) || [])]
 })
 
+// Get active premium station item
+const activePremiumStationItem = computed(() => {
+  if (!app.user?.premium_station_type) return null
+  if (!powerPlantsSheet || !Array.isArray(powerPlantsSheet)) return null
+  return powerPlantsSheet.find(item => item.type === app.user.premium_station_type)
+})
+
 // Get current user station
 const currentStation = computed(() => {
+  // Если есть активная премиальная станция, возвращаем её название
+  if (app.user?.premium_station_type) {
+    return app.user.premium_station_type
+  }
   return app.user?.station_type || 'Boiler house'
 })
 
 // Get station level
 const currentStationLevel = computed(() => {
-  const index = allStations.value.indexOf(currentStation.value)
+  // Если есть активная премиальная станция, используем маппинг уровня
+  if (app.user?.premium_station_type) {
+    const premiumMapping = {
+      'Hydroelectric Power Plant': 5, // Nuclear power plant level
+      'Orbital Power Plant': 6, // Thermonuclear power plant level
+      'Singularity Reactor': 7, // Dyson Sphere level
+      'Proton Star': 8, // Neutron star level
+      'Dark Matter': 9, // Antimatter level
+    }
+    return premiumMapping[app.user.premium_station_type] || 5
+  }
+
+  // Иначе вычисляем уровень обычной станции
+  const index = allStations.value.indexOf(app.user?.station_type || 'Boiler house')
   return index >= 0 ? index + 1 : 1
 })
 
@@ -266,37 +326,86 @@ const ownedAsicsDisplay = computed(() => {
 // Fetch user stations
 const activeStationId = ref(null)
 
-const fetchUserStations = async () => {
+const fetchUserStations = async (force = false) => {
+  // Skip if already loading
+  if (isLoadingUserStations) {
+    console.log('⏳ User stations already loading, skipping...')
+    return
+  }
+
+  // Check module-level cache first
+  if (!force && moduleUserStations.length > 0) {
+    const currentHash = createDataHash(moduleUserStations)
+    if (currentHash === cachedUserStationsHash && lastUserStationsLoad) {
+      console.log('✅ User stations already cached and unchanged, using module cache')
+      // Restore from module cache
+      userStations.value = [...moduleUserStations]
+      activeStationId.value = moduleActiveStationId
+      return
+    }
+  }
+
+  // Also check ref cache
+  if (!force && userStations.value && userStations.value.length > 0) {
+    const currentHash = createDataHash(userStations.value)
+    if (currentHash === cachedUserStationsHash && lastUserStationsLoad) {
+      console.log('✅ User stations already cached and unchanged, skipping fetch')
+      return
+    }
+  }
+
+  isLoadingUserStations = true
   try {
     const response = await host.get('user-stations/')
     if (response.data && response.data.stations && Array.isArray(response.data.stations)) {
-      userStations.value = response.data.stations
+      const newHash = createDataHash(response.data.stations)
 
-      // Определяем ID активной станции
-      const activeStationFromBackend = response.data.active_station
-      if (activeStationFromBackend?.id) {
-        activeStationId.value = activeStationFromBackend.id
+      // Only update if data actually changed
+      if (newHash !== cachedUserStationsHash || force) {
+        // Update both module cache and ref
+        moduleUserStations = [...response.data.stations]
+        userStations.value = [...response.data.stations]
+        cachedUserStationsHash = newHash
+        lastUserStationsLoad = Date.now()
+
+        // Определяем ID активной станции
+        const activeStationFromBackend = response.data.active_station
+        if (activeStationFromBackend?.id) {
+          moduleActiveStationId = activeStationFromBackend.id
+          activeStationId.value = activeStationFromBackend.id
+        } else {
+          // Ищем активную станцию по флагу is_active
+          const activeStation = userStations.value.find(s => s.is_active === true)
+          moduleActiveStationId = activeStation?.id || null
+          activeStationId.value = activeStation?.id || null
+        }
+
+        console.log('📦 Loaded user stations:', userStations.value.map(s => ({
+          id: s.id,
+          type: s.station_type,
+          status: s.status,
+          is_active: s.is_active
+        })))
+        console.log('🔍 Active station ID:', activeStationId.value)
       } else {
-        // Ищем активную станцию по флагу is_active
-        const activeStation = userStations.value.find(s => s.is_active === true)
-        activeStationId.value = activeStation?.id || null
+        console.log('✅ User stations unchanged, using cached data')
       }
-
-      console.log('📦 Loaded user stations:', userStations.value.map(s => ({
-        id: s.id,
-        type: s.station_type,
-        status: s.status,
-        is_active: s.is_active
-      })))
-      console.log('🔍 Active station ID:', activeStationId.value)
     } else {
+      moduleUserStations = []
       userStations.value = []
+      moduleActiveStationId = null
       activeStationId.value = null
+      cachedUserStationsHash = null
+      lastUserStationsLoad = Date.now()
     }
   } catch (error) {
     console.error('Ошибка при получении станций пользователя:', error)
+    moduleUserStations = []
     userStations.value = []
+    moduleActiveStationId = null
     activeStationId.value = null
+  } finally {
+    isLoadingUserStations = false
   }
 }
 
@@ -357,17 +466,62 @@ const premiumStations = computed(() => {
 })
 
 // Fetch purchased premium stations
-const fetchPowerPlantsAssets = async () => {
+const fetchPowerPlantsAssets = async (force = false) => {
+  // Skip if already loading
+  if (isLoadingPowerPlants) {
+    console.log('⏳ Power plants already loading, skipping...')
+    return
+  }
+
+  // Check module-level cache first
+  if (!force && moduleCachedPowerPlantsAssets.length > 0) {
+    const currentHash = createDataHash(moduleCachedPowerPlantsAssets)
+    if (currentHash === cachedPowerPlantsHash && lastPowerPlantsLoad) {
+      console.log('✅ Power plants already cached and unchanged, using module cache')
+      // Restore from module cache
+      cachedPowerPlantsAssets.value = [...moduleCachedPowerPlantsAssets]
+      return
+    }
+  }
+
+  // Also check ref cache
+  if (!force && cachedPowerPlantsAssets.value && cachedPowerPlantsAssets.value.length > 0) {
+    const currentHash = createDataHash(cachedPowerPlantsAssets.value)
+    if (currentHash === cachedPowerPlantsHash && lastPowerPlantsLoad) {
+      console.log('✅ Power plants already cached and unchanged, skipping fetch')
+      return
+    }
+  }
+
+  isLoadingPowerPlants = true
   try {
     const response = await host.get('user-premium-stations/')
     if (response.data && Array.isArray(response.data)) {
-      cachedPowerPlantsAssets.value = response.data
+      const newHash = createDataHash(response.data)
+
+      // Only update if data actually changed
+      if (newHash !== cachedPowerPlantsHash || force) {
+        // Update both module cache and ref
+        moduleCachedPowerPlantsAssets = [...response.data]
+        cachedPowerPlantsAssets.value = [...response.data]
+        cachedPowerPlantsHash = newHash
+        lastPowerPlantsLoad = Date.now()
+        console.log('📦 Loaded power plants:', cachedPowerPlantsAssets.value.length)
+      } else {
+        console.log('✅ Power plants unchanged, using cached data')
+      }
     } else {
+      moduleCachedPowerPlantsAssets = []
       cachedPowerPlantsAssets.value = []
+      cachedPowerPlantsHash = null
+      lastPowerPlantsLoad = Date.now()
     }
   } catch (error) {
     console.error('Ошибка при получении купленных премиальных станций:', error)
+    moduleCachedPowerPlantsAssets = []
     cachedPowerPlantsAssets.value = []
+  } finally {
+    isLoadingPowerPlants = false
   }
 }
 
@@ -407,20 +561,50 @@ const ownedPowerPlantsDisplay = computed(() => {
 
 // Get current station storage
 const getCurrentStationStorage = () => {
+  // Если есть активная премиальная станция, используем её данные
+  if (activePremiumStationItem.value) {
+    const stats = getPowerPlantStats(activePremiumStationItem.value)
+    return stats.storage || 0
+  }
+
+  // Иначе используем данные обычной станции
   if (!app.stations?.storage_configs) return 0
   const config = app.stations.storage_configs.find(
-    (el) => el?.station_type === currentStation.value && el?.level === (app.user?.storage_level || 3)
+    (el) => el?.station_type === (app.user?.station_type || 'Boiler house') && el?.level === (app.user?.storage_level || 3)
   )
   return config?.storage_limit || 0
 }
 
 // Get current station generation
 const getCurrentStationGeneration = () => {
+  // Если есть активная премиальная станция, используем её данные
+  if (activePremiumStationItem.value) {
+    const stats = getPowerPlantStats(activePremiumStationItem.value)
+    return stats.generation || 0
+  }
+
+  // Иначе используем данные обычной станции
   if (!app.stations?.gen_configs) return 0
   const config = app.stations.gen_configs.find(
-    (el) => el?.station_type === currentStation.value && el?.level === (app.user?.generation_level || 3)
+    (el) => el?.station_type === (app.user?.station_type || 'Boiler house') && el?.level === (app.user?.generation_level || 3)
   )
   return config?.generation_rate ? Math.round(config.generation_rate) : 0
+}
+
+// Get current station fill time (storage / generation in hours)
+const getCurrentStationFillTime = () => {
+  const storage = getCurrentStationStorage()
+  const generation = getCurrentStationGeneration()
+  if (!generation || generation === 0) return '2h'
+  const hours = storage / generation
+  // Если меньше 1 часа, показываем в минутах
+  if (hours < 1) {
+    const minutes = Math.round(hours * 60)
+    return `${minutes}m`
+  }
+  // Округляем до 1 знака после запятой, если не целое число
+  const roundedHours = hours % 1 === 0 ? Math.round(hours) : Math.round(hours * 10) / 10
+  return `${roundedHours}h`
 }
 
 // Get power plant stats (similar to MarketView)
@@ -452,7 +636,12 @@ const getPowerPlantStats = (powerPlantItem) => {
 
 // Open disconnect confirmation modal
 const openDisconnectModal = () => {
-  openDisconnectConfirm.value = true
+  // Если активна премиальная станция, открываем модальное окно для отключения премиальной станции
+  if (app.user?.premium_station_type) {
+    openDisableStationConfirm.value = true
+  } else {
+    openDisconnectConfirm.value = true
+  }
 }
 
 // Handle disconnect confirmation
@@ -468,9 +657,9 @@ const handleDisconnectConfirm = async (event) => {
         await new Promise(resolve => setTimeout(resolve, 500))
         // Refresh user data to get updated building_until
         await app.initUser()
-        // Refresh user stations data
+        // Refresh user stations data (force reload)
         if (selectedFilter.value === 'default') {
-          await fetchUserStations()
+          await fetchUserStations(true)
         }
         // Update active station ID
         activeStationId.value = null
@@ -533,7 +722,7 @@ const executeActivatePremiumStation = async (stationType, assetId) => {
       const stationName = typeof stationType === 'string' ? stationType : (stationType?.stationType || stationType?.name || 'Premium power plant')
       stationActionMessage.value = t('premium_station.activate_success', { station: stationName }) || `Premium power plant ${stationName} activated`
       await app.initUser()
-      await fetchPowerPlantsAssets()
+      await fetchPowerPlantsAssets(true) // Force reload after activation
       // Автоматически закрываем модальное окно через 3 секунды
       setTimeout(() => {
         stationActionSuccess.value = false
@@ -570,7 +759,7 @@ const executeDisablePremiumStation = async () => {
       stationActionSuccess.value = true
       stationActionMessage.value = t('premium_station.disable_success')
       await app.initUser()
-      await fetchPowerPlantsAssets()
+      await fetchPowerPlantsAssets(true) // Force reload after disable
       // Автоматически закрываем модальное окно через 3 секунды
       setTimeout(() => {
         stationActionSuccess.value = false
@@ -618,7 +807,7 @@ const handleSwitchStationConfirm = async (event) => {
     const disableResp = await host.post('disable-premium-station/')
     if (disableResp.status === 200) {
       await app.initUser()
-      await fetchPowerPlantsAssets()
+      await fetchPowerPlantsAssets(true) // Force reload after disable
 
       // Теперь активируем новую станцию
       processingType.value = 'activate'
@@ -630,7 +819,7 @@ const handleSwitchStationConfirm = async (event) => {
         stationActionSuccess.value = true
         stationActionMessage.value = t('premium_station.activate_success', { station: stationType }) || `Premium power plant ${stationType} activated`
         await app.initUser()
-        await fetchPowerPlantsAssets()
+        await fetchPowerPlantsAssets(true) // Force reload after activation
         // Автоматически закрываем модальное окно через 3 секунды
         setTimeout(() => {
           stationActionSuccess.value = false
@@ -862,17 +1051,62 @@ const getBoostersRarityText = (gemItem) => {
 }
 
 // Fetch boost assets
-const fetchBoostAssets = async () => {
+const fetchBoostAssets = async (force = false) => {
+  // Skip if already loading
+  if (isLoadingBoostAssets) {
+    console.log('⏳ Boost assets already loading, skipping...')
+    return
+  }
+
+  // Check module-level cache first
+  if (!force && moduleCachedBoostAssets.length > 0) {
+    const currentHash = createDataHash(moduleCachedBoostAssets)
+    if (currentHash === cachedBoostAssetsHash && lastBoostAssetsLoad) {
+      console.log('✅ Boost assets already cached and unchanged, using module cache')
+      // Restore from module cache
+      cachedBoostAssets.value = [...moduleCachedBoostAssets]
+      return
+    }
+  }
+
+  // Also check ref cache
+  if (!force && cachedBoostAssets.value && cachedBoostAssets.value.length > 0) {
+    const currentHash = createDataHash(cachedBoostAssets.value)
+    if (currentHash === cachedBoostAssetsHash && lastBoostAssetsLoad) {
+      console.log('✅ Boost assets already cached and unchanged, skipping fetch')
+      return
+    }
+  }
+
+  isLoadingBoostAssets = true
   try {
     const response = await host.get('user-boost-assets/')
     if (response.data && Array.isArray(response.data)) {
-      cachedBoostAssets.value = response.data
+      const newHash = createDataHash(response.data)
+
+      // Only update if data actually changed
+      if (newHash !== cachedBoostAssetsHash || force) {
+        // Update both module cache and ref
+        moduleCachedBoostAssets = [...response.data]
+        cachedBoostAssets.value = [...response.data]
+        cachedBoostAssetsHash = newHash
+        lastBoostAssetsLoad = Date.now()
+        console.log('📦 Loaded boost assets:', cachedBoostAssets.value.length)
+      } else {
+        console.log('✅ Boost assets unchanged, using cached data')
+      }
     } else {
+      moduleCachedBoostAssets = []
       cachedBoostAssets.value = []
+      cachedBoostAssetsHash = null
+      lastBoostAssetsLoad = Date.now()
     }
   } catch (error) {
     console.error('Ошибка при получении купленных бустов:', error)
+    moduleCachedBoostAssets = []
     cachedBoostAssets.value = []
+  } finally {
+    isLoadingBoostAssets = false
   }
 }
 
@@ -1065,7 +1299,7 @@ const toggleBoost = async (boostAssetId) => {
         : (t('boosters_shop.boost_disabled') || 'Boost disabled')
 
       await app.initUser()
-      await fetchBoostAssets()
+      await fetchBoostAssets(true) // Force reload after toggle
 
       // Автоматически закрываем модальное окно через 3 секунды
       setTimeout(() => {
@@ -1087,10 +1321,11 @@ const toggleBoost = async (boostAssetId) => {
 
 // Watch for filter changes to fetch assets
 watch(selectedFilter, (newFilter) => {
+  // Fetch only if data is not already cached (functions now check cache internally)
   if (newFilter === 'premium') {
-    fetchPowerPlantsAssets()
+    fetchPowerPlantsAssets() // Function will skip if already cached
   } else if (newFilter === 'default') {
-    fetchUserStations()
+    fetchUserStations() // Function will skip if already cached
   }
 })
 
@@ -1098,52 +1333,158 @@ onMounted(() => {
   tab.setBackground('#0a1a2a')
   document.body.style.background = tab.background
   tg?.setHeaderColor(tab.background)
-  console.log('🚀 AssetsView mounted, initial data:', {
+  console.log('🚀 AssetsView mounted, checking cache:', {
     nfts: app?.nfts?.length || 0,
-    rentedNfts: app?.rentedNfts?.length || 0
+    rentedNfts: app?.rentedNfts?.length || 0,
+    userStationsCached: userStations.value?.length > 0,
+    powerPlantsCached: cachedPowerPlantsAssets.value?.length > 0,
+    boostAssetsCached: cachedBoostAssets.value?.length > 0
   })
+
   // Immediately update ASICs from current data (if available)
   updateAsicNfts()
-  // Always initialize user data first
-  app.initUser().then(() => {
-    console.log('✅ User data initialized in onMounted')
-    // Update ASICs and Boosters after user data is loaded
-    updateAsicNfts()
-    fetchBoostAssets()
-    // Fetch stations based on selected filter
-    if (selectedFilter.value === 'premium') {
-      fetchPowerPlantsAssets()
-    } else if (selectedFilter.value === 'default') {
-      fetchUserStations()
+
+  // Restore from module-level cache if available
+  if (moduleUserStations.length > 0) {
+    userStations.value = [...moduleUserStations]
+    activeStationId.value = moduleActiveStationId
+    if (!cachedUserStationsHash) {
+      cachedUserStationsHash = createDataHash(moduleUserStations)
+      lastUserStationsLoad = Date.now()
     }
+    console.log('✅ Restored user stations from module cache:', moduleUserStations.length)
+  }
+  if (moduleCachedPowerPlantsAssets.length > 0) {
+    cachedPowerPlantsAssets.value = [...moduleCachedPowerPlantsAssets]
+    if (!cachedPowerPlantsHash) {
+      cachedPowerPlantsHash = createDataHash(moduleCachedPowerPlantsAssets)
+      lastPowerPlantsLoad = Date.now()
+    }
+    console.log('✅ Restored power plants from module cache:', moduleCachedPowerPlantsAssets.length)
+  }
+  if (moduleCachedBoostAssets.length > 0) {
+    cachedBoostAssets.value = [...moduleCachedBoostAssets]
+    if (!cachedBoostAssetsHash) {
+      cachedBoostAssetsHash = createDataHash(moduleCachedBoostAssets)
+      lastBoostAssetsLoad = Date.now()
+    }
+    console.log('✅ Restored boost assets from module cache:', moduleCachedBoostAssets.length)
+  }
+
+  // Load data in parallel for better performance
+  const loadPromises = []
+
+  // Load stations immediately if Power Plants tab is selected
+  // Functions will skip if data is already cached and unchanged
+  if (selectedTab.value === 'powerPlants') {
+    if (selectedFilter.value === 'premium') {
+      fetchPowerPlantsAssets() // Will skip if cached and unchanged
+    } else if (selectedFilter.value === 'default') {
+      fetchUserStations() // Will skip if cached and unchanged
+    }
+  }
+
+  // Always initialize user data (needed for other data)
+  const userDataPromise = app.initUser().then(() => {
+    console.log('✅ User data initialized in onMounted')
+    updateAsicNfts()
+  })
+  loadPromises.push(userDataPromise)
+
+  // Load boost assets in parallel (doesn't depend on user data)
+  // Will skip if cached and unchanged
+  fetchBoostAssets()
+
+  // Wait for all initial loads to complete
+  Promise.all(loadPromises).catch(err => {
+    console.error('Error loading initial data:', err)
   })
 })
 
 // Watch for tab changes to update ASICs and Boosters
-watch(selectedTab, (newTab) => {
+watch(selectedTab, async (newTab) => {
   console.log('📑 Tab changed to:', newTab)
-  if (newTab === 'asics') {
+  if (newTab === 'powerPlants') {
+    // Load stations immediately when switching to Power Plants tab
+    // Functions will skip if data is already cached
+    if (selectedFilter.value === 'premium') {
+      fetchPowerPlantsAssets() // Uses cache if available
+    } else if (selectedFilter.value === 'default') {
+      fetchUserStations() // Uses cache if available
+    }
+  } else if (newTab === 'asics') {
     console.log('🔍 Switching to ASICs tab, current data:', {
       nfts: app?.nfts?.length || 0,
       rentedNfts: app?.rentedNfts?.length || 0,
       cached: cachedAsicNfts.value.length
     })
-    // Immediately update ASICs from current data
+    // Immediately update ASICs from current data (show cached data first)
     updateAsicNfts()
-    // Force refresh user data to get latest NFTs
-    app.initUser().then(() => {
-      console.log('✅ User data refreshed, updating ASICs again')
-      // Update again after user data is refreshed
-      updateAsicNfts()
-    }).catch((err) => {
+
+    // Load data in parallel for better performance
+    const loadPromises = []
+
+    // Refresh user data (needed for nft_string)
+    const userDataPromise = app.initUser().then(() => {
+      console.log('✅ User data refreshed, loading ASICs from API')
+    }).catch(err => {
       console.error('❌ Error refreshing user data:', err)
-      // Even if initUser fails, try to update from current data
+    })
+    loadPromises.push(userDataPromise)
+
+    // Load rented NFTs in parallel (if not already loaded)
+    if (!app?.rentedNfts.length) {
+      const rentedPromise = host.get("user-rented-nfts/").then((res) => {
+        if (res.status == 200) {
+          app.setRentedNft(res.data)
+          updateAsicNfts()
+        }
+      }).catch(e => {
+        console.error('Error loading rented NFTs:', e)
+      })
+      loadPromises.push(rentedPromise)
+    }
+
+    // After user data is loaded, load Solana assets
+    userDataPromise.then(() => {
+      if (app.user?.nft_string) {
+        const assetsPromise = host.post("user-assets/",
+          { nft_string: app.user.nft_string }
+        ).then((response) => {
+          console.log('user-assets response:', response.data)
+          if (response.status === 200 && response.data) {
+            app.setNfts(response.data)
+            updateAsicNfts()
+          } else {
+            app.setNfts([])
+            updateAsicNfts()
+          }
+        }).catch(e => {
+          console.error('Error loading Solana assets:', e)
+          console.error('Error details:', e.response?.data)
+          app.setNfts([])
+          updateAsicNfts()
+        })
+        loadPromises.push(assetsPromise)
+      } else {
+        app.setNfts([])
+        updateAsicNfts()
+      }
+    })
+
+    // Wait for all loads to complete
+    Promise.all(loadPromises).then(() => {
+      updateAsicNfts()
+    }).catch(err => {
+      console.error('Error loading ASICs data:', err)
       updateAsicNfts()
     })
   } else if (newTab === 'boosters') {
-    fetchBoostAssets()
-    app.initUser().then(() => {
-      fetchBoostAssets()
+    // Load boost assets (function will skip if already cached)
+    fetchBoostAssets() // Uses cache if available
+    // Refresh user data in background
+    app.initUser().catch(err => {
+      console.error('Error refreshing user data:', err)
     })
   }
 })
@@ -1215,17 +1556,17 @@ watch([() => app.nfts, () => app.rentedNfts], (newVals, oldVals) => {
               </div>
               <div class="station-detail-item">
                 <img src="@/assets/time.webp" width="12px" />
-                <span class="station-detail-text">2h</span>
+                <span class="station-detail-text">{{ getCurrentStationFillTime() }}</span>
               </div>
             </div>
           </div>
         </div>
         <button
           class="disconnect-btn"
-          :disabled="!canDisconnect"
+          :disabled="app.user?.premium_station_type ? false : !canDisconnect"
           @click="openDisconnectModal"
         >
-          Disconnect
+          {{ app.user?.premium_station_type ? (t('premium_station.disable') || 'Disable') : 'Disconnect' }}
         </button>
       </div>
 
@@ -1722,14 +2063,14 @@ watch([() => app.nfts, () => app.rentedNfts], (newVals, oldVals) => {
   width: 100%;
   max-width: 100%;
   background:
-    radial-gradient(ellipse 80% 100% at 50% 0%, rgba(49, 255, 128, 0.15), transparent),
-    linear-gradient(135deg, rgba(8, 21, 10, 0.9) 0%, rgba(10, 26, 42, 0.95) 100%);
+    radial-gradient(ellipse 80% 100% at 50% 0%, rgba(49, 207, 255, 0.15), transparent),
+    linear-gradient(135deg, rgba(8, 12, 20, 0.7) 0%, rgba(10, 20, 35, 0.75) 100%);
   backdrop-filter: blur(10px);
-  border: 1px solid rgba(49, 255, 128, 0.3);
+  border: 1px solid rgba(49, 207, 255, 0.3);
   box-shadow:
     0 4px 20px rgba(0, 0, 0, 0.4),
     inset 0 1px 0 rgba(255, 255, 255, 0.1),
-    0 0 30px rgba(49, 255, 128, 0.1);
+    0 0 30px rgba(49, 207, 255, 0.1);
   border-radius: 1.25rem;
   padding: 1rem 1.25rem;
   gap: 1rem;
@@ -1745,16 +2086,16 @@ watch([() => app.nfts, () => app.rentedNfts], (newVals, oldVals) => {
     left: 0;
     right: 0;
     height: 2px;
-    background: linear-gradient(90deg, transparent, rgba(49, 255, 128, 0.6), transparent);
+    background: linear-gradient(90deg, transparent, rgba(49, 207, 255, 0.6), transparent);
     opacity: 0.6;
   }
 
   &:hover {
-    border-color: rgba(49, 255, 128, 0.5);
+    border-color: rgba(49, 207, 255, 0.5);
     box-shadow:
       0 6px 25px rgba(0, 0, 0, 0.5),
       inset 0 1px 0 rgba(255, 255, 255, 0.15),
-      0 0 40px rgba(49, 255, 128, 0.15);
+      0 0 40px rgba(49, 207, 255, 0.15);
     transform: translateY(-2px);
   }
 
@@ -1788,7 +2129,7 @@ watch([() => app.nfts, () => app.rentedNfts], (newVals, oldVals) => {
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  background: radial-gradient(ellipse 60% 60% at center, rgba(49, 255, 128, 0.1), transparent);
+  background: radial-gradient(ellipse 60% 60% at center, rgba(49, 207, 255, 0.1), transparent);
   border-radius: 1rem;
   padding: 0.5rem;
   transition: transform 0.3s ease;
@@ -1815,16 +2156,14 @@ watch([() => app.nfts, () => app.rentedNfts], (newVals, oldVals) => {
   bottom: 8px;
   left: 50%;
   transform: translateX(-50%);
-  background: linear-gradient(180deg, #e2f974 0%, #009600 100%);
-  color: #000;
+  background: linear-gradient(180deg, #7c7c7c6c 0%, #14141465 100%);
+  color: #ffffff;
   padding: 0.35rem 0.75rem;
   border-radius: 0.75rem;
   font-size: 11px;
   font-weight: 700;
   z-index: 10;
   box-shadow:
-    0 2px 8px rgba(0, 150, 0, 0.4),
-    0 0 15px rgba(226, 249, 116, 0.3),
     inset 0 1px 0 rgba(255, 255, 255, 0.3);
   letter-spacing: 0.5px;
   text-transform: uppercase;
@@ -1851,11 +2190,11 @@ watch([() => app.nfts, () => app.rentedNfts], (newVals, oldVals) => {
   height: 100%;
   object-fit: contain;
   border-radius: 0.5rem;
-  filter: drop-shadow(0 4px 12px rgba(49, 255, 128, 0.2));
+  filter: drop-shadow(0 4px 12px rgba(49, 207, 255, 0.2));
   transition: filter 0.3s ease;
 
   .station-image-container:hover & {
-    filter: drop-shadow(0 6px 16px rgba(49, 255, 128, 0.3));
+    filter: drop-shadow(0 6px 16px rgba(49, 207, 255, 0.3));
   }
 }
 
@@ -1921,7 +2260,7 @@ watch([() => app.nfts, () => app.rentedNfts], (newVals, oldVals) => {
 
   &:hover {
     background: rgba(0, 0, 0, 0.3);
-    border-color: rgba(49, 255, 128, 0.2);
+    border-color: rgba(49, 207, 255, 0.2);
     transform: translateX(2px);
   }
 
@@ -1941,7 +2280,7 @@ watch([() => app.nfts, () => app.rentedNfts], (newVals, oldVals) => {
     flex-shrink: 0;
     width: 14px;
     height: 14px;
-    filter: drop-shadow(0 1px 3px rgba(49, 255, 128, 0.3));
+    filter: drop-shadow(0 1px 3px rgba(49, 207, 255, 0.3));
   }
 
   .station-detail-text {
