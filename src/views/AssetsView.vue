@@ -1197,7 +1197,7 @@ watch([() => app.nfts, () => app.rentedNfts], (newVals, oldVals) => {
     <div v-if="selectedTab === 'powerPlants'" class="power-plants-content">
       <!-- Station Frame -->
       <div class="station-frame">
-        <div class="station-frame-left">
+        <div class="station-frame-top">
           <div class="station-image-container">
             <div class="station-level-badge">LVL {{ currentStationLevel }}</div>
             <img :src="currentStationImage" :alt="currentStation" class="station-image" />
@@ -1252,10 +1252,10 @@ watch([() => app.nfts, () => app.rentedNfts], (newVals, oldVals) => {
       </div>
 
       <!-- Available Title -->
-      <div class="available-title">
+      <!-- <div class="available-title">
         <span>Available</span>
         <div class="info-icon">i</div>
-      </div>
+      </div> -->
 
       <!-- Stations List -->
       <div class="stations-list">
@@ -1301,7 +1301,7 @@ watch([() => app.nfts, () => app.rentedNfts], (newVals, oldVals) => {
                   'has-gold-stroke': owned.powerPlantItem?.hasGoldStroke,
                   'has-purple-stroke': owned.powerPlantItem?.hasPurpleStroke,
                   'has-blue-stroke': owned.powerPlantItem?.hasBlueStroke,
-                  'power-plant-tall': owned.powerPlantItem?.type === 'Hydroelectric Power Plant' || owned.powerPlantItem?.type === 'Orbital Power Plant'
+                  'power-plant-tall': ['Hydroelectric Power Plant', 'Orbital Power Plant', 'Singularity Reactor', 'Proton Star', 'Dark Matter'].includes(owned.powerPlantItem?.type)
                 }"
                 v-for="owned in premiumStations"
                 :key="owned.asset.id">
@@ -1716,83 +1716,133 @@ watch([() => app.nfts, () => app.rentedNfts], (newVals, oldVals) => {
 
 // Station Frame
 .station-frame {
+  position: relative;
   display: flex;
-  align-items: center;
-  justify-content: space-between;
+  flex-direction: column;
   width: 100%;
   max-width: 100%;
-  background: #08150a50;
-  backdrop-filter: blur(5px);
-  box-shadow: inset 0 0 0 1px #ffffff25;
-  border-radius: 1rem;
-  padding: 0.7rem 1rem;
+  background:
+    radial-gradient(ellipse 80% 100% at 50% 0%, rgba(49, 255, 128, 0.15), transparent),
+    linear-gradient(135deg, rgba(8, 21, 10, 0.9) 0%, rgba(10, 26, 42, 0.95) 100%);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(49, 255, 128, 0.3);
+  box-shadow:
+    0 4px 20px rgba(0, 0, 0, 0.4),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    0 0 30px rgba(49, 255, 128, 0.1);
+  border-radius: 1.25rem;
+  padding: 1rem 1.25rem;
   gap: 1rem;
   margin-bottom: 15px;
   overflow: hidden;
   box-sizing: border-box;
+  transition: all 0.3s ease;
+
+  &::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, rgba(49, 255, 128, 0.6), transparent);
+    opacity: 0.6;
+  }
+
+  &:hover {
+    border-color: rgba(49, 255, 128, 0.5);
+    box-shadow:
+      0 6px 25px rgba(0, 0, 0, 0.5),
+      inset 0 1px 0 rgba(255, 255, 255, 0.15),
+      0 0 40px rgba(49, 255, 128, 0.15);
+    transform: translateY(-2px);
+  }
 
   @media (max-width: 480px) {
-    padding: 0.6rem 0.8rem;
-    gap: 0.75rem;
+    padding: 0.85rem 1rem;
+    gap: 1rem;
+    border-radius: 1rem;
   }
 
   @media (max-width: 400px) {
-    padding: 0.5rem 0.6rem;
-    gap: 0.5rem;
+    padding: 0.75rem 0.85rem;
+    gap: 0.75rem;
+    border-radius: 0.9rem;
   }
 }
 
-.station-frame-left {
+.station-frame-top {
   display: flex;
   align-items: center;
-  gap: 1rem;
-  flex: 1;
+  gap: 1.25rem;
+  width: 100%;
   min-width: 0;
-  overflow: hidden;
+  overflow: visible;
 }
 
 .station-image-container {
   position: relative;
-  width: 140px;
-  height: 140px;
+  width: 220px;
+  height: 220px;
   display: flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+  background: radial-gradient(ellipse 60% 60% at center, rgba(49, 255, 128, 0.1), transparent);
+  border-radius: 1rem;
+  padding: 0.5rem;
+  transition: transform 0.3s ease;
+
+  &:hover {
+    transform: scale(1.02);
+  }
 
   @media (max-width: 480px) {
-    width: 100px;
-    height: 100px;
+    width: 150px;
+    height: 150px;
+    padding: 0.4rem;
   }
 
   @media (max-width: 400px) {
-    width: 80px;
-    height: 80px;
+    width: 120px;
+    height: 120px;
+    padding: 0.3rem;
   }
 }
 
 .station-level-badge {
   position: absolute;
-  bottom: 0;
-  left: 40px;
+  bottom: 8px;
+  left: 50%;
+  transform: translateX(-50%);
   background: linear-gradient(180deg, #e2f974 0%, #009600 100%);
   color: #000;
-  padding: 0.2rem 0.5rem;
-  border-radius: 0.5rem;
-  font-size: 12px;
+  padding: 0.35rem 0.75rem;
+  border-radius: 0.75rem;
+  font-size: 11px;
   font-weight: 700;
   z-index: 10;
+  box-shadow:
+    0 2px 8px rgba(0, 150, 0, 0.4),
+    0 0 15px rgba(226, 249, 116, 0.3),
+    inset 0 1px 0 rgba(255, 255, 255, 0.3);
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  border: 1px solid rgba(0, 0, 0, 0.2);
+  backdrop-filter: blur(5px);
 
   @media (max-width: 480px) {
-    left: 30px;
-    padding: 0.15rem 0.4rem;
-    font-size: 11px;
+    bottom: 6px;
+    padding: 0.3rem 0.65rem;
+    font-size: 10px;
+    border-radius: 0.65rem;
   }
 
   @media (max-width: 400px) {
-    left: 20px;
-    padding: 0.1rem 0.3rem;
-    font-size: 10px;
+    bottom: 5px;
+    padding: 0.25rem 0.55rem;
+    font-size: 9px;
+    border-radius: 0.55rem;
   }
 }
 
@@ -1801,115 +1851,163 @@ watch([() => app.nfts, () => app.rentedNfts], (newVals, oldVals) => {
   height: 100%;
   object-fit: contain;
   border-radius: 0.5rem;
+  filter: drop-shadow(0 4px 12px rgba(49, 255, 128, 0.2));
+  transition: filter 0.3s ease;
+
+  .station-image-container:hover & {
+    filter: drop-shadow(0 6px 16px rgba(49, 255, 128, 0.3));
+  }
 }
 
 .station-info {
   flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
+  gap: 0;
   min-width: 0;
-  overflow: hidden;
-
-  @media (max-width: 480px) {
-    gap: 0.5rem;
-  }
-
-  @media (max-width: 400px) {
-    gap: 0.4rem;
-  }
+  overflow: visible;
+  justify-content: center;
+  width: 100%;
 }
 
 .station-name {
   font-family: 'Inter' !important;
   font-weight: 700;
-  font-size: 18px;
+  font-size: 20px;
   color: #fff;
-  margin: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  margin: 0 0 0.5rem 0;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+  letter-spacing: -0.3px;
+  line-height: 1.3;
+  word-wrap: break-word;
+  word-break: break-word;
+  hyphens: auto;
+  width: 100%;
+  max-width: 100%;
+  text-align: center;
 
   @media (max-width: 480px) {
-    font-size: 16px;
+    font-size: 18px;
+    margin-bottom: 0.4rem;
   }
 
   @media (max-width: 400px) {
-    font-size: 14px;
+    font-size: 16px;
+    margin-bottom: 0.35rem;
   }
 }
 
 .station-details {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 0.5rem;
 }
 
 .station-detail-item {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.65rem;
   font-size: 13px;
-  color: rgba(255, 255, 255, 0.7);
+  color: rgba(255, 255, 255, 0.85);
+  padding: 0.35rem 0.5rem;
+  background: rgba(0, 0, 0, 0.2);
+  border-radius: 0.5rem;
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  backdrop-filter: blur(5px);
+  transition: all 0.2s ease;
+  flex-shrink: 0;
+  min-width: fit-content;
+  white-space: nowrap;
+
+  &:hover {
+    background: rgba(0, 0, 0, 0.3);
+    border-color: rgba(49, 255, 128, 0.2);
+    transform: translateX(2px);
+  }
 
   @media (max-width: 480px) {
     font-size: 12px;
-    gap: 0.4rem;
+    gap: 0.55rem;
+    padding: 0.3rem 0.45rem;
   }
 
   @media (max-width: 400px) {
     font-size: 11px;
-    gap: 0.3rem;
+    gap: 0.45rem;
+    padding: 0.25rem 0.4rem;
   }
 
   img {
     flex-shrink: 0;
-    width: 12px;
-    height: 12px;
+    width: 14px;
+    height: 14px;
+    filter: drop-shadow(0 1px 3px rgba(49, 255, 128, 0.3));
+  }
+
+  .station-detail-text {
+    font-weight: 500;
+    letter-spacing: 0.2px;
   }
 }
 
 .disconnect-btn {
-  padding: 0.75rem 1rem;
+  width: 100%;
+  padding: 0.75rem 1.25rem;
   background: linear-gradient(180deg, rgba(249, 116, 118, 1) 0%, rgba(150, 0, 3, 1) 100%);
-  border: 1px solid #000;
-  border-radius: 0.5rem;
+  border: 1px solid rgba(249, 116, 118, 0.4);
+  border-radius: 0.75rem;
   color: #fff;
   font-family: 'Inter' !important;
   font-weight: 700;
   font-size: 14px;
   cursor: pointer;
   transition: all 0.3s ease;
-  white-space: nowrap;
   display: flex;
   align-items: center;
   justify-content: center;
-  flex-shrink: 0;
-  min-width: fit-content;
+  box-shadow:
+    0 2px 8px rgba(249, 116, 118, 0.3),
+    inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+  letter-spacing: 0.3px;
+  margin-top: 0.5rem;
 
   @media (max-width: 480px) {
-    padding: 0.6rem 0.8rem;
+    padding: 0.65rem 1rem;
     font-size: 12px;
+    border-radius: 0.65rem;
+    margin-top: 0.4rem;
   }
 
   @media (max-width: 400px) {
-    padding: 0.5rem 0.6rem;
+    padding: 0.55rem 0.85rem;
     font-size: 11px;
+    border-radius: 0.55rem;
+    margin-top: 0.35rem;
   }
 
   &:hover:not(:disabled) {
-    background: linear-gradient(180deg, rgba(249, 116, 118, 1) 0%, rgba(150, 0, 3, 1) 100%);
-    border-color: #000;
+    background: linear-gradient(180deg, rgba(255, 130, 132, 1) 0%, rgba(170, 20, 23, 1) 100%);
+    border-color: rgba(249, 116, 118, 0.6);
+    box-shadow:
+      0 4px 12px rgba(249, 116, 118, 0.4),
+      inset 0 1px 0 rgba(255, 255, 255, 0.25);
+    transform: translateY(-2px);
   }
 
   &:active:not(:disabled) {
     background: linear-gradient(180deg, rgba(249, 116, 118, 1) 0%, rgba(150, 0, 3, 1) 100%);
-    transform: translateY(1px);
+    transform: translateY(0);
+    box-shadow:
+      0 1px 4px rgba(249, 116, 118, 0.3),
+      inset 0 1px 0 rgba(255, 255, 255, 0.15);
   }
 
   &:disabled {
-    opacity: 0.6;
+    opacity: 0.5;
     cursor: not-allowed;
+    box-shadow: none;
+    border-color: rgba(255, 255, 255, 0.1);
   }
 }
 
@@ -1922,6 +2020,14 @@ watch([() => app.nfts, () => app.rentedNfts], (newVals, oldVals) => {
   gap: 0.75rem;
   margin-bottom: 1.5rem;
   position: relative;
+
+  @media (max-width: 480px) {
+    margin-bottom: 1rem;
+  }
+
+  @media (max-width: 400px) {
+    margin-bottom: 0.75rem;
+  }
 }
 
 .filter-toggle-panel-spacer {
@@ -1979,7 +2085,18 @@ watch([() => app.nfts, () => app.rentedNfts], (newVals, oldVals) => {
   justify-content: center;
   gap: 0.5rem;
   margin-bottom: 1rem;
+  margin-top: 0;
   width: 100%;
+
+  @media (max-width: 480px) {
+    margin-top: 0;
+    margin-bottom: 1rem;
+  }
+
+  @media (max-width: 400px) {
+    margin-top: 0;
+    margin-bottom: 0.75rem;
+  }
 
   span {
     color: #fff;
@@ -2098,18 +2215,9 @@ watch([() => app.nfts, () => app.rentedNfts], (newVals, oldVals) => {
   }
 
   &.power-plant-tall {
+    // Фиксированная высота для премиальных станций (можно изменить)
     height: 120px;
     padding: 1rem 1rem;
-
-    @media (max-width: 480px) {
-      height: 130px;
-      padding: 1rem 1rem;
-    }
-
-    @media (max-width: 400px) {
-      height: 140px;
-      padding: 1rem 1rem;
-    }
   }
 
   .boosters-shop-picture {
@@ -2121,24 +2229,8 @@ watch([() => app.nfts, () => app.rentedNfts], (newVals, oldVals) => {
     max-width: 95px;
     gap: 0;
 
-    @media (max-width: 480px) {
-      max-width: 80px;
-    }
-
-    @media (max-width: 400px) {
-      max-width: 65px;
-    }
-
     .boosters-shop-icon {
       font-size: 40px;
-
-      @media (max-width: 480px) {
-        font-size: 32px;
-      }
-
-      @media (max-width: 400px) {
-        font-size: 28px;
-      }
     }
 
     .boosters-shop-image {
@@ -2147,16 +2239,6 @@ watch([() => app.nfts, () => app.rentedNfts], (newVals, oldVals) => {
       height: auto;
       position: relative;
       z-index: 1;
-
-      @media (max-width: 480px) {
-        min-width: 95px;
-        margin: -20px 0 -8px;
-      }
-
-      @media (max-width: 400px) {
-        min-width: 75px;
-        margin: -15px 0 -6px;
-      }
 
       &.hide-under-tag {
         z-index: -15;
@@ -2174,16 +2256,6 @@ watch([() => app.nfts, () => app.rentedNfts], (newVals, oldVals) => {
     line-height: 95%;
     margin-bottom: 10px;
 
-    @media (max-width: 480px) {
-      min-width: 90px;
-      margin-bottom: 8px;
-    }
-
-    @media (max-width: 400px) {
-      min-width: 70px;
-      margin-bottom: 6px;
-    }
-
     .boosters-shop-type {
       color: #fff;
       font-family: 'Inter' !important;
@@ -2197,11 +2269,11 @@ watch([() => app.nfts, () => app.rentedNfts], (newVals, oldVals) => {
       color: #ffffff70;
       font-family: 'Inter' !important;
       font-weight: 400;
-      font-size: 11px;
+      font-size: 10px;
       text-wrap: nowrap;
       display: flex;
       align-items: center;
-      gap: 0.3rem;
+      gap: 0.25rem;
 
       img {
         flex-shrink: 0;
@@ -2348,17 +2420,36 @@ watch([() => app.nfts, () => app.rentedNfts], (newVals, oldVals) => {
       }
 
       &.boost-active {
-        background: linear-gradient(to bottom, #ff6b6b, #e03131);
+        background: linear-gradient(180deg, rgba(249, 116, 118, 1) 0%, rgba(150, 0, 3, 1) 100%);
+        border: 1px solid rgba(249, 116, 118, 0.4);
+        box-shadow:
+          0 2px 8px rgba(249, 116, 118, 0.3),
+          inset 0 1px 0 rgba(255, 255, 255, 0.2);
+        text-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
 
         &:hover:not(:disabled) {
-          background: linear-gradient(to bottom, #ff8787, #ff6b6b);
+          background: linear-gradient(180deg, rgba(255, 130, 132, 1) 0%, rgba(170, 20, 23, 1) 100%);
+          border-color: rgba(249, 116, 118, 0.6);
+          box-shadow:
+            0 4px 12px rgba(249, 116, 118, 0.4),
+            inset 0 1px 0 rgba(255, 255, 255, 0.25);
           transform: translateY(-50%) scale(1.05);
         }
 
+        &:active:not(:disabled) {
+          background: linear-gradient(180deg, rgba(249, 116, 118, 1) 0%, rgba(150, 0, 3, 1) 100%);
+          transform: translateY(-50%);
+          box-shadow:
+            0 1px 4px rgba(249, 116, 118, 0.3),
+            inset 0 1px 0 rgba(255, 255, 255, 0.15);
+        }
+
         &:disabled {
-          opacity: 0.6;
+          opacity: 0.5;
           cursor: not-allowed;
-          background: linear-gradient(to bottom, #868e96, #495057);
+          background: linear-gradient(180deg, rgba(249, 116, 118, 1) 0%, rgba(150, 0, 3, 1) 100%);
+          box-shadow: none;
+          border-color: rgba(255, 255, 255, 0.1);
         }
       }
 
