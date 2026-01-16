@@ -218,7 +218,7 @@
       "cancel": "Cancel",
       "time_expired": "Time expired",
       "hours_minutes": "{hours}h {minutes}min",
-      "request_accepted": "kW mint request accepted. {tokens} kW tokens will be created within {time}",
+      "request_accepted": "kW mint request accepted. {tokens} kW tokens will be created within {time} and sent to your blockchain wallet.",
       "check_data": "Check the correctness of the entered data in the field",
       "next_mint_available": "Next token mint will be available in {time}",
       "few_minutes": "a few minutes",
