@@ -1,7 +1,7 @@
 export const TECH_MAINTENANCE = false
 export const SOLANA_DEVNET = false
 export const PHANTOM_VERIFICATION_NOTICE = false
-export const WALLET_DISCONNECT_AFTER_UPDATE_ENABLED = true
+export const WALLET_DISCONNECT_AFTER_UPDATE_ENABLED = false
 export const MARKET_ENABLED = true
 export const POWER_PLANT_ENABLED = true
 export const TOPUP_ENABLED = true  // Когда true - кнопка TopUp в Wallet работает
@@ -13,7 +13,7 @@ export const DASHBOARD_ENABLED = true  // Когда true - клик на даш
 
 // Контроль выводов на блокчейн и в приложение
 // Флаги для kW токенов
-export const BLOCKCHAIN_WITHDRAWAL_ENABLED_KW = false  // Когда true - вывод kW на блокчейн работает
+export const BLOCKCHAIN_WITHDRAWAL_ENABLED_KW = true  // Когда true - вывод kW на блокчейн работает
 export const INAPP_WITHDRAWAL_ENABLED_KW = true  // Когда true - перевод kW в In-App работает
 
 // Флаги для sBTC токенов

@@ -5077,6 +5077,13 @@ class GetTbtcReferralBonusesView(APIView):
                 user_profile.bonus_tbtc_level_1 + user_profile.bonus_tbtc_level_2
             )
 
+            action_logger.info(
+                f"User {user_profile.user_id} claiming tBTC referral bonuses: "
+                f"bonus_tbtc_level_1={user_profile.bonus_tbtc_level_1}, "
+                f"bonus_tbtc_level_2={user_profile.bonus_tbtc_level_2}, "
+                f"total={tbtc_bonus}, tbtc_wallet_before={user_profile.tbtc_wallet}"
+            )
+
             UserProfile.objects.filter(user_id=user_profile.user_id).update(
                 tbtc_wallet=F("tbtc_wallet") + tbtc_bonus,
                 bonus_tbtc_level_1=0,
@@ -5089,6 +5096,10 @@ class GetTbtcReferralBonusesView(APIView):
             # )
 
             user_profile.refresh_from_db()
+            action_logger.info(
+                f"User {user_profile.user_id} tBTC referral bonuses claimed: "
+                f"tbtc_wallet_after={user_profile.tbtc_wallet}"
+            )
             return Response(
                 {
                     "message": "Bonuses added to tbtc_wallet",
@@ -5128,6 +5139,13 @@ class GetStakingReferralBonusesView(APIView):
                 user_profile.bonus_invest_level_1 + user_profile.bonus_invest_level_2
             )
 
+            action_logger.info(
+                f"User {user_profile.user_id} claiming staking referral bonuses: "
+                f"bonus_invest_level_1={user_profile.bonus_invest_level_1}, "
+                f"bonus_invest_level_2={user_profile.bonus_invest_level_2}, "
+                f"total={tbtc_bonus}, tbtc_wallet_before={user_profile.tbtc_wallet}"
+            )
+
             UserProfile.objects.filter(user_id=user_profile.user_id).update(
                 tbtc_wallet=F("tbtc_wallet") + tbtc_bonus,
                 bonus_invest_level_1=0,
@@ -5140,6 +5158,10 @@ class GetStakingReferralBonusesView(APIView):
             # )
 
             user_profile.refresh_from_db()
+            action_logger.info(
+                f"User {user_profile.user_id} staking referral bonuses claimed: "
+                f"tbtc_wallet_after={user_profile.tbtc_wallet}"
+            )
             return Response(
                 {
                     "message": "Bonuses added to tbtc_wallet",
