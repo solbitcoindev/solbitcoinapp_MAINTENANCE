@@ -388,7 +388,7 @@
       "time_expired": "Time expired",
       "hours_minutes": "{h}h {m}min.",
       "claim_request_accepted": "Claim request accepted. {amount} sBTC tokens will be credited within {time}",
-      "withdraw_request_accepted": "Withdraw request accepted. {amount} sBTC tokens will be credited within {time}",
+      "withdraw_request_accepted": "Withdraw request accepted. {amount} sBTC tokens will be credited within {time} and sent to your blockchain wallet.",
       "several_minutes": "several minutes",
       "24_hours": "24 hours",
       "check_data_correctness": "Check the correctness of the entered data in the field",
