@@ -5,6 +5,7 @@ import django
 import pytoniq_core
 from django import forms
 from django.contrib import admin
+from django.contrib.admin import SimpleListFilter
 from django.db.models import F
 from django.http import HttpResponse
 from django.shortcuts import redirect, render
@@ -139,6 +140,39 @@ from django.http import HttpResponse
 from rangefilter.filters import DateRangeFilter, DateTimeRangeFilter, NumericRangeFilter
 
 MAX_LENGTH = 20
+
+
+class BlockedStatusFilter(SimpleListFilter):
+    """
+    Кастомный фильтр для статуса блокировки пользователей
+    Отображает опции: Active (не заблокированные) и Blocked (заблокированные)
+    """
+    title = 'Blocked Status'  # Название фильтра в интерфейсе
+    parameter_name = 'blocked_status'  # Параметр в URL
+
+    def lookups(self, request, model_admin):
+        """
+        Возвращает список опций для фильтра
+        """
+        return (
+            ('active', 'Active'),  # (значение, отображаемое название)
+            ('blocked', 'Blocked'),
+        )
+
+    def queryset(self, request, queryset):
+        """
+        Фильтрует queryset в зависимости от выбранной опции
+        """
+        if self.value() == 'active':
+            # Показываем только не заблокированных пользователей
+            return queryset.filter(blocked=False)
+        elif self.value() == 'blocked':
+            # Показываем только заблокированных пользователей
+            return queryset.filter(blocked=True)
+        # Если ничего не выбрано (All), возвращаем все записи без фильтрации
+        return queryset
+
+
 @admin.register(UserProfile)
 class UserProfileAdmin(admin.ModelAdmin):
     list_display = (
@@ -208,7 +242,9 @@ class UserProfileAdmin(admin.ModelAdmin):
     short_first_name.short_description = "First name"
     short_first_name.admin_order_field = "first_name"
 
+
     list_filter = [
+        BlockedStatusFilter,  # Фильтр по статусу блокировки
         "station_type",
         ("energy", NumericRangeFilter),
         ("kw_wallet", NumericRangeFilter),
@@ -264,7 +300,7 @@ class UserProfileAdmin(admin.ModelAdmin):
     def mark_as_blocked(self, request, queryset):
         queryset.update(blocked=True)
 
-    mark_as_blocked.short_description = "Blocked selected users"
+    mark_as_blocked.short_description = "Block selected users"
 
     def mark_as_unblocked(self, request, queryset):
         queryset.update(blocked=False)
@@ -451,12 +487,17 @@ class WithdrawalRequestAdmin(admin.ModelAdmin):
                 hours_since_last_claim = (withdrawal.claimed_at - user.register_date).total_seconds() / 3600
             
             # Вычисляем сумму после комиссии
-            if withdrawal.commision_percent > 0:
+            # Для kW используем 20% комиссии вместо сохраненного значения
+            commission_percent = withdrawal.commision_percent
+            if withdrawal.token_contract_address == KW_ADDRESS:
+                commission_percent = 0.20  # 20% для kW
+            
+            if commission_percent > 0:
                 if withdrawal.token_contract_address == SBTC_ADDRESS and float(withdrawal.token_amount) < 100:
                     # Правило "минус 1" для малых сумм sBTC
                     token_amount_after_commission = float(withdrawal.token_amount) - 1
                 else:
-                    token_amount_after_commission = float(withdrawal.token_amount) * (1 - withdrawal.commision_percent)
+                    token_amount_after_commission = float(withdrawal.token_amount) * (1 - commission_percent)
             else:
                 token_amount_after_commission = float(withdrawal.token_amount)
             
