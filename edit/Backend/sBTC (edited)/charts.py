@@ -78,6 +78,24 @@ def get_sbtc_price():
         logging.error(f"Error fetching sBTC price from DEXScreener: {e}")
     return None
 
+def get_kw_price():
+    """Получает цену kW в USD из DEXScreener API"""
+    try:
+        # Pair address: dw4ulkpb3tvrfuuynvainmzyck85c4zlffaievxuduxf
+        url = "https://api.dexscreener.com/latest/dex/pairs/solana/dw4ulkpb3tvrfuuynvainmzyck85c4zlffaievxuduxf"
+        headers = {'Accept': 'application/json'}
+        response = requests.get(url, headers=headers, timeout=10)
+        if response.status_code == 200:
+            data = response.json()
+            pair = data.get("pairs", [{}])[0]
+            price = pair.get("priceUsd")
+            if price:
+                # Цена из DEXScreener - за 1 kW, сохраняем цену за 1000 kW
+                return float(price) * 1000
+    except Exception as e:
+        logging.error(f"Error fetching kW price from DEXScreener: {e}")
+    return None
+
 from django.db import transaction
 
 def get_trans(addr):
@@ -202,20 +220,20 @@ def main():
     )
     
     # Обновление цен с обработкой ошибок
-    # Временно отключено обновление цены kW - будет включено после листинга
-    # try:
-    #     gecko_data = get_gecko("v2/networks/ton/pools/EQAHxCJBgyH8aXBizy3zLnHfZPYBQ4DAlkVXYZ3yrKNHcrX2/")
-    #     if gecko_data and "data" in gecko_data and "attributes" in gecko_data["data"]:
-    #         ChartData.objects.update_or_create(
-    #             chart_type="kw_price",
-    #             date=today,
-    #             defaults={
-    #                 "value": float(gecko_data["data"]["attributes"]["base_token_price_usd"])*1000,
-    #             },
-    #         )
-    # except Exception as e:
-    #     logging.error(f"Error updating kw_price: {e}")
-    #     traceback.print_exc()
+    # Обновление цены kW из DEXScreener API
+    try:
+        kw_price = get_kw_price()
+        if kw_price and kw_price > 0:
+            ChartData.objects.update_or_create(
+                chart_type="kw_price",
+                date=today,
+                defaults={"value": kw_price},
+            )
+        else:
+            logging.warning("Failed to get kW price from DEXScreener, skipping kw_price update")
+    except Exception as e:
+        logging.error(f"Error updating kw_price: {e}")
+        traceback.print_exc()
     
     # Обновление цены sBTC из DEXScreener API
     try:

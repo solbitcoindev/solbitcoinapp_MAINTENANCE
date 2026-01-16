@@ -171,6 +171,10 @@ const phantomConfirmResponse = (confirmed) => {
 const sbtcPriceUsd = ref(0)
 const sbtcPriceLoading = ref(false)
 
+// Цена kW с DEXScreener
+const kwPriceUsd = ref(0)
+const kwPriceLoading = ref(false)
+
 // Баланс sBTC токенов для майнинга
 const sbtcMiningBalance = ref(0)
 const sbtcMiningBalanceLoading = ref(false)
@@ -276,12 +280,46 @@ async function fetchSolPrice(useCache = true) {
   }
 }
 
-// Рассчитываем цену за 1 kW в USD (как в MarketView, но для 1 kW)
-const kwPriceUsd = computed(() => {
+// Computed для получения цены kW с fallback на расчет из SOL
+const kwPriceUsdComputed = computed(() => {
+  // Если есть цена с DEXScreener, используем её
+  if (kwPriceUsd.value > 0) {
+    return kwPriceUsd.value
+  }
+  // Fallback: рассчитываем из SOL цены
   if (!solPriceUsd.value || solPriceUsd.value === 0) return 0
   // (1 kW / 457000 kW) * цена_SOL_USD = цена за 1 kW в USD
   return (1 / KW_PER_SOL) * solPriceUsd.value
 })
+
+// Функция для получения цены kW с DEXScreener API
+const fetchKwPrice = async () => {
+  if (kwPriceLoading.value) return
+  kwPriceLoading.value = true
+  try {
+    // DEXScreener API для Solana пары kW/SOL
+    // Pair address: dw4ulkpb3tvrfuuynvainmzyck85c4zlffaievxuduxf
+    const response = await fetch('https://api.dexscreener.com/latest/dex/pairs/solana/dw4ulkpb3tvrfuuynvainmzyck85c4zlffaievxuduxf', {
+      method: 'GET',
+      headers: {
+        'Accept': 'application/json'
+      }
+    })
+
+    if (response.ok) {
+      const data = await response.json()
+      const pair = data?.pairs?.[0]
+      if (pair?.priceUsd) {
+        kwPriceUsd.value = parseFloat(pair.priceUsd)
+        console.log('✅ kW price from DEXScreener:', kwPriceUsd.value)
+      }
+    }
+  } catch (error) {
+    console.error('❌ Error fetching kW price from DEXScreener:', error)
+  } finally {
+    kwPriceLoading.value = false
+  }
+}
 
 // Функция для получения цены sBTC с DEXScreener API
 const fetchSbtcPrice = async () => {
@@ -864,10 +902,12 @@ async function fetchChart() {
 
 let sbtcPriceInterval = null
 let sbtcBalanceInterval = null
+let kwPriceInterval = null
 
 onBeforeMount(() => {
   fetchChart()
   fetchSbtcPrice()
+  fetchKwPrice()
   fetchSolPrice() // Загружаем цену SOL для расчета цены kW
   // Небольшая задержка для загрузки solanaWeb3
   setTimeout(() => {
@@ -876,6 +916,10 @@ onBeforeMount(() => {
   // Обновляем цену sBTC каждые 5 минут
   sbtcPriceInterval = setInterval(() => {
     fetchSbtcPrice()
+  }, 5 * 60 * 1000)
+  // Обновляем цену kW каждые 5 минут
+  kwPriceInterval = setInterval(() => {
+    fetchKwPrice()
   }, 5 * 60 * 1000)
   // Обновляем цену SOL каждые 5 минут
   solPriceUpdateInterval = setInterval(() => {
@@ -898,6 +942,10 @@ onUnmounted(() => {
   if (sbtcPriceInterval) {
     clearInterval(sbtcPriceInterval)
     sbtcPriceInterval = null
+  }
+  if (kwPriceInterval) {
+    clearInterval(kwPriceInterval)
+    kwPriceInterval = null
   }
   if (solPriceUpdateInterval) {
     clearInterval(solPriceUpdateInterval)
@@ -1125,14 +1173,20 @@ watch(currFilter, async () => {
                   ?
                   t('common.per_month') : t('common.per_all') }}</span>
               <h1 class="chart-item-info-value">
-                <template v-if="!app?.dashboard?.kw_price?.length || app?.dashboard?.kw_price?.[app?.dashboard?.kw_price?.length - 1]?.value === 0 || !app?.dashboard?.kw_price?.[app?.dashboard?.kw_price?.length - 1]?.value">
-                  {{ locale == 'en' ? 'Not trading' : 'Не торгуется' }}
+                <template v-if="kwPriceUsd > 0">
+                  {{ (kwPriceUsd * 1000).toFixed(4) }} $
+                  <span>{{ locale == 'en' ? 'per' : 'за' }}
+                    1000
+                    kW</span>
                 </template>
-                <template v-else>
+                <template v-else-if="app?.dashboard?.kw_price?.length && app?.dashboard?.kw_price?.[app?.dashboard?.kw_price?.length - 1]?.value">
                   {{ +(app?.dashboard?.kw_price?.[app?.dashboard?.kw_price?.length - 1]?.value)?.toFixed(4) }} $
                   <span>{{ locale == 'en' ? 'per' : 'за' }}
                     1000
                     kW</span>
+                </template>
+                <template v-else>
+                  {{ kwPriceLoading ? (locale == 'en' ? 'Loading...' : 'Загрузка...') : (locale == 'en' ? 'Not trading' : 'Не торгуется') }}
                 </template>
               </h1>
             </div>
@@ -1250,7 +1304,7 @@ watch(currFilter, async () => {
               <div class="stat-grouping">
                 <span class="stat-grouping-title">{{ t('dashboard.same_cost') }}</span>
                 <h1 class="stat-grouping-value">{{+((asicItem.consumption * 24 * 30 / (asicItem.speed * 30)) *
-                  kwPriceUsd).toFixed(5) }}$</h1>
+                  kwPriceUsdComputed).toFixed(5) }}$</h1>
               </div>
               <div class="stat-grouping">
                 <span class="stat-grouping-title">{{ t('dashboard.apr') }}
@@ -1288,10 +1342,10 @@ watch(currFilter, async () => {
                 <span class="stat-grouping-title">{{ t('dashboard.your_earn') }}</span>
                 <h1 class="stat-grouping-value">
                   <!--  {{+(app?.gen_config?.find(el => el.station_type == item && el.level ==
-                  1)?.generation_rate * 24 * 30 * kwPriceUsd).toFixed(2)}}$ - -->
+                  1)?.generation_rate * 24 * 30 * kwPriceUsdComputed).toFixed(2)}}$ - -->
                   {{ t('common.to') }} {{+(app?.gen_config?.find(el =>
                     el.station_type == item && el.level ==
-                    3)?.generation_rate * 24 * 30 * kwPriceUsd).toFixed(2)}}$
+                    3)?.generation_rate * 24 * 30 * kwPriceUsdComputed).toFixed(2)}}$
                 </h1>
               </div>
               <div class="stat-grouping">
