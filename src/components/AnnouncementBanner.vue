@@ -2,7 +2,7 @@
 import { ref, onMounted, onUnmounted, computed } from 'vue'
 import { ANNOUNCEMENT_BANNER_ENABLED } from '@/config/maintenance'
 
-const STORAGE_KEY = 'boosters_sale_read'
+const STORAGE_KEY = 'kw_listing_read'
 const TIMER_DURATION = 5 // seconds
 const UPDATE_INTERVAL = 16 // milliseconds (60 FPS for maximum smoothness)
 
