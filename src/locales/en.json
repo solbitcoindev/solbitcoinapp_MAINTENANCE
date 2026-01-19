@@ -816,6 +816,12 @@
       }
     }
   },
+  "crypto_browser_modal": {
+    "title": "Use Crypto Browser",
+    "body": "For the best experience and secure transactions, we recommend using a crypto browser like Phantom. Please switch to Phantom browser to continue.",
+    "open_wallet_btn": "Go to Wallet",
+    "close_btn": "Close"
+  },
   "boost": {
     "title": "Boosters",
     "energizer": "Energizers",

@@ -9,6 +9,8 @@ import axios from 'axios'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'
 import InfoModal from '@/components/InfoModal.vue'
+import CryptoBrowserModal from '@/components/CryptoBrowserModal.vue'
+import { shouldShowCryptoBrowserNotification } from '@/utils/browserDetector'
 
 
 const app = useAppStore()
@@ -17,6 +19,8 @@ const { t } = useI18n()
 
 // Модальное окно для Trade кнопок
 const showTradeModal = ref(false)
+// Модальное окно для уведомления о крипто-браузере
+const showCryptoBrowserModal = ref(false)
 
 // Ссылки на соцсети из переменных окружения (как в HomeView)
 const twitterLink = import.meta.env.VITE_SOCIAL_TWITTER_URL || 'https://x.com/sBTC_x'
@@ -31,6 +35,23 @@ const handleTradeModalClose = (e) => {
     }
   }
   showTradeModal.value = false
+}
+
+// Обработчик попытки покупки (проверка браузера)
+const handleTradeClick = () => {
+  // Проверяем, нужно ли показывать уведомление о крипто-браузере
+  // forceShow = true - всегда показываем при попытке покупки
+  if (shouldShowCryptoBrowserNotification(true)) {
+    showCryptoBrowserModal.value = true
+    return
+  }
+  // Если все ок, показываем обычную модалку
+  showTradeModal.value = true
+}
+
+// Обработчик закрытия модалки крипто-браузера
+const handleCryptoBrowserModalClose = () => {
+  showCryptoBrowserModal.value = false
 }
 
 const raydiumFBTCPrice = ref(0)
@@ -294,7 +315,7 @@ onUnmounted(() => {
             <h3>${{ kwPriceUsd.toFixed(4) || '0.0000' }}</h3>
             <p>{{ t('market.per_k') }}</p>
           </div>
-          <button class="trade-btn" @click="showTradeModal = true">{{ t('market.trade_btn') }}<img src="@/assets/kW_token.png" width="18px" height="18px" /></button>
+          <button class="trade-btn" @click="handleTradeClick">{{ t('market.trade_btn') }}<img src="@/assets/kW_token.png" width="18px" height="18px" /></button>
         </div>
       </div>
       <div class="item">
@@ -327,7 +348,7 @@ onUnmounted(() => {
             <!-- <UpTrend /> -->
             <h3>${{ sbtcPriceUsd.toFixed(4) || '0.0000' }}</h3>
           </div>
-          <button class="trade-btn" @click="showTradeModal = true">{{
+          <button class="trade-btn" @click="handleTradeClick">{{
               t('market.trade_btn') }} <img src="@/assets/sBTC.webp" width="18px" height="18px" /></button>
         </div>
       </div>
@@ -356,6 +377,12 @@ onUnmounted(() => {
         Listing will be available soon, stay tuned for project updates.
       </template>
     </InfoModal>
+
+    <!-- Модальное окно для уведомления о крипто-браузере -->
+    <CryptoBrowserModal
+      v-if="showCryptoBrowserModal"
+      @close="handleCryptoBrowserModalClose"
+    />
   </div>
 </template>
 

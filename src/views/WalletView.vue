@@ -5,9 +5,11 @@ import { host } from '../../axios.config'
 import ModalNew from '@/components/ModalNew.vue'
 import WithdrawModal from '@/components/WithdrawModal.vue'
 import InfoModal from '@/components/InfoModal.vue'
+import CryptoBrowserModal from '@/components/CryptoBrowserModal.vue'
 import { useI18n } from 'vue-i18n'
 import { solanaWalletService } from '@/services/solana-simple'
 import { PHANTOM_VERIFICATION_NOTICE, TOPUP_ENABLED } from '@/config/maintenance'
+import { shouldShowCryptoBrowserNotification } from '@/utils/browserDetector'
 import { defineAsyncComponent } from 'vue'
 const Success = defineAsyncComponent(() => import('@/assets/success.svg'))
 
@@ -56,6 +58,7 @@ const openModal = ref(false)
 const openWithdraw = ref(false)
 const phantomConfirmOpen = ref(false)
 const phantomPendingAction = ref(null)
+const showCryptoBrowserModal = ref(false)
 
 // Загрузка истории
 const fetchTopupHistory = async () => {
@@ -368,6 +371,12 @@ function validateAmount(amount) {
 async function topupWithSPL() {
   if (isProcessing.value) return
 
+  // Проверка браузера перед пополнением (forceShow = true - всегда показываем при попытке пополнения)
+  if (shouldShowCryptoBrowserNotification(true)) {
+    showCryptoBrowserModal.value = true
+    return
+  }
+
   // Валидация
   const validation = validateAmount(topUpAmount.value)
   if (!validation.valid) {
@@ -474,6 +483,12 @@ async function topupWithSPL() {
 // Оплата в SOL
 async function topupWithSOL() {
   if (isProcessing.value) return
+
+  // Проверка браузера перед пополнением (forceShow = true - всегда показываем при попытке пополнения)
+  if (shouldShowCryptoBrowserNotification(true)) {
+    showCryptoBrowserModal.value = true
+    return
+  }
 
   // Валидация
   const validation = validateAmount(topUpAmount.value)
@@ -712,8 +727,18 @@ async function sendTopUpToBackend(data, retryCount = 0) {
 
 // Главная функция topup (для кнопки "Top Up" - оплата SPL токенами)
 async function topup() {
+  // Проверка браузера перед пополнением (forceShow = true - всегда показываем при попытке пополнения)
+  if (shouldShowCryptoBrowserNotification(true)) {
+    showCryptoBrowserModal.value = true
+    return
+  }
   // Вызываем функцию пополнения через SPL токены
   await topupWithSPL()
+}
+
+// Обработчик закрытия модалки крипто-браузера
+const handleCryptoBrowserModalClose = () => {
+  showCryptoBrowserModal.value = false
 }
 
 // eslint-disable-next-line no-unused-vars
@@ -2217,6 +2242,12 @@ onUnmounted(() => {
       </div>
     </div>
   </Transition>
+
+  <!-- Модальное окно для уведомления о крипто-браузере -->
+  <CryptoBrowserModal
+    v-if="showCryptoBrowserModal"
+    @close="handleCryptoBrowserModalClose"
+  />
 </template>
 
 <style lang="scss" scoped>
