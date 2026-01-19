@@ -15,6 +15,8 @@ import { useRoute } from 'vue-router'
 import InfoModal from '@/components/InfoModal.vue'
 import SpecialPriceModal from '@/components/SpecialPriceModal.vue'
 import ModalNew from '@/components/ModalNew.vue'
+import CryptoBrowserModal from '@/components/CryptoBrowserModal.vue'
+import { shouldShowCryptoBrowserNotification } from '@/utils/browserDetector'
 import asicsSheet, { gemsSheet, powerPlantsSheet, gemsSaleActive, gemsSalePercent, gemsSaleEndDate, getGemPrice, sortGemsBySale, asicsSaleActive as asicsSaleActiveFromData, asicsSalePercent, boostersSaleActive as boostersSaleActiveFromData, boostersSalePercent, getBoosterPrice, starterPackSaleActive, starterPackSalePercent, getStarterPackPrice } from '@/services/data'
 import { getAsicData } from '@/utils/asics'
 import { useScreen } from '@/composables/useScreen'
@@ -34,6 +36,8 @@ const { width } = useScreen()
 // Модальное окно для Trade кнопок
 const showTradeModal = ref(false)
 const showStarterPackModal = ref(false)
+// Модальное окно для уведомления о крипто-браузере
+const showCryptoBrowserModal = ref(false)
 
 // Переключение между Mint и P2P Market
 const isMintMode = ref(true)
@@ -149,6 +153,11 @@ const openKwRaydiumSwap = () => {
 
 // Обработчик клика Trade для kW
 const openKwTrade = () => {
+  // Проверка браузера перед торговлей (forceShow = true - всегда показываем при попытке покупки)
+  if (shouldShowCryptoBrowserNotification(true)) {
+    showCryptoBrowserModal.value = true
+    return
+  }
   if (!TRADE_ENABLED_KW) {
     showTradeModal.value = true
     return
@@ -158,11 +167,21 @@ const openKwTrade = () => {
 
 // Обработчик клика Trade для sBTC
 const openSbtcTrade = () => {
+  // Проверка браузера перед торговлей (forceShow = true - всегда показываем при попытке покупки)
+  if (shouldShowCryptoBrowserNotification(true)) {
+    showCryptoBrowserModal.value = true
+    return
+  }
   if (!TRADE_ENABLED_SBTC) {
     showTradeModal.value = true
     return
   }
   openRaydiumSwap()
+}
+
+// Обработчик закрытия модалки крипто-браузера
+const handleCryptoBrowserModalClose = () => {
+  showCryptoBrowserModal.value = false
 }
 
 const raydiumFBTCPrice = ref(0)
@@ -642,6 +661,11 @@ const buyAsics = async (item, price, link, sale, shop = true) => {
   if (!shop) {
     return
   }
+  // Проверка браузера перед покупкой (forceShow = true - всегда показываем при попытке покупки)
+  if (shouldShowCryptoBrowserNotification(true)) {
+    showCryptoBrowserModal.value = true
+    return
+  }
   // Если есть link - редиректим на внешний сайт
   if (link) {
     window.open(link, '_blank')
@@ -976,6 +1000,12 @@ const getBoostTypeAndClass = (gemItem) => {
 const buyBoost = async (gemItem, price) => {
   if (isProcessing.value) return
 
+  // Проверка браузера перед покупкой (forceShow = true - всегда показываем при попытке покупки)
+  if (shouldShowCryptoBrowserNotification(true)) {
+    showCryptoBrowserModal.value = true
+    return
+  }
+
   // Проверяем подключение Solana кошелька
   if (!app.solanaWallet.isConnected) {
     showModal('warning', t('notification.st_attention'), t('notification.unconnected'))
@@ -1140,6 +1170,12 @@ const activePremiumStationLabel = computed(() => app.user?.premium_station_type 
 const buyPremiumStation = async (gemItem, price) => {
   if (isProcessing.value) return
 
+  // Проверка браузера перед покупкой (forceShow = true - всегда показываем при попытке покупки)
+  if (shouldShowCryptoBrowserNotification(true)) {
+    showCryptoBrowserModal.value = true
+    return
+  }
+
   if (!app.solanaWallet.isConnected) {
     showModal('warning', t('notification.st_attention'), t('notification.unconnected'))
     return
@@ -1231,6 +1267,12 @@ const buyPremiumStation = async (gemItem, price) => {
 // Функция для покупки бустера/станции/стартер пака
 const buyGem = async (gemItem) => {
   if (!gemItem?.shop) return
+
+  // Проверка браузера перед покупкой (forceShow = true - всегда показываем при попытке покупки)
+  if (shouldShowCryptoBrowserNotification(true)) {
+    showCryptoBrowserModal.value = true
+    return
+  }
 
   // Премиальные станции через бекенд SOL
   if (premiumStationTypes.includes(gemItem?.type)) {
@@ -1342,6 +1384,12 @@ const buyDaoOwner = () => {
 
 const buyStarterPack = async () => {
   if (isProcessing.value) return
+
+  // Проверка браузера перед покупкой (forceShow = true - всегда показываем при попытке покупки)
+  if (shouldShowCryptoBrowserNotification(true)) {
+    showCryptoBrowserModal.value = true
+    return
+  }
 
   // Проверяем подключение Solana кошелька
   if (!app.solanaWallet.isConnected) {
@@ -3370,6 +3418,12 @@ onUnmounted(() => {
       <div v-html="getDisableConfirmationMessage()"></div>
     </template>
   </InfoModal>
+
+  <!-- Модальное окно для уведомления о крипто-браузере -->
+  <CryptoBrowserModal
+    v-if="showCryptoBrowserModal"
+    @close="handleCryptoBrowserModalClose"
+  />
 </template>
 
 <style lang="scss" scoped>
