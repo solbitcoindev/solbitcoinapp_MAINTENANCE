@@ -6,6 +6,15 @@ import { dismissCryptoBrowserNotification } from '@/utils/browserDetector'
 const Exit = defineAsyncComponent(() => import('@/assets/upg-modal-close.svg'))
 const { t } = useI18n()
 
+// Props для определения открытого магазина
+const props = defineProps({
+  openShop: {
+    type: String,
+    default: null,
+    validator: (value) => !value || ['asics', 'boosters', 'powerplants'].includes(value)
+  }
+})
+
 const emit = defineEmits(['close', 'openWallet'])
 
 const handleClose = () => {
@@ -19,8 +28,19 @@ const handleOpenWallet = () => {
   // Если Phantom установлен, откроется браузер с сайтом (логин или главная, в зависимости от авторизации)
   // Если не установлен, откроется страница загрузки
   if (typeof window !== 'undefined') {
-    // Получаем полный URL текущей страницы (включая путь и query параметры)
-    const currentUrl = window.location.href
+    // Создаем URL с учетом открытого магазина
+    const url = new URL(window.location.href)
+
+    // Добавляем query параметр для открытия нужного магазина
+    if (props.openShop === 'asics') {
+      url.searchParams.set('openAsics', 'true')
+    } else if (props.openShop === 'boosters') {
+      url.searchParams.set('openBoosters', 'true')
+    } else if (props.openShop === 'powerplants') {
+      url.searchParams.set('openPowerPlants', 'true')
+    }
+
+    const currentUrl = url.toString()
 
     // Используем deep link для открытия Phantom браузера с текущим сайтом
     // Формат: https://phantom.app/ul/browse/<encoded_url>
@@ -29,6 +49,7 @@ const handleOpenWallet = () => {
     const phantomBrowserUrl = `https://phantom.app/ul/browse/${encodedUrl}`
 
     console.log('🔗 Opening Phantom browser with URL:', currentUrl)
+    console.log('🔗 Shop to open:', props.openShop)
     console.log('🔗 Phantom deep link:', phantomBrowserUrl)
 
     try {

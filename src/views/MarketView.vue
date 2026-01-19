@@ -184,6 +184,14 @@ const handleCryptoBrowserModalClose = () => {
   showCryptoBrowserModal.value = false
 }
 
+// Функция для определения текущего открытого магазина
+const getCurrentShop = () => {
+  if (showAsicsShop.value) return 'asics'
+  if (showBoostersShop.value) return 'boosters'
+  if (showPowerPlantsShop.value) return 'powerplants'
+  return null
+}
+
 const raydiumFBTCPrice = ref(0)
 const raydiumKwPrice = ref(0)
 let controller = null
@@ -2287,6 +2295,11 @@ onMounted(() => {
     openBoostersShop()
   }
 
+  // Проверяем query параметр для автоматического открытия Power Plants Shop
+  if (route.query.openPowerPlants === 'true') {
+    openPowerPlantsShop()
+  }
+
   fetchData()
   startInterval()
 
@@ -3432,6 +3445,7 @@ onUnmounted(() => {
   <!-- Модальное окно для уведомления о крипто-браузере -->
   <CryptoBrowserModal
     v-if="showCryptoBrowserModal"
+    :open-shop="getCurrentShop()"
     @close="handleCryptoBrowserModalClose"
   />
 </template>
