@@ -170,7 +170,7 @@ premium_stations_data = {
     'Orbital Power Plant': {
         'price_sol': 2.0,
         'storage': 2320,
-        'generation': 580,
+        'generation': 460,
         'engineers': 35,
         'station_type_mapping': 'Thermonuclear power plant',
     },

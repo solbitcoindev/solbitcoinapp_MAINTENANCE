@@ -3071,6 +3071,13 @@ class EnablePremiumStationView(APIView):
                 64
             )
 
+            # Используем значения из metadata, если они есть (для уже измененных станций)
+            # Иначе используем стандартные значения из конфигурации
+            asset_metadata = user_asset.metadata or {}
+            # Если в metadata есть значение и оно не None, используем его, иначе дефолт
+            storage_value = asset_metadata.get("storage") if asset_metadata.get("storage") is not None else station_config["storage"]
+            generation_value = asset_metadata.get("generation") if asset_metadata.get("generation") is not None else station_config["generation"]
+
             # Обновляем параметры пользователя
             update_data = {
                 "premium_station_type": station_type,
@@ -3081,8 +3088,8 @@ class EnablePremiumStationView(APIView):
                 "engineer_level": new_engineer_level,
                 "energy": 0,  # Обнуляем energy при активации премиальной станции
                 "storage": 0,
-                "storage_limit": station_config["storage"],
-                "generation_rate": station_config["generation"],
+                "storage_limit": storage_value,
+                "generation_rate": generation_value,
                 "kw_per_tap": EngineerConfig.objects.get(level=new_engineer_level).tap_power,
                 "has_hydro_station": (station_type == 'Hydroelectric Power Plant'),
                 "has_orbital_station": (station_type in ['Orbital Power Plant', 'Singularity Reactor', 'Proton Star', 'Dark Matter']),
@@ -3946,6 +3953,114 @@ class UserPremiumStationsView(APIView):
             })
         
         return Response(result, status=200)
+
+
+class UpdatePremiumStationParamsView(APIView):
+    """Обновление параметров (storage, generation) для уже купленной премиальной станции"""
+    
+    @swagger_auto_schema(
+        tags=["premium_station"],
+        operation_description="Обновить параметры storage и generation для купленной премиальной станции",
+        request_body=openapi.Schema(
+            type=openapi.TYPE_OBJECT,
+            required=["asset_id", "storage", "generation"],
+            properties={
+                "asset_id": openapi.Schema(type=openapi.TYPE_INTEGER, description="ID премиальной станции (UserAsset)"),
+                "storage": openapi.Schema(type=openapi.TYPE_NUMBER, description="Новое значение storage"),
+                "generation": openapi.Schema(type=openapi.TYPE_NUMBER, description="Новое значение generation"),
+            },
+        ),
+        responses={
+            200: openapi.Response(description="Параметры обновлены"),
+            400: "Ошибка валидации",
+            404: "Станция не найдена",
+        },
+    )
+    @require_auth
+    def post(self, request):
+        user_profile: UserProfile = request.user_profile
+        asset_id = request.data.get("asset_id")
+        storage = request.data.get("storage")
+        generation = request.data.get("generation")
+        
+        if not asset_id:
+            return Response(
+                {"error": "asset_id is required"},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        if storage is None or generation is None:
+            return Response(
+                {"error": "storage and generation are required"},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        try:
+            storage = float(storage)
+            generation = float(generation)
+        except (ValueError, TypeError):
+            return Response(
+                {"error": "storage and generation must be valid numbers"},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        if storage <= 0 or generation <= 0:
+            return Response(
+                {"error": "storage and generation must be positive numbers"},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        # Проверяем, что станция принадлежит пользователю
+        premium_station_names = [
+            'Hydroelectric Power Plant',
+            'Orbital Power Plant',
+            'Singularity Reactor',
+            'Proton Star',
+            'Dark Matter'
+        ]
+        
+        try:
+            user_asset = UserAsset.objects.get(
+                id=asset_id,
+                user=user_profile,
+                status='success',
+                asset_name__in=premium_station_names
+            )
+        except UserAsset.DoesNotExist:
+            return Response(
+                {"error": "Premium station not found"},
+                status=status.HTTP_404_NOT_FOUND
+            )
+        
+        # Обновляем metadata в UserAsset
+        metadata = user_asset.metadata or {}
+        metadata["storage"] = storage
+        metadata["generation"] = generation
+        user_asset.metadata = metadata
+        user_asset.save(update_fields=['metadata'])
+        
+        # Если эта станция активна, обновляем также параметры в UserProfile
+        if user_profile.premium_station_type == user_asset.asset_name:
+            with transaction.atomic():
+                UserProfile.objects.filter(id=user_profile.id).update(
+                    storage_limit=storage,
+                    generation_rate=generation,
+                )
+                user_profile.refresh_from_db()
+            
+            action_logger.info(
+                f"user {user_profile.user_id} | updated premium station params: "
+                f"station={user_asset.asset_name}, storage={storage}, generation={generation}"
+            )
+        
+        return Response({
+            "success": True,
+            "message": "Premium station parameters updated",
+            "asset_id": user_asset.id,
+            "storage": storage,
+            "generation": generation,
+            "is_active": user_profile.premium_station_type == user_asset.asset_name,
+        }, status=status.HTTP_200_OK)
 
 
 # МИГРАЦИЯ NFT → SOLANA ASSETS: Boost Assets

@@ -561,10 +561,10 @@ const ownedPowerPlantsDisplay = computed(() => {
 
 // Get current station storage
 const getCurrentStationStorage = () => {
-  // Если есть активная премиальная станция, используем её данные
-  if (activePremiumStationItem.value) {
-    const stats = getPowerPlantStats(activePremiumStationItem.value)
-    return stats.storage || 0
+  // Если есть активная премиальная станция, используем значения из UserProfile
+  // (которые могут быть изменены через API или админку)
+  if (app.user?.premium_station_type) {
+    return Math.round(app.user?.storage_limit || 0)
   }
 
   // Иначе используем данные обычной станции
@@ -572,15 +572,15 @@ const getCurrentStationStorage = () => {
   const config = app.stations.storage_configs.find(
     (el) => el?.station_type === (app.user?.station_type || 'Boiler house') && el?.level === (app.user?.storage_level || 3)
   )
-  return config?.storage_limit || 0
+  return Math.round(config?.storage_limit || 0)
 }
 
 // Get current station generation
 const getCurrentStationGeneration = () => {
-  // Если есть активная премиальная станция, используем её данные
-  if (activePremiumStationItem.value) {
-    const stats = getPowerPlantStats(activePremiumStationItem.value)
-    return stats.generation || 0
+  // Если есть активная премиальная станция, используем значения из UserProfile
+  // (которые могут быть изменены через API или админку)
+  if (app.user?.premium_station_type) {
+    return app.user?.generation_rate ? Math.round(app.user.generation_rate) : 0
   }
 
   // Иначе используем данные обычной станции
@@ -1663,11 +1663,12 @@ watch([() => app.nfts, () => app.rentedNfts], (newVals, oldVals) => {
                     <span class="boosters-shop-description" v-if="owned.powerPlantItem.engineers">
                       {{ t('power_plants_shop.engineers', { value: owned.powerPlantItem.engineers }) }}
                     </span>
-                    <span class="boosters-shop-description" v-if="getPowerPlantStats(owned.powerPlantItem).storage">
-                      {{ t('power_plants_shop.storage', { value: getPowerPlantStats(owned.powerPlantItem).storage }) }}
+                    <!-- Для премиум станций используем значения из metadata (которые могут быть изменены) -->
+                    <span class="boosters-shop-description" v-if="owned.asset.metadata?.storage || getPowerPlantStats(owned.powerPlantItem).storage">
+                      {{ t('power_plants_shop.storage', { value: owned.asset.metadata?.storage || getPowerPlantStats(owned.powerPlantItem).storage }) }}
                     </span>
-                    <span class="boosters-shop-description" v-if="getPowerPlantStats(owned.powerPlantItem).generation">
-                      {{ t('power_plants_shop.generation', { value: getPowerPlantStats(owned.powerPlantItem).generation }) }}
+                    <span class="boosters-shop-description" v-if="owned.asset.metadata?.generation || getPowerPlantStats(owned.powerPlantItem).generation">
+                      {{ t('power_plants_shop.generation', { value: owned.asset.metadata?.generation || getPowerPlantStats(owned.powerPlantItem).generation }) }}
                     </span>
                   </template>
                   <template v-else>

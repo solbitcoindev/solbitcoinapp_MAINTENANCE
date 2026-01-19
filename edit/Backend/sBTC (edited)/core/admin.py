@@ -1464,12 +1464,163 @@ class UserAssetAdmin(admin.ModelAdmin):
         "purchase_time",
         "status",
         "payment_link",
+        "premium_station_params",
     )
     list_filter = ("status", "asset_name", "purchase_time")
     search_fields = ("user__user_id", "user__username", "asset_hash", "asset_name")
     readonly_fields = ("asset_hash", "purchase_time")
     autocomplete_fields = ["user", "payment"]
     actions = ['recalculate_user_stats']
+    
+    # Поля для редактирования параметров премиум станций
+    premium_station_names = [
+        'Hydroelectric Power Plant',
+        'Orbital Power Plant',
+        'Singularity Reactor',
+        'Proton Star',
+        'Dark Matter'
+    ]
+    
+    def get_fieldsets(self, request, obj=None):
+        fieldsets = [
+            ('Основная информация', {
+                'fields': ('user', 'asset_name', 'asset_hash', 'status', 'purchase_time', 'payment')
+            }),
+        ]
+        
+        # Если это премиальная станция, добавляем секцию с кастомными полями
+        # Поля storage_param и generation_param определены в форме через get_form()
+        if obj and obj.asset_name in self.premium_station_names:
+            fieldsets.insert(1, ('Параметры премиальной станции', {
+                'fields': ('storage_param', 'generation_param'),
+                'description': 'Измените параметры storage и generation для этой премиальной станции. Если станция активна, параметры обновятся автоматически.'
+            }))
+            fieldsets.append(('Метаданные (только для просмотра)', {
+                'fields': ('metadata',),
+                'classes': ('collapse',)
+            }))
+        else:
+            fieldsets.append(('Метаданные', {
+                'fields': ('metadata',),
+                'classes': ('collapse',)
+            }))
+        
+        return fieldsets
+    
+    def get_form(self, request, obj=None, **kwargs):
+        # Если это премиум станция, используем кастомную форму
+        if obj and obj.asset_name in self.premium_station_names:
+            from .models import premium_stations_data
+            from django.forms import ModelForm
+            
+            metadata = obj.metadata or {}
+            station_config = premium_stations_data.get(obj.asset_name, {})
+            
+            # Используем значения из metadata, если есть, иначе дефолтные из конфига
+            default_storage = metadata.get('storage') if metadata.get('storage') is not None else station_config.get('storage', 0)
+            default_generation = metadata.get('generation') if metadata.get('generation') is not None else station_config.get('generation', 0)
+            
+            # Создаем кастомный класс формы
+            # Не включаем readonly поля (asset_hash, purchase_time) в fields
+            class PremiumStationForm(ModelForm):
+                storage_param = forms.DecimalField(
+                    label='Storage',
+                    initial=default_storage,
+                    max_digits=20,
+                    decimal_places=2,
+                    required=False,
+                    help_text='Максимальный объем хранилища (kW). Если пусто, используется дефолтное значение.'
+                )
+                
+                generation_param = forms.DecimalField(
+                    label='Generation',
+                    initial=default_generation,
+                    max_digits=20,
+                    decimal_places=2,
+                    required=False,
+                    help_text='Скорость генерации (kW/h). Если пусто, используется дефолтное значение.'
+                )
+                
+                class Meta:
+                    model = self.model
+                    # Включаем только редактируемые поля (исключаем readonly: asset_hash, purchase_time)
+                    fields = ['user', 'asset_name', 'status', 'payment', 'metadata']
+                    widgets = {}
+            
+            # Возвращаем кастомную форму
+            return PremiumStationForm
+        
+        # Для обычных ассетов используем стандартную форму
+        return super().get_form(request, obj, **kwargs)
+    
+    def get_readonly_fields(self, request, obj=None):
+        """Делаем metadata readonly для премиум станций, чтобы не редактировать напрямую"""
+        readonly = list(super().get_readonly_fields(request, obj))
+        if obj and obj.asset_name in self.premium_station_names:
+            readonly.append('metadata')
+        return readonly
+    
+    def save_model(self, request, obj, form, change):
+        # Сохраняем изменения в metadata для премиум станций
+        if obj.asset_name in self.premium_station_names:
+            from .models import premium_stations_data
+            
+            metadata = obj.metadata or {}
+            station_config = premium_stations_data.get(obj.asset_name, {})
+            
+            # Получаем значения из кастомных полей, если указаны
+            # Если не указаны, используем дефолтные из конфига
+            if 'storage_param' in form.cleaned_data:
+                storage_value = form.cleaned_data['storage_param']
+                if storage_value is not None:
+                    metadata['storage'] = float(storage_value)
+                elif 'storage' not in metadata:
+                    # Если поле пустое и в metadata нет значения, используем дефолт
+                    metadata['storage'] = station_config.get('storage', 0)
+            
+            if 'generation_param' in form.cleaned_data:
+                generation_value = form.cleaned_data['generation_param']
+                if generation_value is not None:
+                    metadata['generation'] = float(generation_value)
+                elif 'generation' not in metadata:
+                    # Если поле пустое и в metadata нет значения, используем дефолт
+                    metadata['generation'] = station_config.get('generation', 0)
+            
+            # Убеждаемся, что остальные поля metadata заполнены
+            if 'station_type' not in metadata:
+                metadata['station_type'] = obj.asset_name
+            if 'engineers' not in metadata:
+                metadata['engineers'] = station_config.get('engineers', 0)
+            if 'station_type_mapping' not in metadata:
+                metadata['station_type_mapping'] = station_config.get('station_type_mapping', '')
+            
+            obj.metadata = metadata
+            
+            # Если станция активна, обновляем параметры в UserProfile
+            if obj.user.premium_station_type == obj.asset_name:
+                from django.db import transaction
+                with transaction.atomic():
+                    from .models import UserProfile
+                    # Используем значения из metadata или дефолтные
+                    storage_limit = metadata.get('storage') or station_config.get('storage', obj.user.storage_limit)
+                    generation_rate = metadata.get('generation') or station_config.get('generation', obj.user.generation_rate)
+                    
+                    UserProfile.objects.filter(id=obj.user.id).update(
+                        storage_limit=storage_limit,
+                        generation_rate=generation_rate,
+                    )
+        
+        super().save_model(request, obj, form, change)
+    
+    def premium_station_params(self, obj):
+        """Отображает параметры премиум станции в списке"""
+        if obj.asset_name in self.premium_station_names:
+            metadata = obj.metadata or {}
+            storage = metadata.get('storage', '-')
+            generation = metadata.get('generation', '-')
+            return f"Storage: {storage}, Generation: {generation}"
+        return "-"
+    premium_station_params.short_description = "Premium Station Params"
     
     def asset_hash_short(self, obj):
         return f"{obj.asset_hash[:16]}..." if obj.asset_hash else "-"

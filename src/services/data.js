@@ -710,7 +710,7 @@ const powerPlantsSheet = [
     link: 'https://getgems.io/collection/EQB-pBhnWEYPbIu25uM1Yp5MqGFjQ-8Jes5CT2Dr-OVd705u?filter=%7B%22ownership%22%3A%7B%22owner%22%3A%22UQASp_CpNEoFI-HvTurh74NTxdV_vuXGGd1PzsJsinnJjUkp%22%7D%2C%22attributes%22%3A%7B%22Level%22%3A%5B%22Special%22%5D%7D%7D',
     info: 'orbital_power_plant_modal',
     storage: 2320,
-    generation: 580,
+    generation: 460,
     building: 'now!',
     engineers: 35,
     benefits: [

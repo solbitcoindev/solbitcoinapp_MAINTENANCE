@@ -310,6 +310,7 @@ urlpatterns = [
     path('toggle-boost-asset/', views.ToggleBoostAssetView.as_view(), name='toggle_boost_asset'),  # МИГРАЦИЯ NFT → SOLANA: Boost Assets
     path('user-assets/', views.UserAssetsView.as_view(), name='user_assets'),  # МИГРАЦИЯ NFT → SOLANA
     path('user-premium-stations/', views.UserPremiumStationsView.as_view(), name='user_premium_stations'),  # Премиальные станции
+    path('update-premium-station-params/', views.UpdatePremiumStationParamsView.as_view(), name='update_premium_station_params'),  # Обновление параметров премиальной станции
     path('solana-network-settings/', views.SolanaNetworkSettingsView.as_view(), name='solana_network_settings'),  # Настройки сети Solana
     path('wallet-topup-exchange-rate/', views.WalletTopupExchangeRateView.as_view(), name='wallet_topup_exchange_rate'),  # Курс обмена для пополнения
     path('wallet-topup-success/', views.WalletTopupSuccessView.as_view(), name='wallet_topup_success'),  # Обработка пополнения кошелька
