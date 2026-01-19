@@ -15,10 +15,25 @@ const handleClose = () => {
 }
 
 const handleOpenWallet = () => {
-  // Открываем страницу загрузки Phantom
-  const phantomUrl = 'https://phantom.com/download'
+  // Открываем Phantom браузер с текущим сайтом
+  // Если Phantom установлен, откроется браузер с сайтом (логин или главная, в зависимости от авторизации)
+  // Если не установлен, откроется страница загрузки
   if (typeof window !== 'undefined') {
-    window.open(phantomUrl, '_blank', 'noopener,noreferrer')
+    const currentUrl = window.location.href
+    // Используем deep link для открытия Phantom браузера с текущим сайтом
+    // Формат: https://phantom.app/ul/browse/<encoded_url>
+    const encodedUrl = encodeURIComponent(currentUrl)
+    const phantomBrowserUrl = `https://phantom.app/ul/browse/${encodedUrl}`
+
+    try {
+      // Пытаемся открыть через deep link (откроет Phantom браузер, если установлен)
+      // Phantom браузер откроет сайт, и сайт сам определит, показывать ли логин или главную
+      window.location.href = phantomBrowserUrl
+    } catch (error) {
+      console.error('Failed to open Phantom browser:', error)
+      // Fallback: открываем страницу загрузки Phantom
+      window.open('https://phantom.com/download', '_blank', 'noopener,noreferrer')
+    }
   }
   emit('openWallet')
 }
@@ -82,7 +97,7 @@ const handleOpenWallet = () => {
   padding: 15px 0 10px;
   background: #10151b;
   transition: all 0.3s ease;
-  box-shadow: inset 0 0 0 1px #ffd500;
+  box-shadow: inset 0 0 0 1px #ffffff70;
   font-family: Helvetica, Arial, sans-serif;
   border-radius: 1rem;
 
