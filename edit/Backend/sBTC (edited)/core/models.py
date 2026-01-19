@@ -608,6 +608,7 @@ class UserProfile(models.Model):
             is_enabled=True  # Только включенные бусты
         )
         
+        # Сначала собираем все активные бусты (те, что соответствуют условиям)
         for asset in boost_assets:
             # Проверяем условия класса (та же логика, что была для NFT)
             conditions_met = check_boost_class_conditions(self, asset.boost_type, asset.boost_class)
@@ -618,29 +619,51 @@ class UserProfile(models.Model):
                     'class': asset.boost_class,
                     'expires': infinite_date,  # Вечный буст (как было с NFT)
                 }
-            else:
-                # ВАЖНО: Если условия не выполнены, очищаем expires чтобы буст не применялся
-                # Это защита от случая когда expires был установлен в 2100, но условия не выполнены
-                if asset.boost_type == 'jarvis' and self.jarvis_expires and self.jarvis_expires.year == 2100:
-                    self.jarvis_expires = None
-                    self.save(update_fields=['jarvis_expires'])
-                elif asset.boost_type == 'magnit' and self.magnit_expires and self.magnit_expires.year == 2100:
-                    self.magnit_expires = None
-                    self.save(update_fields=['magnit_expires'])
-                elif asset.boost_type == 'asic_manager' and self.manager_expires and self.manager_expires.year == 2100:
-                    self.manager_expires = None
-                    # Для Manager также очищаем даты остановки
-                    self.stop_mining_at1 = None
-                    self.stop_mining_at2 = None
-                    self.stop_mining_at3 = None
-                    self.stop_mining_next = None
-                    self.save(update_fields=['manager_expires', 'stop_mining_at1', 'stop_mining_at2', 'stop_mining_at3', 'stop_mining_next'])
-                elif asset.boost_type == 'cryo' and self.cryo_expires and self.cryo_expires.year == 2100:
-                    self.cryo_expires = None
-                    self.save(update_fields=['cryo_expires'])
-                elif asset.boost_type == 'electrics' and self.electrics_expires and self.electrics_expires.year == 2100:
-                    self.electrics_expires = None
-                    self.save(update_fields=['electrics_expires'])
+        
+        # ВАЖНО: Очищаем expires только если НЕТ активных бустов этого типа
+        # Это исправляет баг, когда expires очищался при первом несоответствии,
+        # даже если есть другой активный буст того же типа
+        update_fields = []
+        
+        # Проверяем jarvis
+        if 'jarvis' not in active_boosts:
+            if self.jarvis_expires and self.jarvis_expires.year == 2100:
+                self.jarvis_expires = None
+                update_fields.append('jarvis_expires')
+        
+        # Проверяем magnit
+        if 'magnit' not in active_boosts:
+            if self.magnit_expires and self.magnit_expires.year == 2100:
+                self.magnit_expires = None
+                update_fields.append('magnit_expires')
+        
+        # Проверяем asic_manager
+        if 'asic_manager' not in active_boosts:
+            if self.manager_expires and self.manager_expires.year == 2100:
+                self.manager_expires = None
+                update_fields.append('manager_expires')
+                # Для Manager также очищаем даты остановки
+                self.stop_mining_at1 = None
+                self.stop_mining_at2 = None
+                self.stop_mining_at3 = None
+                self.stop_mining_next = None
+                update_fields.extend(['stop_mining_at1', 'stop_mining_at2', 'stop_mining_at3', 'stop_mining_next'])
+        
+        # Проверяем cryo
+        if 'cryo' not in active_boosts:
+            if self.cryo_expires and self.cryo_expires.year == 2100:
+                self.cryo_expires = None
+                update_fields.append('cryo_expires')
+        
+        # Проверяем electrics
+        if 'electrics' not in active_boosts:
+            if self.electrics_expires and self.electrics_expires.year == 2100:
+                self.electrics_expires = None
+                update_fields.append('electrics_expires')
+        
+        # Сохраняем изменения одним запросом
+        if update_fields:
+            self.save(update_fields=update_fields)
         
         # Проверяем временные бусты (покупка за звезды) - остается как есть
         if self.jarvis_expires and self.jarvis_expires > now and self.jarvis_expires.year != 2100:
@@ -3173,16 +3196,22 @@ def activate_station_after_building(user_profile, user_station):
         
         # Получаем конфигурацию новой станции
         station_type = user_station.station_type
+        
+        # ВАЖНО: Используем максимальный уровень из UserStation и UserProfile
+        # Это нужно, чтобы не потерять улучшения, сделанные после создания UserStation, но до активации
+        final_storage_level = max(user_station.storage_level, user_profile.storage_level)
+        final_generation_level = max(user_station.generation_level, user_profile.generation_level)
+        
         config_storage = StoragePowerStationConfig.objects.get(
-            station_type=station_type, level=1
+            station_type=station_type, level=final_storage_level
         )
         config_gen = GenPowerStationConfig.objects.get(
-            station_type=station_type, level=1
+            station_type=station_type, level=final_generation_level
         )
         
         # Активируем станцию
         # ВАЖНО: При улучшении параметры уже применены, поэтому сохраняем текущие energy и storage
-        # Используем уровни из UserStation для storage и generation (они синхронизированы с UserProfile при создании)
+        # Используем максимальные уровни из UserStation и UserProfile
         # НО для engineer_level сохраняем текущий уровень пользователя, так как инженер не сбрасывается при крафте
         # Ограничиваем storage до максимума новой станции
         current_storage = user_profile.storage
@@ -3192,8 +3221,8 @@ def activate_station_after_building(user_profile, user_station):
         update_data = {
             "active_upgraded_station": user_station,
             "station_type": station_type,
-            "storage_level": user_station.storage_level,  # Используем уровень из UserStation
-            "generation_level": user_station.generation_level,  # Используем уровень из UserStation
+            "storage_level": final_storage_level,  # Используем максимальный уровень
+            "generation_level": final_generation_level,  # Используем максимальный уровень
             "engineer_level": user_profile.engineer_level,  # ВАЖНО: Сохраняем текущий уровень инженера пользователя, не из UserStation
             # Сохраняем текущие energy и storage (не сбрасываем, так как параметры уже применены при улучшении)
             # storage_limit и generation_rate уже применены при улучшении, но обновляем на всякий случай
@@ -3216,11 +3245,13 @@ def activate_station_after_building(user_profile, user_station):
         
         UserProfile.objects.filter(user_id=user_profile.user_id).update(**update_data)
         
-        # Обновляем статус станции и синхронизируем engineer_level с UserProfile
+        # Обновляем статус станции и синхронизируем уровни с UserProfile
         user_station.status = 'active'
         user_station.building_until = None
+        user_station.storage_level = final_storage_level  # Синхронизируем storage_level с UserProfile
+        user_station.generation_level = final_generation_level  # Синхронизируем generation_level с UserProfile
         user_station.engineer_level = user_profile.engineer_level  # Синхронизируем уровень инженера с UserProfile
-        user_station.save(update_fields=['status', 'building_until', 'engineer_level'])
+        user_station.save(update_fields=['status', 'building_until', 'storage_level', 'generation_level', 'engineer_level'])
     
     return True, None
 
