@@ -2267,6 +2267,16 @@ onMounted(() => {
   document.body.style.background = tabs.background
   tg?.setHeaderColor(tabs.background)
 
+  // Восстанавливаем навигацию (на случай если она была скрыта)
+  const mainNav = document.querySelector('.menu')
+  if (mainNav) {
+    mainNav.removeAttribute('style')
+    mainNav.style.display = 'flex'
+    mainNav.style.visibility = 'visible'
+    mainNav.style.opacity = '1'
+    console.log('✅ MarketView: Navigation restored on mount')
+  }
+
   // Проверяем query параметр для автоматического открытия ASICs Shop
   if (route.query.openAsics === 'true') {
     openAsicsShop()

@@ -1,5 +1,6 @@
 <script setup>
 import { useAppStore } from '@/stores/app'
+import { useTabsStore } from '@/stores/tabs'
 import { onMounted, onUnmounted, ref, watch, computed } from 'vue'
 import { host } from '../../axios.config'
 import ModalNew from '@/components/ModalNew.vue'
@@ -14,6 +15,7 @@ import { defineAsyncComponent } from 'vue'
 const Success = defineAsyncComponent(() => import('@/assets/success.svg'))
 
 const app = useAppStore()
+const tabs = useTabsStore()
 const { t } = useI18n()
 let controller = null
 
@@ -1781,6 +1783,21 @@ watch(() => app.solanaWallet?.publicKey || app.user?.ton_wallet, (newPublicKey, 
 }, { immediate: false })
 
 onMounted(async () => {
+  // Обновляем навигацию при монтировании (важно после возврата из Phantom)
+  tabs.setTab('wallet')
+  tabs.setBackground('#000000')
+  document.body.style.background = tabs.background
+  
+  // Восстанавливаем навигацию (на случай если она была скрыта)
+  const mainNav = document.querySelector('.menu')
+  if (mainNav) {
+    mainNav.removeAttribute('style')
+    mainNav.style.display = 'flex'
+    mainNav.style.visibility = 'visible'
+    mainNav.style.opacity = '1'
+    console.log('✅ WalletView: Navigation restored on mount')
+  }
+
   startInfoUpdate()
   await fetchExchangeRate()
   await fetchAllExchangeRates() // Загружаем курсы для обоих токенов для расчета цены в долларах

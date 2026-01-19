@@ -19,15 +19,21 @@ const handleOpenWallet = () => {
   // Если Phantom установлен, откроется браузер с сайтом (логин или главная, в зависимости от авторизации)
   // Если не установлен, откроется страница загрузки
   if (typeof window !== 'undefined') {
+    // Получаем полный URL текущей страницы (включая путь и query параметры)
     const currentUrl = window.location.href
+
     // Используем deep link для открытия Phantom браузера с текущим сайтом
     // Формат: https://phantom.app/ul/browse/<encoded_url>
+    // Phantom использует путь, а не query параметр для URL
     const encodedUrl = encodeURIComponent(currentUrl)
     const phantomBrowserUrl = `https://phantom.app/ul/browse/${encodedUrl}`
 
+    console.log('🔗 Opening Phantom browser with URL:', currentUrl)
+    console.log('🔗 Phantom deep link:', phantomBrowserUrl)
+
     try {
       // Пытаемся открыть через deep link (откроет Phantom браузер, если установлен)
-      // Phantom браузер откроет сайт, и сайт сам определит, показывать ли логин или главную
+      // Phantom браузер откроет сайт с указанным URL, и сайт сам определит, показывать ли логин или главную
       window.location.href = phantomBrowserUrl
     } catch (error) {
       console.error('Failed to open Phantom browser:', error)
