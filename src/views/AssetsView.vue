@@ -368,14 +368,42 @@ const fetchUserStations = async (force = false) => {
         cachedUserStationsHash = newHash
         lastUserStationsLoad = Date.now()
 
-        // Определяем ID активной станции
+        // Determine active station ID
         const activeStationFromBackend = response.data.active_station
+        const currentUserStationType = app.user?.station_type || app.user?.premium_station_type
+        
         if (activeStationFromBackend?.id) {
+          // Backend provided active station ID
           moduleActiveStationId = activeStationFromBackend.id
           activeStationId.value = activeStationFromBackend.id
+        } else if (activeStationFromBackend?.station_type && currentUserStationType) {
+          // Backend provided station type - find matching station in list
+          const activeStation = userStations.value.find(s => 
+            s.station_type === activeStationFromBackend.station_type &&
+            s.station_type === currentUserStationType
+          )
+          if (activeStation) {
+            moduleActiveStationId = activeStation.id
+            activeStationId.value = activeStation.id
+          } else {
+            moduleActiveStationId = null
+            activeStationId.value = null
+          }
         } else {
-          // Ищем активную станцию по флагу is_active
-          const activeStation = userStations.value.find(s => s.is_active === true)
+          // Fallback: find station by is_active flag, but verify it matches current user station type
+          const activeStation = userStations.value.find(s => {
+            if (s.is_active !== true) return false
+            // Only consider it active if station type matches current user station type
+            if (currentUserStationType && s.station_type !== currentUserStationType) {
+              console.warn('⚠️ Station marked as active but type mismatch:', {
+                stationId: s.id,
+                stationType: s.station_type,
+                userStationType: currentUserStationType
+              })
+              return false
+            }
+            return true
+          })
           moduleActiveStationId = activeStation?.id || null
           activeStationId.value = activeStation?.id || null
         }
@@ -412,26 +440,59 @@ const fetchUserStations = async (force = false) => {
 // Get regular stations (default filter) - show user stations
 const regularStations = computed(() => {
   if (!userStations.value || userStations.value.length === 0) {
+    console.log('⚠️ No user stations available')
     return []
   }
 
+  console.log('🔍 Filtering stations. Total:', userStations.value.length, 'Active station ID:', activeStationId.value)
+  console.log('📋 All stations:', userStations.value.map(s => ({
+    id: s.id,
+    type: s.station_type,
+    status: s.status,
+    is_active: s.is_active
+  })))
+
   // Filter all stations except building and active (active station is shown in the frame above)
+  const currentUserStationType = app.user?.station_type || app.user?.premium_station_type
+  
   const availableStations = userStations.value.filter((station) => {
     // Exclude building stations
     if (station.status === 'building') {
+      console.log('🚫 Excluding station (building):', station.id, station.station_type)
       return false
     }
 
     // Exclude active station (it's already shown in the station-frame)
+    // Check by activeStationId first (most reliable)
     if (activeStationId.value && station.id === activeStationId.value) {
+      console.log('🚫 Excluding station (by activeStationId):', station.id, station.station_type)
       return false
     }
+    
+    // Check by is_active flag, but verify station type matches current user station type
+    // This handles cases where is_active might be incorrectly set
     if (station.is_active === true) {
-      return false
+      // Only exclude if station type matches current user station type
+      if (currentUserStationType && station.station_type === currentUserStationType) {
+        console.log('🚫 Excluding station (by is_active, type matches):', station.id, station.station_type, 'status:', station.status)
+        return false
+      } else {
+        // Station marked as active but type doesn't match - this is a data inconsistency
+        // Include it in the list so user can see it
+        console.warn('⚠️ Station marked as active but type mismatch, including in list:', {
+          stationId: station.id,
+          stationType: station.station_type,
+          userStationType: currentUserStationType,
+          is_active: station.is_active
+        })
+      }
     }
 
+    console.log('✅ Including station:', station.id, station.station_type, 'status:', station.status, 'is_active:', station.is_active)
     return true
   })
+
+  console.log('📊 Filtered stations count:', availableStations.length)
 
   return availableStations.map((station) => {
     // Get configs for this station type and level
