@@ -920,6 +920,12 @@ const copyInvite = async () => {
     code: referralCode.value
   })
 
+  // В iframe (лаунчер) clipboard блокируется — копируем через родителя
+  if (window.self !== window.top) {
+    window.parent.postMessage({ type: 'copy-to-clipboard', text }, '*')
+    showModal('success', t('notification.st_success'), t('notification.invite_copied'))
+    return
+  }
   await navigator.clipboard.writeText(text)
   showModal('success', t('notification.st_success'), t('notification.invite_copied'))
 }

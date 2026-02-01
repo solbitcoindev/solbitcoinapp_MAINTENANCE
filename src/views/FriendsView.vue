@@ -119,7 +119,15 @@ const shareInvite = async () => {
         console.log('Share failed:', e)
       }
     }
-    // Fallback: копируем в буфер
+    // Fallback: копируем в буфер (из iframe — через родителя, т.к. clipboard в cross-origin iframe блокируется)
+    if (window.self !== window.top) {
+      window.parent.postMessage({ type: 'copy-to-clipboard', text }, '*')
+      modalStatus.value = 'success'
+      modalTitle.value = t('notification.st_success')
+      modalBody.value = t('notification.invite_copied')
+      openModal.value = true
+      return
+    }
     await navigator.clipboard.writeText(text)
     modalStatus.value = 'success'
     modalTitle.value = t('notification.st_success')
@@ -158,11 +166,20 @@ const copyInvite = async () => {
       link: referralLink,
       code: referralCode.value
     })
+    // В iframe (лаунчер) clipboard блокируется — копируем через родителя
+    if (window.self !== window.top) {
+      window.parent.postMessage({ type: 'copy-to-clipboard', text }, '*')
+      modalStatus.value = 'success'
+      modalTitle.value = t('notification.st_success')
+      modalBody.value = t('notification.invite_copied')
+      openModal.value = true
+      return
+    }
     await navigator.clipboard.writeText(text)
-  modalStatus.value = 'success'
-  modalTitle.value = t('notification.st_success')
-  modalBody.value = t('notification.invite_copied')
-  openModal.value = true
+    modalStatus.value = 'success'
+    modalTitle.value = t('notification.st_success')
+    modalBody.value = t('notification.invite_copied')
+    openModal.value = true
   }
 }
 
