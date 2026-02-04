@@ -181,17 +181,17 @@ const gemsSalePercent = 50 // Процент скидки (например 50 =
 const gemsSaleEndDate = new Date('2024-12-31T23:59:59') // Дата окончания акции
 
 // Активность акции для ASICs (можно включать/выключать)
-const asicsSaleActive = true // Изменить на true для активации скидки
+const asicsSaleActive = false // Изменить на true для активации скидки
 const asicsSalePercent = 50 // Процент скидки (например 50 = -50%)
 const asicsSaleEndDate = new Date('2024-12-31T23:59:59') // Дата окончания акции
 
 // Активность акции для Boosters (можно включать/выключать)
-const boostersSaleActive = true // Изменить на true для активации скидки
+const boostersSaleActive = false // Изменить на true для активации скидки
 const boostersSalePercent = 50 // Процент скидки (например 50 = -50%)
 const boostersSaleEndDate = new Date('2024-12-31T23:59:59') // Дата окончания акции
 
 // Активность акции для Starter Pack (можно включать/выключать)
-const starterPackSaleActive = true // Изменить на true для активации скидки
+const starterPackSaleActive = false // Изменить на true для активации скидки
 const starterPackSalePercent = 50 // Процент скидки (например 50 = -50%)
 const starterPackSaleEndDate = new Date('2024-12-31T23:59:59') // Дата окончания акции
 
@@ -225,7 +225,7 @@ const gemsSheet = [
     shop: true,
     name: 'Buy',
     type: 'Starter Pack',
-    price: 0.99, // В SOL (было 99 TON)
+    price: 8.6, // В SOL (было 99 TON)
     rarity: 'special',
     description: 'Nuclear power plant',
     buttonColor: 'purple',
@@ -569,8 +569,8 @@ const powerPlantsSheet = [
     shop: true,
     name: 'Buy',
     type: 'Starter Pack',
-    price: 4.3, // В SOL (цена со скидкой -50%)
-    originalPrice: 8.6, // В SOL (изначальная цена до скидки)
+    price: 8.6, // В SOL (текущая цена без скидки)
+    originalPrice: 8.6, // В SOL (базовая цена до применения акций)
     rarity: 'special',
     rarityColor: 'purple',
     buttonColor: 'purple',

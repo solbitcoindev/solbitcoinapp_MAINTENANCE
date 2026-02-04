@@ -2,19 +2,18 @@
 import { defineAsyncComponent, onMounted, computed } from 'vue'
 import { RouterLink } from 'vue-router'
 import { useTabsStore } from '@/stores/tabs'
+import { useAppStore } from '@/stores/app'
 import { useI18n } from 'vue-i18n'
 import { useTelegram } from '@/services/telegram'
 import {
   gemsSaleActive,
   gemsSalePercent,
-  asicsSaleActive,
+  asicsSaleActive as asicsSaleActiveFromData,
   asicsSalePercent,
-  boostersSaleActive,
+  boostersSaleActive as boostersSaleActiveFromData,
   boostersSalePercent,
   starterPackSaleActive,
-  starterPackSalePercent,
-  boostSaleActive,
-  boostSalePercent
+  starterPackSalePercent
 } from '@/services/data'
 const WalletIcon = defineAsyncComponent(() => import('@/assets/wallet-nav.svg'))
 const AssetsIcon = defineAsyncComponent(() => import('@/assets/assets-nav.svg'))
@@ -26,21 +25,56 @@ const FriendsIcon = defineAsyncComponent(() => import('@/assets/friends-nav.svg'
 const TasksIcon = defineAsyncComponent(() => import('@/assets/tasks-nav.svg'))
 
 const tab = useTabsStore()
+const app = useAppStore()
 const { tg } = useTelegram()
 const { t } = useI18n()
 
+// Динамические флаги акций (как в MarketView)
+const asicsSaleActive = computed(() => {
+  const userFlag = app?.user?.asic_sale_active
+  if (typeof userFlag === 'boolean') {
+    return userFlag
+  }
+  if (typeof window !== 'undefined') {
+    const storedFlag = localStorage.getItem('asic_sale_active')
+    if (storedFlag !== null) {
+      return storedFlag === 'true'
+    }
+  }
+  return asicsSaleActiveFromData
+})
+
+const boostersSaleActive = computed(() => {
+  const userFlag = app?.user?.booster_sale_active
+  if (typeof userFlag === 'boolean') {
+    return userFlag
+  }
+  if (typeof window !== 'undefined') {
+    const storedFlag = localStorage.getItem('booster_sale_active')
+    if (storedFlag !== null) {
+      return storedFlag === 'true'
+    }
+  }
+  return boostersSaleActiveFromData
+})
+
 // Проверка активности акций и определение максимального процента
 const hasAnySaleActive = computed(() => {
-  return gemsSaleActive || asicsSaleActive || boostersSaleActive || starterPackSaleActive || boostSaleActive
+  // Только акции, влияющие на MarketView.vue
+  return (
+    gemsSaleActive ||
+    asicsSaleActive.value ||
+    boostersSaleActive.value ||
+    starterPackSaleActive
+  )
 })
 
 const maxSalePercent = computed(() => {
   const percents = []
   if (gemsSaleActive) percents.push(gemsSalePercent)
-  if (asicsSaleActive) percents.push(asicsSalePercent)
-  if (boostersSaleActive) percents.push(boostersSalePercent)
+  if (asicsSaleActive.value) percents.push(asicsSalePercent)
+  if (boostersSaleActive.value) percents.push(boostersSalePercent)
   if (starterPackSaleActive) percents.push(starterPackSalePercent)
-  if (boostSaleActive) percents.push(boostSalePercent)
   return percents.length > 0 ? Math.max(...percents) : 0
 })
 
@@ -284,7 +318,7 @@ onMounted(() => {
     0 8px 32px rgba(0, 0, 0, 0.4),
     0 2px 8px rgba(0, 0, 0, 0.2),
     inset 0 1px 0 rgba(255, 255, 255, 0.1);
-  transition: 
+  transition:
     height 0.6s cubic-bezier(0.25, 0.46, 0.45, 0.94),
     min-height 0.6s cubic-bezier(0.25, 0.46, 0.45, 0.94),
     padding 0.6s cubic-bezier(0.25, 0.46, 0.45, 0.94),
@@ -293,7 +327,7 @@ onMounted(() => {
     gap 0.6s cubic-bezier(0.25, 0.46, 0.45, 0.94),
     box-shadow 0.6s cubic-bezier(0.25, 0.46, 0.45, 0.94);
   overflow: visible;
-  
+
   &.earn-expanded {
     flex-direction: column;
     justify-content: space-between;
@@ -311,7 +345,7 @@ onMounted(() => {
       inset 0px 1px 0px 1px rgba(255, 255, 255, 0.1);
     // Обрезаем градиент по форме border-radius, чтобы он точно повторял форму stroke
     overflow: hidden;
-    
+
     // Псевдоэлемент с градиентом, который точно повторяет форму stroke (border-radius: 24px)
     // Градиент под фреймом (под border) - тусклее
     &::before {
@@ -328,7 +362,7 @@ onMounted(() => {
       opacity: 1;
       transition: opacity 0.6s cubic-bezier(0.25, 0.46, 0.45, 0.94);
     }
-    
+
     // Поднимаем контент над градиентом
     > * {
       position: relative;
@@ -345,7 +379,7 @@ onMounted(() => {
   width: 100%;
   flex-shrink: 0;
   transition: transform 0.6s cubic-bezier(0.25, 0.46, 0.45, 0.94) 0.1s;
-  
+
   .menu.earn-expanded & {
     transform: translateY(0);
   }
@@ -363,7 +397,7 @@ onMounted(() => {
   transform: translateY(-10px);
   transition: opacity 0.6s cubic-bezier(0.25, 0.46, 0.45, 0.94) 0.1s,
               transform 0.6s cubic-bezier(0.25, 0.46, 0.45, 0.94) 0.1s;
-  
+
   .menu.earn-expanded & {
     opacity: 1;
     transform: translateY(0);
@@ -380,7 +414,7 @@ onMounted(() => {
   transform: scaleX(0);
   transition: opacity 0.6s cubic-bezier(0.25, 0.46, 0.45, 0.94) 0.15s,
               transform 0.6s cubic-bezier(0.25, 0.46, 0.45, 0.94) 0.15s;
-  
+
   .menu.earn-expanded & {
     opacity: 1;
     transform: scaleX(1);
@@ -395,7 +429,7 @@ onMounted(() => {
   gap: 3px;
   border-radius: 16px;
   justify-content: center;
-  
+
   // На больших экранах кнопки растягиваются до указанных параметров
   @media (min-width: 600px) {
     flex: 1;
@@ -521,7 +555,7 @@ onMounted(() => {
       filter: drop-shadow(0 0 6px rgba(49, 207, 255, 0.8));
       transition: all 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
     }
-    
+
     // Убираем нижнюю тень которая создает синее свечение снизу навигации
     // Применяем только к активным кнопкам, чтобы не влиять на неактивные (например, market)
     .menu.earn-expanded &.active {
@@ -604,7 +638,7 @@ onMounted(() => {
     background: rgba(255, 255, 255, 0.05);
     transform: translateY(-2px);
   }
-  
+
   // Стили для неактивного состояния SVG (когда кнопка не активна)
   // Применяем те же стили что и для .unactive - opacity и filter
   // Это делает все неактивные SVG одинаково тусклыми
