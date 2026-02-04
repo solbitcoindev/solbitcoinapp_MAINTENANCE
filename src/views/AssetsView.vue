@@ -113,26 +113,30 @@ const currentStation = computed(() => {
   if (app.user?.premium_station_type) {
     return app.user.premium_station_type
   }
+
+  // Используем тип станции из профиля пользователя
   return app.user?.station_type || 'Boiler house'
 })
 
-// Get station level
+// Get station level shown in the frame badge
+// For premium stations: logical "power plant level" (5+ mapping)
+// For regular stations: use backend Storage level directly (app.user.storage_level)
 const currentStationLevel = computed(() => {
-  // Если есть активная премиальная станция, используем маппинг уровня
+  // Premium: map premium_station_type to global level
   if (app.user?.premium_station_type) {
     const premiumMapping = {
       'Hydroelectric Power Plant': 5, // Nuclear power plant level
-      'Orbital Power Plant': 6, // Thermonuclear power plant level
-      'Singularity Reactor': 7, // Dyson Sphere level
-      'Proton Star': 8, // Neutron star level
-      'Dark Matter': 9, // Antimatter level
+      'Orbital Power Plant': 6,      // Thermonuclear power plant level
+      'Singularity Reactor': 7,      // Dyson Sphere level
+      'Proton Star': 8,              // Neutron star level
+      'Dark Matter': 9,              // Antimatter level
     }
     return premiumMapping[app.user.premium_station_type] || 5
   }
 
-  // Иначе вычисляем уровень обычной станции
-  const index = allStations.value.indexOf(app.user?.station_type || 'Boiler house')
-  return index >= 0 ? index + 1 : 1
+  // Regular stations: show actual Storage level from backend profile
+  // (e.g. "Storage level: 3" -> LVL 3 in the badge)
+  return app.user?.storage_level || 1
 })
 
 // Get station image path
@@ -148,6 +152,7 @@ const currentStationImage = computed(() => {
     const imageName = imageMap[app.user.premium_station_type] || `${app.user.premium_station_type}.webp`
     return new URL(`../assets/${imageName}`, import.meta.url).href
   }
+
   if (app.user?.has_orbital_station) {
     return new URL(`../assets/Orbital Power Plant.webp`, import.meta.url).href
   }
@@ -368,17 +373,18 @@ const fetchUserStations = async (force = false) => {
         cachedUserStationsHash = newHash
         lastUserStationsLoad = Date.now()
 
-        // Determine active station ID
-        const activeStationFromBackend = response.data.active_station
-        const currentUserStationType = app.user?.station_type || app.user?.premium_station_type
-        
+      // Determine active station ID from backend response
+      const activeStationFromBackend = response.data.active_station
+
+      const currentUserStationType = app.user?.station_type || app.user?.premium_station_type
+
         if (activeStationFromBackend?.id) {
           // Backend provided active station ID
           moduleActiveStationId = activeStationFromBackend.id
           activeStationId.value = activeStationFromBackend.id
         } else if (activeStationFromBackend?.station_type && currentUserStationType) {
           // Backend provided station type - find matching station in list
-          const activeStation = userStations.value.find(s => 
+          const activeStation = userStations.value.find(s =>
             s.station_type === activeStationFromBackend.station_type &&
             s.station_type === currentUserStationType
           )
@@ -437,14 +443,14 @@ const fetchUserStations = async (force = false) => {
   }
 }
 
-// Get regular stations (default filter) - show user stations
+// Get regular stations (default filter) - show user stations (all non-building)
 const regularStations = computed(() => {
   if (!userStations.value || userStations.value.length === 0) {
     console.log('⚠️ No user stations available')
     return []
   }
 
-  console.log('🔍 Filtering stations. Total:', userStations.value.length, 'Active station ID:', activeStationId.value)
+  console.log('🔍 Filtering stations. Total:', userStations.value.length)
   console.log('📋 All stations:', userStations.value.map(s => ({
     id: s.id,
     type: s.station_type,
@@ -452,42 +458,11 @@ const regularStations = computed(() => {
     is_active: s.is_active
   })))
 
-  // Filter all stations except building and active (active station is shown in the frame above)
-  const currentUserStationType = app.user?.station_type || app.user?.premium_station_type
-  
+  // IMPORTANT: we no longer hide active stations from the list.
+  // The active station is shown in the frame above AND duplicated in the list,
+  // so user always sees full inventory.
   const availableStations = userStations.value.filter((station) => {
-    // Exclude building stations
-    if (station.status === 'building') {
-      console.log('🚫 Excluding station (building):', station.id, station.station_type)
-      return false
-    }
-
-    // Exclude active station (it's already shown in the station-frame)
-    // Check by activeStationId first (most reliable)
-    if (activeStationId.value && station.id === activeStationId.value) {
-      console.log('🚫 Excluding station (by activeStationId):', station.id, station.station_type)
-      return false
-    }
-    
-    // Check by is_active flag, but verify station type matches current user station type
-    // This handles cases where is_active might be incorrectly set
-    if (station.is_active === true) {
-      // Only exclude if station type matches current user station type
-      if (currentUserStationType && station.station_type === currentUserStationType) {
-        console.log('🚫 Excluding station (by is_active, type matches):', station.id, station.station_type, 'status:', station.status)
-        return false
-      } else {
-        // Station marked as active but type doesn't match - this is a data inconsistency
-        // Include it in the list so user can see it
-        console.warn('⚠️ Station marked as active but type mismatch, including in list:', {
-          stationId: station.id,
-          stationType: station.station_type,
-          userStationType: currentUserStationType,
-          is_active: station.is_active
-        })
-      }
-    }
-
+    // Include all stations, even those in 'building' status
     console.log('✅ Including station:', station.id, station.station_type, 'status:', station.status, 'is_active:', station.is_active)
     return true
   })
